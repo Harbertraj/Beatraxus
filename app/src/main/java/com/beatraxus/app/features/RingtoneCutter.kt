@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -88,6 +89,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -106,6 +108,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -169,6 +173,27 @@ fun RingtoneCutterScreen(song: Song, onDismiss: () -> Unit, onPauseLocalPlayback
         }
     } else {
         CutterContent(song, onDismiss, onPauseLocalPlayback)
+    }
+}
+
+/**
+ * Call from inside the dialog content. Makes the dialog window's status and navigation bars transparent
+ * (with light icons) so the screen background shows through them, as on the Inspector screen.
+ */
+@Suppress("DEPRECATION")
+@Composable
+private fun CutterTransparentSystemBars() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.parent as? DialogWindowProvider)?.window
+        if (window != null) {
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+        }
+        onDispose { }
     }
 }
 
@@ -374,8 +399,14 @@ private fun CutterContent(song: Song, onDismiss: () -> Unit, onPauseLocalPlaybac
 
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
+        // decorFitsSystemWindows = false: the screen draws behind the status and navigation bars, like the Inspector.
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = false,
+            decorFitsSystemWindows = false
+        )
     ) {
+        CutterTransparentSystemBars()
         Surface(modifier = Modifier.fillMaxSize(), color = CutterBg) {
             Box(modifier = Modifier.fillMaxSize()) {
                 CutterAmbientBackdrop(song)
@@ -383,6 +414,7 @@ private fun CutterContent(song: Song, onDismiss: () -> Unit, onPauseLocalPlaybac
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
+                        .statusBarsPadding()
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
