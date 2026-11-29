@@ -330,12 +330,3 @@ object RingtoneHelper {
         }
     }
 }
-
-/**
- * "Set as" screen. Opens the ringtone cutter: pick the part of the song, preview it, then set it as the
- * ringtone, notification or alarm sound. [onPauseLocalPlayback] stops the app's own player when a preview starts.
- */
-@Composable
-fun RingtoneDialog(song: Song, onDismiss: () -> Unit, onPauseLocalPlayback: () -> Unit = {}) {
-    RingtoneCutterScreen(song = song, onDismiss = onDismiss, onPauseLocalPlayback = onPauseLocalPlayback)
-}

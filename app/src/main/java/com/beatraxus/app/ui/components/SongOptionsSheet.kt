@@ -94,13 +94,12 @@ fun SongOptionsSheet(
 ) {
     var showInfoOverlay by remember { mutableStateOf(initialShowInfoOverlay) }
     var showTagEditor by remember { mutableStateOf(false) }
-    var showRingtone by remember { mutableStateOf(false) }
     var showDlna by remember { mutableStateOf(false) }
 
     // Now Playing passes the playing song as [song], and that changes when the next track starts. A screen the
     // user is working in (Edit Tags / Set as / DLNA) keeps the song it was opened for until it is closed with
     // Done / Cancel / back. The value is picked up again each time one of these screens opens.
-    val subScreenOpen = showTagEditor || showRingtone || showDlna
+    val subScreenOpen = showTagEditor || showDlna
     val pinnedSong = remember(subScreenOpen) { song }
 
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -222,7 +221,7 @@ fun SongOptionsSheet(
                             add(OptionItem(Icons.Rounded.Edit, "Edit Tags", { showTagEditor = true }))
                         }
                         if (!song.isCloud()) {
-                            add(OptionItem(Icons.Rounded.RingVolume, "Set as", { showRingtone = true }))
+                            add(OptionItem(Icons.Rounded.RingVolume, "Set as", { com.beatraxus.app.features.RingtoneCutterHost.open(song); onDismiss() }))
                         }
                         if (showDlnaOption) {
                             add(OptionItem(Icons.Rounded.Cast, "DLNA / UPnP", { showDlna = true }))
@@ -247,7 +246,7 @@ fun SongOptionsSheet(
                             rowOptions.forEach { option ->
                                 OptionGridItem(option, contentColor, Modifier.weight(1f)) {
                                     option.onClick()
-                                    if (!option.keepOpen && option.label !in setOf("Info/Tags", "Edit Tags", "Set as", "DLNA / UPnP")) onDismiss()
+                                    if (!option.keepOpen && option.label !in setOf("Info/Tags", "Edit Tags", "DLNA / UPnP")) onDismiss()
                                 }
                             }
                             if (rowOptions.size == 1) {
@@ -264,13 +263,6 @@ fun SongOptionsSheet(
                     onDismiss = { showTagEditor = false; onDismiss() },
                     onSaved = onTagsSaved,
                     onLoadLyrics = onLoadLyrics
-                )
-            }
-            if (showRingtone) {
-                com.beatraxus.app.features.RingtoneDialog(
-                    song = pinnedSong,
-                    onDismiss = { showRingtone = false; onDismiss() },
-                    onPauseLocalPlayback = onPauseLocalPlayback
                 )
             }
             if (showDlna) {

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -23,6 +24,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -106,10 +108,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -160,6 +158,25 @@ private const val PEAKS_PER_SEC = 25
 private val NUDGE_STEPS_MS = listOf(-100L, -10L, 10L, 100L)
 
 /**
+ * Holds the song whose "Set as" screen is open. The screen is drawn by [RingtoneCutterOverlay] at the root of
+ * the activity, so it is a normal full screen and not a dialog window.
+ */
+object RingtoneCutterHost {
+    var song: Song? by mutableStateOf(null)
+        private set
+
+    fun open(song: Song) { this.song = song }
+    fun close() { song = null }
+}
+
+/** Call once at the root of the activity, above the navigation host. Draws nothing while no song is open. */
+@Composable
+fun RingtoneCutterOverlay(onPauseLocalPlayback: () -> Unit) {
+    val song = RingtoneCutterHost.song ?: return
+    RingtoneCutterScreen(song = song, onDismiss = { RingtoneCutterHost.close() }, onPauseLocalPlayback = onPauseLocalPlayback)
+}
+
+/**
  * Ringtone cutter (Instagram audio-picker style): the whole song as a waveform, a window you drag to choose
  * the part, a looping preview of just that part, then Set as ringtone / notification / alarm.
  */
@@ -173,59 +190,6 @@ fun RingtoneCutterScreen(song: Song, onDismiss: () -> Unit, onPauseLocalPlayback
         }
     } else {
         CutterContent(song, onDismiss, onPauseLocalPlayback)
-    }
-}
-
-/**
- * Call from inside the dialog content. Makes the dialog window's status and navigation bars transparent
- * (with light icons) so the screen background shows through them, as on the Inspector screen.
- */
-@Suppress("DEPRECATION")
-@Composable
-private fun CutterTransparentSystemBars() {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        // The compose view sits inside the dialog's DialogLayout; walk up to find the provider.
-        var p: android.view.ViewParent? = view.parent
-        var provider: DialogWindowProvider? = null
-        while (p != null && provider == null) {
-            provider = p as? DialogWindowProvider
-            p = p.parent
-        }
-        val window = provider?.window
-        if (window != null) {
-            // Dialog windows are laid out inside the content frame (below the status bar) unless told
-            // otherwise; decorFitsSystemWindows=false alone leaves a black strip on many devices. Let the
-            // window extend under the system bars (and the camera cut-out) so the background shows through.
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            window.setFlags(
-                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-            )
-            window.setLayout(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-            if (Build.VERSION.SDK_INT >= 28) {
-                val lp = window.attributes
-                lp.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
-                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                else
-                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                window.attributes = lp
-            }
-            if (Build.VERSION.SDK_INT >= 29) {
-                window.isStatusBarContrastEnforced = false
-                window.isNavigationBarContrastEnforced = false
-            }
-            window.statusBarColor = android.graphics.Color.TRANSPARENT
-            window.navigationBarColor = android.graphics.Color.TRANSPARENT
-            val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = false
-        }
-        onDispose { }
     }
 }
 
@@ -429,16 +393,15 @@ private fun CutterContent(song: Song, onDismiss: () -> Unit, onPauseLocalPlaybac
         }
     }
 
-    Dialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        // decorFitsSystemWindows = false: the screen draws behind the status and navigation bars, like the Inspector.
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnClickOutside = false,
-            decorFitsSystemWindows = false
-        )
+    // A normal full-screen layer in the activity window (not a Dialog), like the Inspector screen: the
+    // activity already draws edge-to-edge, so the background shows behind the status and navigation bars.
+    BackHandler(enabled = true) { if (!busy) onDismiss() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            // Swallow touches so nothing underneath reacts.
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
-        CutterTransparentSystemBars()
         Surface(modifier = Modifier.fillMaxSize(), color = CutterBg) {
             Box(modifier = Modifier.fillMaxSize()) {
                 CutterAmbientBackdrop(song)
