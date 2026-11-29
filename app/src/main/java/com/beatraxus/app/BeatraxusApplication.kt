@@ -102,17 +102,27 @@ class BeatraxusApplication : Application(), ImageLoaderFactory {
         // main thread while MainActivity is already asking for AudioPlaybackService to go
         // foreground (the cause of the "stuck on open" hangs and of the occasional
         // "did not call startForeground() in time" crash). Run it on a background thread instead.
-        val startup = Executors.newSingleThreadExecutor { r -> Thread(r, "beatraxus-startup") }
-        startup.execute {
+        // Three start-up threads instead of one queue. They used to run one after another, and the first-open-only
+        // video-codec probe and the TDLib load sat IN FRONT of the database warm-up. On the very first launch (the
+        // probe really runs then) the warm-up was therefore late, PlayerViewModel found the database not ready and the
+        // MAIN thread created it itself (schema creation, disk I/O): the "hangs the first time, fine afterwards" start.
+        //   critical : what the first frame needs, in the order it needs it.
+        //   telegram : TDLib's native load (heavy; the UI waits on it only when Telegram is used).
+        //   probe    : the codec probe. Nothing waits for it, so it runs at background priority and never competes
+        //              with the UI thread for CPU.
+        val critical = Executors.newSingleThreadExecutor { r -> Thread(r, "beatraxus-startup") }
+        val telegram = Executors.newSingleThreadExecutor { r -> Thread(r, "beatraxus-startup-tdlib") }
+        val probe = Executors.newSingleThreadExecutor { r ->
+            Thread({
+                try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) } catch (_: Throwable) {}
+                r.run()
+            }, "beatraxus-startup-probe")
+        }
+        critical.execute {
             // Saved screen refresh rate (Settings > Appearance); MainActivity re-applies it when this value arrives.
             try { com.beatraxus.app.perf.RefreshRateManager.init(this) } catch (_: Throwable) {}
         }
-        startup.execute {
-            // First open (and after a system update): ask the phone what video it can decode and show, so the video
-            // player can pick the best decoder and say up front when a file is beyond the phone.
-            try { com.beatraxus.app.engine.VideoCapabilityProbe.ensure(this) } catch (_: Throwable) {}
-        }
-        startup.execute {
+        critical.execute {
             // Clear temporary cloud cache on app start
             try {
                 clearTemporaryCache()
@@ -120,16 +130,7 @@ class BeatraxusApplication : Application(), ImageLoaderFactory {
                 cacheCleanupDone.countDown()
             }
         }
-        startup.execute {
-            // Initialize TDLib early to ensure it runs once and is ready for use. getInstance() is
-            // synchronized, so a concurrent first use from the UI thread just waits for it.
-            try {
-                TdLibManager.initialize(this)
-            } catch (t: Throwable) {
-                Log.e("BeatraxusApplication", "TDLib initialization failed", t)
-            }
-        }
-        startup.execute {
+        critical.execute {
             // PlayerViewModel is constructed on the main thread before the first frame and touches these
             // lazies. Building them here (they are thread-safe lazies) means the main thread finds them
             // ready instead of opening the Room database / creating the cache manager itself.
@@ -143,7 +144,23 @@ class BeatraxusApplication : Application(), ImageLoaderFactory {
                 Log.w("BeatraxusApplication", "Startup warm-up failed (the UI will build these itself)", t)
             }
         }
-        startup.shutdown() // queued tasks still run; the thread exits afterwards
+        telegram.execute {
+            // Initialize TDLib early to ensure it runs once and is ready for use. getInstance() is
+            // synchronized, so a concurrent first use from the UI thread just waits for it.
+            try {
+                TdLibManager.initialize(this)
+            } catch (t: Throwable) {
+                Log.e("BeatraxusApplication", "TDLib initialization failed", t)
+            }
+        }
+        probe.execute {
+            // First open (and after a system update): ask the phone what video it can decode and show, so the video
+            // player can pick the best decoder and say up front when a file is beyond the phone.
+            try { com.beatraxus.app.engine.VideoCapabilityProbe.ensure(this) } catch (_: Throwable) {}
+        }
+        critical.shutdown() // queued tasks still run; the threads exit afterwards
+        telegram.shutdown()
+        probe.shutdown()
     }
 
     fun clearTelegramCache() {
