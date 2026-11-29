@@ -1098,6 +1098,9 @@ fun BeatraxusApp(
             }
         }
 
+        // "Set as" (ringtone cutter): a normal full screen above the navigation host, like the Inspector.
+        com.beatraxus.app.features.RingtoneCutterOverlay(onPauseLocalPlayback = { viewModel.pausePlayback() })
+
         // App-open screen: cold start only, once per process; lasts APP_OPEN_DURATION_MS in total, the
         // last APP_OPEN_EXIT_FADE_MS of which is this fade-out.
         var showAppOpen by remember { mutableStateOf(playAppOpen) }
