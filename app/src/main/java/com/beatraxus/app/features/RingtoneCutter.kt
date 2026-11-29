@@ -185,8 +185,40 @@ fun RingtoneCutterScreen(song: Song, onDismiss: () -> Unit, onPauseLocalPlayback
 private fun CutterTransparentSystemBars() {
     val view = LocalView.current
     DisposableEffect(view) {
-        val window = (view.parent as? DialogWindowProvider)?.window
+        // The compose view sits inside the dialog's DialogLayout; walk up to find the provider.
+        var p: android.view.ViewParent? = view.parent
+        var provider: DialogWindowProvider? = null
+        while (p != null && provider == null) {
+            provider = p as? DialogWindowProvider
+            p = p.parent
+        }
+        val window = provider?.window
         if (window != null) {
+            // Dialog windows are laid out inside the content frame (below the status bar) unless told
+            // otherwise; decorFitsSystemWindows=false alone leaves a black strip on many devices. Let the
+            // window extend under the system bars (and the camera cut-out) so the background shows through.
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            )
+            window.setLayout(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            if (Build.VERSION.SDK_INT >= 28) {
+                val lp = window.attributes
+                lp.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                window.attributes = lp
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
+            }
             window.statusBarColor = android.graphics.Color.TRANSPARENT
             window.navigationBarColor = android.graphics.Color.TRANSPARENT
             val controller = WindowCompat.getInsetsController(window, view)
