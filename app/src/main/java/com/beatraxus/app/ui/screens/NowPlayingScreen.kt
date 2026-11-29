@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -188,7 +189,11 @@ fun NowPlayingScreen(
     onTagsSaved: (Song, com.beatraxus.app.features.TagData) -> Unit = { _, _ -> },
     onLoadLyrics: suspend (Song) -> String? = { null },
     onPlaySongs: (List<Song>, Int) -> Unit = { _, _ -> },
-    onPauseLocalPlayback: () -> Unit = {}
+    onPauseLocalPlayback: () -> Unit = {},
+    // Mini bar <-> Now Playing shared album art. The screen reports where its cover sits (null when it is not shown as a
+    // normal square cover) and the caller can hide the cover while its own copy of it is flying between bar and screen.
+    onArtBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    artHidden: () -> Boolean = { false }
 ) {
     if (song == null) return
     val abLoop = com.beatraxus.app.features.rememberAbLoopState(song.id)
@@ -810,12 +815,17 @@ fun NowPlayingScreen(
                             label = "albumArtScale"
                         )
 
+                        DisposableEffect(Unit) { onDispose { onArtBounds(null) } }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(1f)
+                                // Reported before the layer below, so the lyrics scale never skews it.
+                                .onGloballyPositioned { c ->
+                                    onArtBounds(if (fullCoverArt || showLyrics || !c.isAttached) null else c.boundsInRoot())
+                                }
                                 .graphicsLayer {
-                                    alpha = albumArtAlpha
+                                    alpha = if (artHidden()) 0f else albumArtAlpha
                                     scaleX = albumArtScale
                                     scaleY = albumArtScale
                                     // bottom-center of the album art

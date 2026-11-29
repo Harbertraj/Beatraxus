@@ -86,6 +86,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -563,12 +564,21 @@ fun MainScreen(
     LaunchedEffect(playerOpen) {
         playerExpand.animateTo(
             targetValue = if (playerOpen) 1f else 0f,
-            animationSpec = if (playerOpen) {
-                tween(durationMillis = 480, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
-            } else {
-                tween(durationMillis = 380, easing = FastOutSlowInEasing)
-            }
+            // One curve in both directions (the close is the exact reverse of the open), so the player and the bar
+            // always look like the same object growing and shrinking.
+            animationSpec = tween(
+                durationMillis = if (playerOpen) 460 else 400,
+                easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+            )
         )
+    }
+    // Decode the cover at Now Playing size ahead of time (into the shared memory cache), so the flying art has its
+    // pixels on the very first frame of the opening animation.
+    val artPrewarmContext = LocalContext.current
+    LaunchedEffect(uiState.currentSong?.id, uiState.currentSong?.albumArtUri) {
+        val cur = uiState.currentSong ?: return@LaunchedEffect
+        if (cur.isRadioStream || cur.isFromVideo) return@LaunchedEffect
+        artPrewarmContext.imageLoader.enqueue(nowPlayingArtRequest(artPrewarmContext, cur.albumArtUri))
     }
     // True while open and until the closing animation has finished; flips only twice per open/close.
     val playerComposed by remember(playerOpen) { derivedStateOf { playerOpen || playerExpand.value > 0.001f } }
@@ -3508,17 +3518,20 @@ items(artistSongs, key = { it.id }) { song ->
                                             if (c.size.height > 0) miniBarGeometry.rect = c.boundsInRoot()
                                         }
                                 ) {
-                                    val isVisible = uiState.currentSong != null && !showFullPlayer
+                                    // The bar stays composed while Now Playing opens and closes (it used to be removed on open
+                                    // and slid / faded back in on close, out of step with the growing screen). Its own opacity
+                                    // follows the same 0..1 value as the screen (see below), so the two cross-fade exactly in
+                                    // step, in both directions. The slide-in is only for the bar's first appearance.
+                                    val isVisible = uiState.currentSong != null
+                                    val miniInteractive by rememberUpdatedState(!showFullPlayer)
 
-                                    // The Now Playing screen grows out of this bar, so the bar just stays put under it
-                                    // and cross-fades instead of sliding away on its own.
                                     androidx.compose.animation.AnimatedVisibility(
                                         visible = isVisible,
                                         enter = slideInVertically(
                                             initialOffsetY = { it / 3 },
                                             animationSpec = tween(320, easing = FastOutSlowInEasing)
                                         ) + fadeIn(tween(220, delayMillis = 90)),
-                                        exit = fadeOut(tween(150, delayMillis = 170)),
+                                        exit = fadeOut(tween(150)),
                                     ) {
                                         val currentSong = uiState.currentSong
                                         val isFromVideo = currentSong?.isFromVideo == true
@@ -3571,9 +3584,15 @@ items(artistSongs, key = { it.id }) { song ->
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(miniBarHeight)
+                                                // Cross-fade with the Now Playing screen (shadow included). Read in the layer
+                                                // block, so it costs no recomposition.
+                                                .graphicsLayer {
+                                                    alpha = 1f - nowPlayingStep(0f, 0.5f, playerExpand.value)
+                                                }
                                                 .shadow(16.dp, miniShape)
                                                 .clip(miniShape)
                                                 .combinedClickable(
+                                                    enabled = miniInteractive,
                                                     onClick = { 
                                                         if (isFromVideo) {
                                                             viewModel.resumeBackgroundVideo()
@@ -3632,8 +3651,10 @@ items(artistSongs, key = { it.id }) { song ->
                                                     detectHorizontalDragGestures(
                                                         onDragStart = { totalX = 0f },
                                                         onDragEnd = {
-                                                            if (totalX > 50) miniPrevState()
-                                                            else if (totalX < -50) miniNextState()
+                                                            if (miniInteractive) {
+                                                                if (totalX > 50) miniPrevState()
+                                                                else if (totalX < -50) miniNextState()
+                                                            }
                                                         },
                                                         onHorizontalDrag = { change, dragAmount ->
                                                             change.consume()
@@ -3774,8 +3795,19 @@ items(artistSongs, key = { it.id }) { song ->
                                                     .padding(horizontal = if (miniPill) 14.dp else 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
+                                                val miniArtCorner = if (miniPill) miniAppearance.miniPlayerArtCornerRadius.coerceIn(0f, 40f).dp else 8.dp
+                                                miniBarGeometry.artCornerPx = with(LocalDensity.current) { miniArtCorner.toPx() }
                                                 Surface(
-                                                    modifier = Modifier.size(if (miniPill) miniBarHeight - 20.dp else 44.dp),
+                                                    modifier = Modifier
+                                                        .size(if (miniPill) miniBarHeight - 20.dp else 44.dp)
+                                                        .onGloballyPositioned { c ->
+                                                            miniBarGeometry.barArt =
+                                                                if (miniIsRadio || isFromVideo || !c.isAttached) null else c.boundsInRoot()
+                                                        }
+                                                        // Hidden while its flying copy travels to the Now Playing cover.
+                                                        .graphicsLayer {
+                                                            alpha = if (miniBarGeometry.artFlying(playerExpand.value)) 0f else 1f
+                                                        },
                                                     shape = RoundedCornerShape(if (miniPill) miniAppearance.miniPlayerArtCornerRadius.coerceIn(0f, 40f).dp else 8.dp),
                                                     color = Color.White.copy(0.05f)
                                                 ) {
@@ -4596,19 +4628,17 @@ items(artistSongs, key = { it.id }) { song ->
                     clipPath(clip) { this@drawWithContent.drawContent() }
                 }
         ) {
-        // The screen itself fades in as the rectangle grows (so the bar shows through at first), rises a little and
-        // settles from a slight scale-down. Reversed on close.
+        // The screen's content fades in as the rectangle grows (so the bar shows through at first). Reversed on close.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = playerExpand.value.coerceIn(0f, 1f)
-                    alpha = ((p - 0.08f) / 0.40f).coerceIn(0f, 1f)
-                    val s = 0.94f + 0.06f * p
-                    scaleX = s
-                    scaleY = s
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                    translationY = (1f - p) * 24.dp.toPx()
+                    // Mirror of the bar's fade (1 - step(0, .5)): both are half visible around p = 0.3, so the bar's
+                    // contents dissolve into the screen's while the rectangle is still growing.
+                    alpha = nowPlayingStep(0.12f, 0.62f, p)
+                    // No scale / lift here any more: the cover flies from the bar on its own (below), and it needs the
+                    // screen to stay at its real position to know where to land.
                 }
         ) {
             com.beatraxus.app.ui.utils.ProvideLiveAudioLevel(viewModel, uiState.isPlaying) {
@@ -4670,6 +4700,8 @@ items(artistSongs, key = { it.id }) { song ->
                     onNavigateToInspector = { songId ->
                         onNavigateToInspector(songId)
                     },
+                    onArtBounds = { miniBarGeometry.playerArt = it },
+                    artHidden = { miniBarGeometry.artFlying(playerExpand.value) },
                     onSetShowSongInfoConsumed = { viewModel.setShowSongInfo(false) },
                     onClearPendingInspectorReturn = { viewModel.setPendingInspectorReturn(null) },
                     onToggleLyrics = { viewModel.toggleLyrics() },
@@ -4710,6 +4742,54 @@ items(artistSongs, key = { it.id }) { song ->
                 )
             }
         } // end content graphicsLayer Box
+
+        // Shared album art: one copy of the cover travels from the bar's thumbnail to the Now Playing cover (and back on
+        // close), driven by the same 0..1 value as the screen. Both real covers are hidden while it flies, so it is one
+        // continuous object. It is laid out once at the cover's final size and only scaled / moved / re-rounded in the
+        // layer, so it costs no recomposition or relayout per frame.
+        val flyingSong = uiState.currentSong
+        if (flyingSong != null && !flyingSong.isRadioStream && !flyingSong.isFromVideo) {
+            val flyContext = LocalContext.current
+            val flyModel = remember(flyingSong.id, flyingSong.albumArtUri) { nowPlayingArtRequest(flyContext, flyingSong.albumArtUri) }
+            DisposableEffect(Unit) { onDispose { miniBarGeometry.artReady = false } }
+            AsyncImage(
+                model = flyModel,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onSuccess = { miniBarGeometry.artReady = true },
+                onError = { miniBarGeometry.artReady = true },
+                modifier = Modifier
+                    .layout { measurable, _ ->
+                        val r = miniBarGeometry.playerArt
+                        val w = r?.width?.let { kotlin.math.round(it).toInt() } ?: 0
+                        val h = r?.height?.let { kotlin.math.round(it).toInt() } ?: 0
+                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                        layout(w, h) { placeable.place(0, 0) }
+                    }
+                    .graphicsLayer {
+                        val bar = miniBarGeometry.barArt
+                        val fin = miniBarGeometry.playerArt
+                        val p = playerExpand.value.coerceIn(0f, 1f)
+                        if (bar == null || fin == null || fin.width <= 0f || !miniBarGeometry.artFlying(p)) {
+                            alpha = 0f
+                            return@graphicsLayer
+                        }
+                        val o = miniBarGeometry.wrapperOrigin
+                        val left = bar.left + (fin.left - bar.left) * p - o.x
+                        val top = bar.top + (fin.top - bar.top) * p - o.y
+                        val width = bar.width + (fin.width - bar.width) * p
+                        val sc = width / fin.width
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                        translationX = left
+                        translationY = top
+                        scaleX = sc
+                        scaleY = sc
+                        val corner = miniBarGeometry.artCornerPx + (28.dp.toPx() - miniBarGeometry.artCornerPx) * p
+                        shape = RoundedCornerShape(corner / sc)
+                        clip = true
+                    }
+            )
+        }
         } // end clip Box
         } // end if (playerComposed)
 
@@ -6801,7 +6881,37 @@ fun SortDropdown(
 
 
 /** Where the mini player sits on screen, so Now Playing can open from / close into it. Plain fields, not state. */
+/** The cover as the Now Playing screen requests it (same size, so both share one memory-cache entry). */
+private fun nowPlayingArtRequest(context: android.content.Context, uri: android.net.Uri?): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(uri)
+        .diskCachePolicy(CachePolicy.ENABLED)
+        .memoryCachePolicy(CachePolicy.ENABLED)
+        .size(600, 600)
+        .precision(Precision.INEXACT)
+        .crossfade(false)
+        .error(ImageUtils.getDefaultAlbumArtRes())
+        .fallback(ImageUtils.getDefaultAlbumArtRes())
+        .build()
+
+/** Smoothstep used by the mini bar <-> Now Playing cross-fade. */
+private fun nowPlayingStep(edge0: Float, edge1: Float, x: Float): Float {
+    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
 private class MiniBarGeometry {
+    // Shared album art (bar thumbnail <-> Now Playing cover). barArt / artCornerPx are plain fields written on layout;
+    // playerArt / artReady are state because the flying copy of the art reads them while drawing.
+    var barArt: Rect? = null
+    var artCornerPx: Float = 0f
+    var playerArt: Rect? by mutableStateOf(null)
+    var artReady: Boolean by mutableStateOf(false)
+
+    /** True while the flying copy of the art is shown (and the two real covers are hidden). */
+    fun artFlying(p: Float): Boolean =
+        artReady && barArt != null && playerArt != null && p > 0.001f && p < 0.999f
+
     var rect: Rect? = null
     var cornerPx: Float = 0f
     var wrapperOrigin: Offset = Offset.Zero
