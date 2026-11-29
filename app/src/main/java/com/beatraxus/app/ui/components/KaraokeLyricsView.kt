@@ -138,7 +138,9 @@ fun KaraokeLyricsView(
     /** When set, TRANSLATE asks the host screen to show the popup (so the screen behind blurs like Sources). */
     onShowTranslate: (() -> Unit)? = null,
     onShowAllLyrics: (() -> Unit)? = null,
-    accentColor: Color = Color.White
+    accentColor: Color = Color.White,
+    /** Identifies the playing song. When it changes the lyrics jump back to the top (see below). */
+    songKey: Any? = null
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -171,6 +173,14 @@ fun KaraokeLyricsView(
                 showSyncControls = false
             }
         }
+    }
+
+    // A new song always starts at the top. The scroll position belongs to this view, which stays on screen across
+    // songs, so without this the next song's lyrics opened on the last line of the previous one and only moved once
+    // its first line played. Auto-follow is switched back on too, in case the user had scrolled away on the last song.
+    LaunchedEffect(songKey) {
+        autoScrollEnabled = true
+        listState.scrollToItem(0)
     }
 
     LaunchedEffect(currentIndex, autoScrollEnabled, containerHeight, isPlainLyrics) {
