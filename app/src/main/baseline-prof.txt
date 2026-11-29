@@ -30,3 +30,30 @@ Lcom/beatraxus/app/util/**;
 HSPLcom/beatraxus/app/util/**;->**(**)**
 Lcom/beatraxus/app/MainActivityKt;
 HSPLcom/beatraxus/app/MainActivityKt;->**(**)**
+
+# --- Rest of the app -------------------------------------------------------------------------------------------------------
+# The first launch after an install runs everything the user touches uncompiled. The rules above cover the UI; these cover the
+# audio engine, the playback service, the library sources, add-ons, subtitles, the video player pieces, cast and widgets, so
+# those screens do not stutter the first time they open either.
+Lcom/beatraxus/app/service/**;
+HSPLcom/beatraxus/app/service/**;->**(**)**
+Lcom/beatraxus/app/engine/**;
+HSPLcom/beatraxus/app/engine/**;->**(**)**
+Lcom/beatraxus/app/features/**;
+HSPLcom/beatraxus/app/features/**;->**(**)**
+Lcom/beatraxus/app/drive/**;
+HSPLcom/beatraxus/app/drive/**;->**(**)**
+Lcom/beatraxus/app/addons/**;
+HSPLcom/beatraxus/app/addons/**;->**(**)**
+Lcom/beatraxus/app/subtitles/**;
+HSPLcom/beatraxus/app/subtitles/**;->**(**)**
+Lcom/beatraxus/app/colorgrade/**;
+HSPLcom/beatraxus/app/colorgrade/**;->**(**)**
+Lcom/beatraxus/app/cast/**;
+HSPLcom/beatraxus/app/cast/**;->**(**)**
+Lcom/beatraxus/app/livetv/**;
+HSPLcom/beatraxus/app/livetv/**;->**(**)**
+Lcom/beatraxus/app/podcast/**;
+HSPLcom/beatraxus/app/podcast/**;->**(**)**
+Lcom/beatraxus/app/widget/**;
+HSPLcom/beatraxus/app/widget/**;->**(**)**

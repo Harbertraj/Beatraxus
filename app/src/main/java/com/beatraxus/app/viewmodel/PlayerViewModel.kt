@@ -927,7 +927,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 folders.associateWith { folder ->
                     songs.count { it.source == SongSource.LOCAL && it.folder.startsWith(folder) }
                 }
-            }.collect { stats ->
+            }.flowOn(Dispatchers.Default).collect { stats ->
                 _uiState.update { it.copy(musicFolderStats = stats) }
             }
         }
@@ -938,7 +938,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 folders.associate { folder ->
                     folder.path to vids.count { it.folderPath.startsWith(folder.path) }
                 }
-            }.collect { stats ->
+            }.flowOn(Dispatchers.Default).collect { stats ->
                 _uiState.update { it.copy(videoFolderStats = stats) }
             }
         }
