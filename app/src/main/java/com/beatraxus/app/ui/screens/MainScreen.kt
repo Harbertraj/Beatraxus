@@ -86,6 +86,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
@@ -550,6 +553,25 @@ fun MainScreen(
     }
 
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
+
+    // Mini player <-> Now Playing transition. One 0..1 value drives everything: the Now Playing screen grows out of
+    // the mini player's own rectangle (position, size and corner radius) and shrinks back into it on close. It is
+    // only read while drawing, so the animation never recomposes this screen.
+    val miniBarGeometry = remember { MiniBarGeometry() }
+    val playerOpen = showFullPlayer && uiState.currentSong != null
+    val playerExpand = remember { Animatable(if (playerOpen) 1f else 0f) }
+    LaunchedEffect(playerOpen) {
+        playerExpand.animateTo(
+            targetValue = if (playerOpen) 1f else 0f,
+            animationSpec = if (playerOpen) {
+                tween(durationMillis = 480, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
+            } else {
+                tween(durationMillis = 380, easing = FastOutSlowInEasing)
+            }
+        )
+    }
+    // True while open and until the closing animation has finished; flips only twice per open/close.
+    val playerComposed by remember(playerOpen) { derivedStateOf { playerOpen || playerExpand.value > 0.001f } }
 
     // Sink UI state from ViewModel
     LaunchedEffect(uiState.showFullPlayer) {
@@ -3480,13 +3502,23 @@ items(artistSongs, key = { it.id }) { song ->
                                         .zIndex(20f)
                                         .padding(bottom = paddingValues.calculateBottomPadding() + (if ((isMinimalLayout || (isMinimalVideo && uiState.currentView in minimalVideoNavViews)) && !uiState.isSearchActive) 78.dp else 12.dp))
                                         .padding(horizontal = 12.dp)
+                                        // The settled rectangle of the bar (after padding, outside the slide), kept for the
+                                        // Now Playing open / close transition. Ignored while the bar is hidden (height 0).
+                                        .onGloballyPositioned { c ->
+                                            if (c.size.height > 0) miniBarGeometry.rect = c.boundsInRoot()
+                                        }
                                 ) {
                                     val isVisible = uiState.currentSong != null && !showFullPlayer
 
+                                    // The Now Playing screen grows out of this bar, so the bar just stays put under it
+                                    // and cross-fades instead of sliding away on its own.
                                     androidx.compose.animation.AnimatedVisibility(
                                         visible = isVisible,
-                                        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                                        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                                        enter = slideInVertically(
+                                            initialOffsetY = { it / 3 },
+                                            animationSpec = tween(320, easing = FastOutSlowInEasing)
+                                        ) + fadeIn(tween(220, delayMillis = 90)),
+                                        exit = fadeOut(tween(150, delayMillis = 170)),
                                     ) {
                                         val currentSong = uiState.currentSong
                                         val isFromVideo = currentSong?.isFromVideo == true
@@ -3507,10 +3539,12 @@ items(artistSongs, key = { it.id }) { song ->
                                         // Play icon is always larger than the Next icon.
                                         val pillPlayIconSize = pillPlayButtonSize * 0.80f
                                         val pillNextIconSize = maxOf(pillPlayIconSize * 0.75f, 20.dp)
-                                        val miniShape = RoundedCornerShape(
-                                            if (miniPill) miniAppearance.miniPlayerCornerRadius.coerceIn(8f, miniAppearance.miniPlayerHeight.coerceIn(56f, 120f) / 2f).dp
-                                            else 20.dp
-                                        )
+                                        val miniCornerDp =
+                                            if (miniPill) miniAppearance.miniPlayerCornerRadius.coerceIn(8f, miniAppearance.miniPlayerHeight.coerceIn(56f, 120f) / 2f)
+                                            else 20f
+                                        val miniShape = RoundedCornerShape(miniCornerDp.dp)
+                                        // Corner radius for the Now Playing transition (plain field, no recomposition).
+                                        miniBarGeometry.cornerPx = miniCornerDp * LocalDensity.current.density
                                         val miniAccent = if (miniPill && miniAppearance.miniPlayerTintFromArt)
                                             androidx.compose.ui.graphics.lerp(currentDominantColor, Color.White, 0.55f)
                                         else Color.White.copy(0.7f)
@@ -4513,17 +4547,69 @@ items(artistSongs, key = { it.id }) { song ->
             }
         }
 
-        AnimatedVisibility(
-            visible = showFullPlayer && uiState.currentSong != null,
-            modifier = Modifier.fillMaxSize().zIndex(100f),
-            enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn(tween(400)),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeOut(tween(400))
+        if (playerComposed) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(100f)
+                .onGloballyPositioned { miniBarGeometry.wrapperOrigin = it.positionInRoot() }
+                // Reveal: the screen is clipped to a rounded rectangle that starts as the mini player's exact bounds
+                // and grows to full screen (and the reverse on close). Progress is read here, in the draw phase.
+                .drawWithContent {
+                    val p = playerExpand.value.coerceIn(0f, 1f)
+                    if (p >= 0.999f) {
+                        drawContent()
+                        return@drawWithContent
+                    }
+                    val bar = miniBarGeometry.rect
+                    val o = miniBarGeometry.wrapperOrigin
+                    val margin = 12.dp.toPx()
+                    val barL: Float
+                    val barT: Float
+                    val barR: Float
+                    val barB: Float
+                    if (bar != null) {
+                        barL = bar.left - o.x
+                        barT = bar.top - o.y
+                        barR = bar.right - o.x
+                        barB = bar.bottom - o.y
+                    } else {
+                        // No bar measured yet: assume a bottom pill.
+                        barL = margin
+                        barR = size.width - margin
+                        barB = size.height - margin - 24.dp.toPx()
+                        barT = barB - 64.dp.toPx()
+                    }
+                    val l = barL * (1f - p)
+                    val t = barT * (1f - p)
+                    val r = barR + (size.width - barR) * p
+                    val b = barB + (size.height - barB) * p
+                    val corner = miniBarGeometry.cornerPx * (1f - p)
+                    val clip = androidx.compose.ui.graphics.Path().apply {
+                        addRoundRect(
+                            androidx.compose.ui.geometry.RoundRect(
+                                l, t, r, b,
+                                androidx.compose.ui.geometry.CornerRadius(corner, corner)
+                            )
+                        )
+                    }
+                    clipPath(clip) { this@drawWithContent.drawContent() }
+                }
+        ) {
+        // The screen itself fades in as the rectangle grows (so the bar shows through at first), rises a little and
+        // settles from a slight scale-down. Reversed on close.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = playerExpand.value.coerceIn(0f, 1f)
+                    alpha = ((p - 0.08f) / 0.40f).coerceIn(0f, 1f)
+                    val s = 0.94f + 0.06f * p
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                    translationY = (1f - p) * 24.dp.toPx()
+                }
         ) {
             com.beatraxus.app.ui.utils.ProvideLiveAudioLevel(viewModel, uiState.isPlaying) {
                 // Live radio gets its own Now Playing screen; the song screen below is used for
@@ -4623,7 +4709,9 @@ items(artistSongs, key = { it.id }) { song ->
                     }
                 )
             }
-        }
+        } // end content graphicsLayer Box
+        } // end clip Box
+        } // end if (playerComposed)
 
         AnimatedVisibility(
             visible = showPipelineOverlay && !uiState.showQueue && !showFullPlayer, // NowPlayingScreen shows its own sheet
@@ -6712,6 +6800,13 @@ fun SortDropdown(
 }
 
 
+/** Where the mini player sits on screen, so Now Playing can open from / close into it. Plain fields, not state. */
+private class MiniBarGeometry {
+    var rect: Rect? = null
+    var cornerPx: Float = 0f
+    var wrapperOrigin: Offset = Offset.Zero
+}
+
 data class DrawerMenuItem(
     val label: String,
     val view: LibraryView,
@@ -7059,19 +7154,12 @@ fun SlideDrawerMenu(
                                 )
                             }
                             Spacer(Modifier.width(10.dp))
-                            // Long labels (e.g. "Smart Playlists") shrink to fit on one line instead of being cut off.
-                            var labelSize by remember(item.label) { mutableStateOf(15f) }
-                            Text(
-                                item.label,
+                            // Same size for every label; a long one ("Smart Playlists") stacks as "Smart" / "Playlists".
+                            com.beatraxus.app.ui.components.DrawerItemLabel(
+                                label = item.label,
                                 color = if (isSelected) themeTextOr(Color.White) else themeTextOr(Color.White).copy(0.72f),
-                                fontSize = labelSize.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                onTextLayout = { r ->
-                                    if (r.didOverflowWidth && labelSize > 10f) labelSize -= 0.5f
-                                },
-                                modifier = Modifier.weight(1f),
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }

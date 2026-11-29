@@ -1092,16 +1092,12 @@ private fun DrawerRow(
     ) {
         Icon(icon, null, tint = if (selected) Color.White else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))
-        // One line, shrinking a little if a long name still does not fit the narrow drawer.
-        var size by remember(label) { mutableStateOf(15f) }
-        Text(
-            label,
+        // Same size for every label; a long one ("Smart Playlists") stacks as "Smart" / "Playlists".
+        com.beatraxus.app.ui.components.DrawerItemLabel(
+            label = label,
             color = if (selected) Color.White else Color.White.copy(alpha = 0.9f),
-            fontSize = size.sp,
-            maxLines = 1,
-            softWrap = false,
-            onTextLayout = { r -> if (r.didOverflowWidth && size > 10f) size -= 0.5f },
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
         )
     }
 }
