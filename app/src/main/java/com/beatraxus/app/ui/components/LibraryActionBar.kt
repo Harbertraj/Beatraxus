@@ -269,13 +269,14 @@ fun LibraryActionStrip(
     actions: List<StripAction>,
     modifier: Modifier = Modifier,
     showShuffle: Boolean = false,
-    onShuffle: () -> Unit = {}
+    onShuffle: () -> Unit = {},
+    stripHeight: Dp = 46.dp
 ) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(stripHeight)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -380,21 +381,33 @@ private fun StripSegment(action: StripAction, modifier: Modifier = Modifier) {
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.graphicsLayer { scaleX = press; scaleY = press }
+            verticalArrangement = Arrangement.Center,
+            // keep icon + label clear of the 3dp underline stripe at the bottom
+            modifier = Modifier
+                .graphicsLayer { scaleX = press; scaleY = press }
+                .padding(bottom = if (action.label != null) 3.dp else 0.dp)
         ) {
             Icon(
                 imageVector = action.icon,
                 contentDescription = action.contentDescription,
                 tint = lerp(Color.White.copy(alpha = 0.85f), action.accent, sel),
-                modifier = Modifier.size(21.dp)
+                modifier = Modifier.size(if (action.label != null) 22.dp else 21.dp)
             )
             if (action.label != null) {
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = action.label,
                     color = lerp(Color.White.copy(alpha = 0.55f), action.accent, sel),
-                    fontSize = 8.sp,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = androidx.compose.ui.text.TextStyle(
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                    )
                 )
             }
         }
@@ -435,7 +448,7 @@ fun MultiSelectActionBar(
         if (showHide) add(StripAction(Icons.Rounded.VisibilityOff, "Hide", Color(0xFFBF5AF2), label = "HIDE") { onHide() })
         add(StripAction(Icons.Rounded.Share, "Share", AccentBlue, label = "SHARE") { onShare() })
     }
-    LibraryActionStrip(actions = actions, modifier = modifier.padding(vertical = 2.dp))
+    LibraryActionStrip(actions = actions, modifier = modifier.padding(vertical = 2.dp), stripHeight = 58.dp)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1255,14 +1255,14 @@ fun MainScreen(
                                     modifier = Modifier
                                         .align(Alignment.CenterStart)
                                         .size(42.dp)
-                                        .background(Color.White.copy(0.08f), CircleShape)
-                                        .border(1.dp, Color.White.copy(0.1f), CircleShape)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(0.08f))
+                                        .border(0.5.dp, Color.White.copy(0.18f), CircleShape)
                                 ) {
                                     Icon(
                                         imageVector = if (showDrawer) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.Menu,
                                         contentDescription = null,
-                                        tint = Color.White.copy(0.9f),
-                                        modifier = Modifier.size(24.dp)
+                                        tint = Color.White
                                     )
                                 }
 
@@ -1274,9 +1274,14 @@ fun MainScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 64.dp, end = if (isTitleTouchingSettings) 12.dp else 64.dp)
+                                        .padding(
+                                            start = if (uiState.currentView == LibraryView.HOME) 64.dp else 56.dp,
+                                            end = if (uiState.currentView == LibraryView.HOME) {
+                                                if (isTitleTouchingSettings) 12.dp else 64.dp
+                                            } else 56.dp
+                                        )
                                         .animateContentSize(),
-                                    contentAlignment = Alignment.Center
+                                    contentAlignment = if (uiState.currentView == LibraryView.HOME) Alignment.Center else Alignment.CenterStart
                                 ) {
                                     val isHome = uiState.currentView == LibraryView.HOME
 
@@ -1284,23 +1289,7 @@ fun MainScreen(
                                         modifier = Modifier
                                             .animateContentSize()
                                             .onGloballyPositioned { titleWidth = it.size.width.toFloat() }
-                                            .clip(RoundedCornerShape(if (isDetailView) 28.dp else 16.dp))
-                                            .background(
-                                                if (isDetailView) viewAccentColor.copy(alpha = 0.15f)
-                                                else Color.Transparent
-                                            )
-                                            .then(
-                                                if (isDetailView) Modifier.border(
-                                                    width = 1.dp,
-                                                    brush = Brush.linearGradient(
-                                                        colors = listOf(
-                                                            viewAccentColor.copy(alpha = 0.5f),
-                                                            viewAccentColor.copy(alpha = 0.1f)
-                                                        )
-                                                    ),
-                                                    shape = RoundedCornerShape(28.dp)
-                                                ) else Modifier
-                                            )
+                                            .clip(RoundedCornerShape(16.dp))
                                             .clickable { showDrawer = true }
                                     ) {
                                         if (isHome) {
@@ -1402,55 +1391,48 @@ fun MainScreen(
                                                 )
                                             }
                                         } else {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                            Column(
+                                                modifier = Modifier.padding(vertical = 2.dp),
+                                                horizontalAlignment = Alignment.Start
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(26.dp)
-                                                        .background(
-                                                            if (isDetailView) viewAccentColor.copy(alpha = 0.15f)
-                                                            else Color.Transparent,
-                                                            CircleShape
-                                                        ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        titleIcon,
-                                                        null,
-                                                        tint = viewAccentColor,
-                                                        modifier = Modifier.size(if (isDetailView) 16.dp else 20.dp)
+                                                // Same look as the Inspect screen header: small accent kicker above a bold title
+                                                Text(
+                                                    text = when (uiState.currentView) {
+                                                        LibraryView.ALBUM_DETAIL -> "ALBUM"
+                                                        LibraryView.ARTIST_DETAIL -> "ARTIST"
+                                                        LibraryView.FOLDER_DETAIL, LibraryView.VIDEO_FOLDER_DETAIL -> "FOLDER"
+                                                        LibraryView.YEAR_DETAIL -> "YEAR"
+                                                        LibraryView.GENRE_DETAIL -> "GENRE"
+                                                        LibraryView.PLAYLIST_DETAIL -> "PLAYLIST"
+                                                        LibraryView.VIDEO_ALL, LibraryView.VIDEO_FOLDERS,
+                                                        LibraryView.VIDEO_RECENTLY_ADDED, LibraryView.VIDEO_RECENTLY_PLAYED,
+                                                        LibraryView.LIVE_TV -> "VIDEO"
+                                                        else -> "LIBRARY"
+                                                    },
+                                                    color = viewAccentColor,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    letterSpacing = 2.sp,
+                                                    maxLines = 1
+                                                )
+                                                com.beatraxus.app.ui.components.AutoFitText(
+                                                    text = if (isDetailView) titleText else titleText.uppercase(),
+                                                    fontWeight = FontWeight.Black,
+                                                    baseFontSize = 19.sp,
+                                                    minFontSize = 12.sp,
+                                                    color = Color.White
+                                                )
+                                                if ((uiState.isCloudScanning || uiState.isScanning) && uiState.scanProgress < 1f) {
+                                                    Spacer(Modifier.height(3.dp))
+                                                    LinearProgressIndicator(
+                                                        progress = { uiState.scanProgress },
+                                                        modifier = Modifier
+                                                            .width(60.dp)
+                                                            .height(2.dp)
+                                                            .clip(CircleShape),
+                                                        color = viewAccentColor,
+                                                        trackColor = viewAccentColor.copy(alpha = 0.2f),
                                                     )
-                                                }
-                                                Spacer(Modifier.width(if (isDetailView) 10.dp else 8.dp))
-                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    com.beatraxus.app.ui.components.AutoFitText(
-                                                        text = if (isDetailView) titleText else titleText.uppercase(),
-                                                        fontWeight = if (isDetailView) FontWeight.Bold else FontWeight.Black,
-                                                        baseFontSize = if (isDetailView) 17.sp else 20.sp,
-                                                        minFontSize = 11.sp,
-                                                        color = Color.White,
-                                                        letterSpacing = if (isDetailView) 0.sp else 1.5.sp,
-                                                        style = if (!isDetailView) androidx.compose.ui.text.TextStyle(
-                                                            shadow = Shadow(
-                                                                color = viewAccentColor.copy(alpha = 0.4f),
-                                                                offset = Offset(0f, 0f),
-                                                                blurRadius = 8f
-                                                            )
-                                                        ) else LocalTextStyle.current
-                                                    )
-                                                    if ((uiState.isCloudScanning || uiState.isScanning) && uiState.scanProgress < 1f) {
-                                                        LinearProgressIndicator(
-                                                            progress = { uiState.scanProgress },
-                                                            modifier = Modifier
-                                                                .width(60.dp)
-                                                                .height(2.dp)
-                                                                .clip(CircleShape),
-                                                            color = viewAccentColor,
-                                                            trackColor = viewAccentColor.copy(alpha = 0.2f),
-                                                        )
-                                                    }
                                                 }
                                             }
                                         }
@@ -1475,14 +1457,14 @@ fun MainScreen(
                                         },
                                         modifier = Modifier
                                             .size(42.dp)
-                                            .background(searchBgColor, CircleShape)
-                                            .border(1.dp, if (uiState.isSearchActive) AccentBlue.copy(0.4f) else Color.White.copy(0.1f), CircleShape)
+                                            .clip(CircleShape)
+                                            .background(searchBgColor)
+                                            .border(0.5.dp, if (uiState.isSearchActive) AccentBlue.copy(0.4f) else Color.White.copy(0.18f), CircleShape)
                                     ) {
                                         Icon(
                                             Icons.Rounded.Search,
                                             null,
-                                            tint = if (uiState.isSearchActive) AccentBlue else Color.White.copy(0.9f),
-                                            modifier = Modifier.size(24.dp)
+                                            tint = if (uiState.isSearchActive) AccentBlue else Color.White
                                         )
                                     }
                                 }
