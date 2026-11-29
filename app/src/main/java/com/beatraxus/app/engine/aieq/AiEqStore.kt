@@ -83,6 +83,7 @@ class AiEqStore private constructor(private val file: File) {
         put("gains", JSONArray().also { a -> p.gains.forEach { a.put(it.toDouble()) } })
         put("conf", p.confidence.toDouble()); put("src", p.source.name); put("ver", p.version); put("at", p.createdAt)
         put("bpm", p.bpm.toDouble()); put("key", p.key)
+        put("lufs", p.lufs.toDouble()); put("dr", p.dynamicRangeDb.toDouble()); put("lowbr", p.lowBitrate)
     }
 
     private fun fromJson(o: JSONObject): AiEqProfile? = try {
@@ -97,6 +98,9 @@ class AiEqStore private constructor(private val file: File) {
             source = runCatching { AiEqProfile.Source.valueOf(o.optString("src", "METADATA")) }.getOrDefault(AiEqProfile.Source.METADATA),
             bpm = o.optDouble("bpm", 0.0).toFloat(),
             key = o.optString("key", ""),
+            lufs = o.optDouble("lufs", 0.0).toFloat(),
+            dynamicRangeDb = o.optDouble("dr", 0.0).toFloat(),
+            lowBitrate = o.optBoolean("lowbr", false),
             version = o.optInt("ver", 0),
             createdAt = o.optLong("at", 0L)
         )

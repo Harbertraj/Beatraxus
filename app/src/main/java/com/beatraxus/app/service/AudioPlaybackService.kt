@@ -804,6 +804,11 @@ class AudioPlaybackService : Service() {
         engine.applyAiEq(profile)
     }
 
+    /** Re-applies the playing song's AI EQ after the output device (or its paired IEM) changed. */
+    fun refreshAiEqDevice() {
+        engine.refreshAiEqDevice()
+    }
+
     fun setOutputMode(mode: OutputMode) {
         if (_outputRouteStateFlow.value.selectedMode == mode) return
         audioOutput.setOutputMode(mode)

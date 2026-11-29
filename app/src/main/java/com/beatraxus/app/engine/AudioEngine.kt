@@ -931,6 +931,20 @@ class AudioEngine(
         }
     }
 
+    /** The output (or the IEM / headphone paired with it) changed: re-apply the AI EQ of the song that is playing. */
+    fun refreshAiEqDevice() {
+        engineScope.launch {
+            try {
+                val session = activeSession ?: return@launch
+                session.dspLock.writeLock().withLock {
+                    session.dspPipeline.refreshAiEqDevice()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "AI EQ device refresh failed", e)
+            }
+        }
+    }
+
     // Last values pushed to the output layer (null = never pushed, so the first call pushes all).
     private var pushedDvc: Triple<Boolean, String, Float>? = null
     private var pushedDither: Pair<Boolean, Int>? = null

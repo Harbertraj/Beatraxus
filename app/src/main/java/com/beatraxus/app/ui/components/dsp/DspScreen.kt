@@ -1243,6 +1243,7 @@ fun DspScreen(
             AiOptionsPopup(
                 uiState = uiState,
                 viewModel = viewModel,
+                onPickDevice = { showTransducerPicker = true },
                 onDismiss = { showAiPopup = false }
             )
         }
@@ -1658,15 +1659,21 @@ private fun TransducerRow(title: String, subtitle: String?, selected: Boolean, o
 private fun AiOptionsPopup(
     uiState: PlayerUiState,
     viewModel: PlayerViewModel,
+    onPickDevice: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val aiProfiles by viewModel.aiEqProfiles.collectAsStateWithLifecycle()
+    val aiDevice by viewModel.aiEqDevice.collectAsStateWithLifecycle()
     val config = uiState.dsp.config
     val enabled = config.aiEqEnabled
     val bypassed = config.bitPerfectEnabled
     val song = uiState.currentSong
     val profile = song?.id?.let { aiProfiles[it] }
     val predicting = enabled && song != null && profile == null
+    // The song's own EQ merged with the connected output's default EQ: what is really applied.
+    val blend = remember(profile, aiDevice, config.aiEqDeviceStrength) {
+        profile?.let { com.beatraxus.app.engine.aieq.AiEqBlendCache.get(it, aiDevice, config.aiEqDeviceStrength) }
+    }
 
     // The layout is identical whether AI EQ is on or off (only dimmed), so the sheet never changes size.
     val contentAlpha by animateFloatAsState(if (enabled) 1f else 0.4f, tween(250), label = "aiSheetAlpha")
@@ -1805,6 +1812,17 @@ private fun AiOptionsPopup(
                     }
                 }
 
+                // ── Tuned for this output ───────────────────────────────────────────────────────────
+                AiDevicePanel(
+                    uiState = uiState,
+                    device = aiDevice,
+                    strengthPercent = config.aiEqDeviceStrength,
+                    reasons = blend?.reasons.orEmpty(),
+                    hasSong = profile != null,
+                    onStrengthChange = { viewModel.setAiEqDeviceStrength(it) },
+                    onPickDevice = onPickDevice
+                )
+
                 // ── EQ curve for this song ──────────────────────────────────────────────────────────
                 Column(
                     modifier = Modifier
@@ -1818,7 +1836,7 @@ private fun AiOptionsPopup(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AiSheetLabel("EQ SET ON THIS SONG")
+                        AiSheetLabel("EQ ON THIS SONG + THIS OUTPUT")
                         Text(
                             when {
                                 profile == null -> dash
@@ -1833,7 +1851,7 @@ private fun AiOptionsPopup(
                         )
                     }
                     AiEqBandBars(
-                        gains = profile?.gains?.toList() ?: List(10) { 0f },
+                        gains = (blend?.gains ?: profile?.gains)?.toList() ?: List(10) { 0f },
                         active = enabled && !bypassed
                     )
                 }
@@ -1854,7 +1872,7 @@ private fun AiOptionsPopup(
                     Text("How it works", color = PremiumAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 }
                 Text(
-                    "The AI predicts a custom EQ for every song from its genre, mood, language, age and — for files on this device — the real spectrum, loudness and dynamics of the recording. It runs free, on your device. While AI EQ is on it is the only EQ that runs; turning the EQ off turns AI EQ off too.",
+                    "The AI predicts a custom EQ for every song from its genre, mood, language, age and — for files on this device — the real spectrum, loudness and dynamics of the recording. It then merges in the default EQ of the output you are listening on (speaker, the IEM behind your DAC, Bluetooth headphones), so the same song gets a different EQ on each. It runs free, on your device. While AI EQ is on it is the only EQ that runs; turning the EQ off turns AI EQ off too.",
                     color = Color.White.copy(0.6f),
                     fontSize = 9.5.sp,
                     lineHeight = 12.sp
@@ -1871,6 +1889,108 @@ private fun AiOptionsPopup(
             ) {
                 Text("RE-PREDICT ALL", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 1.sp)
             }
+        }
+    }
+}
+
+/**
+ * "Tuned for": which output the AI EQ is shaped for, where that output's default EQ came from, how much of it is
+ * merged in, and why this song's EQ looks the way it does on it.
+ */
+@Composable
+private fun AiDevicePanel(
+    uiState: PlayerUiState,
+    device: com.beatraxus.app.engine.aieq.AiEqDevice,
+    strengthPercent: Int,
+    reasons: List<String>,
+    hasSong: Boolean,
+    onStrengthChange: (Int) -> Unit,
+    onPickDevice: () -> Unit
+) {
+    val dsp = uiState.dsp
+    val canPair = dsp.outputAcceptsTransducer
+    val unpaired = canPair && dsp.activeTransducerName.isBlank()
+    var strength by remember(strengthPercent) { mutableStateOf(strengthPercent.toFloat()) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .dspPanel(12.dp)
+            .padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AiSheetLabel("TUNED FOR")
+            Text(
+                device.source.label.uppercase(),
+                color = if (device.corrects) PremiumAccent else Color.White.copy(0.45f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.5.sp
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    dsp.activeOutputDeviceLabel,
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    if (unpaired) "What is plugged into ${dsp.activeOutputRouteName}? Tell the AI EQ for a sharper match."
+                    else device.kind.label,
+                    color = Color.White.copy(0.5f), fontSize = 10.sp, lineHeight = 13.sp
+                )
+            }
+            if (canPair) {
+                Text(
+                    if (unpaired) "SET" else "CHANGE",
+                    color = PremiumAccent, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(PremiumAccent.copy(alpha = 0.12f))
+                        .clickable(onClick = onPickDevice)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        if (device.corrects) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("DEVICE EQ", color = Color.White.copy(0.55f), fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Slider(
+                    value = strength,
+                    onValueChange = {
+                        strength = it
+                        val pct = it.toInt()
+                        if (pct != strengthPercent) onStrengthChange(pct)
+                    },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.weight(1f).height(24.dp),
+                    colors = SliderDefaults.colors(
+                        thumbColor = PremiumAccent,
+                        activeTrackColor = PremiumAccent,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.12f)
+                    )
+                )
+                Text("${strength.toInt()}%", color = PremiumAccent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            }
+        }
+
+        if (hasSong && reasons.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                reasons.take(4).forEach { reason ->
+                    Text("\u2022  $reason", color = Color.White.copy(0.62f), fontSize = 10.sp, lineHeight = 13.sp)
+                }
+            }
+        } else if (!device.corrects) {
+            Text(
+                "No default EQ is known for this output, so each song keeps its own EQ.",
+                color = Color.White.copy(0.45f), fontSize = 10.sp, lineHeight = 13.sp
+            )
         }
     }
 }

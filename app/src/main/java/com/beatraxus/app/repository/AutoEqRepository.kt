@@ -3,6 +3,7 @@ package com.beatraxus.app.repository
 import android.content.Context
 import com.beatraxus.app.model.AutoEqProfile
 import com.beatraxus.app.model.AutoEqProfileSummary
+import com.beatraxus.app.model.EqBandType
 import com.beatraxus.app.model.ParametricEqBand
 import org.json.JSONArray
 import java.util.Locale
@@ -15,12 +16,12 @@ class AutoEqRepository(private val context: Context) {
     fun searchProfiles(query: String, limit: Int = 10000): List<AutoEqProfileSummary> {
         val normalized = query.trim().lowercase(Locale.US)
         if (normalized.isBlank()) return profiles.map {
-            AutoEqProfileSummary(it.name, it.relativePath, it.source, it.bands)
+            AutoEqProfileSummary(it.name, it.relativePath, it.source, it.bands, it.inEar)
         }.take(limit)
 
         return profiles
             .filter { it.name.lowercase(Locale.US).contains(normalized) }
-            .map { AutoEqProfileSummary(it.name, it.relativePath, it.source, it.bands) }
+            .map { AutoEqProfileSummary(it.name, it.relativePath, it.source, it.bands, it.inEar) }
             .take(limit)
     }
 
@@ -47,7 +48,13 @@ class AutoEqRepository(private val context: Context) {
                             enabled = true,
                             frequencyHz = band.optDouble("freq", 0.0).toFloat(),
                             gainDb = band.optDouble("gain", 0.0).toFloat(),
-                            q = band.optDouble("q", 1.0).toFloat()
+                            q = band.optDouble("q", 1.0).toFloat(),
+                            // Newer entries mark shelf filters ("LS" / "HS"); older ones are all peaking.
+                            type = when (band.optString("type")) {
+                                "LS" -> EqBandType.LOW_SHELF
+                                "HS" -> EqBandType.HIGH_SHELF
+                                else -> EqBandType.PEAKING
+                            }
                         )
                     }
                     result.add(
@@ -56,7 +63,8 @@ class AutoEqRepository(private val context: Context) {
                             source = "LOCAL",
                             relativePath = obj.optString("name", ""),
                             preampDb = obj.optDouble("preampDb", 0.0).toFloat(),
-                            bands = bands
+                            bands = bands,
+                            inEar = obj.optString("cat") == "in-ear"
                         )
                     )
                 } catch (e: Exception) {

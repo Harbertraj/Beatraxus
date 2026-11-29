@@ -81,7 +81,10 @@ class AiEqEngine(
             confidence = AiEqKnowledge.confidence(inferred, measured != null, music),
             source = if (measured != null) AiEqProfile.Source.AUDIO else AiEqProfile.Source.METADATA,
             bpm = tempo.bpm,
-            key = key?.label.orEmpty()
+            key = key?.label.orEmpty(),
+            lufs = measured?.lufs ?: 0f,
+            dynamicRangeDb = measured?.dynamicRangeDb ?: 0f,
+            lowBitrate = traits.lossy && traits.bitrateKbps in 1..160
         )
     }
 

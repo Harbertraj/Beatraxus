@@ -33,7 +33,9 @@ data class AutoEqProfileSummary(
     val name: String,
     val relativePath: String,
     val source: String = "",
-    val bands: List<ParametricEqBand> = emptyList()
+    val bands: List<ParametricEqBand> = emptyList(),
+    /** True for in-ear monitors (the bundled list marks them), so the AI EQ knows what kind of device it is. */
+    val inEar: Boolean = false
 )
 
 data class AutoEqProfile(
@@ -41,7 +43,8 @@ data class AutoEqProfile(
     val source: String = "",
     val relativePath: String,
     val preampDb: Float = 0f,
-    val bands: List<ParametricEqBand> = emptyList()
+    val bands: List<ParametricEqBand> = emptyList(),
+    val inEar: Boolean = false
 )
 
 data class SavedEqPreset(
@@ -219,6 +222,8 @@ data class DspConfig(
     val autoEqEnabled: Boolean = false,
     val autoEqProfile: AutoEqProfile? = null,
     val aiEqEnabled: Boolean = false, // New AI EQ
+    /** How much of the output device's default EQ is merged into each song's AI EQ, 0..100 (%). */
+    val aiEqDeviceStrength: Int = 100,
     val bassEnabled: Boolean = false,
     val bassDb: Float = 0f,
     val trebleEnabled: Boolean = false,

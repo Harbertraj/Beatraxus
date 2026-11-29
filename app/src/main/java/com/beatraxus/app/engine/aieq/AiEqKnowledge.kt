@@ -12,7 +12,7 @@ import kotlin.math.min
  */
 object AiEqKnowledge {
     /** Bump to make every cached profile get re-predicted. */
-    const val ENGINE_VERSION = 2
+    const val ENGINE_VERSION = 3
     const val BAND_COUNT = 10
     const val MAX_GAIN_DB = 4.5f
 

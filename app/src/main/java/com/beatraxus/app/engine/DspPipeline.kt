@@ -42,6 +42,8 @@ internal interface DspProcessor {
     fun updateConfig(config: DspConfig) {}
     fun updateOutputBitDepth(bitDepth: Int) {}
     fun updateAiEq(profile: AiEqProfile?) {}
+    /** The output device changed: re-apply the current AI EQ so its device correction follows. */
+    fun refreshAiEqDevice() {}
     fun flush() {}
     /** Called after a seek / pipeline swap so position-aware stages can realign to [positionMs]. */
     fun seekTo(positionMs: Long) {}
@@ -314,6 +316,10 @@ internal class AudioDspPipeline(
 
     fun updateAiEq(profile: AiEqProfile?) {
         processors.forEach { it.updateAiEq(profile) }
+    }
+
+    fun refreshAiEqDevice() {
+        processors.forEach { it.refreshAiEqDevice() }
     }
 
     fun flush() {
@@ -841,8 +847,16 @@ private class NativeDspProcessor(
         if (aiEnabled) {
             val target = aiProfile ?: currentAiEq
             val freqs = com.beatraxus.app.engine.aieq.AiEqKnowledge.BAND_FREQUENCIES
+            // The song's own curve merged with the connected output's default EQ (speaker, IEM behind a DAC,
+            // measured headphone...). Before the song's profile is ready the device correction alone applies.
+            val device = com.beatraxus.app.engine.aieq.AiEqDeviceHub.device
+            val blended = if (target != null) {
+                com.beatraxus.app.engine.aieq.AiEqBlendCache.get(target, device, config.aiEqDeviceStrength)
+            } else {
+                com.beatraxus.app.engine.aieq.AiEqBlend.blend(FloatArray(freqs.size), device, config.aiEqDeviceStrength)
+            }
             for (index in freqs.indices) {
-                dsp.setAiBand(index, freqs[index], target?.gains?.getOrNull(index) ?: 0f, 1.41f, 0)
+                dsp.setAiBand(index, freqs[index], blended.gains[index], 1.41f, 0)
             }
         }
 
@@ -941,6 +955,10 @@ private class NativeDspProcessor(
 
     override fun updateAiEq(profile: AiEqProfile?) {
         currentAiEq = profile
+        applyEqBands(currentConfig, native, currentAiEq)
+    }
+
+    override fun refreshAiEqDevice() {
         applyEqBands(currentConfig, native, currentAiEq)
     }
 

@@ -154,6 +154,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val musicRepository = MusicRepository(application)
     private val autoEqRepository = AutoEqRepository(application)
+    private val aiEqDeviceResolver = com.beatraxus.app.engine.aieq.AiEqDeviceResolver(autoEqRepository)
+    private val _aiEqDevice = MutableStateFlow(com.beatraxus.app.engine.aieq.AiEqDevice.NONE)
+
+    /** The output the AI EQ is tuned for right now (speaker, DAC + IEM, Bluetooth...) and its default EQ. */
+    val aiEqDevice: StateFlow<com.beatraxus.app.engine.aieq.AiEqDevice> = _aiEqDevice.asStateFlow()
     private val autoEqApiService = com.beatraxus.app.repository.AutoEqApiService(application)
     private val dspPreferences = DspPreferences(application)
     private val appearancePreferences = AppearancePreferences(application)
@@ -1154,6 +1159,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             combine(dspPreferences.deviceIdFlow, dspPreferences.transducerPairings) { _, _ -> Unit }
                 .collect { refreshOutputLabels() }
+        }
+
+        // AI EQ device correction: find the connected output's default EQ (the IEM / headphone paired with a DAC,
+        // a Bluetooth headset's own model, or a typical speaker curve) and merge it into every song's AI EQ.
+        viewModelScope.launch {
+            combine(
+                dspPreferences.deviceIdFlow,
+                dspPreferences.transducerPairings,
+                _uiState.map { s -> s.dsp.config.autoEqProfile.takeIf { s.dsp.config.autoEqEnabled } }.distinctUntilChanged()
+            ) { _, _, userProfile -> userProfile }
+                .collect { userProfile -> updateAiEqDevice(userProfile) }
         }
 
         // Per-device EQ: load the preset assigned to the output that just became active
@@ -4066,6 +4082,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         activeTransducerName = dspPreferences.getPairedTransducer(),
         outputAcceptsTransducer = dspPreferences.currentOutputAcceptsTransducer()
     )
+
+    private suspend fun updateAiEqDevice(userProfile: com.beatraxus.app.model.AutoEqProfile?) {
+        val device = try {
+            withContext(Dispatchers.Default) {
+                aiEqDeviceResolver.resolve(
+                    output = dspPreferences.currentOutputDevice(),
+                    deviceId = dspPreferences.getCurrentDeviceId(),
+                    routeName = dspPreferences.getCurrentRouteName(),
+                    pairedName = dspPreferences.getPairedTransducer(),
+                    userProfile = userProfile
+                )
+            }
+        } catch (e: Exception) {
+            Log.w("PlayerViewModel", "AI EQ device lookup failed, using no device correction", e)
+            com.beatraxus.app.engine.aieq.AiEqDevice.NONE
+        }
+        _aiEqDevice.value = device
+        // The pipeline reads the hub whenever it applies the AI EQ, so push the playing song's EQ again on a change.
+        if (com.beatraxus.app.engine.aieq.AiEqDeviceHub.update(device)) service?.refreshAiEqDevice()
+    }
+
+    /** How much of the output device's default EQ is merged into each song's AI EQ (0-100 %). */
+    fun setAiEqDeviceStrength(percent: Int) {
+        applyDspConfig { it.copy(aiEqDeviceStrength = percent.coerceIn(0, 100)) }
+    }
 
     private fun refreshOutputLabels() {
         _uiState.update { it.copy(dsp = it.dsp.withOutputLabels()) }
