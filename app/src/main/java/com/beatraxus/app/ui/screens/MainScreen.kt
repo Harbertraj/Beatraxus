@@ -322,6 +322,9 @@ enum class MainSheetType {
     SORT, CAST, CLOUD, DENSITY
 }
 
+/** The side menu has been pre-composed once in this process (see the warm-up in MainScreen). */
+private var drawerWarmedUp = false
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
@@ -766,6 +769,23 @@ fun MainScreen(
     // Booleans that flip only when the drawer starts or finishes moving (twice per open/close), so reading them in
     // composition costs two recompositions in total instead of one per frame.
     val drawerMenuVisible by remember { derivedStateOf { drawerProgressState.value > 0f || menuProgressState.value > 0.001f } }
+
+    // First-open hitch: the drawer is only composed while it is open, so the very first tap built the whole menu
+    // (16+ icons, gradients, blurs, infinite transitions) with cold, not-yet-compiled code WHILE the open animation was
+    // running. Build it once, off-screen, a moment after the first screen is up; from then on the first real open
+    // finds the classes loaded and the icon vectors cached. Once per process.
+    var drawerWarmup by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!drawerWarmedUp) {
+            delay(1500)
+            if (!drawerMenuVisible) {
+                drawerWarmup = true
+                delay(500) // a few frames: composition, measure and layout all run
+                drawerWarmup = false
+            }
+            drawerWarmedUp = true
+        }
+    }
     val drawerDeckVisible by remember {
         derivedStateOf { drawerProgressState.value > 0f || deckProgress1State.value > 0.001f || deckProgress2State.value > 0.001f }
     }
@@ -805,13 +825,15 @@ fun MainScreen(
         )
 
         // Slide drawer (Reveals the background behind it)
-        if (drawerMenuVisible) {
+        if (drawerMenuVisible || drawerWarmup) {
             Box(
                 Modifier
                     .width(180.dp)
                     .fillMaxHeight(1.0f)
                     .align(Alignment.TopStart)
                     .zIndex(10f)
+                    // Warm-up only: parked far off-screen so it is never drawn or touched.
+                    .offset { androidx.compose.ui.unit.IntOffset(if (drawerWarmup && !drawerMenuVisible) -100_000 else 0, 0) }
                     .graphicsLayer {
                         val open = drawerProgressState.value
                         translationX = -with(density) { 60.dp.toPx() } * (1f - open)
