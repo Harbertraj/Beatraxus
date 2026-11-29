@@ -1404,9 +1404,6 @@ fun MainScreen(
                                                         LibraryView.YEAR_DETAIL -> "YEAR"
                                                         LibraryView.GENRE_DETAIL -> "GENRE"
                                                         LibraryView.PLAYLIST_DETAIL -> "PLAYLIST"
-                                                        LibraryView.VIDEO_ALL, LibraryView.VIDEO_FOLDERS,
-                                                        LibraryView.VIDEO_RECENTLY_ADDED, LibraryView.VIDEO_RECENTLY_PLAYED,
-                                                        LibraryView.LIVE_TV -> "VIDEO"
                                                         else -> "LIBRARY"
                                                     },
                                                     color = viewAccentColor,
@@ -1418,20 +1415,41 @@ fun MainScreen(
                                                 com.beatraxus.app.ui.components.AutoFitText(
                                                     text = if (isDetailView) titleText else titleText.uppercase(),
                                                     fontWeight = FontWeight.Black,
-                                                    baseFontSize = 19.sp,
-                                                    minFontSize = 12.sp,
-                                                    color = Color.White
+                                                    baseFontSize = 27.sp,
+                                                    minFontSize = 14.sp,
+                                                    color = Color.White,
+                                                    letterSpacing = 1.sp,
+                                                    style = androidx.compose.ui.text.TextStyle(
+                                                        shadow = Shadow(
+                                                            color = viewAccentColor.copy(alpha = 0.55f),
+                                                            offset = Offset(0f, 0f),
+                                                            blurRadius = 18f
+                                                        )
+                                                    )
                                                 )
+                                                Spacer(Modifier.height(3.dp))
                                                 if ((uiState.isCloudScanning || uiState.isScanning) && uiState.scanProgress < 1f) {
-                                                    Spacer(Modifier.height(3.dp))
                                                     LinearProgressIndicator(
                                                         progress = { uiState.scanProgress },
                                                         modifier = Modifier
                                                             .width(60.dp)
-                                                            .height(2.dp)
+                                                            .height(3.dp)
                                                             .clip(CircleShape),
                                                         color = viewAccentColor,
                                                         trackColor = viewAccentColor.copy(alpha = 0.2f),
+                                                    )
+                                                } else {
+                                                    // Small accent underline that fades out, a signature touch under the title
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(60.dp)
+                                                            .height(3.dp)
+                                                            .background(
+                                                                Brush.horizontalGradient(
+                                                                    listOf(viewAccentColor, viewAccentColor.copy(alpha = 0f))
+                                                                ),
+                                                                CircleShape
+                                                            )
                                                     )
                                                 }
                                             }
