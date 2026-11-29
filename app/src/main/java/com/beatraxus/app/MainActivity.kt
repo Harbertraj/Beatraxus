@@ -113,6 +113,8 @@ class MainActivity : FragmentActivity() {
             localBinder?.getService()?.let { service ->
                 viewModel.attachService(service)
                 serviceBound = true
+                // AudioPlaybackService.onCreate (a big main-thread job) is done: the app-open animation may start.
+                AppOpenSplashState.serviceReady = true
             }
         }
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -251,7 +253,7 @@ class MainActivity : FragmentActivity() {
         // swipe because AudioPlaybackService has stopWithTask="false", so the process-wide flag
         // would still say "already shown". Reset it so the app-open screen plays again. Rotation /
         // config changes and process-death restores come with a non-null bundle and are left alone.
-        if (savedInstanceState == null) AppOpenSplashState.shown = false
+        if (savedInstanceState == null) AppOpenSplashState.reset()
         
         // See Logcat tag "SigningCert" — compare against Google Cloud Console. Runs on a background
         // thread: it is a PackageManager IPC plus hashing and must not delay the first frame.
@@ -441,6 +443,8 @@ class MainActivity : FragmentActivity() {
         if (bindRequested) return
         val intent = Intent(this, AudioPlaybackService::class.java)
         bindRequested = bindService(intent, serviceConnection, BIND_AUTO_CREATE)
+        // No service is going to answer: do not make the app-open animation wait for it.
+        if (!bindRequested) AppOpenSplashState.serviceReady = true
     }
 
     fun requestPermissions(onPermissionGranted: (() -> Unit)? = null) {
@@ -727,22 +731,33 @@ fun BeatraxusApp(
     }
 
     // The first frame must be cheap: the system splash (logo) stays up until it is drawn. Composing the
-    // whole main screen during the opening animation used to hold the logo for seconds and skip frames.
-    // Now the app-open screen animates cleanly on its own UI thread, and the main screen is composed
-    // right before the opening screen finishes.
+    // whole main screen is the biggest main-thread job of a cold start, so it must not happen while the
+    // app-open animation is moving. The animation eases to rest at its "calm point" and asks for the main UI
+    // (onReachedCalm below); the animation then waits, parked on a still frame, until the composition has been
+    // laid out and drawn (AppOpenSplashState.contentSettled) and only then fades out. Library loading, the audio
+    // service and everything else keep running in the background the whole time.
     // (First run and warm starts skip the animation, so they compose the content immediately.)
     val playAppOpen = remember { !AppOpenSplashState.shown && !uiState.isFirstRun }
     var contentReady by remember { mutableStateOf(!playAppOpen) }
     if (!contentReady) {
+        // Safety net: if the animation never reaches its calm point, still show the app.
         LaunchedEffect(Unit) {
-            androidx.compose.runtime.withFrameNanos { }   // first frame (app-open screen) is on screen
-            kotlinx.coroutines.delay(3200L)               // delay main UI composition until app-open animation is nearly complete
+            kotlinx.coroutines.delay(7000L)
             contentReady = true
         }
         LaunchedEffect(AppOpenSplashState.shown) {
             if (AppOpenSplashState.shown) {
                 contentReady = true
             }
+        }
+    }
+    if (contentReady) {
+        LaunchedEffect(Unit) {
+            // NavHost + MainScreen were composed in the frame that just ran. Let their first measure / layout /
+            // draw frames go by, then tell the app-open screen the heavy part is over.
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            AppOpenSplashState.contentSettled = true
         }
     }
 
@@ -1111,6 +1126,7 @@ fun BeatraxusApp(
             exit = fadeOut(tween(APP_OPEN_EXIT_FADE_MS))
         ) {
             AppOpenScreen(
+                onReachedCalm = { contentReady = true },
                 onFinished = {
                     AppOpenSplashState.shown = true
                     showAppOpen = false

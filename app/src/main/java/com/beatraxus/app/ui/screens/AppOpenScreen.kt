@@ -1,7 +1,6 @@
 package com.beatraxus.app.ui.screens
 
 import com.beatraxus.app.ui.theme.bgTone
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
@@ -41,10 +41,31 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** Process-wide flag: the app-open screen is shown once per cold start, never again until the process dies. */
+/**
+ * Process-wide start-up state shared by [MainActivity] (and the composition of the main UI) and the app-open screen.
+ *
+ * The app-open animation runs on the main thread, so it can only stay smooth if the heavy main-thread jobs of a cold
+ * start (creating AudioPlaybackService, composing the whole main screen) do NOT happen while it is moving. Nothing is
+ * skipped or cancelled: those jobs still run, they are just scheduled into moments where the animation is at rest.
+ */
 object AppOpenSplashState {
     @Volatile
     var shown: Boolean = false
+
+    /** AudioPlaybackService has been created and bound (its onCreate is a big main-thread job). */
+    @Volatile
+    var serviceReady: Boolean = false
+
+    /** The main UI has been composed, laid out and drawn behind the app-open screen. */
+    @Volatile
+    var contentSettled: Boolean = false
+
+    /** New cold start: forget what the previous activity of this process reported. */
+    fun reset() {
+        shown = false
+        serviceReady = false
+        contentSettled = false
+    }
 
     suspend fun awaitMainScreen(settleMs: Long = 5000L) {
         var waited = 0L
@@ -62,16 +83,28 @@ const val APP_OPEN_DURATION_MS = 4000
 /** Length of the closing fade-out played by the caller once [AppOpenScreen] reports it is finished. */
 const val APP_OPEN_EXIT_FADE_MS = 350
 
-// Timeline (ms from the first frame). Every animated value below is a pure function of this clock,
-// so nothing can pop or restart; the whole screen is one continuous 4s timeline.
+// Timeline (ms from the moment the animation starts). Every animated value below is a pure function of this clock,
+// so nothing can pop or restart; the whole screen is one continuous timeline.
 private const val ORBIT_START_MS = 500f   // the logo sits still for 0.5s, then the orbit begins
 private const val ORBIT_INTRO_MS = 800f   // glow + swell ease in over this long, so the start is soft
 private const val BEAT_MS = 1000f         // one swell + one new ring per beat
 private const val RING_LIFE_MS = 2400f    // each ring travels outward and fades over this long
-private const val RING_COUNT = 4          // rings spawned at 0.5s, 1.5s, 2.5s, 3.5s
+private const val RING_COUNT = 2          // rings spawned at 0.5s and 1.5s
 
-// Frames to let pass (logo held still) before the timeline starts, and the longest single step the
-// clock may take so a hitch never freezes the animation timeline.
+// The "calm point". All motion (rings, swell) eases to rest over CALM_EASE_MS and the clock parks at CALM_MS until the
+// main UI has been composed behind this screen (that composition is the biggest main-thread job of the whole start and
+// used to land in the middle of the moving rings). A pause while nothing moves cannot be seen as a stutter. After that
+// the clock runs on: a soft final bloom, then the caller's fade-out.
+private const val CALM_MS = 3000f
+private const val CALM_EASE_MS = 900f
+private const val CALM_HOLD_MAX_MS = 2500f   // never wait longer than this for the main UI
+
+// Before the animation starts, the logo holds still (identical to the system splash) while AudioPlaybackService is
+// created, which is also a big main-thread job. Never wait longer than this for it.
+private const val SERVICE_WAIT_MAX_MS = 1200f
+
+// Frames to let pass (logo held still) around those jobs, and the longest single step the clock may take so a hitch
+// never freezes the animation timeline.
 private const val STARTUP_SETTLE_FRAMES = 3
 private const val MAX_FRAME_STEP_MS = 200f
 
@@ -84,6 +117,9 @@ private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
     val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }
+
+/** 1 while the orbit is in full motion, easing to 0 over the [CALM_EASE_MS] before [CALM_MS]; 0 from then on. */
+private fun restEnvelope(timeMs: Float): Float = 1f - smoothstep(CALM_MS - CALM_EASE_MS, CALM_MS, timeMs)
 
 /** Fades a layer in and lifts it a few dp, starting at [startMs] on the screen clock. */
 private fun Modifier.revealAt(
@@ -111,36 +147,67 @@ private fun Modifier.revealAt(
  * once and never recomposed while animating, and brushes are created once instead of every frame.
  */
 @Composable
-fun AppOpenScreen(onFinished: () -> Unit) {
+fun AppOpenScreen(onReachedCalm: () -> Unit = {}, onFinished: () -> Unit) {
     val finished by rememberUpdatedState(onFinished)
+    val reachedCalm by rememberUpdatedState(onReachedCalm)
 
-    // Elapsed animation milliseconds. Frame-driven with a clamped step: if the main thread hitches
-    // (first composition of the main UI, library load, service start) the animation pauses for that
-    // moment and then carries on from the same place, instead of jumping ahead by the whole stall
-    // (which is what made the old wall-clock version look stuck and then skip).
-    val clock = remember { Animatable(0f) }
+    // Elapsed animation milliseconds. Frame-driven with a clamped step: if the main thread hitches the animation
+    // pauses for that moment and then carries on from the same place, instead of jumping ahead by the whole stall.
+    // A plain float state (no Animatable): it is only read inside draw / graphicsLayer blocks, and writing it every
+    // frame costs no coroutine hop or allocation.
+    val clock = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
-        // The first frames of the process include the heavy first composition of the main UI that
-        // sits underneath this screen. Let them go by while the logo holds still, so the timeline
-        // starts on a quiet main thread.
+        // 1) The first frames of the process include the first composition of this screen. Let them go by while the
+        //    logo holds still.
         repeat(STARTUP_SETTLE_FRAMES) { withFrameNanos { } }
 
+        // 2) AudioPlaybackService is created on the main thread right after the first frames (MainActivity). Wait,
+        //    still holding the logo, until it reports ready (or the wait runs out), so its onCreate cannot land inside
+        //    the moving part of the animation.
+        var waitedMs = 0f
+        var prevNanos = withFrameNanos { it }
+        while (!AppOpenSplashState.serviceReady && waitedMs < SERVICE_WAIT_MAX_MS) {
+            val n = withFrameNanos { it }
+            waitedMs += (n - prevNanos) / 1_000_000f
+            prevNanos = n
+        }
+        repeat(STARTUP_SETTLE_FRAMES) { withFrameNanos { } }
+
+        // 3) The animation itself.
         val handoffMs = (APP_OPEN_DURATION_MS - APP_OPEN_EXIT_FADE_MS).toFloat()
         var last = withFrameNanos { it }
         var handedOff = false
-        while (clock.value < APP_OPEN_DURATION_MS) {
+        var calmAsked = false
+        var calmReleased = false
+        var calmHeldMs = 0f
+        while (clock.floatValue < APP_OPEN_DURATION_MS) {
             val now = withFrameNanos { it }
-            val dtMs = ((now - last) / 1_000_000f).coerceIn(0f, MAX_FRAME_STEP_MS)
+            val realDtMs = (now - last) / 1_000_000f
             last = now
-            clock.snapTo((clock.value + dtMs).coerceAtMost(APP_OPEN_DURATION_MS.toFloat()))
-            if (!handedOff && clock.value >= handoffMs) {
+
+            if (!calmReleased && clock.floatValue >= CALM_MS) {
+                // Parked at rest: ask for the main UI once, then wait (in real time) until it has been composed and
+                // drawn. The animation shows a still frame meanwhile, so the work cannot make it stutter.
+                if (!calmAsked) {
+                    calmAsked = true
+                    reachedCalm()
+                }
+                calmHeldMs += realDtMs
+                if (AppOpenSplashState.contentSettled || calmHeldMs >= CALM_HOLD_MAX_MS) calmReleased = true
+                else continue
+            }
+
+            val dtMs = realDtMs.coerceIn(0f, MAX_FRAME_STEP_MS)
+            val cap = if (calmReleased) APP_OPEN_DURATION_MS.toFloat() else CALM_MS
+            clock.floatValue = (clock.floatValue + dtMs).coerceAtMost(cap)
+            if (!handedOff && clock.floatValue >= handoffMs) {
                 handedOff = true
                 // Hand over early enough that the caller's fade-out ends at the end of the timeline.
                 finished()
             }
         }
     }
-    val time: () -> Float = { clock.value }
+    val time: () -> Float = { clock.floatValue }
 
     Box(
         modifier = Modifier
@@ -174,17 +241,21 @@ fun AppOpenScreen(onFinished: () -> Unit) {
                     val ringStroke = Stroke(width = 1.5.dp.toPx())
 
                     onDrawBehind {
-                        val orbitT = time() - ORBIT_START_MS
+                        val t = time()
+                        val orbitT = t - ORBIT_START_MS
                         if (orbitT <= 0f) return@onDrawBehind // still holding: identical to the system splash
 
                         val intro = smoothstep(0f, ORBIT_INTRO_MS, orbitT)
-                        val beat = 0.5f - 0.5f * cos(2f * PI.toFloat() * orbitT / BEAT_MS)
+                        val rest = restEnvelope(t)
+                        val beat = (0.5f - 0.5f * cos(2f * PI.toFloat() * orbitT / BEAT_MS)) * rest
+                        // After the calm point the glow swells softly once, just before the fade-out.
+                        val bloom = smoothstep(CALM_MS, APP_OPEN_DURATION_MS - APP_OPEN_EXIT_FADE_MS.toFloat(), t)
 
                         drawCircle(
                             brush = glowBrush,
                             radius = glowRadius,
                             center = c,
-                            alpha = (0.14f + 0.12f * beat) * intro
+                            alpha = (0.14f + 0.12f * beat) * intro + 0.12f * bloom
                         )
 
                         for (n in 0 until RING_COUNT) {
@@ -194,7 +265,7 @@ fun AppOpenScreen(onFinished: () -> Unit) {
                             // Ease-out sine: moves steadily and settles gently, never "stalls".
                             val radius = base * (1.02f + 1.25f * sin(life * (PI.toFloat() / 2f)))
                             // Zero alpha at birth AND at death, so rings never pop in or out.
-                            val alpha = smoothstep(0f, 0.12f, life) * (1f - life).pow(1.6f) * 0.45f
+                            val alpha = smoothstep(0f, 0.12f, life) * (1f - life).pow(1.6f) * 0.45f * rest
                             // Slow turn of the colour sweep gives the rings their orbiting feel.
                             rotate(degrees = orbitT * 0.03f + n * 40f, pivot = c) {
                                 drawCircle(
@@ -221,7 +292,7 @@ fun AppOpenScreen(onFinished: () -> Unit) {
                     if (orbitT > 0f) {
                         val intro = smoothstep(0f, ORBIT_INTRO_MS, orbitT)
                         val beat = 0.5f - 0.5f * cos(2f * PI.toFloat() * orbitT / BEAT_MS)
-                        val s = 1f + 0.04f * beat * intro
+                        val s = 1f + 0.04f * beat * intro * restEnvelope(time())
                         scaleX = s
                         scaleY = s
                     }
