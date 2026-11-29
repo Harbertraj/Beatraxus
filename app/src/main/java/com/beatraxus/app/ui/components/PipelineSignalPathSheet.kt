@@ -381,6 +381,11 @@ fun buildPipelineStages(song: Song, uiState: PlayerUiState): PipelineResult {
             primary = if (deviceMaxInput.isNotBlank()) "$deviceName · Max $deviceMaxInput" else deviceName,
             details = buildList {
                 add("Device Name" to deviceName)
+                // Android only reports the DAC; the IEM / headphone on its jack is the one the user paired.
+                if (uiState.dsp.activeTransducerName.isNotBlank()) {
+                    add("DAC / Output" to uiState.dsp.activeOutputRouteName.ifBlank { uiState.outputDevice })
+                    add("Transducer" to uiState.dsp.activeTransducerName)
+                }
                 if (deviceMaxInput.isNotBlank()) {
                     add("Device Max Input" to deviceMaxInput)
                 }

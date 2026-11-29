@@ -1143,13 +1143,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             dspPreferences.dspConfig.collect { config ->
                 _uiState.update {
-                    it.copy(dsp = it.dsp.copy(
-                        config = config,
-                        activeOutputDeviceLabel = dspPreferences.getCurrentDeviceLabel()
-                    ))
+                    it.copy(dsp = it.dsp.copy(config = config).withOutputLabels())
                 }
                 service?.updateDspConfig(config)
             }
+        }
+
+        // Output name: the route (DAC, headset...) plus the IEM / headphone the user paired with it. Android only
+        // reports the DAC, so without the pairing a DAC + IEM would show the DAC name alone.
+        viewModelScope.launch {
+            combine(dspPreferences.deviceIdFlow, dspPreferences.transducerPairings) { _, _ -> Unit }
+                .collect { refreshOutputLabels() }
         }
 
         // Per-device EQ: load the preset assigned to the output that just became active
@@ -4054,6 +4058,37 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun getCurrentDeviceId(): String = dspPreferences.getCurrentDeviceId()
+
+    /** Fills in the output name fields: the route, the IEM / headphone paired with it, and the joined label. */
+    private fun com.beatraxus.app.model.DspUiState.withOutputLabels(): com.beatraxus.app.model.DspUiState = copy(
+        activeOutputDeviceLabel = dspPreferences.getCurrentDeviceLabel(),
+        activeOutputRouteName = dspPreferences.getCurrentRouteName(),
+        activeTransducerName = dspPreferences.getPairedTransducer(),
+        outputAcceptsTransducer = dspPreferences.currentOutputAcceptsTransducer()
+    )
+
+    private fun refreshOutputLabels() {
+        _uiState.update { it.copy(dsp = it.dsp.withOutputLabels()) }
+    }
+
+    /**
+     * Tells the app which IEM / headphone is plugged into the current output (Android only reports the DAC).
+     * A null or blank [name] clears it. Remembered per output, so it returns when the same DAC is plugged in again.
+     */
+    fun setPairedTransducer(name: String?) {
+        if (!dspPreferences.currentOutputAcceptsTransducer()) return
+        dspPreferences.setPairedTransducer(dspPreferences.getCurrentDeviceId(), name)
+        refreshOutputLabels()
+    }
+
+    /** IEM / headphone model names matching [query] from the bundled AutoEq database, best matches first. */
+    suspend fun searchTransducerNames(query: String, limit: Int = 40): List<String> =
+        withContext(Dispatchers.Default) {
+            val q = query.trim().lowercase(java.util.Locale.US)
+            val names = autoEqRepository.searchProfiles(q).map { it.name }.distinct()
+            if (q.isEmpty()) names.take(limit)
+            else names.sortedWith(compareBy<String> { !it.lowercase(java.util.Locale.US).startsWith(q) }.thenBy { it.length }).take(limit)
+        }
 
     fun setPlaybackSpeed(speed: Float) {
         applyDspConfig { it.copy(playbackSpeed = speed.coerceIn(com.beatraxus.app.model.PLAYBACK_SPEED_RANGE)) }

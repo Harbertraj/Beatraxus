@@ -493,6 +493,12 @@ data class DspUiState(
     val currentDitherType: String = "None",
     val currentEqMode: String = "IIR",
     val activeOutputDeviceLabel: String = "This Device",
+    /** The route on its own (speaker, DAC, Bluetooth headset) - [activeOutputDeviceLabel] without the paired IEM. */
+    val activeOutputRouteName: String = "This Device",
+    /** IEM / headphone the user paired with the current output (e.g. the one plugged into a DAC); "" when none. */
+    val activeTransducerName: String = "",
+    /** True when the current output can have an IEM / headphone paired with it (not the built-in speaker or HDMI). */
+    val outputAcceptsTransducer: Boolean = false,
     /** Channel count the audio output is really opened with right now (2 = stereo, 6 = 5.1, 8 = 7.1). */
     val surroundOutputChannels: Int = 2,
     /** True when the surround simulator is switched on but the output device refused a multichannel stream. */

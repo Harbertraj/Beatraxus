@@ -346,6 +346,7 @@ fun DspScreen(
     var showDeviceEq by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showAiPopup by remember { mutableStateOf(false) }
+    var showTransducerPicker by remember { mutableStateOf(false) }
     var editingValue by remember { mutableStateOf<EditingValue?>(null) }
     var lastBackTime by remember { mutableLongStateOf(0L) }
 
@@ -574,23 +575,41 @@ fun DspScreen(
                             val deviceMaxInput = com.beatraxus.app.model.formatDeviceMaxInput(
                                 uiState.outputMaxSampleRate, uiState.outputMaxBitDepth
                             )
-                            val subtitle = buildString {
-                                append(uiState.dsp.activeOutputDeviceLabel)
-                                if (deviceMaxInput.isNotBlank()) append("  \u2022  Max $deviceMaxInput")
+                            // The full output name ("DAC -> IEM") wraps onto a second line instead of scrolling sideways,
+                            // so it is always readable. Tapping it opens the IEM / headphone picker.
+                            val canPair = uiState.dsp.outputAcceptsTransducer
+                            val detailLine = buildList {
+                                if (deviceMaxInput.isNotBlank()) add("Max $deviceMaxInput")
+                                if (canPair && uiState.dsp.activeTransducerName.isBlank()) add("Tap to set IEM / headphones")
+                            }.joinToString("  \u2022  ")
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = canPair) { showTransducerPicker = true }
+                            ) {
+                                Text(
+                                    text = uiState.dsp.activeOutputDeviceLabel,
+                                    color = Color.White.copy(alpha = 0.75f),
+                                    fontSize = 11.sp,
+                                    letterSpacing = 0.3.sp,
+                                    lineHeight = 14.sp,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (detailLine.isNotEmpty()) {
+                                    Text(
+                                        text = detailLine,
+                                        color = Color.White.copy(alpha = 0.50f),
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.3.sp,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
-                            // A long device name + "Max ..." used to be cut with "...", hiding details. It stays on
-                            // one line and can be swiped sideways when it is wider than the bar (centred when short).
-                            val subtitleScroll = androidx.compose.foundation.rememberScrollState()
-                            LaunchedEffect(subtitle) { subtitleScroll.scrollTo(0) }
-                            Text(
-                                text = subtitle,
-                                color = Color.White.copy(alpha = 0.60f),
-                                fontSize = 11.sp,
-                                letterSpacing = 0.3.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.horizontalScroll(subtitleScroll)
-                            )
                         }
                     }
                     DspTabBar(
@@ -1228,6 +1247,14 @@ fun DspScreen(
             )
         }
 
+        if (showTransducerPicker) {
+            TransducerPickerSheet(
+                uiState = uiState,
+                viewModel = viewModel,
+                onDismiss = { showTransducerPicker = false }
+            )
+        }
+
         if (showDevicePicker) {
             val knownDevices by viewModel.listKnownDevices().collectAsStateWithLifecycle(initialValue = emptySet())
 
@@ -1494,6 +1521,135 @@ private fun FitToHeight(viewportHeightPx: Int, modifier: Modifier = Modifier, co
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
             }
         }
+    }
+}
+
+/**
+ * "What is plugged into this output?" Android only reports the DAC, never the IEM or headphones on its jack, so the
+ * user picks the model once (searched in the bundled AutoEq list, or typed) and it is remembered for that DAC.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TransducerPickerSheet(
+    uiState: PlayerUiState,
+    viewModel: PlayerViewModel,
+    onDismiss: () -> Unit
+) {
+    val dsp = uiState.dsp
+    var query by remember { mutableStateOf("") }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(query) { suggestions = viewModel.searchTransducerNames(query) }
+    val typed = query.trim()
+
+    fun choose(name: String?) {
+        viewModel.setPairedTransducer(name)
+        onDismiss()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = DspSheet,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 5.dp)
+                    .size(28.dp, 3.dp)
+                    .background(Color.White.copy(alpha = 0.2f), CircleShape)
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column {
+                Text("LISTENING ON", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 13.sp, letterSpacing = 1.5.sp)
+                Text(
+                    "What is plugged into ${dsp.activeOutputRouteName}? Android can't tell, so pick it once and it is remembered.",
+                    color = Color.White.copy(0.55f),
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp
+                )
+            }
+
+            // Search box (BasicTextField so the colours always match the dark sheet)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, PremiumAccent.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(PremiumAccent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (typed.isNotEmpty()) choose(typed) }),
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) {
+                            Text("Search IEM or headphone model (e.g. Moondrop Aria)", color = Color.White.copy(0.35f), fontSize = 13.sp)
+                        }
+                        inner()
+                    }
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (typed.isNotEmpty() && suggestions.none { it.equals(typed, ignoreCase = true) }) {
+                    item(key = "typed") {
+                        TransducerRow("Use \"$typed\"", "Not in the list - the app uses the name only", false) { choose(typed) }
+                    }
+                }
+                items(suggestions, key = { it }) { name ->
+                    TransducerRow(name, null, name.equals(dsp.activeTransducerName, ignoreCase = true)) { choose(name) }
+                }
+            }
+
+            if (dsp.activeTransducerName.isNotBlank()) {
+                OutlinedButton(
+                    onClick = { choose(null) },
+                    modifier = Modifier.fillMaxWidth().height(36.dp),
+                    contentPadding = PaddingValues(vertical = 0.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, PremiumAccent.copy(alpha = 0.45f))
+                ) {
+                    Text("CLEAR  •  ${dsp.activeTransducerName}", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 1.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransducerRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) PremiumAccent.copy(alpha = 0.14f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = Color.White.copy(0.45f), fontSize = 9.5.sp)
+        }
+        if (selected) Icon(Icons.Rounded.Check, null, tint = PremiumAccent, modifier = Modifier.size(16.dp))
     }
 }
 

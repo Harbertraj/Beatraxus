@@ -31,9 +31,10 @@ class DspPreferences(private val context: Context) {
         }, null)
     }
 
-    fun getCurrentDeviceId(): String {
+    /** The output the audio goes to right now (wired > USB > Bluetooth > HDMI > speaker), or null when none. */
+    fun currentOutputDevice(): android.media.AudioDeviceInfo? {
         val devices = audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
-        val best = devices.filter { it.isSink }.minByOrNull { dev ->
+        return devices.filter { it.isSink }.minByOrNull { dev ->
             when (dev.type) {
                 android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> 0
                 android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> 1
@@ -43,26 +44,43 @@ class DspPreferences(private val context: Context) {
                 else -> 10
             }
         }
+    }
+
+    fun getCurrentDeviceId(): String {
+        val best = currentOutputDevice()
         return best?.let { "${it.productName}_${it.type}" } ?: "default"
     }
 
-    fun getCurrentDeviceLabel(): String {
-        val devices = audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
-        val best = devices.filter { it.isSink }.minByOrNull { dev ->
-            when (dev.type) {
-                android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> 0
-                android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> 1
-                android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> 2
-                android.media.AudioDeviceInfo.TYPE_HDMI -> 3
-                android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> 9
-                else -> 10
-            }
-        }
+    /** Name of the route itself: "This Device" for the speaker, otherwise what Android calls the output (DAC, headset...). */
+    fun getCurrentRouteName(): String {
+        val best = currentOutputDevice()
         return when (best?.type) {
             null, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "This Device"
             else -> best.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Connected Device"
         }
     }
+
+    /** True when the user can tell the app what is plugged into the current output (not the speaker / HDMI). */
+    fun currentOutputAcceptsTransducer(): Boolean = when (currentOutputDevice()?.type) {
+        null, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, android.media.AudioDeviceInfo.TYPE_HDMI -> false
+        else -> true
+    }
+
+    // ---- IEM / headphone paired with an output (Android cannot see what is plugged into a DAC) -------------
+    private val transducers = DeviceTransducerStore.getInstance(context)
+
+    /** deviceId -> paired IEM / headphone name. Emits whenever the user pairs, changes or clears one. */
+    val transducerPairings: StateFlow<Map<String, String>> get() = transducers.pairings
+
+    /** The IEM / headphone paired with the current output, or "" when none (or the output can't have one). */
+    fun getPairedTransducer(): String =
+        if (currentOutputAcceptsTransducer()) transducers.get(getCurrentDeviceId()).orEmpty() else ""
+
+    /** Pairs [name] with [deviceId]; null or blank clears the pairing. */
+    fun setPairedTransducer(deviceId: String, name: String?) = transducers.set(deviceId, name)
+
+    /** Full name of the current output, for example "FiiO KA3 -> Moondrop Aria" or just "FiiO KA3". */
+    fun getCurrentDeviceLabel(): String = OutputDeviceLabels.compose(getCurrentRouteName(), getPairedTransducer())
 
     val dspConfig: Flow<DspConfig> = combine(dataStore.data, deviceIdFlow) { preferences, deviceId ->
         mapPreferencesToConfig(preferences, deviceId)
