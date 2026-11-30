@@ -16,7 +16,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -344,27 +347,34 @@ fun SongListItem(
 }
 
 
-/** Small REAL / DOUBT / FAKE tag from the lossless audio check. Nothing is drawn for unchecked or lossy songs. */
+/**
+ * Authenticity mark from the lossless audio check: a small round icon instead of a text tag.
+ * Real = verified seal, Doubt = shield with a question mark, Fake = shield with a cross.
+ * Nothing is drawn for unchecked or lossy songs. Plain Material icon (not the themed one) so the status
+ * colours are never recoloured by an icon theme.
+ */
 @Composable
 private fun VerdictChip(verdict: LosslessVerdict?) {
-    val (label, color) = when (verdict) {
-        LosslessVerdict.REAL -> "REAL" to Color(0xFF66BB6A)
-        LosslessVerdict.DOUBTFUL -> "DOUBT" to Color(0xFFFFB74D)
-        LosslessVerdict.FAKE -> "FAKE" to Color(0xFFEF5350)
+    val (icon, color, description) = when (verdict) {
+        LosslessVerdict.REAL -> Triple(Icons.Rounded.Verified, Color(0xFF4CD08A), "Verified lossless")
+        LosslessVerdict.DOUBTFUL -> Triple(Icons.Rounded.GppMaybe, Color(0xFFFFB74D), "Possibly upscaled")
+        LosslessVerdict.FAKE -> Triple(Icons.Rounded.GppBad, Color(0xFFFF5252), "Fake lossless")
         else -> return
     }
-    Spacer(Modifier.width(4.dp))
-    Surface(
-        color = color.copy(alpha = 0.15f),
-        shape = RoundedCornerShape(5.dp),
-        border = BorderStroke(0.6.dp, color.copy(alpha = 0.5f))
+    Spacer(Modifier.width(5.dp))
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.16f))
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            color = color,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        androidx.compose.material3.Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(13.dp)
         )
     }
 }

@@ -6226,7 +6226,7 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
                 LosslessResultTile(Modifier.weight(1f), "Fake Hi-Res", summary.fakeHiResCount, summary.fakeHiRes, orange)
             }
             val notes = buildList {
-                if (summary.doubtful > 0) add("${summary.doubtful} doubtful (possibly upscaled): kept in the Lossless and Hi-Res lists")
+                if (summary.doubtful > 0) add("${summary.doubtful} doubtful (possibly upscaled): not counted above and not in the Lossless / Hi-Res lists")
                 if (summary.unjudged > 0) add("${summary.unjudged} could not be judged (too short, too quiet or unreadable)")
                 if (summary.notChecked > 0) add("${summary.notChecked} lossless songs not checked yet (cloud songs are skipped)")
                 if (summary.lossy > 0) add("${summary.lossy} lossy songs (MP3, AAC, OGG...) need no check")

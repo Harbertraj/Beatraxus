@@ -88,7 +88,7 @@ enum class SmartPlaylistKind(
     NEVER_PLAYED("Never Played", "Songs waiting to be heard", Icons.Rounded.AutoAwesome, Color(0xFF7C4DFF)),
     FORGOTTEN_FAVORITES("Forgotten Favorites", "Liked, but not played in 30 days", Icons.Rounded.Favorite, Color(0xFFFF4081)),
     HI_RES("Hi-Res Audio", "24-bit or 88.2 kHz and above", Icons.Rounded.HighQuality, Color(0xFFFFD54F)),
-    LOSSLESS("Lossless", "FLAC, ALAC, WAV, AIFF, APE, DSD", Icons.Rounded.GraphicEq, Color(0xFF00E5FF)),
+    LOSSLESS("Lossless", "FLAC, ALAC, WAV, AIFF, APE (below Hi-Res)", Icons.Rounded.GraphicEq, Color(0xFF00E5FF)),
     FAKE_LOSSLESS("Fake Lossless", "Upscaled from a lossy source (found by Lossless audio check)", Icons.Rounded.Warning, Color(0xFFFF5252)),
     FAKE_HI_RES("Fake Hi-Res Audio", "Hi-res container, CD-quality or lossy content (Lossless audio check)", Icons.Rounded.Warning, Color(0xFFFF9800)),
     LONG_TRACKS("Long Tracks", "8 minutes and longer", Icons.Rounded.HourglassBottom, Color(0xFF69F0AE)),
@@ -124,7 +124,11 @@ fun buildSmartPlaylist(
         // Once the Lossless audio check has been run, these two lists only keep songs it found genuine (REAL).
         // Before any check they list every file by format, as before.
         SmartPlaylistKind.HI_RES -> songs.filter { isHiResSong(it) && passesLosslessCheck(it, verdicts) }
-        SmartPlaylistKind.LOSSLESS -> songs.filter { isLosslessFormatSong(it) && passesLosslessCheck(it, verdicts) }
+        // Lossless and Hi-Res are separate tiers (like Fake Lossless / Fake Hi-Res), so the Lossless list and the
+        // "Real lossless" tile in Library settings always show the same number.
+        SmartPlaylistKind.LOSSLESS -> songs.filter {
+            isLosslessFormatSong(it) && !isHiResSong(it) && passesLosslessCheck(it, verdicts)
+        }
         SmartPlaylistKind.FAKE_LOSSLESS -> songs.filter {
             isLosslessFormatSong(it) && !isHiResSong(it) && verdicts.verdictOf(it) == LosslessVerdict.FAKE
         }
