@@ -202,7 +202,7 @@ object LosslessCheckRunner {
      * @param force re-check songs that already have a verdict. Without it only new / unchecked songs run.
      * @param analyze the Inspector's analysis for one song (returns null when decoding failed).
      */
-    fun start(
+    internal fun start(
         context: Context,
         songs: List<Song>,
         force: Boolean,
