@@ -161,6 +161,8 @@ import com.beatraxus.app.ui.theme.BgDeep
 import com.beatraxus.app.viewmodel.PlayerViewModel
 import com.beatraxus.app.ui.theme.appFontFamily
 import com.beatraxus.app.features.LosslessCheckRunner
+import com.beatraxus.app.features.ReportFormat
+import com.beatraxus.app.features.reportFileName
 import com.beatraxus.app.features.summarizeLosslessCheck
 import com.beatraxus.app.ui.theme.Icon
 
@@ -6078,6 +6080,17 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
     LaunchedEffect(Unit) { LosslessCheckRunner.ensureLoaded(context) }
     val summary = remember(songs, verdicts) { summarizeLosslessCheck(songs, verdicts) }
 
+    // Exports: the system "save as" dialog picks where the file goes; the view model writes it.
+    val csvReportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) viewModel.exportLosslessReport(uri, ReportFormat.CSV)
+    }
+    val textReportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) viewModel.exportLosslessReport(uri, ReportFormat.TEXT)
+    }
+    val songNamesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) viewModel.exportSongNames(uri)
+    }
+
     val green = Color(0xFF30D158)
     val gold = Color(0xFFFFD54F)
     val red = Color(0xFFFF5252)
@@ -6177,6 +6190,31 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
             }
         }
 
+        val autoCheck by viewModel.losslessAutoCheck.collectAsStateWithLifecycle()
+        val autoWarn by viewModel.losslessAutoWarn.collectAsStateWithLifecycle()
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Auto-check new songs", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "After a library scan, new lossless songs are checked automatically (after your first full check)",
+                    color = Color.White.copy(0.45f), fontSize = 11.sp, lineHeight = 15.sp
+                )
+            }
+            PremiumSwitch(checked = autoCheck, onCheckedChange = { viewModel.setLosslessAutoCheck(it) })
+        }
+        if (autoCheck) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Warn about new fake files", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Show a message when an automatic check finds fake lossless files",
+                        color = Color.White.copy(0.45f), fontSize = 11.sp, lineHeight = 15.sp
+                    )
+                }
+                PremiumSwitch(checked = autoWarn, onCheckedChange = { viewModel.setLosslessAutoWarn(it) })
+            }
+        }
+
         if (summary.hasResults) {
             HorizontalDivider(color = Color.White.copy(0.06f))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -6196,6 +6234,43 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
             notes.forEach { Text(it, color = Color.White.copy(0.45f), fontSize = 11.sp, lineHeight = 15.sp) }
             Text(
                 "Fake songs are listed in Smart Library under Fake Lossless and Fake Hi-Res Audio, and are hidden from the Lossless and Hi-Res Audio lists.",
+                color = Color.White.copy(0.35f), fontSize = 10.sp, lineHeight = 14.sp
+            )
+        }
+
+        HorizontalDivider(color = Color.White.copy(0.06f))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (summary.hasResults) {
+                Text(
+                    "Export report (CSV)",
+                    color = PremiumAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .clickable { csvReportLauncher.launch(reportFileName("beatraxus_lossless_report", "csv")) }
+                        .padding(vertical = 4.dp)
+                )
+                Text(
+                    "Export report (text)",
+                    color = PremiumAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .clickable { textReportLauncher.launch(reportFileName("beatraxus_lossless_report", "txt")) }
+                        .padding(vertical = 4.dp)
+                )
+            }
+            Text(
+                "Export all song names",
+                color = PremiumAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable { songNamesLauncher.launch(reportFileName("beatraxus_song_names", "txt")) }
+                    .padding(vertical = 4.dp)
+            )
+        }
+        if (summary.hasResults) {
+            Text(
+                "The report lists each checked song with its extension, verdict and detected cutoff frequency. " +
+                    "Results saved before this update have no cutoff yet; tap Re-check all to fill it in.",
                 color = Color.White.copy(0.35f), fontSize = 10.sp, lineHeight = 14.sp
             )
         }

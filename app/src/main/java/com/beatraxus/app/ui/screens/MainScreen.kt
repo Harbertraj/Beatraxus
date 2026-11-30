@@ -1695,7 +1695,11 @@ fun MainScreen(
                                     if (uiState.isMultiSelectMode) {
                                         MultiSelectActionBar(
                                             showDelete = uiState.currentView != LibraryView.CLOUD,
-                                            onSelectAll = { viewModel.selectAll() },
+                                            onSelectAll = {
+                                                if (uiState.currentView == LibraryView.SMART_PLAYLISTS) {
+                                                    viewModel.toggleSelectSongs(smartCurrentList.map { it.id })
+                                                } else viewModel.selectAll()
+                                            },
                                             onDelete = { viewModel.deleteSelected() },
                                             onPlayNext = { viewModel.playNextSelected() },
                                             onAddToPlaylist = {
@@ -1707,7 +1711,7 @@ fun MainScreen(
                                                 LibraryView.ALL_SONGS, LibraryView.ALBUM_DETAIL, LibraryView.ARTIST_DETAIL,
                                                 LibraryView.FOLDER_DETAIL, LibraryView.YEAR_DETAIL, LibraryView.GENRE_DETAIL,
                                                 LibraryView.PLAYLIST_DETAIL, LibraryView.FAVORITES, LibraryView.RECENTLY_ADDED,
-                                                LibraryView.RECENTLY_PLAYED, LibraryView.CLOUD
+                                                LibraryView.RECENTLY_PLAYED, LibraryView.CLOUD, LibraryView.SMART_PLAYLISTS
                                             ),
                                             onHide = { viewModel.hideSelectedSongs() }
                                         )
@@ -3063,7 +3067,14 @@ items(artistSongs, key = { it.id }) { song ->
                                                         sortType = uiState.sortType,
                                                         sortAscending = uiState.isAscending,
                                                         qualityTier = uiState.qualityTierFilter,
-                                                        qualityTiers = smartQualityTiers
+                                                        qualityTiers = smartQualityTiers,
+                                                        isMultiSelectMode = uiState.isMultiSelectMode,
+                                                        selectedIds = uiState.selectedIds,
+                                                        onToggleSelect = { s ->
+                                                            if (!uiState.isMultiSelectMode) viewModel.setMultiSelectMode(true)
+                                                            viewModel.toggleSongSelection(s.id)
+                                                        },
+                                                        onSongMenu = { s -> selectedSongForOptions = s }
                                                     )
                                                 }
                                                 LibraryView.VIDEO_ALL -> com.beatraxus.app.ui.components.VideoCloudGate(

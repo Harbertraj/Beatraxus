@@ -1,5 +1,10 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.features.LosslessVerdict
+import com.beatraxus.app.features.verdictOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -127,7 +132,13 @@ fun SongListItem(
     isOnline: Boolean = true
 ) {
     val isAvailable = song.source == SongSource.LOCAL || isOnline
-    
+
+    // Result of the Library > "Lossless audio check" (null until that song was checked).
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { com.beatraxus.app.features.LosslessCheckRunner.ensureLoaded(appContext) }
+    val checkVerdicts by com.beatraxus.app.features.LosslessCheckRunner.verdicts.collectAsState()
+    val checkVerdict = checkVerdicts.verdictOf(song)
+
     val bgAlpha by animateFloatAsState(
         targetValue   = if (isPlaying || isSelected) 1f else 0f,
         animationSpec = tween(300),
@@ -264,6 +275,7 @@ fun SongListItem(
                     // Compact rows have no detail line, so the quality chip sits in front of the artist line.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         QualityChip(baseFormat, isALAC, bitDepth, isHiRes, isAvailable)
+                        VerdictChip(checkVerdict)
                         Spacer(Modifier.width(6.dp))
                         artistLine(Modifier.weight(1f, fill = false))
                     }
@@ -278,6 +290,7 @@ fun SongListItem(
                     ) {
                         val badgeColor = if (!isAvailable) Color.Gray else if (isHiRes) Color(0xFFFFD54F).copy(0.7f) else if (isLosslessFormat) Color(0xFF4FC3F7).copy(0.7f) else Color.Gray
                         QualityChip(baseFormat, isALAC, bitDepth, isHiRes, isAvailable)
+                        VerdictChip(checkVerdict)
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = buildString {
@@ -330,6 +343,31 @@ fun SongListItem(
     }
 }
 
+
+/** Small REAL / DOUBT / FAKE tag from the lossless audio check. Nothing is drawn for unchecked or lossy songs. */
+@Composable
+private fun VerdictChip(verdict: LosslessVerdict?) {
+    val (label, color) = when (verdict) {
+        LosslessVerdict.REAL -> "REAL" to Color(0xFF66BB6A)
+        LosslessVerdict.DOUBTFUL -> "DOUBT" to Color(0xFFFFB74D)
+        LosslessVerdict.FAKE -> "FAKE" to Color(0xFFEF5350)
+        else -> return
+    }
+    Spacer(Modifier.width(4.dp))
+    Surface(
+        color = color.copy(alpha = 0.15f),
+        shape = RoundedCornerShape(5.dp),
+        border = BorderStroke(0.6.dp, color.copy(alpha = 0.5f))
+    ) {
+        Text(
+            text = label,
+            color = color,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
 
 /**
  * One small inline quality chip, e.g. "WAV 16" or "FLAC 24". The chip is tinted by format; the bit depth is

@@ -98,6 +98,9 @@ internal class AudioSpectrumAnalyzer(
         INCONCLUSIVE
     }
 
+    /** What the batch "Lossless audio check" keeps per song: the verdict and the detected cutoff (Hz, 0 = unknown). */
+    data class QuickCheck(val authenticity: LosslessAuthenticity, val cutoffHz: Int)
+
     data class SpectrumAnalysisResult(
         val minPeaks: FloatArray,
         val maxPeaks: FloatArray,
@@ -173,10 +176,13 @@ internal class AudioSpectrumAnalyzer(
      * when there is one, otherwise runs the same analysis but does NOT write the (large) spectrogram cache, so
      * checking thousands of songs does not fill the device. Returns null when decoding failed.
      */
-    suspend fun quickAuthenticity(song: Song): LosslessAuthenticity? = withContext(Dispatchers.IO) {
-        readCache(cacheFile(context, song))?.let { return@withContext it.authenticity }
+    suspend fun quickAuthenticity(song: Song): LosslessAuthenticity? = quickCheck(song)?.authenticity
+
+    /** Same as [quickAuthenticity], but also returns the detected spectral cutoff so the check report can list it. */
+    suspend fun quickCheck(song: Song): QuickCheck? = withContext(Dispatchers.IO) {
+        readCache(cacheFile(context, song))?.let { return@withContext QuickCheck(it.authenticity, it.spectralCutoffHz) }
         try {
-            analyze(song)?.authenticity
+            analyze(song)?.let { QuickCheck(it.authenticity, it.spectralCutoffHz) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (t: Throwable) {

@@ -1,5 +1,8 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.features.verdictOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.ui.components.LyricsSourcesPopup
 import com.beatraxus.app.ui.components.LyricsTranslateDialog
@@ -1487,6 +1490,19 @@ fun AudioQualityBadge(
     onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
+    // After the lossless audio check: doubtful songs get a pale pink badge text, fake ones a stronger pink.
+    // Unchecked and genuine songs keep the normal colours.
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.beatraxus.app.features.LosslessCheckRunner.ensureLoaded(appContext)
+    }
+    val checkVerdicts by com.beatraxus.app.features.LosslessCheckRunner.verdicts.collectAsState()
+    val textOverride: Color? = when (checkVerdicts.verdictOf(song)) {
+        com.beatraxus.app.features.LosslessVerdict.DOUBTFUL -> Color(0xFFFFEBEE)
+        com.beatraxus.app.features.LosslessVerdict.FAKE -> Color(0xFFFFCDD2)
+        else -> null
+    }
+
     val format = song.format.lowercase()
     val bitDepth = song.bitDepth
     val sampleRate = song.sampleRateHz
@@ -1524,16 +1540,16 @@ fun AudioQualityBadge(
     when (uiState.appearance.qualityBadgeStyle) {
         QualityBadgeStyle.NONE -> {}
         QualityBadgeStyle.MINIMAL_OUTLINE -> QualityBadgeMinimalOutline(
-            primaryColor, label, icon, onClick, onLongPress
+            primaryColor, label, icon, onClick, onLongPress, textOverride
         )
         QualityBadgeStyle.GLASSMORPHIC -> QualityBadgeGlassmorphic(
-            primaryColor, secondaryColor, label, icon, onClick, onLongPress
+            primaryColor, secondaryColor, label, icon, onClick, onLongPress, textOverride
         )
         QualityBadgeStyle.NEON_PULSE -> QualityBadgeNeonPulse(
-            primaryColor, secondaryColor, label, icon, onClick, onLongPress
+            primaryColor, secondaryColor, label, icon, onClick, onLongPress, textOverride
         )
         QualityBadgeStyle.GOLDEN_SHIMMER -> QualityBadgeGoldenShimmer(
-            primaryColor, secondaryColor, label, icon, onClick, onLongPress
+            primaryColor, secondaryColor, label, icon, onClick, onLongPress, textOverride
         )
     }
 }
@@ -1567,7 +1583,8 @@ private fun QualityBadgeGoldenShimmer(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    textOverride: Color? = null
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "premiumBadge")
     val glowAlpha by infiniteTransition.animateFloat(
@@ -1660,7 +1677,7 @@ private fun QualityBadgeGoldenShimmer(
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.5.sp
                     ),
-                    color = primaryColor
+                    color = textOverride ?: primaryColor
                 )
             }
         }
@@ -1674,7 +1691,8 @@ private fun QualityBadgeMinimalOutline(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    textOverride: Color? = null
 ) {
     Surface(
         modifier = Modifier.badgePressable(RoundedCornerShape(14.dp), onClick, onLongPress),
@@ -1699,7 +1717,7 @@ private fun QualityBadgeMinimalOutline(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.sp
                 ),
-                color = primaryColor.copy(alpha = 0.9f)
+                color = textOverride ?: primaryColor.copy(alpha = 0.9f)
             )
         }
     }
@@ -1713,7 +1731,8 @@ private fun QualityBadgeGlassmorphic(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    textOverride: Color? = null
 ) {
     Surface(
         modifier = Modifier
@@ -1751,7 +1770,7 @@ private fun QualityBadgeGlassmorphic(
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 1.2.sp
                 ),
-                color = Color.White.copy(alpha = 0.92f)
+                color = textOverride ?: Color.White.copy(alpha = 0.92f)
             )
         }
     }
@@ -1765,7 +1784,8 @@ private fun QualityBadgeNeonPulse(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    textOverride: Color? = null
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "neonPulseBadge")
     val pulse by infiniteTransition.animateFloat(
@@ -1808,7 +1828,7 @@ private fun QualityBadgeNeonPulse(
                     fontWeight = FontWeight.Black,
                     letterSpacing = 1.5.sp
                 ),
-                color = primaryColor
+                color = textOverride ?: primaryColor
             )
         }
     }

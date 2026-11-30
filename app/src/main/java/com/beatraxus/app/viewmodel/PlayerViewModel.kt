@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import com.beatraxus.app.features.verdictOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
@@ -3232,6 +3233,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Select every id in [ids]; when they are all selected already, clear the selection (Smart Library lists). */
+    fun toggleSelectSongs(ids: List<String>) {
+        _uiState.update { state ->
+            val all = ids.isNotEmpty() && ids.all { state.selectedIds.contains(it) }
+            state.copy(selectedIds = if (all) emptySet() else ids.toSet())
+        }
+    }
+
     fun toggleItemSelection(id: String) {
         _uiState.update {
             val current = it.selectedIds
@@ -3830,13 +3839,103 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             context = getApplication(),
             songs = allSongs.value,
             force = force,
-            analyze = { song -> audioSpectrumAnalyzer.quickAuthenticity(song) }
+            analyze = { song -> audioSpectrumAnalyzer.quickCheck(song) }
         )
     }
 
     fun cancelLosslessCheck() = com.beatraxus.app.features.LosslessCheckRunner.cancel()
 
     fun clearLosslessCheck() = com.beatraxus.app.features.LosslessCheckRunner.clearAll(getApplication())
+
+    private val _losslessAutoCheck = MutableStateFlow(prefs.getBoolean("lossless_auto_check", true))
+    /** Check songs added by a library scan automatically (only once a full check has been run before). */
+    val losslessAutoCheck: StateFlow<Boolean> = _losslessAutoCheck.asStateFlow()
+    fun setLosslessAutoCheck(enabled: Boolean) {
+        prefs.edit().putBoolean("lossless_auto_check", enabled).apply()
+        _losslessAutoCheck.value = enabled
+    }
+
+    private val _losslessAutoWarn = MutableStateFlow(prefs.getBoolean("lossless_auto_warn", true))
+    /** Show a message when an automatic check finds new fake files. */
+    val losslessAutoWarn: StateFlow<Boolean> = _losslessAutoWarn.asStateFlow()
+    fun setLosslessAutoWarn(enabled: Boolean) {
+        prefs.edit().putBoolean("lossless_auto_warn", enabled).apply()
+        _losslessAutoWarn.value = enabled
+    }
+
+    init { startLosslessAutoCheckWatcher() }
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun startLosslessAutoCheckWatcher() {
+        viewModelScope.launch {
+            allSongs
+                .filter { it.isNotEmpty() }
+                .debounce(8_000)
+                .collect { songs ->
+                    val runner = com.beatraxus.app.features.LosslessCheckRunner
+                    if (!_losslessAutoCheck.value || runner.isRunning()) return@collect
+                    runner.ensureLoaded(getApplication())
+                    val known = runner.verdicts.value
+                    // Only after the user ran a full check once: never start a surprise first scan.
+                    if (known.isEmpty()) return@collect
+                    val hasNew = songs.any {
+                        it.source == com.beatraxus.app.model.SongSource.LOCAL &&
+                            com.beatraxus.app.features.isLosslessFormatSong(it) &&
+                            known.verdictOf(it) == null
+                    }
+                    if (!hasNew) return@collect
+                    val fakesBefore = known.filter { it.value.verdict == com.beatraxus.app.features.LosslessVerdict.FAKE }.keys
+                    startLosslessCheck(force = false)
+                    // Wait for this run to start, then to end.
+                    val ended = withTimeoutOrNull(3 * 60 * 60 * 1000L) {
+                        runner.progress.dropWhile { !it.running }.first { !it.running }
+                    } ?: return@collect
+                    if (ended.cancelled || !_losslessAutoWarn.value) return@collect
+                    val newFakes = runner.verdicts.value
+                        .filter { it.value.verdict == com.beatraxus.app.features.LosslessVerdict.FAKE && it.key !in fakesBefore }
+                        .size
+                    if (newFakes > 0) {
+                        withContext(Dispatchers.Main) {
+                            android.widget.Toast.makeText(
+                                getApplication(),
+                                if (newFakes == 1) "1 new fake lossless file found. See Smart Library > Fake Lossless."
+                                else "$newFakes new fake lossless files found. See Smart Library > Fake Lossless.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+        }
+    }
+
+    /** Library settings > "Export report": saves the check results (song, extension, verdict, cutoff) as CSV or text. */
+    fun exportLosslessReport(uri: android.net.Uri, format: com.beatraxus.app.features.ReportFormat) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            try {
+                com.beatraxus.app.features.LosslessCheckRunner.ensureLoaded(app)
+                val count = com.beatraxus.app.features.LibraryExport.writeCheckReport(
+                    app, uri, format, allSongs.value, com.beatraxus.app.features.LosslessCheckRunner.verdicts.value
+                )
+                android.widget.Toast.makeText(app, "Report exported ($count songs)", android.widget.Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(app, "Export failed: ${e.message ?: "unknown error"}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** Library settings > "Export all song names": one "Artist - Title" per line. */
+    fun exportSongNames(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            try {
+                val count = com.beatraxus.app.features.LibraryExport.writeSongNames(app, uri, allSongs.value)
+                android.widget.Toast.makeText(app, "Exported $count song names", android.widget.Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(app, "Export failed: ${e.message ?: "unknown error"}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     /** "Play Together" rooms. Created lazily so it costs nothing until the screen is opened. */
     val playTogether: com.beatraxus.app.features.PlayTogetherManager by lazy {

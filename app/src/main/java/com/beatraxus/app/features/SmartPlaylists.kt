@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.beatraxus.app.model.Song
 import com.beatraxus.app.model.SortType
 import com.beatraxus.app.ui.components.AlbumArtImage
+import com.beatraxus.app.ui.components.SongListItem
 import com.beatraxus.app.ui.screens.SongGridItem
 
 /** Per-song play counter. Stored in SharedPreferences, so no database migration is needed. */
@@ -96,6 +97,10 @@ enum class SmartPlaylistKind(
 
 internal val LOSSLESS_FORMATS = setOf("flac", "alac", "wav", "wave", "aiff", "aif", "ape", "wv", "dsf", "dff", "dsd", "tta")
 
+/** No check run yet: every song passes. After a check: only songs whose (still valid) verdict is REAL. */
+private fun passesLosslessCheck(song: Song, verdicts: Map<String, StoredVerdict>): Boolean =
+    verdicts.isEmpty() || verdicts.verdictOf(song) == LosslessVerdict.REAL
+
 fun buildSmartPlaylist(
     context: Context,
     kind: SmartPlaylistKind,
@@ -116,8 +121,10 @@ fun buildSmartPlaylist(
             it.isFavorite && now - PlayStatsStore.lastPlayed(context, it.id) > thirtyDays
         }
         // Songs the Lossless audio check found fake never show in the genuine Lossless / Hi-Res lists.
-        SmartPlaylistKind.HI_RES -> songs.filter { isHiResSong(it) && verdicts.verdictOf(it) != LosslessVerdict.FAKE }
-        SmartPlaylistKind.LOSSLESS -> songs.filter { isLosslessFormatSong(it) && verdicts.verdictOf(it) != LosslessVerdict.FAKE }
+        // Once the Lossless audio check has been run, these two lists only keep songs it found genuine (REAL).
+        // Before any check they list every file by format, as before.
+        SmartPlaylistKind.HI_RES -> songs.filter { isHiResSong(it) && passesLosslessCheck(it, verdicts) }
+        SmartPlaylistKind.LOSSLESS -> songs.filter { isLosslessFormatSong(it) && passesLosslessCheck(it, verdicts) }
         SmartPlaylistKind.FAKE_LOSSLESS -> songs.filter {
             isLosslessFormatSong(it) && !isHiResSong(it) && verdicts.verdictOf(it) == LosslessVerdict.FAKE
         }
@@ -184,7 +191,11 @@ fun SmartPlaylistsScreen(
     sortAscending: Boolean,
     qualityTier: String?,
     qualityTiers: Map<String, String>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isMultiSelectMode: Boolean = false,
+    selectedIds: Set<String> = emptySet(),
+    onToggleSelect: (Song) -> Unit = {},
+    onSongMenu: (Song) -> Unit = {}
 ) {
     val context = LocalContext.current
     val kinds = remember { SmartPlaylistKind.values().toList() }
@@ -201,6 +212,12 @@ fun SmartPlaylistsScreen(
     }
 
     LaunchedEffect(list) { onCurrentListChange(list) }
+
+    // Fake lists: look for a genuine copy of each song elsewhere in the library.
+    val showCopies = current == SmartPlaylistKind.FAKE_LOSSLESS || current == SmartPlaylistKind.FAKE_HI_RES
+    val betterCopies = remember(list, songs, verdicts, showCopies) {
+        if (showCopies) findBetterCopies(list, songs, verdicts) else emptyMap()
+    }
 
     Column(modifier.fillMaxSize()) {
         // Scrollable options
@@ -269,7 +286,10 @@ fun SmartPlaylistsScreen(
                         isCurrent = currentSongId == song.id,
                         isPlaying = isPlaying && currentSongId == song.id,
                         isCompact = layoutDensity >= 5,
-                        onClick = { onPlay(list, index) }
+                        isSelected = song.id in selectedIds,
+                        isMultiSelectMode = isMultiSelectMode,
+                        onClick = { if (isMultiSelectMode) onToggleSelect(song) else onPlay(list, index) },
+                        onLongClick = { if (isMultiSelectMode) onToggleSelect(song) else onSongMenu(song) }
                     )
                 }
             }
@@ -277,24 +297,41 @@ fun SmartPlaylistsScreen(
             val compact = layoutDensity == 2
             LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                 itemsIndexed(list, key = { _, s -> s.id }) { index, song ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .clickable { onPlay(list, index) }.padding(vertical = if (compact) 3.dp else 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AlbumArtImage(song = song, size = if (compact) 38.dp else 48.dp, cornerRadius = 10.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                song.title,
-                                color = if (currentSongId == song.id) current.color else Color.White,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium
-                            )
-                            Text(song.artist, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
-                        }
+                    // Same row as the normal song lists: tap plays, long-press opens the song menu, and in
+                    // select mode a tap ticks the song.
+                    Column(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        SongListItem(
+                            song = song,
+                            isPlaying = isPlaying && currentSongId == song.id,
+                            trackNumber = index + 1,
+                            onClick = { if (isMultiSelectMode) onToggleSelect(song) else onPlay(list, index) },
+                            modifier = Modifier.weight(1f),
+                            isMultiSelectMode = isMultiSelectMode,
+                            isSelected = song.id in selectedIds,
+                            onMoreClick = { onSongMenu(song) },
+                            onLongClick = { onToggleSelect(song) },
+                            isCompact = compact
+                        )
                         if (current == SmartPlaylistKind.MOST_PLAYED) {
-                            Text("${PlayStatsStore.count(context, song.id)}×", color = current.color, fontWeight = FontWeight.Bold)
+                            Text("${PlayStatsStore.count(context, song.id)}×", color = current.color, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
                         }
+                    }
+                    betterCopies[song.id]?.let { copy ->
+                        val where = copy.folder.substringAfterLast('/').ifBlank { "library" }
+                        val kind = if (isHiResSong(copy)) "Hi-Res" else "Lossless"
+                        Text(
+                            "Better copy: ${songExtension(copy)} $kind \u00B7 $where (tap to play)",
+                            color = Color(0xFF66BB6A),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .padding(start = 84.dp, end = 12.dp, bottom = 4.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onPlay(listOf(copy), 0) }
+                        )
+                    }
                     }
                 }
                 item { Spacer(Modifier.height(96.dp)) }

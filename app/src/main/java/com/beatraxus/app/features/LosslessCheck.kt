@@ -2,6 +2,7 @@ package com.beatraxus.app.features
 
 import android.content.Context
 import com.beatraxus.app.engine.AudioSpectrumAnalyzer.LosslessAuthenticity
+import com.beatraxus.app.engine.AudioSpectrumAnalyzer.QuickCheck
 import com.beatraxus.app.model.Song
 import com.beatraxus.app.model.SongSource
 import kotlinx.coroutines.CancellationException
@@ -42,7 +43,8 @@ enum class LosslessVerdict(val code: String) {
     }
 }
 
-data class StoredVerdict(val verdict: LosslessVerdict, val sizeBytes: Long)
+/** [cutoffHz] is the detected spectral cutoff; 0 when unknown (verdicts saved by older versions have none). */
+data class StoredVerdict(val verdict: LosslessVerdict, val sizeBytes: Long, val cutoffHz: Int = 0)
 
 /** Verdict for [song], ignored when the file's size changed since it was checked (file was replaced). */
 fun Map<String, StoredVerdict>.verdictOf(song: Song): LosslessVerdict? =
@@ -59,6 +61,61 @@ fun isLosslessFormatSong(song: Song): Boolean =
 fun songExtension(song: Song): String =
     song.format.trim().removePrefix(".").uppercase().ifBlank { "?" }
 
+private fun normalizeForMatch(text: String): String =
+    text.lowercase()
+        .replace(Regex("[(\\[][^)\\]]*[)\\]]"), " ")
+        .filter { it.isLetterOrDigit() }
+
+private fun artistsMatch(a: String, b: String): Boolean {
+    val x = normalizeForMatch(a)
+    val y = normalizeForMatch(b)
+    if (x.isEmpty() || y.isEmpty() || x == "unknown" || y == "unknown" || x == "unknownartist" || y == "unknownartist") return true
+    return x == y || x.contains(y) || y.contains(x)
+}
+
+/**
+ * For every fake song in [fakes], the best other copy of the same track in the library: same title, same artist
+ * (or an unknown one) and a duration within 3 seconds. Only lossless-format copies that are not fake qualify;
+ * a copy the check found genuine beats one that was never checked, which beats a doubtful one, and hi-res wins ties.
+ */
+fun findBetterCopies(
+    fakes: List<Song>,
+    allSongs: List<Song>,
+    verdicts: Map<String, StoredVerdict>
+): Map<String, Song> {
+    if (fakes.isEmpty()) return emptyMap()
+    val byTitle = HashMap<String, MutableList<Song>>()
+    for (song in allSongs) {
+        if (!isLosslessFormatSong(song)) continue
+        val key = normalizeForMatch(song.title)
+        if (key.isEmpty()) continue
+        byTitle.getOrPut(key) { ArrayList() }.add(song)
+    }
+    fun score(song: Song): Int {
+        val base = when (verdicts.verdictOf(song)) {
+            LosslessVerdict.REAL -> 30
+            null, LosslessVerdict.UNKNOWN -> 20
+            LosslessVerdict.DOUBTFUL -> 10
+            else -> return -1
+        }
+        return base + if (isHiResSong(song)) 5 else 0
+    }
+    val out = HashMap<String, Song>()
+    for (fake in fakes) {
+        val candidates = byTitle[normalizeForMatch(fake.title)] ?: continue
+        val best = candidates
+            .filter {
+                it.id != fake.id &&
+                    kotlin.math.abs(it.durationMs - fake.durationMs) <= 3000L &&
+                    artistsMatch(it.artist, fake.artist) &&
+                    score(it) >= 0
+            }
+            .maxByOrNull { score(it) }
+        if (best != null) out[fake.id] = best
+    }
+    return out
+}
+
 private fun LosslessAuthenticity?.toVerdict(): LosslessVerdict = when (this) {
     LosslessAuthenticity.ORIGINAL_LOSSLESS, LosslessAuthenticity.LIKELY_LOSSLESS -> LosslessVerdict.REAL
     LosslessAuthenticity.POSSIBLY_UPSCALED -> LosslessVerdict.DOUBTFUL
@@ -67,7 +124,10 @@ private fun LosslessAuthenticity?.toVerdict(): LosslessVerdict = when (this) {
     LosslessAuthenticity.INCONCLUSIVE, null -> LosslessVerdict.UNKNOWN
 }
 
-/** Compact persistent store (SharedPreferences, so no database migration): "v_<songId>" -> "<code>|<sizeBytes>". */
+/**
+ * Compact persistent store (SharedPreferences, so no database migration):
+ * "v_<songId>" -> "<code>|<sizeBytes>|<cutoffHz>". The cutoff part is optional so older saved results still load.
+ */
 object LosslessCheckStore {
     private const val PREFS = "beatraxus_lossless_check"
     private const val PREFIX = "v_"
@@ -82,7 +142,8 @@ object LosslessCheckStore {
             val parts = value.split('|')
             out[key.removePrefix(PREFIX)] = StoredVerdict(
                 LosslessVerdict.fromCode(parts.getOrNull(0)),
-                parts.getOrNull(1)?.toLongOrNull() ?: 0L
+                parts.getOrNull(1)?.toLongOrNull() ?: 0L,
+                parts.getOrNull(2)?.toIntOrNull() ?: 0
             )
         }
         return out
@@ -91,7 +152,7 @@ object LosslessCheckStore {
     fun putAll(context: Context, entries: Map<String, StoredVerdict>) {
         if (entries.isEmpty()) return
         val editor = prefs(context).edit()
-        for ((id, sv) in entries) editor.putString(PREFIX + id, "${sv.verdict.code}|${sv.sizeBytes}")
+        for ((id, sv) in entries) editor.putString(PREFIX + id, "${sv.verdict.code}|${sv.sizeBytes}|${sv.cutoffHz}")
         editor.apply()
     }
 
@@ -206,7 +267,7 @@ object LosslessCheckRunner {
         context: Context,
         songs: List<Song>,
         force: Boolean,
-        analyze: suspend (Song) -> LosslessAuthenticity?
+        analyze: suspend (Song) -> QuickCheck?
     ) {
         if (isRunning()) return
         val app = context.applicationContext
@@ -243,7 +304,7 @@ object LosslessCheckRunner {
                                 if (i >= todo.size) break
                                 val song = todo[i]
                                 _progress.update { it.copy(currentTitle = song.title) }
-                                val auth = try {
+                                val check = try {
                                     analyze(song)
                                 } catch (e: CancellationException) {
                                     throw e
@@ -251,7 +312,7 @@ object LosslessCheckRunner {
                                     null
                                 }
                                 val pendingCount = synchronized(lock) {
-                                    batch[song.id] = StoredVerdict(auth.toVerdict(), song.fileSizeBytes)
+                                    batch[song.id] = StoredVerdict(check?.authenticity.toVerdict(), song.fileSizeBytes, check?.cutoffHz ?: 0)
                                     batch.size
                                 }
                                 val d = done.incrementAndGet()
