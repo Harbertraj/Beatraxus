@@ -33,16 +33,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded._360
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CenterFocusStrong
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.SettingsInputComponent
+import androidx.compose.material.icons.rounded.SpeakerGroup
 import androidx.compose.material.icons.rounded.SurroundSound
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Theaters
 import com.beatraxus.app.ui.theme.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -255,10 +261,10 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                 LayoutButton("Stereo", Icons.Rounded.Headphones, config.surroundLayout == SurroundLayout.STEREO, accent, Modifier.weight(1f)) {
                     viewModel.setSurroundLayout(SurroundLayout.STEREO)
                 }
-                LayoutButton("5.1", Icons.Rounded.SurroundSound, config.surroundLayout == SurroundLayout.FIVE_ONE, accent, Modifier.weight(1f)) {
+                LayoutButton("5.1", Icons.Rounded.SpeakerGroup, config.surroundLayout == SurroundLayout.FIVE_ONE, accent, Modifier.weight(1f)) {
                     viewModel.setSurroundLayout(SurroundLayout.FIVE_ONE)
                 }
-                LayoutButton("7.1", Icons.Rounded.SurroundSound, config.surroundLayout == SurroundLayout.SEVEN_ONE, accent, Modifier.weight(1f)) {
+                LayoutButton("7.1", Icons.Rounded.Hub, config.surroundLayout == SurroundLayout.SEVEN_ONE, accent, Modifier.weight(1f)) {
                     viewModel.setSurroundLayout(SurroundLayout.SEVEN_ONE)
                 }
                 LayoutButton("Auto", Icons.Rounded.AutoMode, config.surroundLayout == SurroundLayout.AUTO, accent, Modifier.weight(1f)) {
@@ -287,11 +293,11 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
 
             // ── Channel levels only, or place the sound anywhere around you ───────────────────────────────
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                LayoutButton("Channel levels", Icons.Rounded.Tune, !config.surroundMoveEnabled, accent, Modifier.weight(1f)) {
+                LayoutButton("Channel levels", Icons.Rounded.BarChart, !config.surroundMoveEnabled, accent, Modifier.weight(1f)) {
                     move.stop()
                     viewModel.setSurroundMoveEnabled(false)
                 }
-                LayoutButton("360° move", Icons.Rounded.Sync, config.surroundMoveEnabled, accent, Modifier.weight(1f)) {
+                LayoutButton("360° move", Icons.AutoMirrored.Rounded._360, config.surroundMoveEnabled, accent, Modifier.weight(1f)) {
                     viewModel.setSurroundMoveEnabled(true)
                 }
             }
@@ -319,7 +325,7 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Tune, null, tint = accent, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.SettingsInputComponent, null, tint = accent, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "CHANNEL LEVELS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black,
@@ -376,7 +382,7 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.SurroundSound, null, tint = accent, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Theaters, null, tint = accent, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "PRESETS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black,
@@ -1151,7 +1157,7 @@ private fun PositionPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Sync, null, tint = accent, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Explore, null, tint = accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 "SOUND POSITION", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black,
@@ -1187,7 +1193,7 @@ private fun PositionPanel(
             }
             LayoutButton(
                 if (!gyroAvailable) "No sensor" else if (gyro) "Gyro: on" else "Gyro",
-                Icons.Rounded.Headphones, gyro, accent, Modifier.weight(1f)
+                Icons.Rounded.ScreenRotation, gyro, accent, Modifier.weight(1f)
             ) { if (gyroAvailable) onGyro(!gyro) }
             LayoutButton("Center", Icons.Rounded.CenterFocusStrong, false, accent, Modifier.weight(1f)) { onCenter() }
         }
@@ -1290,7 +1296,7 @@ internal fun UpmixLabPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.GraphicEq, null, tint = accent, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Science, null, tint = accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 "UPMIX LAB", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black,

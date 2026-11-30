@@ -51,6 +51,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -210,7 +211,7 @@ private fun DspTabBar(
     modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit
 ) {
-    val icons = listOf(Icons.Rounded.GraphicEq, Icons.Rounded.SurroundSound, Icons.Rounded.AutoAwesome, Icons.Rounded.Waves, Icons.Rounded.Tune)
+    val icons = listOf(Icons.Rounded.GraphicEq, Icons.Rounded.SurroundSound, Icons.Rounded.AutoAwesome, Icons.Rounded.Waves, Icons.Rounded.Layers)
     val labels = listOf("EQ", "SURROUND", "MASTER", "REVERB", "STEMS")
     val current = pagerState.currentPage
     Column(modifier = modifier) {
@@ -1145,7 +1146,7 @@ fun DspScreen(
 
                             item {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Rounded.AutoAwesome, null, tint = PremiumAccent, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Earbuds, null, tint = PremiumAccent, modifier = Modifier.size(16.dp))
                                     val count = uiState.dsp.autoEqResults.size
                                     Text(
                                         if (uiState.dsp.autoEqQuery.isBlank()) "ALL PROFILES ($count)" else "SEARCH RESULTS ($count)",
@@ -1716,7 +1717,7 @@ private fun AiOptionsPopup(
                         .border(1.dp, PremiumAccent.copy(0.35f), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, null, tint = PremiumAccent, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Psychology, null, tint = PremiumAccent, modifier = Modifier.size(15.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text("AI EQ STUDIO", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 13.sp, letterSpacing = 1.5.sp)
@@ -2170,7 +2171,7 @@ private fun PremiumGraphicCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.GraphicEq, null, tint = PremiumAccent, modifier = Modifier.size(22.dp))
+                Icon(Icons.AutoMirrored.Rounded.ShowChart, null, tint = PremiumAccent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "GRAPHIC RESPONSE",
@@ -2196,7 +2197,7 @@ private fun PremiumGraphicCard(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     if (aiActive) {
-                        Icon(Icons.Rounded.AutoAwesome, null, tint = PremiumAccent, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Rounded.Psychology, null, tint = PremiumAccent, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
@@ -2295,7 +2296,7 @@ private fun PremiumEqualizerCard(
                             .padding(horizontal = 9.dp, vertical = 3.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.AutoAwesome,
+                            Icons.Rounded.Earbuds,
                             null,
                             tint = if (config.autoEqEnabled) PremiumAccent else Color.White.copy(alpha = 0.3f),
                             modifier = Modifier.size(12.dp)
@@ -2320,7 +2321,7 @@ private fun PremiumEqualizerCard(
                             .padding(horizontal = 9.dp, vertical = 3.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.AutoAwesome,
+                            Icons.Rounded.Psychology,
                             null,
                             tint = if (config.aiEqEnabled) PremiumAccent else Color.White.copy(alpha = 0.3f),
                             modifier = Modifier.size(12.dp)
@@ -3063,7 +3064,7 @@ private fun UnifiedPresetSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Tune, null, tint = PremiumAccent, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.Bookmarks, null, tint = PremiumAccent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("AUDIO PRESETS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 1.5.sp)
                 Spacer(Modifier.width(10.dp))
@@ -4530,7 +4531,7 @@ private fun PremiumReverbCard(uiState: PlayerUiState, viewModel: PlayerViewModel
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Waves, null, tint = if (isReverbBypassed) Color.White.copy(0.3f) else PremiumAccent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.MeetingRoom, null, tint = if (isReverbBypassed) Color.White.copy(0.3f) else PremiumAccent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         config.reverbPreset,
@@ -4560,7 +4561,7 @@ private fun PremiumReverbCard(uiState: PlayerUiState, viewModel: PlayerViewModel
                 modifier = Modifier.fillMaxWidth().dspSubPanel(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MasteringSectionHeader("MIX", Icons.Rounded.Tune, isActive = reverbActive)
+                MasteringSectionHeader("MIX", Icons.Rounded.WaterDrop, isActive = reverbActive)
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     KnobControl(
                         label = "WET MIX",
@@ -4789,7 +4790,7 @@ private fun PremiumMasteringCard(uiState: PlayerUiState, viewModel: PlayerViewMo
 
             // Section 3: Fine Tune
             Column(modifier = Modifier.fillMaxWidth().dspSubPanel(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MasteringSectionHeader("ENHANCEMENTS", Icons.Rounded.AutoAwesome, isActive = config.airEnabled || config.soundStageEnabled || config.spatialAudioEnabled)
+                MasteringSectionHeader("ENHANCEMENTS", Icons.Rounded.AutoFixHigh, isActive = config.airEnabled || config.soundStageEnabled || config.spatialAudioEnabled)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     KnobControl("AIR", config.airDb, viewModel::setAirDb, -12f..12f, "dB", knobSize, true, controlsEnabled, config.airEnabled, { viewModel.setAirEnabled(!config.airEnabled) }, { onEditValue(EditingValue("AIR", config.airDb, -12f..12f, viewModel::setAirDb)) })
                     KnobControl(
@@ -5189,13 +5190,21 @@ private fun AutoEqResultRow(
 }
 
 private fun presetIcon(name: String): ImageVector = when (name) {
-    "FLAT" -> Icons.Rounded.GraphicEq
-    "BASS BOOST", "DEEP" -> Icons.Rounded.Speaker
-    "TREBLE", "BRIGHT" -> Icons.Rounded.MusicNote
-    "ROCK", "METAL" -> Icons.Rounded.Bolt
-    "ELECTRONIC", "DANCE" -> Icons.Rounded.Equalizer
-    "VOCAL", "POP" -> Icons.Rounded.Mic
-    "CLASSICAL", "JAZZ", "ACOUSTIC" -> Icons.Rounded.Piano
+    "FLAT" -> Icons.Rounded.HorizontalRule
+    "BASS BOOST" -> Icons.Rounded.Speaker
+    "TREBLE" -> Icons.Rounded.MusicNote
+    "ROCK" -> Icons.Rounded.Bolt
+    "ELECTRONIC" -> Icons.Rounded.Memory
+    "POP" -> Icons.Rounded.Star
+    "CLASSICAL" -> Icons.Rounded.Piano
+    "JAZZ" -> Icons.Rounded.Nightlife
+    "DANCE" -> Icons.Rounded.Celebration
+    "METAL" -> Icons.Rounded.Whatshot
+    "R&B" -> Icons.Rounded.Favorite
+    "VOCAL" -> Icons.Rounded.Mic
+    "ACOUSTIC" -> Icons.Rounded.Spa
+    "DEEP" -> Icons.Rounded.Anchor
+    "BRIGHT" -> Icons.Rounded.WbSunny
     else -> Icons.Rounded.LibraryMusic
 }
 
@@ -5274,7 +5283,7 @@ private fun AudioUpscalerSection(config: DspConfig, enabled: Boolean, viewModel:
     Column(modifier = Modifier.fillMaxWidth().dspSubPanel(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MasteringSectionHeader(
-                "UPSCALER", Icons.Rounded.AutoAwesome, isActive = config.audioUpscalerEnabled,
+                "UPSCALER", Icons.Rounded.HighQuality, isActive = config.audioUpscalerEnabled,
                 modifier = Modifier.weight(1f)
             )
             PremiumSwitch(

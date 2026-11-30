@@ -24,17 +24,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Speaker
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -155,7 +156,7 @@ fun PremiumStemMixerCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                     .border(1.dp, accent.copy(0.55f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Tune, null, tint = accent, modifier = Modifier.size(24.dp))
+                Icon(Icons.Rounded.Layers, null, tint = accent, modifier = Modifier.size(24.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text("STEM MIXER", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 1.5.sp)
@@ -367,7 +368,7 @@ fun PremiumStemMixerCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                             )
                         } else if (song != null && !config.stemAutoSeparate) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                StemActionButton("Separate this song", Icons.Rounded.Tune, accent) {
+                                StemActionButton("Separate this song", Icons.AutoMirrored.Rounded.CallSplit, accent) {
                                     viewModel.separateCurrentSongNow()
                                 }
                             }
@@ -440,7 +441,7 @@ private val STEM_ICONS: List<ImageVector> = listOf(
     Icons.Rounded.Speaker,
     Icons.Rounded.MusicNote,
     Icons.Rounded.Piano,
-    Icons.Rounded.GraphicEq
+    Icons.Rounded.Category
 )
 
 @Composable

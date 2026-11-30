@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.SurroundSound
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -134,7 +136,7 @@ internal fun HoldOriginalButton(accent: Color, enabled: Boolean, onHold: (Boolea
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Rounded.SurroundSound, null, tint = if (enabled) accent else Color.White.copy(0.3f), modifier = Modifier.size(16.dp))
+        Icon(Icons.Rounded.Hearing, null, tint = if (enabled) accent else Color.White.copy(0.3f), modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
         Text(
             if (down) "ORIGINAL STEREO" else "HOLD TO HEAR ORIGINAL",
@@ -154,7 +156,7 @@ internal fun SmartSteeringPanel(
     onAmount: (Float) -> Unit
 ) {
     Column(modifier = Modifier.extrasCard(accent), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CardTitle("SMART STEERING", Icons.Rounded.Tune, accent) {
+        CardTitle("SMART STEERING", Icons.AutoMirrored.Rounded.AltRoute, accent) {
             PremiumSwitch(checked = config.surroundSmartSteering, onCheckedChange = onEnabled, accentColor = accent)
         }
         Hint(
@@ -205,7 +207,7 @@ internal fun BassManagementPanel(
                 PremiumSwitch(checked = config.surroundBassManagement, onCheckedChange = onBassManagement, accentColor = accent)
             }
         } else {
-            CardTitle("BASS MANAGEMENT", Icons.Rounded.SurroundSound, accent) {
+            CardTitle("BASS MANAGEMENT", Icons.Rounded.Speaker, accent) {
                 PremiumSwitch(checked = config.surroundBassManagement, onCheckedChange = onBassManagement, accentColor = accent)
             }
         }
@@ -243,12 +245,12 @@ internal fun PresetSlotsRow(
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        LayoutButton("Copy code", Icons.Rounded.Save, false, accent, Modifier.weight(1f)) {
+        LayoutButton("Copy code", Icons.Rounded.ContentCopy, false, accent, Modifier.weight(1f)) {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             cm?.setPrimaryClip(ClipData.newPlainText("Beatraxus surround mix", exportCode()))
             Toast.makeText(context, "Mix code copied", Toast.LENGTH_SHORT).show()
         }
-        LayoutButton("Paste code", Icons.Rounded.Tune, false, accent, Modifier.weight(1f)) {
+        LayoutButton("Paste code", Icons.Rounded.ContentPaste, false, accent, Modifier.weight(1f)) {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             val text = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
             val ok = onImport(text)
