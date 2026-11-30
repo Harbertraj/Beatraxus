@@ -160,6 +160,8 @@ import com.beatraxus.app.subtitles.viewmodel.SubtitleViewModelFactory
 import com.beatraxus.app.ui.theme.BgDeep
 import com.beatraxus.app.viewmodel.PlayerViewModel
 import com.beatraxus.app.ui.theme.appFontFamily
+import com.beatraxus.app.features.LosslessCheckRunner
+import com.beatraxus.app.features.summarizeLosslessCheck
 import com.beatraxus.app.ui.theme.Icon
 
 private val PremiumAccent: Color get() = PremiumTeal
@@ -4346,6 +4348,10 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
 
         Spacer(Modifier.height(16.dp))
 
+        LosslessCheckCard(viewModel)
+
+        Spacer(Modifier.height(16.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -6053,6 +6059,185 @@ fun ScanStatItem(icon: ImageVector, value: String, label: String, color: Color, 
             style = TextStyle(fontWeight = FontWeight.Black, fontSize = 15.sp, fontFamily = appFontFamily)
         )
         Text(label, color = Color.White.copy(0.4f), style = TextStyle(fontFamily = appFontFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp))
+    }
+}
+
+/**
+ * Library settings > "Lossless audio check". Runs the Inspector's spectrogram analysis on every lossless song,
+ * then shows how many are real / fake, split into lossless and hi-res and by file extension. Fake songs
+ * go to Smart Library > Fake Lossless / Fake Hi-Res Audio and leave the genuine Lossless / Hi-Res lists.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LosslessCheckCard(viewModel: PlayerViewModel) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val songs by viewModel.allSongs.collectAsStateWithLifecycle()
+    val verdicts by LosslessCheckRunner.verdicts.collectAsStateWithLifecycle()
+    val progress by LosslessCheckRunner.progress.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { LosslessCheckRunner.ensureLoaded(context) }
+    val summary = remember(songs, verdicts) { summarizeLosslessCheck(songs, verdicts) }
+
+    val green = Color(0xFF30D158)
+    val gold = Color(0xFFFFD54F)
+    val red = Color(0xFFFF5252)
+    val orange = Color(0xFFFF9800)
+    val shape = RoundedCornerShape(16.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color.White.copy(0.03f))
+            .border(0.8.dp, Color.White.copy(0.08f), shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Rounded.GraphicEq, null, tint = PremiumAccent, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Lossless audio check", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Spectrogram-checks every lossless song to find fake lossless and fake hi-res files",
+                    color = Color.White.copy(0.45f), fontSize = 11.sp, lineHeight = 15.sp
+                )
+            }
+        }
+
+        // Start / stop
+        if (progress.running) {
+            Surface(
+                onClick = { viewModel.cancelLosslessCheck() },
+                shape = RoundedCornerShape(12.dp),
+                color = red.copy(0.12f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, red.copy(0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    "Stop check",
+                    color = red, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 11.dp)
+                )
+            }
+            val frac = if (progress.total > 0) progress.done.toFloat() / progress.total else 0f
+            LinearProgressIndicator(
+                progress = { frac },
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                color = PremiumAccent,
+                trackColor = Color.White.copy(0.08f)
+            )
+            Text(
+                "${progress.done} / ${progress.total}" + if (progress.currentTitle.isNotBlank()) "  ·  ${progress.currentTitle}" else "",
+                color = Color.White.copy(0.55f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                "Keeps running while the app is open. You can leave this screen.",
+                color = Color.White.copy(0.35f), fontSize = 10.sp
+            )
+        } else {
+            Surface(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.startLosslessCheck(force = false)
+                },
+                shape = RoundedCornerShape(12.dp),
+                color = PremiumAccent.copy(0.12f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, PremiumAccent.copy(0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (summary.hasResults) "Check remaining songs" else "Check all songs",
+                    color = PremiumAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 11.dp)
+                )
+            }
+            if (progress.finished) {
+                Text(
+                    if (progress.total == 0) "Nothing new to check." else "Check complete: ${progress.total} songs checked.",
+                    color = green, fontSize = 12.sp, fontWeight = FontWeight.Medium
+                )
+            } else if (progress.cancelled) {
+                Text("Check stopped. Tap \"Check remaining songs\" to continue.", color = Color.White.copy(0.5f), fontSize = 12.sp)
+            }
+            if (summary.hasResults) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        "Re-check all",
+                        color = Color.White.copy(0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { viewModel.startLosslessCheck(force = true) }.padding(vertical = 4.dp)
+                    )
+                    Text(
+                        "Clear results",
+                        color = Color.White.copy(0.45f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { viewModel.clearLosslessCheck() }.padding(vertical = 4.dp)
+                    )
+                }
+            }
+        }
+
+        if (summary.hasResults) {
+            HorizontalDivider(color = Color.White.copy(0.06f))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                LosslessResultTile(Modifier.weight(1f), "Real lossless", summary.realLosslessCount, summary.realLossless, green)
+                LosslessResultTile(Modifier.weight(1f), "Real Hi-Res", summary.realHiResCount, summary.realHiRes, gold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                LosslessResultTile(Modifier.weight(1f), "Fake lossless", summary.fakeLosslessCount, summary.fakeLossless, red)
+                LosslessResultTile(Modifier.weight(1f), "Fake Hi-Res", summary.fakeHiResCount, summary.fakeHiRes, orange)
+            }
+            val notes = buildList {
+                if (summary.doubtful > 0) add("${summary.doubtful} doubtful (possibly upscaled): kept in the Lossless and Hi-Res lists")
+                if (summary.unjudged > 0) add("${summary.unjudged} could not be judged (too short, too quiet or unreadable)")
+                if (summary.notChecked > 0) add("${summary.notChecked} lossless songs not checked yet (cloud songs are skipped)")
+                if (summary.lossy > 0) add("${summary.lossy} lossy songs (MP3, AAC, OGG...) need no check")
+            }
+            notes.forEach { Text(it, color = Color.White.copy(0.45f), fontSize = 11.sp, lineHeight = 15.sp) }
+            Text(
+                "Fake songs are listed in Smart Library under Fake Lossless and Fake Hi-Res Audio, and are hidden from the Lossless and Hi-Res Audio lists.",
+                color = Color.White.copy(0.35f), fontSize = 10.sp, lineHeight = 14.sp
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LosslessResultTile(
+    modifier: Modifier,
+    label: String,
+    count: Int,
+    extensions: List<Pair<String, Int>>,
+    color: Color
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(color.copy(alpha = 0.07f))
+            .border(0.8.dp, color.copy(alpha = 0.2f), shape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text("$count", color = color, style = TextStyle(fontFamily = appFontFamily, fontWeight = FontWeight.Black, fontSize = 22.sp))
+        Text(label, color = Color.White.copy(0.75f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        if (extensions.isEmpty()) {
+            Text("None", color = Color.White.copy(0.3f), fontSize = 10.sp)
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                extensions.forEach { (ext, n) ->
+                    Text(
+                        "$ext $n",
+                        color = color.copy(alpha = 0.95f), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(color.copy(alpha = 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
     }
 }
 

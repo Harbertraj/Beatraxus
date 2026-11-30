@@ -168,6 +168,23 @@ internal class AudioSpectrumAnalyzer(
         result
     }
 
+    /**
+     * Verdict-only entry for the batch "Lossless audio check" in Library settings. Uses the Inspector's cached result
+     * when there is one, otherwise runs the same analysis but does NOT write the (large) spectrogram cache, so
+     * checking thousands of songs does not fill the device. Returns null when decoding failed.
+     */
+    suspend fun quickAuthenticity(song: Song): LosslessAuthenticity? = withContext(Dispatchers.IO) {
+        readCache(cacheFile(context, song))?.let { return@withContext it.authenticity }
+        try {
+            analyze(song)?.authenticity
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            android.util.Log.e(TAG, "Quick check failed for ${song.title}", t)
+            null
+        }
+    }
+
     /** Decodes the track once (via the SAME DecoderFactory playback uses — this is what
      *  fixes local ALAC / DSD / cloud-any-format) and derives the waveform, spectrogram,
      *  and lossless-authenticity signals from the decoded PCM. */

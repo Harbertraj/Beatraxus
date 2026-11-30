@@ -3824,6 +3824,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Library settings > "Lossless audio check": spectrum-checks every lossless song and stores real / fake verdicts. */
+    fun startLosslessCheck(force: Boolean = false) {
+        com.beatraxus.app.features.LosslessCheckRunner.start(
+            context = getApplication(),
+            songs = allSongs.value,
+            force = force,
+            analyze = { song -> audioSpectrumAnalyzer.quickAuthenticity(song) }
+        )
+    }
+
+    fun cancelLosslessCheck() = com.beatraxus.app.features.LosslessCheckRunner.cancel()
+
+    fun clearLosslessCheck() = com.beatraxus.app.features.LosslessCheckRunner.clearAll(getApplication())
+
     /** "Play Together" rooms. Created lazily so it costs nothing until the screen is opened. */
     val playTogether: com.beatraxus.app.features.PlayTogetherManager by lazy {
         com.beatraxus.app.features.PlayTogetherManager(

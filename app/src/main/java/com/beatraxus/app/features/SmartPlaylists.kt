@@ -33,10 +33,12 @@ import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Timelapse
+import androidx.compose.material.icons.rounded.Warning
 import com.beatraxus.app.ui.theme.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -86,13 +88,20 @@ enum class SmartPlaylistKind(
     FORGOTTEN_FAVORITES("Forgotten Favorites", "Liked, but not played in 30 days", Icons.Rounded.Favorite, Color(0xFFFF4081)),
     HI_RES("Hi-Res Audio", "24-bit or 88.2 kHz and above", Icons.Rounded.HighQuality, Color(0xFFFFD54F)),
     LOSSLESS("Lossless", "FLAC, ALAC, WAV, AIFF, APE, DSD", Icons.Rounded.GraphicEq, Color(0xFF00E5FF)),
+    FAKE_LOSSLESS("Fake Lossless", "Upscaled from a lossy source (found by Lossless audio check)", Icons.Rounded.Warning, Color(0xFFFF5252)),
+    FAKE_HI_RES("Fake Hi-Res Audio", "Hi-res container, CD-quality or lossy content (Lossless audio check)", Icons.Rounded.Warning, Color(0xFFFF9800)),
     LONG_TRACKS("Long Tracks", "8 minutes and longer", Icons.Rounded.HourglassBottom, Color(0xFF69F0AE)),
     QUICK_HITS("Quick Hits", "Under 2 minutes", Icons.Rounded.Timelapse, Color(0xFFB2FF59))
 }
 
-private val LOSSLESS_FORMATS = setOf("flac", "alac", "wav", "wave", "aiff", "aif", "ape", "wv", "dsf", "dff", "dsd", "tta")
+internal val LOSSLESS_FORMATS = setOf("flac", "alac", "wav", "wave", "aiff", "aif", "ape", "wv", "dsf", "dff", "dsd", "tta")
 
-fun buildSmartPlaylist(context: Context, kind: SmartPlaylistKind, songs: List<Song>): List<Song> {
+fun buildSmartPlaylist(
+    context: Context,
+    kind: SmartPlaylistKind,
+    songs: List<Song>,
+    verdicts: Map<String, StoredVerdict> = emptyMap()
+): List<Song> {
     val now = System.currentTimeMillis()
     val thirtyDays = 30L * 24 * 60 * 60 * 1000
     return when (kind) {
@@ -106,8 +115,15 @@ fun buildSmartPlaylist(context: Context, kind: SmartPlaylistKind, songs: List<So
         SmartPlaylistKind.FORGOTTEN_FAVORITES -> songs.filter {
             it.isFavorite && now - PlayStatsStore.lastPlayed(context, it.id) > thirtyDays
         }
-        SmartPlaylistKind.HI_RES -> songs.filter { it.bitDepth >= 24 || it.sampleRateHz >= 88200 }
-        SmartPlaylistKind.LOSSLESS -> songs.filter { it.format.lowercase().removePrefix(".") in LOSSLESS_FORMATS }
+        // Songs the Lossless audio check found fake never show in the genuine Lossless / Hi-Res lists.
+        SmartPlaylistKind.HI_RES -> songs.filter { isHiResSong(it) && verdicts.verdictOf(it) != LosslessVerdict.FAKE }
+        SmartPlaylistKind.LOSSLESS -> songs.filter { isLosslessFormatSong(it) && verdicts.verdictOf(it) != LosslessVerdict.FAKE }
+        SmartPlaylistKind.FAKE_LOSSLESS -> songs.filter {
+            isLosslessFormatSong(it) && !isHiResSong(it) && verdicts.verdictOf(it) == LosslessVerdict.FAKE
+        }
+        SmartPlaylistKind.FAKE_HI_RES -> songs.filter {
+            isLosslessFormatSong(it) && isHiResSong(it) && verdicts.verdictOf(it) == LosslessVerdict.FAKE
+        }
         SmartPlaylistKind.LONG_TRACKS -> songs.filter { it.durationMs >= 8 * 60_000L }.sortedByDescending { it.durationMs }
         SmartPlaylistKind.QUICK_HITS -> songs.filter { it.durationMs in 1 until 120_000L }.sortedBy { it.durationMs }
     }
@@ -172,8 +188,11 @@ fun SmartPlaylistsScreen(
 ) {
     val context = LocalContext.current
     val kinds = remember { SmartPlaylistKind.values().toList() }
-    val lists = remember(songs) {
-        kinds.associateWith { buildSmartPlaylist(context, it, songs) }
+    // Verdicts saved by Library settings > Lossless audio check (empty until a check has run).
+    LaunchedEffect(Unit) { LosslessCheckRunner.ensureLoaded(context) }
+    val verdicts by LosslessCheckRunner.verdicts.collectAsState()
+    val lists = remember(songs, verdicts) {
+        kinds.associateWith { buildSmartPlaylist(context, it, songs, verdicts) }
     }
     val current = kinds[selectedOrdinal.coerceIn(0, kinds.lastIndex)]
     val baseList = lists[current].orEmpty()
@@ -226,7 +245,13 @@ fun SmartPlaylistsScreen(
         if (list.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    if (baseList.isEmpty()) "Nothing here yet" else "No songs match this filter",
+                    when {
+                        baseList.isEmpty() && verdicts.isEmpty() &&
+                            (current == SmartPlaylistKind.FAKE_LOSSLESS || current == SmartPlaylistKind.FAKE_HI_RES) ->
+                            "Run \"Lossless audio check\" in Settings > Library to find fake files"
+                        baseList.isEmpty() -> "Nothing here yet"
+                        else -> "No songs match this filter"
+                    },
                     color = Color.White.copy(alpha = 0.5f)
                 )
             }
