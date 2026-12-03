@@ -648,10 +648,25 @@ fun DspScreen(
                             ?: "Custom"
 
                         val aiProfiles by viewModel.aiEqProfiles.collectAsStateWithLifecycle()
+                        val aiDeviceNow by viewModel.aiEqDevice.collectAsStateWithLifecycle()
+                        val currentAiProfile = uiState.currentSong?.id?.let { aiProfiles[it] }
+                        // What the engine really applies: the song's own EQ merged with the output device's EQ at the
+                        // chosen strength. The graph and faders must show this, not the song-only (0 % device) curve.
+                        val appliedAiGains = remember(currentAiProfile, aiDeviceNow, uiState.dsp.config.aiEqDeviceStrength) {
+                            if (currentAiProfile != null) {
+                                com.beatraxus.app.engine.aieq.AiEqBlendCache
+                                    .get(currentAiProfile, aiDeviceNow, uiState.dsp.config.aiEqDeviceStrength).gains
+                            } else {
+                                // No song profile yet: the pipeline applies the device correction alone.
+                                com.beatraxus.app.engine.aieq.AiEqBlend
+                                    .blend(FloatArray(com.beatraxus.app.engine.aieq.AiEqKnowledge.BAND_COUNT), aiDeviceNow, uiState.dsp.config.aiEqDeviceStrength).gains
+                            }
+                        }
                         PremiumGraphicCard(
                             uiState = uiState,
                             presetName = activePresetName,
-                            aiProfile = uiState.currentSong?.id?.let { aiProfiles[it] },
+                            aiProfile = currentAiProfile,
+                            aiGains = appliedAiGains,
                             fftBars = liveFftBars
                         )
 
@@ -699,7 +714,8 @@ fun DspScreen(
                         PremiumEqualizerCard(
                             uiState = uiState,
                             viewModel = viewModel,
-                            aiProfile = uiState.currentSong?.id?.let { aiProfiles[it] },
+                            aiProfile = currentAiProfile,
+                            aiGains = appliedAiGains,
                             onShowPresets = { showPresetsSheet = true },
                             onShowAiOptions = { showAiPopup = true },
                             onEditValue = { editingValue = it }
@@ -1673,7 +1689,20 @@ private fun AiOptionsPopup(
     val predicting = enabled && song != null && profile == null
     // The song's own EQ merged with the connected output's default EQ: what is really applied.
     val blend = remember(profile, aiDevice, config.aiEqDeviceStrength) {
-        profile?.let { com.beatraxus.app.engine.aieq.AiEqBlendCache.get(it, aiDevice, config.aiEqDeviceStrength) }
+        if (profile != null) {
+            com.beatraxus.app.engine.aieq.AiEqBlendCache.get(profile, aiDevice, config.aiEqDeviceStrength)
+        } else {
+            // No song profile yet: the pipeline applies the device correction alone, so show that too.
+            com.beatraxus.app.engine.aieq.AiEqBlend.blend(
+                FloatArray(com.beatraxus.app.engine.aieq.AiEqKnowledge.BAND_COUNT), aiDevice, config.aiEqDeviceStrength
+            )
+        }
+    }
+    var showHowItWorks by remember { mutableStateOf(false) }
+    // A large system font / display size must not make this sheet taller than the screen: text scale is capped at 1x.
+    val baseDensity = LocalDensity.current
+    val sheetDensity = remember(baseDensity) {
+        androidx.compose.ui.unit.Density(baseDensity.density, fontScale = baseDensity.fontScale.coerceAtMost(1f))
     }
 
     // The layout is identical whether AI EQ is on or off (only dimmed), so the sheet never changes size.
@@ -1698,118 +1727,107 @@ private fun AiOptionsPopup(
             )
         }
     ) {
+        CompositionLocalProvider(LocalDensity provides sheetDensity) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp)
-                .padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // ── Header ───────────────────────────────────────────────────────────────────────────────
+            // ── Header: title, status and the on/off switch in one row ───────────────────────────────
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Brush.linearGradient(listOf(PremiumAccent.copy(0.28f), DspViolet.copy(0.22f))))
-                        .border(1.dp, PremiumAccent.copy(0.35f), RoundedCornerShape(10.dp)),
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Brush.linearGradient(listOf(PremiumAccent.copy(0.30f), DspViolet.copy(0.22f))))
+                        .border(1.dp, PremiumAccent.copy(0.35f), RoundedCornerShape(9.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Psychology, null, tint = PremiumAccent, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Psychology, null, tint = PremiumAccent, modifier = Modifier.size(16.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("AI EQ STUDIO", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 13.sp, letterSpacing = 1.5.sp)
+                    Text("AI EQ STUDIO", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 12.sp, letterSpacing = 1.2.sp)
                     Text("Per-song intelligent EQ", color = Color.White.copy(0.45f), fontSize = 9.sp)
                 }
                 val statusText = when {
                     !enabled -> "OFF"
-                    bypassed -> "BIT-PERFECT BYPASS"
+                    bypassed -> "BIT-PERFECT"
                     else -> "ACTIVE"
                 }
                 val statusColor = if (enabled && !bypassed) PremiumAccent else Color.White.copy(0.45f)
                 Text(
                     statusText,
                     color = statusColor,
-                    fontSize = 9.sp,
+                    fontSize = 8.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 1.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(statusColor.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
                 )
-            }
-
-            // ── Enable ───────────────────────────────────────────────────────────────────────────────
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .dspPanel(14.dp)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Enable AI EQ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("Real-time intelligent correction", color = Color.White.copy(0.5f), fontSize = 10.sp)
+                // PremiumSwitch is a fixed 64x36dp control; scaled down so it fits the compact header.
+                Box(modifier = Modifier.size(width = 46.dp, height = 28.dp), contentAlignment = Alignment.Center) {
+                    PremiumSwitch(
+                        checked = enabled,
+                        onCheckedChange = { viewModel.setAiEqEnabled(it) },
+                        accentColor = PremiumAccent,
+                        modifier = Modifier.requiredSize(64.dp, 36.dp).scale(0.72f)
+                    )
                 }
-                PremiumSwitch(
-                    checked = enabled,
-                    onCheckedChange = { viewModel.setAiEqEnabled(it) },
-                    accentColor = PremiumAccent
-                )
             }
 
             Column(
                 modifier = Modifier.graphicsLayer(alpha = contentAlpha),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // ── Now playing + detected traits ───────────────────────────────────────────────────
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .dspPanel(12.dp)
-                        .padding(9.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    AiSheetLabel("NOW ANALYSING")
-                    Column {
-                        Text(
-                            song?.title?.takeIf { it.isNotBlank() } ?: "No song playing",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            song?.artist?.takeIf { it.isNotBlank() } ?: dash,
-                            color = Color.White.copy(0.5f),
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AiStatTile("GENRE", genreText, Modifier.weight(1f))
-                        AiStatTile("MOOD", moodText, Modifier.weight(1f))
-                        AiStatTile("LANGUAGE", languageText, Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AiStatTile("TEMPO", bpmText, Modifier.weight(1f))
-                        AiStatTile("KEY", keyText, Modifier.weight(1f))
-                    }
-                    // fixed-height progress slot so nothing shifts when prediction finishes
-                    Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
-                        if (predicting) {
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                color = PremiumAccent,
-                                trackColor = Color.White.copy(0.08f)
-                            )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AiSheetLabel("NOW ANALYSING")
+                        Spacer(Modifier.weight(1f))
+                        // fixed-size progress slot so nothing shifts when prediction finishes
+                        Box(modifier = Modifier.width(40.dp).height(2.dp)) {
+                            if (predicting) {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    color = PremiumAccent,
+                                    trackColor = Color.White.copy(0.08f)
+                                )
+                            }
                         }
+                    }
+                    Text(
+                        buildString {
+                            append(song?.title?.takeIf { it.isNotBlank() } ?: "No song playing")
+                            song?.artist?.takeIf { it.isNotBlank() }?.let { append("  ·  ").append(it) }
+                        },
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    // Compact chips that wrap, instead of two rows of tall tiles.
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        AiStatChip("GENRE", genreText)
+                        AiStatChip("MOOD", moodText)
+                        AiStatChip("LANG", languageText)
+                        AiStatChip("TEMPO", bpmText)
+                        AiStatChip("KEY", keyText)
                     }
                 }
 
@@ -1818,8 +1836,8 @@ private fun AiOptionsPopup(
                     uiState = uiState,
                     device = aiDevice,
                     strengthPercent = config.aiEqDeviceStrength,
-                    reasons = blend?.reasons.orEmpty(),
-                    hasSong = profile != null,
+                    reasons = blend.reasons,
+                    hasSong = true,
                     onStrengthChange = { viewModel.setAiEqDeviceStrength(it) },
                     onPickDevice = onPickDevice
                 )
@@ -1829,7 +1847,7 @@ private fun AiOptionsPopup(
                     modifier = Modifier
                         .fillMaxWidth()
                         .dspPanel(12.dp)
-                        .padding(9.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(
@@ -1837,7 +1855,7 @@ private fun AiOptionsPopup(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AiSheetLabel("EQ ON THIS SONG + THIS OUTPUT")
+                        AiSheetLabel("EQ ON THIS SONG + OUTPUT")
                         Text(
                             when {
                                 profile == null -> dash
@@ -1846,50 +1864,58 @@ private fun AiOptionsPopup(
                                 else -> "FROM TAGS · ${(profile.confidence * 100).toInt()}%"
                             },
                             color = PremiumAccent,
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 0.5.sp
                         )
                     }
                     AiEqBandBars(
-                        gains = (blend?.gains ?: profile?.gains)?.toList() ?: List(10) { 0f },
+                        gains = blend.gains.toList(),
                         active = enabled && !bypassed
                     )
                 }
             }
 
-            // ── How it works ─────────────────────────────────────────────────────────────────────────
+            // ── How it works (collapsed by default: it is the tallest block and only needed once) ───
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(PremiumAccent.copy(alpha = 0.05f))
-                    .border(1.dp, PremiumAccent.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .border(1.dp, PremiumAccent.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                    .clickable { showHowItWorks = !showHowItWorks }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Info, null, tint = PremiumAccent, modifier = Modifier.size(13.dp))
-                    Text("How it works", color = PremiumAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Info, null, tint = PremiumAccent, modifier = Modifier.size(12.dp))
+                    Text("How it works", color = PremiumAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    Icon(
+                        if (showHowItWorks) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        null, tint = PremiumAccent.copy(0.8f), modifier = Modifier.size(16.dp)
+                    )
                 }
-                Text(
-                    "The AI predicts a custom EQ for every song from its genre, mood, language, age and — for files on this device — the real spectrum, loudness and dynamics of the recording. It then merges in the default EQ of the output you are listening on (speaker, the IEM behind your DAC, Bluetooth headphones), so the same song gets a different EQ on each. It runs free, on your device. While AI EQ is on it is the only EQ that runs; turning the EQ off turns AI EQ off too.",
-                    color = Color.White.copy(0.6f),
-                    fontSize = 9.5.sp,
-                    lineHeight = 12.sp
-                )
+                if (showHowItWorks) {
+                    Text(
+                        "The AI predicts a custom EQ for every song from its genre, mood, language, age and — for files on this device — the real spectrum, loudness and dynamics of the recording. It then merges in the default EQ of the output you are listening on (speaker, the IEM behind your DAC, Bluetooth headphones), so the same song gets a different EQ on each. It runs free, on your device. While AI EQ is on it is the only EQ that runs; turning the EQ off turns AI EQ off too.",
+                        color = Color.White.copy(0.6f),
+                        fontSize = 9.sp,
+                        lineHeight = 12.sp
+                    )
+                }
             }
 
             OutlinedButton(
                 onClick = { viewModel.resetAiEqPredictions() },
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth().height(34.dp),
+                modifier = Modifier.fillMaxWidth().height(30.dp),
                 contentPadding = PaddingValues(vertical = 0.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, PremiumAccent.copy(alpha = if (enabled) 0.45f else 0.15f))
             ) {
-                Text("RE-PREDICT ALL", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 1.sp)
+                Text("RE-PREDICT ALL", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 9.sp, letterSpacing = 1.sp)
             }
+        }
         }
     }
 }
@@ -1916,8 +1942,8 @@ private fun AiDevicePanel(
         modifier = Modifier
             .fillMaxWidth()
             .dspPanel(12.dp)
-            .padding(9.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1983,8 +2009,8 @@ private fun AiDevicePanel(
 
         if (hasSong && reasons.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                reasons.take(4).forEach { reason ->
-                    Text("\u2022  $reason", color = Color.White.copy(0.62f), fontSize = 10.sp, lineHeight = 13.sp)
+                reasons.take(2).forEach { reason ->
+                    Text("\u2022  $reason", color = Color.White.copy(0.62f), fontSize = 9.sp, lineHeight = 12.sp)
                 }
             }
         } else if (!device.corrects) {
@@ -2011,6 +2037,22 @@ private fun AiSheetLabel(text: String) {
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp
         )
+    }
+}
+
+@Composable
+private fun AiStatChip(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(label, color = Color.White.copy(0.4f), fontSize = 7.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Text(value, color = PremiumAccent, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -2045,7 +2087,7 @@ private fun AiEqBandBars(gains: List<Float>, active: Boolean) {
     val negative = if (active) DspViolet else Color.White.copy(0.25f)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(40.dp),
+            modifier = Modifier.fillMaxWidth().height(34.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             gains.forEach { gain ->
@@ -2128,13 +2170,13 @@ private fun PremiumGraphicCard(
     uiState: PlayerUiState,
     presetName: String,
     aiProfile: com.beatraxus.app.engine.aieq.AiEqProfile?,
+    aiGains: FloatArray,
     fftBars: FloatArray = FloatArray(0)
 ) {
     val config = uiState.dsp.config
     // While AI EQ is on it replaces the manual EQ, so the response shown is the AI curve alone.
     val aiActive = config.aiEqEnabled && !config.bitPerfectEnabled
     val baseBands = if (config.eqEnabled && !aiActive) config.eqBands else config.eqBands.map { it.copy(gainDb = 0f) }
-    val aiGains = aiProfile?.gains ?: FloatArray(0)
     // Every band glides to its new value whenever the AI EQ changes (new song, re-predict, toggle).
     val shownGains = baseBands.mapIndexed { i, band ->
         key(i) {
@@ -2254,6 +2296,7 @@ private fun PremiumEqualizerCard(
     uiState: PlayerUiState,
     viewModel: PlayerViewModel,
     aiProfile: com.beatraxus.app.engine.aieq.AiEqProfile?,
+    aiGains: FloatArray,
     onShowPresets: () -> Unit,
     onShowAiOptions: () -> Unit,
     onEditValue: (EditingValue) -> Unit
@@ -2261,10 +2304,9 @@ private fun PremiumEqualizerCard(
     val config = uiState.dsp.config
     val isLocked = config.settingsLocked
     val isEqBypassed = config.bitPerfectEnabled && !config.bitPerfectUnbypassEq
-    // While AI EQ is on, the faders show the EQ the AI set for this song (they glide when the song changes)
-    // and are hands-off: any touch opens the AI controller instead.
+    // While AI EQ is on, the faders show the EQ the AI set for this song merged with the output device's EQ
+    // (they glide when the song or device changes) and are hands-off: any touch opens the AI controller instead.
     val aiActive = config.aiEqEnabled && !config.bitPerfectEnabled
-    val aiGains = aiProfile?.gains ?: FloatArray(0)
     // Fader height follows the screen so Graphic Response, Presets, the EQ header, Preamp and the faders
     // fit on one screen without scrolling: ~21.5% of the screen height, never below 140dp (still easy to
     // drag) and never above the old fixed 250dp.

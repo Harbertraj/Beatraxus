@@ -1491,7 +1491,7 @@ fun AudioQualityBadge(
     onLongPress: () -> Unit
 ) {
     // Lossless audio check result drives only the badge ICON colour (the text keeps its normal colour):
-    // real = gold, doubtful = silver, fake = bronze. Unchecked songs keep the normal colours.
+    // real = gold, doubtful = bronze, fake = silver. Unchecked songs keep the normal colours.
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.beatraxus.app.features.LosslessCheckRunner.ensureLoaded(appContext)
@@ -1535,8 +1535,8 @@ fun AudioQualityBadge(
     // Only lossless-format files have a verdict, so lossy songs always keep the normal icon colour.
     val iconTint: Color? = if (!isLosslessFormat) null else when (verdict) {
         com.beatraxus.app.features.LosslessVerdict.REAL -> Color(0xFFFFD54F)    // Gold
-        com.beatraxus.app.features.LosslessVerdict.DOUBTFUL -> Color(0xFFC0C6CC) // Silver
-        com.beatraxus.app.features.LosslessVerdict.FAKE -> Color(0xFFCD7F32)     // Bronze
+        com.beatraxus.app.features.LosslessVerdict.DOUBTFUL -> Color(0xFFCD7F32) // Bronze
+        com.beatraxus.app.features.LosslessVerdict.FAKE -> Color(0xFFC0C6CC)     // Silver
         else -> null
     }
 

@@ -11,7 +11,14 @@ import java.util.Locale
 class AutoEqRepository(private val context: Context) {
 
     // Loaded once and cached — no network calls
-    private val profiles: List<AutoEqProfile> by lazy { loadFromAssets().sortedBy { it.name.lowercase(Locale.US) } }
+    // The measured AutoEq list plus a small file of ESTIMATED curves for popular models it lacks (boAt, Noise,
+    // Boult, pTron, Oppo Enco, realme...). A measured entry always wins over an estimated one with the same name.
+    private val profiles: List<AutoEqProfile> by lazy {
+        val measured = loadFromAssets("autoeq_profiles.json")
+        val known = measured.mapTo(HashSet()) { it.name.lowercase(Locale.US) }
+        val estimated = loadFromAssets("autoeq_extra_profiles.json").filter { known.add(it.name.lowercase(Locale.US)) }
+        (measured + estimated).sortedBy { it.name.lowercase(Locale.US) }
+    }
 
     fun searchProfiles(query: String, limit: Int = 10000): List<AutoEqProfileSummary> {
         val normalized = query.trim().lowercase(Locale.US)
@@ -31,9 +38,9 @@ class AutoEqRepository(private val context: Context) {
             ?: AutoEqProfile(name = summary.name, relativePath = summary.relativePath)
     }
 
-    private fun loadFromAssets(): List<AutoEqProfile> {
+    private fun loadFromAssets(fileName: String): List<AutoEqProfile> {
         return try {
-            val json = context.assets.open("autoeq_profiles.json")
+            val json = context.assets.open(fileName)
                 .bufferedReader().use { it.readText() }
             val array = JSONArray(json)
             val result = mutableListOf<AutoEqProfile>()

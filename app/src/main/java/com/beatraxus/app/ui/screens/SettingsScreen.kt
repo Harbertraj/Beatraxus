@@ -6215,6 +6215,26 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
             }
         }
 
+        HorizontalDivider(color = Color.White.copy(0.06f))
+        // Legend for the quality badge icon on the Now Playing screen (only lossless-format songs that were checked).
+        Text("Now Playing quality badge icon", color = Color.White.copy(0.6f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(
+                Triple(Color(0xFFFFD54F), "Gold", "real lossless"),
+                Triple(Color(0xFFCD7F32), "Bronze", "doubtful (possibly upscaled)"),
+                Triple(Color(0xFFC0C6CC), "Silver", "fake lossless / fake Hi-Res")
+            ).forEach { (dot, name, meaning) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(10.dp).background(dot, CircleShape))
+                    Text("$name: $meaning", color = Color.White.copy(0.5f), fontSize = 11.sp)
+                }
+            }
+            Text(
+                "Songs that were not checked, and lossy songs, keep the normal badge colour.",
+                color = Color.White.copy(0.35f), fontSize = 10.sp, lineHeight = 14.sp
+            )
+        }
+
         if (summary.hasResults) {
             HorizontalDivider(color = Color.White.copy(0.06f))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {

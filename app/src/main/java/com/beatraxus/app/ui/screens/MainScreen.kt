@@ -562,6 +562,13 @@ fun MainScreen(
     val playerOpen = showFullPlayer && uiState.currentSong != null
     val playerExpand = remember { Animatable(if (playerOpen) 1f else 0f) }
     LaunchedEffect(playerOpen) {
+        if (playerOpen) {
+            // The screen composes and measures for the first time on this very frame; if the motion started now, its
+            // first frames would be swallowed by that work and the opening would jump ahead of the bar. Two frames
+            // later the layout is settled and the animation starts from exactly the bar's rectangle.
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+        }
         playerExpand.animateTo(
             targetValue = if (playerOpen) 1f else 0f,
             // One curve in both directions (the close is the exact reverse of the open), so the player and the bar
@@ -3598,7 +3605,7 @@ items(artistSongs, key = { it.id }) { song ->
                                                 // Cross-fade with the Now Playing screen (shadow included). Read in the layer
                                                 // block, so it costs no recomposition.
                                                 .graphicsLayer {
-                                                    alpha = 1f - nowPlayingStep(0f, 0.5f, playerExpand.value)
+                                                    alpha = 1f - nowPlayingStep(0.45f, 0.6f, playerExpand.value)
                                                 }
                                                 .shadow(16.dp, miniShape)
                                                 .clip(miniShape)
@@ -4636,7 +4643,11 @@ items(artistSongs, key = { it.id }) { song ->
                             )
                         )
                     }
-                    clipPath(clip) { this@drawWithContent.drawContent() }
+                    clipPath(clip) {
+                        // Solid backing under the fading screen: the growing rectangle never shows the list through.
+                        drawRect(Color(0xFF0F0A08), alpha = nowPlayingStep(0f, 0.2f, p))
+                        this@drawWithContent.drawContent()
+                    }
                 }
         ) {
         // The screen's content fades in as the rectangle grows (so the bar shows through at first). Reversed on close.
@@ -4647,7 +4658,7 @@ items(artistSongs, key = { it.id }) { song ->
                     val p = playerExpand.value.coerceIn(0f, 1f)
                     // Mirror of the bar's fade (1 - step(0, .5)): both are half visible around p = 0.3, so the bar's
                     // contents dissolve into the screen's while the rectangle is still growing.
-                    alpha = nowPlayingStep(0.12f, 0.62f, p)
+                    alpha = nowPlayingStep(0.05f, 0.45f, p)
                     // No scale / lift here any more: the cover flies from the bar on its own (below), and it needs the
                     // screen to stay at its real position to know where to land.
                 }
@@ -4776,6 +4787,21 @@ items(artistSongs, key = { it.id }) { song ->
                         val h = r?.height?.let { kotlin.math.round(it).toInt() } ?: 0
                         val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
                         layout(w, h) { placeable.place(0, 0) }
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        val a = nowPlayingStep(0.85f, 1f, playerExpand.value.coerceIn(0f, 1f))
+                        if (a > 0f) {
+                            val w = 1.dp.toPx()
+                            val rr = 28.dp.toPx() - w / 2f
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.10f * a),
+                                topLeft = Offset(w / 2f, w / 2f),
+                                size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr, rr),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+                            )
+                        }
                     }
                     .graphicsLayer {
                         val bar = miniBarGeometry.barArt
