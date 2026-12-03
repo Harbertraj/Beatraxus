@@ -67,6 +67,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.relocation.BringIntoViewResponder
+import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -733,8 +736,18 @@ fun DspScreen(
                 if (page == 0 || page == 2 || page == 3) {
                     // EQ, Master and Reverb scale down a little to fit (never below 85%, so text stays readable);
                     // anything taller than that scrolls instead of shrinking into tiny text.
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val viewportPx = constraints.maxHeight
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .bringIntoViewResponder(PageNoHorizontalReveal)
+                    ) {
+                        // Freeze the fit-to-height viewport while the keyboard is open. The keyboard shrinks the window
+                        // (adjustResize); re-fitting then rescales the whole page under the user's finger and makes the
+                        // pager slide sideways ("ghost touches") while the preset name field has focus.
+                        val imeVisible = WindowInsets.isImeVisible
+                        val stableViewport = remember { intArrayOf(0) }
+                        if (!imeVisible || stableViewport[0] == 0) stableViewport[0] = constraints.maxHeight
+                        val viewportPx = stableViewport[0]
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1503,6 +1516,17 @@ private fun ValueEditDialog(
 }
 
 private const val MIN_FIT_SCALE = 0.85f
+
+/**
+ * FitToHeight lays its content out wider than the screen (width / scale) and shrinks it with a graphics layer, so a
+ * focused text field's "bring into view" rect pokes past the right edge and the enclosing HorizontalPager scrolls
+ * sideways to reveal it, shifting the page and moving every control away from where the user is touching. Pages only
+ * ever need vertical reveal (handled by their own verticalScroll), so drop the horizontal part before it reaches the pager.
+ */
+private val PageNoHorizontalReveal = object : BringIntoViewResponder {
+    override fun calculateRectForParent(localRect: Rect): Rect = localRect.copy(left = 0f, right = 0f)
+    override suspend fun bringChildIntoView(localRect: () -> Rect?) { /* the inner verticalScroll already did it */ }
+}
 
 /**
  * Lays [content] out at its natural size and, if it is taller than the viewport, scales it down uniformly
