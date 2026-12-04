@@ -572,10 +572,11 @@ fun MainScreen(
         playerExpand.animateTo(
             targetValue = if (playerOpen) 1f else 0f,
             // One curve in both directions (the close is the exact reverse of the open), so the player and the bar
-            // always look like the same object growing and shrinking.
+            // always look like the same object growing and shrinking. A gentle start and a long, soft finish: the
+            // screen is mostly in place early, and the last part of the travel eases in instead of snapping.
             animationSpec = tween(
-                durationMillis = if (playerOpen) 460 else 400,
-                easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                durationMillis = if (playerOpen) 480 else 420,
+                easing = CubicBezierEasing(0.35f, 0.05f, 0.2f, 1f)
             )
         )
     }
@@ -3602,11 +3603,9 @@ items(artistSongs, key = { it.id }) { song ->
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(miniBarHeight)
-                                                // Cross-fade with the Now Playing screen (shadow included). Read in the layer
-                                                // block, so it costs no recomposition.
-                                                .graphicsLayer {
-                                                    alpha = 1f - nowPlayingStep(0.45f, 0.6f, playerExpand.value)
-                                                }
+                                                // No fade of its own any more: the Now Playing container starts as this
+                                                // bar's exact rectangle, in this bar's colour, and covers it within the
+                                                // first fifth of the motion (and uncovers it at the end of a close).
                                                 .shadow(16.dp, miniShape)
                                                 .clip(miniShape)
                                                 .combinedClickable(
@@ -3684,6 +3683,11 @@ items(artistSongs, key = { it.id }) { song ->
                                             // Glass Background Layer
                                             val miniMode = miniAppearance.miniPlayerBackgroundMode
                                             val miniBlurIntensity = miniAppearance.miniPlayerBlurIntensity
+                                            // Starting colour of the Now Playing container (plain field, no recomposition):
+                                            // it opens in the bar's own tone and darkens into the player.
+                                            miniBarGeometry.barTint =
+                                                if (miniMode == NowPlayingBackgroundMode.BLACK) bgTone(0xFF121212)
+                                                else androidx.compose.ui.graphics.lerp(currentDominantColor, Color.Black, 0.5f)
 
                                             // Settings > Appearance > Animated Background > Animate Now Playing Bar: the same slow,
                                             // smooth moving background as the Now Playing screen. Devices that cannot render it
@@ -4630,11 +4634,23 @@ items(artistSongs, key = { it.id }) { song ->
                         barB = size.height - margin - 24.dp.toPx()
                         barT = barB - 64.dp.toPx()
                     }
-                    val l = barL * (1f - p)
-                    val t = barT * (1f - p)
-                    val r = barR + (size.width - barR) * p
-                    val b = barB + (size.height - barB) * p
-                    val corner = miniBarGeometry.cornerPx * (1f - p)
+                    // Sides and bottom reach the screen edges by ~70% of the travel, so only the top edge is still
+                    // moving at the end. The top edge starts at the bar and, within the first 30%, hands over to the
+                    // sliding screen's own top (it rides up with the cover, see screenLiftPx).
+                    val s = nowPlayingStep(0f, 0.7f, p)
+                    val l = barL * (1f - s)
+                    val r = barR + (size.width - barR) * s
+                    val b = barB + (size.height - barB) * s
+                    val lift = miniBarGeometry.screenLiftPx(p)
+                    val t = barT * (1f - p) + (lift - barT * (1f - p)) * nowPlayingStep(0f, 0.3f, p)
+                    // Corners round from the bar's radius towards the cover's 28 dp while flying, then square off at
+                    // the very end as the window becomes the full screen.
+                    val panelCorner = 28.dp.toPx()
+                    val corner = if (p < 0.85f) {
+                        miniBarGeometry.cornerPx + (panelCorner - miniBarGeometry.cornerPx) * (p / 0.85f)
+                    } else {
+                        panelCorner * (1f - nowPlayingStep(0.85f, 1f, p))
+                    }
                     val clip = androidx.compose.ui.graphics.Path().apply {
                         addRoundRect(
                             androidx.compose.ui.geometry.RoundRect(
@@ -4645,7 +4661,11 @@ items(artistSongs, key = { it.id }) { song ->
                     }
                     clipPath(clip) {
                         // Solid backing under the fading screen: the growing rectangle never shows the list through.
-                        drawRect(Color(0xFF0F0A08), alpha = nowPlayingStep(0f, 0.2f, p))
+                        // It starts in the bar's colour and darkens into the player, instead of jumping to near-black.
+                        drawRect(
+                            androidx.compose.ui.graphics.lerp(miniBarGeometry.barTint, Color(0xFF0F0A08), p),
+                            alpha = nowPlayingStep(0f, 0.2f, p)
+                        )
                         this@drawWithContent.drawContent()
                     }
                 }
@@ -4656,11 +4676,14 @@ items(artistSongs, key = { it.id }) { song ->
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = playerExpand.value.coerceIn(0f, 1f)
-                    // Mirror of the bar's fade (1 - step(0, .5)): both are half visible around p = 0.3, so the bar's
-                    // contents dissolve into the screen's while the rectangle is still growing.
-                    alpha = nowPlayingStep(0.05f, 0.45f, p)
-                    // No scale / lift here any more: the cover flies from the bar on its own (below), and it needs the
-                    // screen to stay at its real position to know where to land.
+                    alpha = nowPlayingStep(0.04f, 0.35f, p)
+                }
+                // The screen slides up with the cover, locked to it (instead of sitting still behind the growing
+                // window). This is a draw-time translation only: layout bounds are untouched, so the cover still
+                // reports its real resting position as the flying art's landing spot.
+                .drawWithContent {
+                    val lift = miniBarGeometry.screenLiftPx(playerExpand.value.coerceIn(0f, 1f))
+                    if (lift == 0f) drawContent() else androidx.compose.ui.graphics.drawscope.translate(top = lift) { this@drawWithContent.drawContent() }
                 }
         ) {
             com.beatraxus.app.ui.utils.ProvideLiveAudioLevel(viewModel, uiState.isPlaying) {
@@ -4790,7 +4813,8 @@ items(artistSongs, key = { it.id }) { song ->
                     }
                     .drawWithContent {
                         drawContent()
-                        val a = nowPlayingStep(0.85f, 1f, playerExpand.value.coerceIn(0f, 1f))
+                        // Cover edge fades in during the flight, so nothing changes at the handover to the real cover.
+                        val a = playerExpand.value.coerceIn(0f, 1f)
                         if (a > 0f) {
                             val w = 1.dp.toPx()
                             val rr = 28.dp.toPx() - w / 2f
@@ -6952,6 +6976,20 @@ private class MiniBarGeometry {
     var rect: Rect? = null
     var cornerPx: Float = 0f
     var wrapperOrigin: Offset = Offset.Zero
+
+    /** The bar's background tone; the Now Playing container starts in it and darkens into the player. */
+    var barTint: Color = Color(0xFF0F0A08)
+
+    /**
+     * Vertical offset of the Now Playing screen at progress [p], so it travels with the flying cover: at p = 0 the
+     * screen's cover sits on the bar's thumbnail, at p = 1 it is at rest. 0 when there is no cover to follow.
+     */
+    fun screenLiftPx(p: Float): Float {
+        val bar = barArt ?: return 0f
+        val fin = playerArt ?: return 0f
+        if (!artReady || p >= 0.999f) return 0f
+        return (bar.top - fin.top) * (1f - p)
+    }
 }
 
 data class DrawerMenuItem(

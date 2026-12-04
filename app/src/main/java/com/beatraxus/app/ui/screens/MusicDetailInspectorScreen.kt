@@ -632,24 +632,60 @@ private fun SpectrogramCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .width(90.dp)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(thermalColor(0f), thermalColor(0.33f), thermalColor(0.66f), thermalColor(1f))
-                        )
-                    )
-            )
-            Spacer(Modifier.width(8.dp))
-            Text("quiet → loud  •  low → high freq bottom → top", color = Color.White.copy(0.4f), fontSize = 10.sp)
-        }
+        SpectrogramLegend()
         if (result != null) {
             Spacer(Modifier.height(12.dp))
             AuthenticityDetails(result)
+        }
+    }
+}
+
+/** "How to read" key under the spectrogram: colour scale (quiet → loud) plus what each axis means. */
+@Composable
+private fun SpectrogramLegend() {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            "HOW TO READ",
+            color = Color.White.copy(0.5f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.4.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(thermalColor(0f), thermalColor(0.33f), thermalColor(0.66f), thermalColor(1f))
+                    )
+                )
+        )
+        Spacer(Modifier.height(5.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Quiet", color = Color.White.copy(0.65f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text("Loud", color = Color.White.copy(0.65f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(0.1f)))
+        Spacer(Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LegendAxis(Icons.Rounded.SwapVert, "Frequency", "Low bottom, high top", Modifier.weight(1f))
+            LegendAxis(Icons.Rounded.SwapHoriz, "Time", "Left to right", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun LegendAxis(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, hint: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = InspectorPalette.Spectrogram, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(title, color = Color.White.copy(0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(hint, color = Color.White.copy(0.45f), fontSize = 11.sp, lineHeight = 14.sp)
         }
     }
 }

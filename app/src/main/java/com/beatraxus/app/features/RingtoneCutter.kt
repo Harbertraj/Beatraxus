@@ -116,6 +116,7 @@ import coil.request.ImageRequest
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.ReturnCode
+import com.beatraxus.app.engine.FfmpegOnlyFormats
 import com.beatraxus.app.model.Song
 import com.beatraxus.app.ui.theme.BgBase
 import com.beatraxus.app.ui.theme.PremiumTeal
@@ -123,15 +124,18 @@ import com.beatraxus.app.ui.theme.TextMuted
 import com.beatraxus.app.ui.theme.TextPrimary
 import com.beatraxus.app.ui.theme.TextSecondary
 import com.beatraxus.app.ui.theme.bgTone
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -259,6 +263,7 @@ private fun CutterContent(song: Song, onDismiss: () -> Unit, onPauseLocalPlaybac
     var exportFormat by remember { mutableStateOf(ExportFormat.MP3) }
 
     var peaks by remember(song.id) { mutableStateOf<FloatArray?>(null) }
+    var waveFailed by remember(song.id) { mutableStateOf(false) }
     var playerReady by remember(song.id) { mutableStateOf(false) }
     var playing by remember(song.id) { mutableStateOf(false) }
     var playPosMs by remember(song.id) { mutableLongStateOf(0L) }
@@ -267,26 +272,63 @@ private fun CutterContent(song: Song, onDismiss: () -> Unit, onPauseLocalPlaybac
     var revealMs by remember(song.id) { mutableLongStateOf(0L) }
     var revealTick by remember(song.id) { mutableIntStateOf(0) }
 
-    val player = remember(song.id) {
-        ClipPreviewPlayer(
-            context = context,
-            uri = song.uri,
-            onPrepared = { durationMs ->
-                playerReady = true
-                if (totalMs <= 0L) totalMs = durationMs
-            },
-            onError = {
-                playing = false
-                playerReady = false
-                Toast.makeText(context, "Can't preview this song, but you can still cut it.", Toast.LENGTH_SHORT).show()
-            }
-        )
+    // Preview source. MediaPlayer plays the song directly when it can; ALAC and other formats it can't
+    // handle are first decoded by ffmpeg into a temporary WAV, which every device plays and seeks exactly.
+    var useProxy by remember(song.id) { mutableStateOf(RingtonePreview.needsProxy(song)) }
+    var previewUri by remember(song.id) { mutableStateOf(if (useProxy) null else song.uri) }
+    var proxyFile by remember(song.id) { mutableStateOf<File?>(null) }
+    var previewFailed by remember(song.id) { mutableStateOf(false) }
+
+    fun failPreview() {
+        playing = false
+        playerReady = false
+        previewFailed = true
+        Toast.makeText(context, "Can't preview this song, but you can still cut it.", Toast.LENGTH_SHORT).show()
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+
+    LaunchedEffect(song.id, useProxy) {
+        if (!useProxy) return@LaunchedEffect
+        val file = RingtonePreview.render(context, song.uri)
+        if (file == null) {
+            failPreview()
+        } else {
+            proxyFile = file
+            previewUri = Uri.fromFile(file)
+        }
+    }
+    DisposableEffect(proxyFile) {
+        val file = proxyFile
+        onDispose { file?.delete() }
+    }
+
+    val player = remember(song.id, previewUri) {
+        previewUri?.let { source ->
+            ClipPreviewPlayer(
+                context = context,
+                uri = source,
+                onPrepared = { durationMs ->
+                    playerReady = true
+                    if (totalMs <= 0L) totalMs = durationMs
+                },
+                onError = {
+                    playerReady = false
+                    if (source == song.uri) {
+                        // Direct playback failed: drop this player and retry through ffmpeg.
+                        previewUri = null
+                        useProxy = true
+                    } else {
+                        failPreview()
+                    }
+                }
+            )
+        }
+    }
+    DisposableEffect(player) { onDispose { player?.release() } }
 
     LaunchedEffect(song.id) {
         val bars = if (song.durationMs > 0L) (song.durationMs / 1000L * PEAKS_PER_SEC).toInt() else 4000
         peaks = RingtoneWaveform.load(context, song.uri, bars.coerceIn(160, 30_000))
+        waveFailed = peaks == null
     }
 
     // Start the window on the middle part of the song (usually where the hook is) until the user moves it.
@@ -299,9 +341,9 @@ private fun CutterContent(song: Song, onDismiss: () -> Unit, onPauseLocalPlaybac
     }
 
     // Looping preview of the chosen part. Restarts (after a short pause, so dragging stays smooth) when the window changes.
-    LaunchedEffect(playing, startMs, lenMs, playerReady) {
-        if (!playing || !playerReady) {
-            player.pause()
+    LaunchedEffect(player, playing, startMs, lenMs, playerReady) {
+        if (player == null || !playing || !playerReady) {
+            player?.pause()
             return@LaunchedEffect
         }
         delay(120)
@@ -531,6 +573,7 @@ private fun CutterContent(song: Song, onDismiss: () -> Unit, onPauseLocalPlaybac
                     Spacer(Modifier.height(6.dp))
                     Text(
                         when {
+                            waveFailed -> "Couldn't read the waveform · you can still cut"
                             peaks == null -> "Reading waveform…"
                             isWhole -> "Full song selected · swipe outside the frame to scroll"
                             else -> "Drag frame to move · pull edges to resize · swipe outside to scroll"
@@ -548,17 +591,32 @@ private fun CutterContent(song: Song, onDismiss: () -> Unit, onPauseLocalPlaybac
                                 .clip(CircleShape)
                                 .background(TextPrimary)
                                 .clickable(enabled = !busy) {
+                                    if (previewFailed) {
+                                        failPreview()
+                                        return@clickable
+                                    }
                                     if (!playing) onPauseLocalPlayback()
                                     playing = !playing
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (playing) "Pause preview" else "Play preview",
-                                tint = BgBase,
-                                modifier = Modifier.size(26.dp)
-                            )
+                            if (playing && !playerReady) {
+                                // Play was tapped while the preview is still being prepared.
+                                CircularProgressIndicator(
+                                    color = BgBase,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .semantics { contentDescription = "Preparing preview" },
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (playing) "Pause preview" else "Play preview",
+                                    tint = BgBase,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
                         }
                         Spacer(Modifier.width(10.dp))
                         Row(
@@ -1244,6 +1302,51 @@ private const val GRAB_MOVE = 0
 private const val GRAB_LEFT = 1
 private const val GRAB_RIGHT = 2
 private const val GRAB_PAN = 3
+
+/** Builds the temporary preview file for songs Android's MediaPlayer can't play (ALAC and friends). */
+private object RingtonePreview {
+    private const val PREFIX = "ringtone_preview_"
+
+    /** True when direct playback is known to be unreliable, so it is not even tried. */
+    fun needsProxy(song: Song): Boolean {
+        val extension = song.uri.lastPathSegment?.substringAfterLast('.', "").orEmpty()
+        return song.format.contains("alac", ignoreCase = true) ||
+            FfmpegOnlyFormats.isFfmpegOnly(extension, song.format)
+    }
+
+    /**
+     * Decodes the whole song to 16-bit stereo 44.1 kHz WAV in the cache. Only used for listening: the cut
+     * itself is still made from the original file. Returns null if ffmpeg fails. Cancelling stops ffmpeg.
+     */
+    suspend fun render(context: Context, uri: Uri): File? = withContext(Dispatchers.IO) {
+        // Remove files left behind if the app was killed while the cutter was open.
+        context.cacheDir.listFiles { f -> f.name.startsWith(PREFIX) }?.forEach { it.delete() }
+        val out = File(context.cacheDir, "$PREFIX${System.nanoTime()}.wav")
+        try {
+            val args = arrayOf(
+                "-y", "-v", "error",
+                "-i", FFmpegKitConfig.getSafParameterForRead(context, uri),
+                "-vn", "-map", "0:a:0", "-map_metadata", "-1",
+                "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le",
+                out.absolutePath
+            )
+            suspendCancellableCoroutine<File?> { cont ->
+                val session = FFmpegKit.executeWithArgumentsAsync(args) { done ->
+                    val ok = ReturnCode.isSuccess(done.returnCode) && out.length() > 44L
+                    if (!ok || !cont.isActive) out.delete()
+                    if (cont.isActive) cont.resume(if (ok) out else null)
+                }
+                cont.invokeOnCancellation { FFmpegKit.cancel(session.sessionId) }
+            }
+        } catch (e: CancellationException) {
+            out.delete()
+            throw e
+        } catch (e: Exception) {
+            out.delete()
+            null
+        }
+    }
+}
 
 /** Thin MediaPlayer wrapper that plays only [playFrom] onwards; the screen loops it inside the chosen window. */
 private class ClipPreviewPlayer(

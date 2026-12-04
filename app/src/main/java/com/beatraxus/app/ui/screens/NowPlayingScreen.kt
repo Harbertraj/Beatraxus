@@ -349,8 +349,13 @@ fun NowPlayingScreen(
     val songChangeKey = song.id to (durationMs)
 
     val isBadgeEnabled = uiState.appearance.qualityBadgeStyle != com.beatraxus.app.model.QualityBadgeStyle.NONE
-    var badgeVisible by rememberSaveable(song.id) { mutableStateOf(false) }
-    var shouldAnimateBadge by rememberSaveable(song.id) { mutableStateOf(true) }
+    // The song this screen opened with: its badge is part of the screen from the first frame and arrives with it
+    // during the open transition (instead of popping in with a delayed spring afterwards). A song change while the
+    // screen is open still animates the new badge in.
+    val badgeOpenedWithSong = remember { song.id }
+    val badgeArrivesWithScreen = song.id == badgeOpenedWithSong
+    var badgeVisible by rememberSaveable(song.id) { mutableStateOf(badgeArrivesWithScreen) }
+    var shouldAnimateBadge by rememberSaveable(song.id) { mutableStateOf(!badgeArrivesWithScreen) }
 
     LaunchedEffect(song.id) {
         if (!badgeVisible) {
