@@ -4820,49 +4820,6 @@ items(artistSongs, key = { it.id }) { song ->
                         val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
                         layout(w, h) { placeable.place(0, 0) }
                     }
-                    .drawWithContent {
-                        drawContent()
-                        val p = playerExpand.value.coerceIn(0f, 1f)
-                        val f = miniBarGeometry.flyFrame(p)
-                        if (fullCoverFly) {
-                            // Full Cover Art: the real cover melts into the backdrop at its bottom and has a light scrim
-                            // under the status bar. Both fade in over the flight, so the handover to the real cover
-                            // (which carries them) shows no change.
-                            if (f != null) {
-                                val top = f.winTop
-                                val h = f.winH
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.30f * p),
-                                        0.18f to Color.Transparent,
-                                        startY = top,
-                                        endY = top + h
-                                    ),
-                                    topLeft = Offset(f.winLeft, top),
-                                    size = Size(f.winW, h)
-                                )
-                                drawRect(
-                                    brush = flyCoverFadeBrush(p, top, top + h),
-                                    topLeft = Offset(f.winLeft, top),
-                                    size = Size(f.winW, h),
-                                    blendMode = BlendMode.DstIn
-                                )
-                            }
-                        } else {
-                            // Cover edge fades in during the flight, so nothing changes at the handover to the real cover.
-                            if (p > 0f) {
-                                val w = 1.dp.toPx()
-                                val rr = 28.dp.toPx() - w / 2f
-                                drawRoundRect(
-                                    color = Color.White.copy(alpha = 0.10f * p),
-                                    topLeft = Offset(w / 2f, w / 2f),
-                                    size = Size(size.width - w, size.height - w),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr, rr),
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(w)
-                                )
-                            }
-                        }
-                    }
                     .graphicsLayer {
                         val p = playerExpand.value.coerceIn(0f, 1f)
                         val f = miniBarGeometry.flyFrame(p)
@@ -4884,6 +4841,47 @@ items(artistSongs, key = { it.id }) { song ->
                         shape = FlyWindowShape(f.winLeft, f.winTop, f.winW, f.winH, corner / f.scale)
                         clip = true
                         if (fullCoverFly) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    }
+                    // Drawn AFTER the graphics layer in the modifier chain, so it runs inside the layer: in the cover's own
+                    // coordinates and (Offscreen) on the cover only. Before the layer it hit the whole screen behind it.
+                    .drawWithContent {
+                        drawContent()
+                        val p = playerExpand.value.coerceIn(0f, 1f)
+                        val f = miniBarGeometry.flyFrame(p) ?: return@drawWithContent
+                        val winSize = Size(f.winW, f.winH)
+                        val winTopLeft = Offset(f.winLeft, f.winTop)
+                        if (fullCoverFly) {
+                            // Full Cover Art: the real cover melts into the backdrop at its bottom and has a light scrim
+                            // under the status bar. Both fade in over the flight, so the handover to the real cover
+                            // (which carries them) shows no change.
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.30f * p),
+                                    0.18f to Color.Transparent,
+                                    startY = f.winTop,
+                                    endY = f.winTop + f.winH
+                                ),
+                                topLeft = winTopLeft,
+                                size = winSize
+                            )
+                            drawRect(
+                                brush = flyCoverFadeBrush(p, f.winTop, f.winTop + f.winH),
+                                topLeft = winTopLeft,
+                                size = winSize,
+                                blendMode = BlendMode.DstIn
+                            )
+                        } else if (p > 0f) {
+                            // Cover edge fades in during the flight, so nothing changes at the handover to the real cover.
+                            val w = 1.dp.toPx()
+                            val rr = (28.dp.toPx() * p + miniBarGeometry.artCornerPx * (1f - p)) / f.scale - w / 2f
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.10f * p),
+                                topLeft = Offset(f.winLeft + w / 2f, f.winTop + w / 2f),
+                                size = Size(f.winW - w, f.winH - w),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr.coerceAtLeast(0f), rr.coerceAtLeast(0f)),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+                            )
+                        }
                     }
             )
         }
