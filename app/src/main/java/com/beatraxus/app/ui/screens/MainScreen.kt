@@ -4612,7 +4612,12 @@ items(artistSongs, key = { it.id }) { song ->
                 // and grows to full screen (and the reverse on close). Progress is read here, in the draw phase.
                 .drawWithContent {
                     val p = playerExpand.value.coerceIn(0f, 1f)
-                    if (p >= 0.999f) {
+                    // Do not keep the full player inside a nearly-full-size rounded clip for the last
+                    // fraction of the animation. On some frame timings the value can remain just below
+                    // 0.999f long enough to leave a visible top/right edge or an empty corner.
+                    // The reveal is visually complete by 99%; release the clip slightly before the
+                    // animation endpoint in both directions.
+                    if (p >= 0.99f) {
                         drawContent()
                         return@drawWithContent
                     }

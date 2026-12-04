@@ -2559,29 +2559,35 @@ private const val FULL_COVER_READY_TIMEOUT_MS = 100L
 private fun fullCoverTransition(transform: AlbumArtTransform, direction: Int): ContentTransform {
     val dir = if (direction >= 0) 1 else -1
     return when (transform) {
+        // Keep the full-bleed cover's song-change motion in sync with the framed-cover
+        // transition used when Full Cover Art is disabled.
         AlbumArtTransform.SOFT_FADE ->
-            (fadeIn(tween(380, easing = LinearOutSlowInEasing)) +
-                scaleIn(tween(420, easing = FastOutSlowInEasing), initialScale = 1.05f))
-                .togetherWith(fadeOut(tween(300)))
+            (fadeIn(tween(220, easing = LinearOutSlowInEasing)) +
+                scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 1.04f))
+                .togetherWith(fadeOut(tween(160)))
         // Next: current cover leaves to the left, the next one arrives from the right.
         // Previous: current cover leaves to the right, the previous one arrives from the left.
         AlbumArtTransform.SLIDE ->
-            slideInHorizontally(tween(380, easing = FastOutSlowInEasing)) { it * dir }
-                .togetherWith(slideOutHorizontally(tween(380, easing = FastOutSlowInEasing)) { -it * dir })
-        AlbumArtTransform.DEPTH ->
-            (scaleIn(tween(400, easing = FastOutSlowInEasing), initialScale = 0.88f) +
-                slideInVertically(tween(400, easing = FastOutSlowInEasing)) { it / 10 } +
-                fadeIn(tween(340)))
+            (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 3 * dir } +
+                fadeIn(tween(200)))
                 .togetherWith(
-                    scaleOut(tween(340, easing = FastOutSlowInEasing), targetScale = 0.93f) +
-                        fadeOut(tween(260))
+                    slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 3 * dir } +
+                        fadeOut(tween(160))
+                )
+        AlbumArtTransform.DEPTH ->
+            (scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.9f) +
+                slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 10 } +
+                fadeIn(tween(220)))
+                .togetherWith(
+                    scaleOut(tween(220, easing = FastOutSlowInEasing), targetScale = 0.94f) +
+                        fadeOut(tween(160))
                 )
         AlbumArtTransform.POP ->
             (scaleIn(
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                initialScale = 0.84f
-            ) + fadeIn(tween(200)))
-                .togetherWith(fadeOut(tween(180)))
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                initialScale = 0.86f
+            ) + fadeIn(tween(140)))
+                .togetherWith(fadeOut(tween(120)))
         AlbumArtTransform.NONE ->
             EnterTransition.None.togetherWith(ExitTransition.None)
     }
