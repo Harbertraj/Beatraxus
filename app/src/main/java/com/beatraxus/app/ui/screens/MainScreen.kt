@@ -584,10 +584,11 @@ fun MainScreen(
     // Decode the cover at Now Playing size ahead of time (into the shared memory cache), so the flying art has its
     // pixels on the very first frame of the opening animation.
     val artPrewarmContext = LocalContext.current
-    LaunchedEffect(uiState.currentSong?.id, uiState.currentSong?.albumArtUri) {
+    val fullCoverFly = uiState.appearance.nowPlayingFullCoverArt
+    LaunchedEffect(uiState.currentSong?.id, uiState.currentSong?.albumArtUri, fullCoverFly) {
         val cur = uiState.currentSong ?: return@LaunchedEffect
         if (cur.isRadioStream || cur.isFromVideo) return@LaunchedEffect
-        artPrewarmContext.imageLoader.enqueue(nowPlayingArtRequest(artPrewarmContext, cur.albumArtUri))
+        artPrewarmContext.imageLoader.enqueue(nowPlayingArtRequest(artPrewarmContext, cur.albumArtUri, fullCoverFly))
     }
     // True while open and until the closing animation has finished; flips only twice per open/close.
     val playerComposed by remember(playerOpen) { derivedStateOf { playerOpen || playerExpand.value > 0.001f } }
@@ -4801,7 +4802,9 @@ items(artistSongs, key = { it.id }) { song ->
         val flyingSong = uiState.currentSong
         if (flyingSong != null && !flyingSong.isRadioStream && !flyingSong.isFromVideo) {
             val flyContext = LocalContext.current
-            val flyModel = remember(flyingSong.id, flyingSong.albumArtUri) { nowPlayingArtRequest(flyContext, flyingSong.albumArtUri) }
+            val flyModel = remember(flyingSong.id, flyingSong.albumArtUri, fullCoverFly) {
+                nowPlayingArtRequest(flyContext, flyingSong.albumArtUri, fullCoverFly)
+            }
             DisposableEffect(Unit) { onDispose { miniBarGeometry.artReady = false } }
             AsyncImage(
                 model = flyModel,
@@ -4819,41 +4822,68 @@ items(artistSongs, key = { it.id }) { song ->
                     }
                     .drawWithContent {
                         drawContent()
-                        // Cover edge fades in during the flight, so nothing changes at the handover to the real cover.
-                        val a = playerExpand.value.coerceIn(0f, 1f)
-                        if (a > 0f) {
-                            val w = 1.dp.toPx()
-                            val rr = 28.dp.toPx() - w / 2f
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.10f * a),
-                                topLeft = Offset(w / 2f, w / 2f),
-                                size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr, rr),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(w)
-                            )
+                        val p = playerExpand.value.coerceIn(0f, 1f)
+                        val f = miniBarGeometry.flyFrame(p)
+                        if (fullCoverFly) {
+                            // Full Cover Art: the real cover melts into the backdrop at its bottom and has a light scrim
+                            // under the status bar. Both fade in over the flight, so the handover to the real cover
+                            // (which carries them) shows no change.
+                            if (f != null) {
+                                val top = f.winTop
+                                val h = f.winH
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Black.copy(alpha = 0.30f * p),
+                                        0.18f to Color.Transparent,
+                                        startY = top,
+                                        endY = top + h
+                                    ),
+                                    topLeft = Offset(f.winLeft, top),
+                                    size = Size(f.winW, h)
+                                )
+                                drawRect(
+                                    brush = flyCoverFadeBrush(p, top, top + h),
+                                    topLeft = Offset(f.winLeft, top),
+                                    size = Size(f.winW, h),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
+                        } else {
+                            // Cover edge fades in during the flight, so nothing changes at the handover to the real cover.
+                            if (p > 0f) {
+                                val w = 1.dp.toPx()
+                                val rr = 28.dp.toPx() - w / 2f
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.10f * p),
+                                    topLeft = Offset(w / 2f, w / 2f),
+                                    size = Size(size.width - w, size.height - w),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr, rr),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+                                )
+                            }
                         }
                     }
                     .graphicsLayer {
-                        val bar = miniBarGeometry.barArt
-                        val fin = miniBarGeometry.playerArt
                         val p = playerExpand.value.coerceIn(0f, 1f)
-                        if (bar == null || fin == null || fin.width <= 0f || !miniBarGeometry.artFlying(p)) {
+                        val f = miniBarGeometry.flyFrame(p)
+                        if (f == null) {
                             alpha = 0f
                             return@graphicsLayer
                         }
                         val o = miniBarGeometry.wrapperOrigin
-                        val left = bar.left + (fin.left - bar.left) * p - o.x
-                        val top = bar.top + (fin.top - bar.top) * p - o.y
-                        val width = bar.width + (fin.width - bar.width) * p
-                        val sc = width / fin.width
+                        // The cover is laid out once at its final size. The visible window (a Crop of it) grows from the
+                        // bar's square thumbnail to the cover's final rectangle: for the framed cover that is a square,
+                        // for Full Cover Art it is the screen-wide box at the very top of the screen.
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                        translationX = left
-                        translationY = top
-                        scaleX = sc
-                        scaleY = sc
-                        val corner = miniBarGeometry.artCornerPx + (28.dp.toPx() - miniBarGeometry.artCornerPx) * p
-                        shape = RoundedCornerShape(corner / sc)
+                        translationX = f.left - o.x - f.winLeft * f.scale
+                        translationY = f.top - o.y - f.winTop * f.scale
+                        scaleX = f.scale
+                        scaleY = f.scale
+                        val endCorner = if (fullCoverFly) 0f else 28.dp.toPx()
+                        val corner = miniBarGeometry.artCornerPx + (endCorner - miniBarGeometry.artCornerPx) * p
+                        shape = FlyWindowShape(f.winLeft, f.winTop, f.winW, f.winH, corner / f.scale)
                         clip = true
+                        if (fullCoverFly) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                     }
             )
         }
@@ -6949,12 +6979,17 @@ fun SortDropdown(
 
 /** Where the mini player sits on screen, so Now Playing can open from / close into it. Plain fields, not state. */
 /** The cover as the Now Playing screen requests it (same size, so both share one memory-cache entry). */
-private fun nowPlayingArtRequest(context: android.content.Context, uri: android.net.Uri?): ImageRequest =
+private fun nowPlayingArtRequest(
+    context: android.content.Context,
+    uri: android.net.Uri?,
+    fullCover: Boolean = false
+): ImageRequest =
     ImageRequest.Builder(context)
         .data(uri)
         .diskCachePolicy(CachePolicy.ENABLED)
         .memoryCachePolicy(CachePolicy.ENABLED)
-        .size(600, 600)
+        // Full Cover Art lands on a screen-wide cover, so it needs more pixels than the framed cover.
+        .size(if (fullCover) 1080 else 600, if (fullCover) 1080 else 600)
         .precision(Precision.INEXACT)
         .crossfade(false)
         .error(ImageUtils.getDefaultAlbumArtRes())
@@ -6965,6 +7000,53 @@ private fun nowPlayingArtRequest(context: android.content.Context, uri: android.
 private fun nowPlayingStep(edge0: Float, edge1: Float, x: Float): Float {
     val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
+}
+
+/** Screen position of the flying cover's visible window ([left], [top]) and where that window sits inside the laid-out cover. */
+private class FlyFrame(
+    val left: Float,
+    val top: Float,
+    val scale: Float,
+    val winLeft: Float,
+    val winTop: Float,
+    val winW: Float,
+    val winH: Float
+)
+
+/** Rounded rectangle (in the flying cover's own coordinates) that clips it to the current window. */
+private class FlyWindowShape(
+    private val l: Float,
+    private val t: Float,
+    private val w: Float,
+    private val h: Float,
+    private val r: Float
+) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): androidx.compose.ui.graphics.Outline = androidx.compose.ui.graphics.Outline.Rounded(
+        androidx.compose.ui.geometry.RoundRect(l, t, l + w, t + h, androidx.compose.ui.geometry.CornerRadius(r, r))
+    )
+}
+
+/**
+ * The Full Cover Art bottom feather (same stops as the real cover's fade, which is solid for its top 58%), blended in by
+ * [strength] (0 = fully opaque thumbnail, 1 = the real cover's fade) between [startY] and [endY].
+ */
+private fun flyCoverFadeBrush(strength: Float, startY: Float, endY: Float): Brush {
+    fun a(full: Float) = 1f - (1f - full) * strength
+    return Brush.verticalGradient(
+        0f to Color.Black,
+        0.58f to Color.Black,
+        0.685f to Color.Black.copy(alpha = a(0.90f)),
+        0.79f to Color.Black.copy(alpha = a(0.64f)),
+        0.887f to Color.Black.copy(alpha = a(0.30f)),
+        0.958f to Color.Black.copy(alpha = a(0.08f)),
+        1f to Color.Black.copy(alpha = a(0f)),
+        startY = startY,
+        endY = endY
+    )
 }
 
 private class MiniBarGeometry {
@@ -6978,6 +7060,31 @@ private class MiniBarGeometry {
     /** True while the flying copy of the art is shown (and the two real covers are hidden). */
     fun artFlying(p: Float): Boolean =
         artReady && barArt != null && playerArt != null && p > 0.001f && p < 0.999f
+
+    /**
+     * One frame of the cover flight at progress [p], or null when it is not flying. The cover is laid out at its final
+     * size; the visible window is a centred Crop of it whose size runs from the bar thumbnail to the final rectangle
+     * (width and height separately, so a square thumbnail can grow into a wide, screen-wide cover).
+     */
+    fun flyFrame(p: Float): FlyFrame? {
+        val bar = barArt ?: return null
+        val fin = playerArt ?: return null
+        if (fin.width <= 0f || fin.height <= 0f || !artFlying(p)) return null
+        val curW = bar.width + (fin.width - bar.width) * p
+        val curH = bar.height + (fin.height - bar.height) * p
+        val sc = kotlin.math.max(curW / fin.width, curH / fin.height)
+        val winW = curW / sc
+        val winH = curH / sc
+        return FlyFrame(
+            left = bar.left + (fin.left - bar.left) * p,
+            top = bar.top + (fin.top - bar.top) * p,
+            scale = sc,
+            winLeft = (fin.width - winW) / 2f,
+            winTop = (fin.height - winH) / 2f,
+            winW = winW,
+            winH = winH
+        )
+    }
 
     var rect: Rect? = null
     var cornerPx: Float = 0f

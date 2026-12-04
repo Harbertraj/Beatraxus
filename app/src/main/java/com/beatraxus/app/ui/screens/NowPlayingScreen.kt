@@ -576,7 +576,10 @@ fun NowPlayingScreen(
                 strongBlur = showLyrics || showQueue,
                 transform = appearance.albumArtTransform,
                 direction = coverDirection,
-                artBottomWindowPx = if (isBadgeEnabled) badgeBottomWindowPx else 0f
+                artBottomWindowPx = if (isBadgeEnabled) badgeBottomWindowPx else 0f,
+                // The mini bar's cover flies onto this box when Now Playing opens (and back when it closes).
+                onCoverBounds = onArtBounds,
+                artHidden = artHidden
             )
         }
 
@@ -830,7 +833,10 @@ fun NowPlayingScreen(
                                 .aspectRatio(1f)
                                 // Reported before the layer below, so the lyrics scale never skews it.
                                 .onGloballyPositioned { c ->
-                                    onArtBounds(if (fullCoverArt || showLyrics || !c.isAttached) null else c.boundsInRoot())
+                                    // Full Cover Art reports the full-width cover box instead (FullCoverArtBackground).
+                                    if (!fullCoverArt) {
+                                        onArtBounds(if (showLyrics || !c.isAttached) null else c.boundsInRoot())
+                                    }
                                 }
                                 .graphicsLayer {
                                     alpha = if (artHidden()) 0f else albumArtAlpha
@@ -2438,9 +2444,16 @@ private fun FullCoverArtBackground(
     transform: AlbumArtTransform = AlbumArtTransform.SOFT_FADE,
     direction: Int = 1,
     /** Window-Y where the cover should end (bottom of the quality badge); 0 = use the default height. */
-    artBottomWindowPx: Float = 0f
+    artBottomWindowPx: Float = 0f,
+    /** Bounds (in root) of the full-width cover box, or null when it is not shown (lyrics / queue). Used as the landing spot of the mini-bar cover flight. */
+    onCoverBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    /** True while the flying copy of the cover is on screen; the real cover layer is hidden meanwhile. */
+    artHidden: () -> Boolean = { false }
 ) {
     var backgroundTopWindowPx by remember { mutableStateOf(Float.NaN) }
+    var coverBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    LaunchedEffect(coverBounds, strongBlur) { onCoverBounds(if (strongBlur) null else coverBounds) }
+    DisposableEffect(Unit) { onDispose { onCoverBounds(null) } }
     val blurRadius by animateDpAsState(
         targetValue = when {
             strongBlur -> 80.dp
@@ -2521,7 +2534,10 @@ private fun FullCoverArtBackground(
             Modifier
                 .fillMaxWidth()
                 .height(artHeight)
-                .alpha(coverLayerAlpha)
+                .onGloballyPositioned { c ->
+                    coverBounds = if (c.isAttached) c.boundsInRoot() else null
+                }
+                .graphicsLayer { alpha = if (artHidden()) 0f else coverLayerAlpha }
         ) {
             AnimatedContent(
                 targetState = onShow,
