@@ -4822,7 +4822,7 @@ items(artistSongs, key = { it.id }) { song ->
                     }
                     .graphicsLayer {
                         val p = playerExpand.value.coerceIn(0f, 1f)
-                        val f = miniBarGeometry.flyFrame(p)
+                        val f = miniBarGeometry.flyFrame(p, fullCoverFly)
                         if (f == null) {
                             alpha = 0f
                             return@graphicsLayer
@@ -4847,7 +4847,7 @@ items(artistSongs, key = { it.id }) { song ->
                     .drawWithContent {
                         drawContent()
                         val p = playerExpand.value.coerceIn(0f, 1f)
-                        val f = miniBarGeometry.flyFrame(p) ?: return@drawWithContent
+                        val f = miniBarGeometry.flyFrame(p, fullCoverFly) ?: return@drawWithContent
                         val winSize = Size(f.winW, f.winH)
                         val winTopLeft = Offset(f.winLeft, f.winTop)
                         if (fullCoverFly) {
@@ -4856,7 +4856,7 @@ items(artistSongs, key = { it.id }) { song ->
                             // (which carries them) shows no change.
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 0.30f * p),
+                                    0f to Color.Black.copy(alpha = 0.30f * nowPlayingStep(0f, 0.7f, p)),
                                     0.18f to Color.Transparent,
                                     startY = f.winTop,
                                     endY = f.winTop + f.winH
@@ -4865,7 +4865,7 @@ items(artistSongs, key = { it.id }) { song ->
                                 size = winSize
                             )
                             drawRect(
-                                brush = flyCoverFadeBrush(p, f.winTop, f.winTop + f.winH),
+                                brush = flyCoverFadeBrush(nowPlayingStep(0f, 0.7f, p), f.winTop, f.winTop + f.winH),
                                 topLeft = winTopLeft,
                                 size = winSize,
                                 blendMode = BlendMode.DstIn
@@ -7064,17 +7064,22 @@ private class MiniBarGeometry {
      * size; the visible window is a centred Crop of it whose size runs from the bar thumbnail to the final rectangle
      * (width and height separately, so a square thumbnail can grow into a wide, screen-wide cover).
      */
-    fun flyFrame(p: Float): FlyFrame? {
+    fun flyFrame(p: Float, fullCover: Boolean = false): FlyFrame? {
         val bar = barArt ?: return null
         val fin = playerArt ?: return null
         if (fin.width <= 0f || fin.height <= 0f || !artFlying(p)) return null
-        val curW = bar.width + (fin.width - bar.width) * p
-        val curH = bar.height + (fin.height - bar.height) * p
+        // Full Cover Art: the screen's reveal window reaches the screen sides / bottom by 70% of the travel (see the
+        // reveal in MainScreen), so the cover's size and left edge use that same easing. With the linear p the cover's
+        // right edge lagged behind the window and a dark strip showed beside it until the very end. The top edge stays
+        // linear: it is locked to the lifting screen (screenLiftPx).
+        val e = if (fullCover) nowPlayingStep(0f, 0.7f, p) else p
+        val curW = bar.width + (fin.width - bar.width) * e
+        val curH = bar.height + (fin.height - bar.height) * e
         val sc = kotlin.math.max(curW / fin.width, curH / fin.height)
         val winW = curW / sc
         val winH = curH / sc
         return FlyFrame(
-            left = bar.left + (fin.left - bar.left) * p,
+            left = bar.left + (fin.left - bar.left) * e,
             top = bar.top + (fin.top - bar.top) * p,
             scale = sc,
             winLeft = (fin.width - winW) / 2f,
