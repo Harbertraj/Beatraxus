@@ -205,6 +205,8 @@ class OpticalFlowRenderer(
     private var pendingFrame = false
     private val texMatrix = FloatArray(16)
     private var frameIntervalNs = 0L
+    /** Regularised stamp of the previous source frame (0 after a seek / pause / new clip). */
+    private var lastRegTsNs = 0L
     private val holdCtl = HoldController()
     private var vsyncPeriodNs = 8_333_333L
     private var lastVsyncNs = 0L
@@ -518,6 +520,7 @@ class OpticalFlowRenderer(
         holdCtl.reset()
         estimateLatency.reset()
         tsRegularizer.reset()
+        lastRegTsNs = 0L
 
         // Some GPUs advertise the extension but still reject RGBA16F attachments: verify once, loudly.
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
@@ -569,23 +572,30 @@ class OpticalFlowRenderer(
         lastRawTsNs = ts
         val continuous = last != null && MotionBoostTiming.isContinuous(prevRawTs, ts) &&
             !FramePacing.isGap(gap, frameIntervalNs)
-        if (continuous) {
-            if (gap in MIN_FRAME_NS..MAX_FRAME_NS) {
-                frameIntervalNs = if (frameIntervalNs == 0L) gap else (frameIntervalNs * 7 + gap) / 8
-            }
-        } else {
+        if (!continuous) {
             // seek / pause / new clip: never interpolate across it
             cancelEstimate()
             while (queue.isNotEmpty()) freeSlots.add(queue.removeAt(0))
             midChain.clear(); deferredB = null
             holdCtl.reset()
             tsRegularizer.reset()
+            lastRegTsNs = 0L
             phaseLock.reset()          // seek / restart / new clip: the phase of the old timeline means nothing now
             lockedTarget = 0           // (forces the pattern to be re-derived from the new timeline)
         }
         // The decoder releases frames on vsync, so the stamp is quantised to the panel grid (24 fps on 60 Hz
         // arrives as 33 / 50 ms steps). Evenly spaced source frames get evenly spaced stamps back.
         ts = tsRegularizer.next(ts, vsyncPeriodNs, ptsNs)
+        // The source interval (and so the "Source FPS", the Multiple ratio and the phase lock) comes from these regularised
+        // stamps, like in RifeRenderer. The raw gaps sit on the vsync grid: a 25 FPS film on a 120 Hz panel arrives as 33 / 42 ms
+        // steps, and their running mean wobbled (25.1 FPS shown for a 25 or 24 FPS file), which kept re-locking the pattern.
+        if (continuous && lastRegTsNs != 0L) {
+            val regGap = ts - lastRegTsNs
+            if (regGap in MIN_FRAME_NS..MAX_FRAME_NS) {
+                frameIntervalNs = if (frameIntervalNs == 0L) regGap else (frameIntervalNs * 7 + regGap) / 8
+            }
+        }
+        lastRegTsNs = ts
         slot.tsNs = ts
         rifeOverlayHook?.onFrameCopied(slot.full, ts, frameW, frameH)
         if (continuous) holdCtl.onFrame(ts - now)
@@ -1210,6 +1220,7 @@ class OpticalFlowRenderer(
         }
 
         val lateNs = lateNowNs
+        val dueBeforeDrawNs = nextDueNs
         val workStart = System.nanoTime()
         liteDraw = warp && drawDetail.update(pairComplexity, estimatePacer.share)
         drawOutput(a = a, b = b, alpha = alpha, warp = warp)
@@ -1223,7 +1234,7 @@ class OpticalFlowRenderer(
         estimatePacer.onPresented(lateNs >= vsyncPeriodNs, drawMs, step / 1e6f)
         pumpEstimate()
         reportWorkDuration(System.nanoTime() - workStart, step)
-        nextDueNs = MotionBoostTiming.nextDueOnGrid(vsyncNs, step)
+        nextDueNs = MotionBoostTiming.nextDueCatchUp(dueBeforeDrawNs, vsyncNs, step, vsyncPeriodNs)
         lastDrawnA = a; lastDrawnB = b; lastDrawnTsA = a.tsNs; lastDrawnTsB = b.tsNs
         lastDrawnAlpha = alpha; lastDrawnWarp = warp
         dirty = false

@@ -113,4 +113,51 @@ class CadenceGovernorTest {
         assertFalse(MotionBoostTiming.isDue(4 * period, due, period))
         assertTrue(MotionBoostTiming.isDue(5 * period, due, period))
     }
+
+    @Test fun isolatedLateFramesDoNotLowerTheRate() {
+        // 60 FPS on a 120 Hz panel (a frame every 2 vsyncs). Every 7th presenting vsync the callback arrives one vsync late.
+        // Anchoring to the late vsync (nextDueOnGrid) loses a vsync each time and the rate falls well below 60;
+        // the catch-up scheduler keeps it.
+        val period = 8_333_333L
+        val step = 2 * period
+        fun run(catchUp: Boolean): Int {
+            var due = 0L
+            var shown = 0
+            var nth = 0
+            var skippedUntil = -1L
+            var v = 0L
+            for (i in 0 until 12_000) {            // 100 s of vsyncs
+                v += period
+                if (v < skippedUntil) continue
+                if (MotionBoostTiming.isDue(v, due, period)) {
+                    nth++
+                    var shownAt = v
+                    if (nth % 7 == 0) { shownAt = v + period; skippedUntil = shownAt }   // this frame is drawn a vsync late
+                    due = if (catchUp) MotionBoostTiming.nextDueCatchUp(due, shownAt, step, period)
+                          else MotionBoostTiming.nextDueOnGrid(shownAt, step)
+                    shown++
+                }
+            }
+            return shown
+        }
+        val old = run(false)
+        val fixed = run(true)
+        assertTrue("catch-up $fixed should beat grid anchoring $old", fixed > old)
+        assertTrue("rate $fixed over 100 s should stay near 6000", fixed >= 5_900)
+    }
+
+    @Test fun catchUpScheduleEdgeCases() {
+        val p = 8_333_333L
+        val step = 2 * p
+        // first frame, or no step: anchored on the vsync
+        assertEquals(10 * p + step, MotionBoostTiming.nextDueCatchUp(0L, 10 * p, step, p))
+        // on time, or a hair late (within half a vsync): anchored on the vsync (no drift from a wrong vsync estimate)
+        assertEquals(10 * p + step, MotionBoostTiming.nextDueCatchUp(10 * p, 10 * p, step, p))
+        assertEquals(10 * p + step, MotionBoostTiming.nextDueCatchUp(10 * p - p / 4, 10 * p, step, p))
+        // one vsync late: the old grid is kept, so the next frame is due on the very next vsync (caught up)
+        assertEquals(11 * p, MotionBoostTiming.nextDueCatchUp(9 * p, 10 * p, step, p))
+        // a whole step or more behind (stall, sustained overload): re-anchored on the vsync, no burst of catch-up frames
+        assertEquals(10 * p + step, MotionBoostTiming.nextDueCatchUp(8 * p, 10 * p, step, p))
+        assertEquals(10 * p + step, MotionBoostTiming.nextDueCatchUp(3 * p, 10 * p, step, p))
+    }
 }

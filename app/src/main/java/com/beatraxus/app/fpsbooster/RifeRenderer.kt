@@ -617,7 +617,7 @@ class RifeRenderer(
         statsAcc.onDrawMs(drawDurationMs)
         statsAcc.onPresented(frameClassifier.classify(warp, alpha, (if (interpolate) p!! else c).tsNs, c.tsNs))
 
-        nextDueNs = MotionBoostTiming.nextDueOnGrid(vsyncNs, stepNs)
+        nextDueNs = MotionBoostTiming.nextDueCatchUp(nextDueNs, vsyncNs, stepNs, vsyncPeriodNs)
         lastDrawnCur = c
         lastDrawnPrev = p
         lastDrawnAlpha = alpha

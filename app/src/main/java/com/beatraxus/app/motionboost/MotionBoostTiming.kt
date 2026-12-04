@@ -78,6 +78,24 @@ object MotionBoostTiming {
     fun nextDueOnGrid(vsyncNs: Long, stepNs: Long): Long = vsyncNs + stepNs
 
     /**
+     * Like [nextDueOnGrid], but a frame that was drawn LATE does not push the whole cadence back.
+     *
+     * [nextDueOnGrid] anchors the next frame to the vsync that really showed this one. After a frame that was a vsync late
+     * (a skipped Choreographer callback, a GPU hiccup) the grid therefore moved by that vsync for good, and every later hiccup
+     * moved it again: a 60 FPS target on a 120 Hz panel measured 52 FPS rendered with a handful of isolated late frames per
+     * second. Here a frame that is late by more than half a vsync but by less than one whole output step keeps the old grid
+     * ([dueNs] + [stepNs]), so the next frame is drawn straight after it and the lost time is caught up. A frame on time
+     * (within half a vsync) is anchored to its vsync exactly as before, which is what keeps a slightly wrong vsync estimate
+     * from drifting the cadence; a frame a whole step or more behind (stall, pause, seek, sustained overload) re-anchors on
+     * its vsync instead of bursting. [dueNs] = 0 (the first frame) anchors on the vsync.
+     */
+    fun nextDueCatchUp(dueNs: Long, vsyncNs: Long, stepNs: Long, vsyncPeriodNs: Long): Long {
+        if (dueNs <= 0L || stepNs <= 0L) return vsyncNs + stepNs
+        val late = vsyncNs - dueNs
+        return if (late > vsyncPeriodNs / 2 && late < stepNs) dueNs + stepNs else vsyncNs + stepNs
+    }
+
+    /**
      * True when [hz] shows [targetFps] evenly: [hz] is a whole multiple of the target (within 2 %), so every output
      * frame is held for the same number of vsyncs.
      */
