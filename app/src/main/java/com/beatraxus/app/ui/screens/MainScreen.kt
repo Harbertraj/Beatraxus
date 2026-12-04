@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Size
@@ -4683,7 +4684,7 @@ items(artistSongs, key = { it.id }) { song ->
                 // reports its real resting position as the flying art's landing spot.
                 .drawWithContent {
                     val lift = miniBarGeometry.screenLiftPx(playerExpand.value.coerceIn(0f, 1f))
-                    if (lift == 0f) drawContent() else androidx.compose.ui.graphics.drawscope.translate(top = lift) { this@drawWithContent.drawContent() }
+                    if (lift == 0f) drawContent() else translate(top = lift) { this@drawWithContent.drawContent() }
                 }
         ) {
             com.beatraxus.app.ui.utils.ProvideLiveAudioLevel(viewModel, uiState.isPlaying) {
