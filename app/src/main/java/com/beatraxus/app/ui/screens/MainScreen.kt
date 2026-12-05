@@ -578,8 +578,8 @@ fun MainScreen(
         androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx() * 0.62f
     }
     // Critically damped: no bounce, and it carries the finger's / animation's velocity into the settle.
-    // Soft spring for drag release and re-taps, matched to the slower open / close (was 420, then 269).
-    val playerSettleSpec = remember { spring<Float>(dampingRatio = 1f, stiffness = 130f, visibilityThreshold = 0.0005f) }
+    // Spring for drag release and re-taps, matched to the medium-speed open / close (was 420, then 269, then 130).
+    val playerSettleSpec = remember { spring<Float>(dampingRatio = 1f, stiffness = 280f, visibilityThreshold = 0.0005f) }
 
     // Live drag: the screen follows the finger one-to-one. [totalDy] is the finger's travel since the drag began
     // (+ = down). It starts on the bar (closed, dragging up opens) or on the open screen (dragging down closes).
@@ -640,8 +640,8 @@ fun MainScreen(
                 // always look like the same object growing and shrinking. A gentle start and a long, soft finish: the
                 // screen is mostly in place early, and the last part of the travel eases in instead of snapping.
                 animationSpec = tween(
-                    // Slower and softer: a calm start and a long, gentle finish (was 480 / 420 ms, then 600 / 525 ms).
-                    durationMillis = if (playerOpen) 900 else 800,
+                    // Medium speed: a calm start and a soft finish without dragging (was 480 / 420 ms, then 900 / 800 ms).
+                    durationMillis = if (playerOpen) 600 else 530,
                     easing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
                 )
             )
