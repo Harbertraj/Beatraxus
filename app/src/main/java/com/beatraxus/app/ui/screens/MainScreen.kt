@@ -4833,7 +4833,7 @@ items(artistSongs, key = { it.id }) { song ->
                         return@drawWithContent
                     }
                     val clip = androidx.compose.ui.graphics.Path().apply {
-                        addRoundRect(miniBarGeometry.revealRect(p, size.width, size.height, density))
+                        addRoundRect(miniBarGeometry.revealRect(p, size.width, size.height, this@drawWithContent.density))
                     }
                     clipPath(clip) {
                         // Fallback backing, only seen until the bar's album-art background (drawn by the stretched
@@ -7472,7 +7472,7 @@ private fun StretchedBarBackground(
                 val p = progress().coerceIn(0f, 1f)
                 if (!geometry.stretchActive(p)) return@drawBehind
                 inWrapper(p) { win, a ->
-                    val r = win.boundingRect.inflate(2f)
+                    val r = Rect(win.left, win.top, win.right, win.bottom).inflate(2f)
                     when (mode) {
                         NowPlayingBackgroundMode.BLACK -> drawRect(black, r.topLeft, r.size, alpha = a)
                         NowPlayingBackgroundMode.SOLID -> {
