@@ -568,6 +568,23 @@ fun MainScreen(
     // the mini player's own rectangle (position, size and corner radius) and shrinks back into it on close. It is
     // only read while drawing, so the animation never recomposes this screen.
     val miniBarGeometry = remember { MiniBarGeometry() }
+    // The bar's album art at a small size, for the stretched background of the opening / closing animation. Loaded
+    // as soon as a song plays, so it is ready on the first frame of the motion.
+    val revealArtContext = LocalContext.current
+    val revealArtUri = uiState.currentSong?.albumArtUri
+    val revealArtPainter = coil.compose.rememberAsyncImagePainter(
+        model = remember(revealArtUri) {
+            ImageRequest.Builder(revealArtContext)
+                .data(revealArtUri)
+                // Blurred anyway: a small decode is enough and costs little memory.
+                .size(256)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .error(ImageUtils.getDefaultAlbumArtRes())
+                .fallback(ImageUtils.getDefaultAlbumArtRes())
+                .build()
+        }
+    )
     val playerOpen = showFullPlayer && uiState.currentSong != null
     val playerExpand = remember { Animatable(if (playerOpen) 1f else 0f) }
     val playerScope = rememberCoroutineScope()
@@ -3872,7 +3889,15 @@ items(artistSongs, key = { it.id }) { song ->
                                                 }
                                             }
 
-                                            Box(Modifier.fillMaxSize()) {
+                                            // Hidden while Now Playing opens / closes: the stretched background below takes over,
+                                            // the same pixels as the growing card above, so the art is never shown twice.
+                                            Box(
+                                                Modifier
+                                                    .fillMaxSize()
+                                                    .graphicsLayer {
+                                                        alpha = if (miniBarGeometry.stretchActive(playerExpand.value)) 0f else 1f
+                                                    }
+                                            ) {
                                                 if (miniAnimated) {
                                                     // Mini Player Background options apply to it: Blur -> Blur Intensity and Darkness,
                                                     // Solid -> album colour + Darkness over the moving art, Black -> plain dark.
@@ -3914,6 +3939,14 @@ items(artistSongs, key = { it.id }) { song ->
                                                     miniStaticBackground()
                                                 }
                                             }
+                                            StretchedBarBackground(
+                                                geometry = miniBarGeometry,
+                                                progress = { playerExpand.value },
+                                                painter = revealArtPainter,
+                                                appearance = miniAppearance,
+                                                dominant = currentDominantColor,
+                                                inBar = true
+                                            )
 
                                             // The pill style shows progress as a ring around play/pause instead.
                                             if (miniIsRadio) {
@@ -4782,7 +4815,10 @@ items(artistSongs, key = { it.id }) { song ->
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(100f)
-                .onGloballyPositioned { miniBarGeometry.wrapperOrigin = it.positionInRoot() }
+                .onGloballyPositioned {
+                    miniBarGeometry.wrapperOrigin = it.positionInRoot()
+                    miniBarGeometry.wrapperSize = Size(it.size.width.toFloat(), it.size.height.toFloat())
+                }
                 // Reveal: the screen is clipped to a rounded rectangle that starts as the mini player's exact bounds
                 // and grows to full screen (and the reverse on close). Progress is read here, in the draw phase.
                 .drawWithContent {
@@ -4796,63 +4832,36 @@ items(artistSongs, key = { it.id }) { song ->
                         drawContent()
                         return@drawWithContent
                     }
-                    val bar = miniBarGeometry.rect
-                    val o = miniBarGeometry.wrapperOrigin
-                    val margin = 12.dp.toPx()
-                    val barL: Float
-                    val barT: Float
-                    val barR: Float
-                    val barB: Float
-                    if (bar != null) {
-                        barL = bar.left - o.x
-                        barT = bar.top - o.y
-                        barR = bar.right - o.x
-                        barB = bar.bottom - o.y
-                    } else {
-                        // No bar measured yet: assume a bottom pill.
-                        barL = margin
-                        barR = size.width - margin
-                        barB = size.height - margin - 24.dp.toPx()
-                        barT = barB - 64.dp.toPx()
-                    }
-                    // Sides and bottom reach the screen edges by ~70% of the travel, so only the top edge is still
-                    // moving at the end. The top edge starts at the bar and, within the first 30%, hands over to the
-                    // sliding screen's own top (it rides up with the cover, see screenLiftPx).
-                    val s = nowPlayingStep(0f, 0.7f, p)
-                    val l = barL * (1f - s)
-                    val r = barR + (size.width - barR) * s
-                    val b = barB + (size.height - barB) * s
-                    val lift = miniBarGeometry.screenLiftPx(p)
-                    val t = barT * (1f - p) + (lift - barT * (1f - p)) * nowPlayingStep(0f, 0.3f, p)
-                    // Corners round from the bar's radius towards the cover's 28 dp while flying, then square off at
-                    // the very end as the window becomes the full screen.
-                    val panelCorner = 28.dp.toPx()
-                    val corner = if (p < 0.85f) {
-                        miniBarGeometry.cornerPx + (panelCorner - miniBarGeometry.cornerPx) * (p / 0.85f)
-                    } else {
-                        panelCorner * (1f - nowPlayingStep(0.85f, 1f, p))
-                    }
                     val clip = androidx.compose.ui.graphics.Path().apply {
-                        addRoundRect(
-                            androidx.compose.ui.geometry.RoundRect(
-                                l, t, r, b,
-                                androidx.compose.ui.geometry.CornerRadius(corner, corner)
-                            )
-                        )
+                        addRoundRect(miniBarGeometry.revealRect(p, size.width, size.height, density))
                     }
                     clipPath(clip) {
-                        // Solid backing under the fading screen: the growing rectangle never shows the list through.
-                        // It starts in the bar's colour and settles into the screen's own backdrop tone (the cover's
-                        // colour, darkened), so the growing card never turns into a black box before the screen arrives.
+                        // Fallback backing, only seen until the bar's album-art background (drawn by the stretched
+                        // background layer below, inside this same clip) has its pixels.
                         val screenTone = androidx.compose.ui.graphics.lerp(currentDominantColor, Color.Black, 0.72f)
-                        drawRect(
-                            androidx.compose.ui.graphics.lerp(miniBarGeometry.barTint, screenTone, nowPlayingStep(0f, 0.5f, p)),
-                            alpha = nowPlayingStep(0f, 0.15f, p)
-                        )
+                        miniBarGeometry.drawOverBar(this, p, size.width, size.height) {
+                            drawRect(
+                                androidx.compose.ui.graphics.lerp(miniBarGeometry.barTint, screenTone, nowPlayingStep(0f, 0.5f, p)),
+                                alpha = nowPlayingStep(0f, 0.15f, p)
+                            )
+                        }
                         this@drawWithContent.drawContent()
                     }
                 }
         ) {
+        // The bar's own album-art background, stretched with the growing window: it is drawn into the window's current
+        // rectangle with the bar's crop, blur and darkening, so at the first frame it is pixel-for-pixel the bar and the
+        // two read as one connected shape all the way up (and back down on close). It is opaque from the very first
+        // frame, with a hole over the bar: while this runs the bar draws the very same stretched background itself (see
+        // the bar) and fades its own buttons out, so the art is never shown twice. The Now Playing screen then fades in on top of it as before.
+        StretchedBarBackground(
+            geometry = miniBarGeometry,
+            progress = { playerExpand.value },
+            painter = revealArtPainter,
+            appearance = uiState.appearance,
+            dominant = currentDominantColor,
+            inBar = false
+        )
         // The screen's content fades in as the rectangle grows (so the bar shows through at first). Reversed on close.
         Box(
             modifier = Modifier
@@ -7394,6 +7403,99 @@ private class PlayerGestureState {
     var settledByGesture = false
 }
 
+/**
+ * The mini bar's background (blurred album art + its darkening, per Mini Player Background) drawn into the Now Playing
+ * reveal window's current rectangle. With [inBar] = false it fills the growing card (opaque, with a hole over the
+ * bar); with [inBar] = true it is drawn inside the bar itself, at full strength, in the same wrapper coordinates,
+ * so the bar and the card show exactly the same pixels where they overlap.
+ */
+@Composable
+private fun StretchedBarBackground(
+    geometry: MiniBarGeometry,
+    progress: () -> Float,
+    painter: androidx.compose.ui.graphics.painter.Painter,
+    appearance: com.beatraxus.app.model.AppearanceConfig,
+    dominant: Color,
+    inBar: Boolean
+) {
+    val mode = appearance.miniPlayerBackgroundMode
+    val blurDp = appearance.miniPlayerBlurIntensity
+    val solidIntensity = appearance.miniPlayerSolidColorIntensity.coerceIn(0f, 1f)
+    val solidDarkness = appearance.miniPlayerSolidColorDarkness.coerceIn(0f, 1f)
+    val black = bgTone(0xFF121212)
+    // Runs [draw] in the wrapper's coordinates with the opacity it should have at this spot.
+    fun androidx.compose.ui.graphics.drawscope.DrawScope.inWrapper(p: Float, draw: androidx.compose.ui.graphics.drawscope.DrawScope.(win: androidx.compose.ui.geometry.RoundRect, alpha: Float) -> Unit) {
+        val ws = geometry.wrapperSize
+        val win = geometry.revealRect(p, ws.width, ws.height, density)
+        if (inBar) {
+            val o = geometry.barInWrapper(ws.width, ws.height, density)
+            translate(left = -o.left, top = -o.top) { draw(win, 1f) }
+        } else {
+            geometry.drawOverBar(this, p, ws.width, ws.height) { a -> draw(win, a) }
+        }
+    }
+    if (mode != NowPlayingBackgroundMode.BLACK) {
+        // Album art, blurred like the bar's (Blur Intensity).
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(blurDp.dp)
+                .drawBehind {
+                    val p = progress().coerceIn(0f, 1f)
+                    if (!geometry.stretchActive(p)) return@drawBehind
+                    val img = painter.intrinsicSize
+                    if (img == Size.Unspecified || !(img.width > 0f && img.height > 0f)) return@drawBehind
+                    // Drawn a little past the window so the blur never pulls transparent pixels in at the edges.
+                    val bleed = blurDp.dp.toPx() * 2f
+                    val artAlpha = if (mode == NowPlayingBackgroundMode.SOLID) solidIntensity else 1f
+                    inWrapper(p) { win, a ->
+                        val boxL = win.left - bleed
+                        val boxT = win.top - bleed
+                        val boxW = win.width + bleed * 2f
+                        val boxH = win.height + bleed * 2f
+                        // ContentScale.Crop, like the bar's image.
+                        val sc = kotlin.math.max(boxW / img.width, boxH / img.height)
+                        val dw = img.width * sc
+                        val dh = img.height * sc
+                        translate(left = boxL + (boxW - dw) / 2f, top = boxT + (boxH - dh) / 2f) {
+                            with(painter) { draw(Size(dw, dh), alpha = artAlpha * a) }
+                        }
+                    }
+                }
+        )
+    }
+    // Tint and darkening over the art, exactly as the bar has them (not blurred).
+    Spacer(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val p = progress().coerceIn(0f, 1f)
+                if (!geometry.stretchActive(p)) return@drawBehind
+                inWrapper(p) { win, a ->
+                    val r = win.boundingRect.inflate(2f)
+                    when (mode) {
+                        NowPlayingBackgroundMode.BLACK -> drawRect(black, r.topLeft, r.size, alpha = a)
+                        NowPlayingBackgroundMode.SOLID -> {
+                            drawRect(dominant.copy(alpha = solidIntensity), r.topLeft, r.size, alpha = a)
+                            drawRect(Color.Black.copy(alpha = solidDarkness), r.topLeft, r.size, alpha = a)
+                        }
+                        else -> drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.4f),
+                                1f to Color.Black.copy(alpha = 0.6f),
+                                startY = win.top,
+                                endY = win.bottom
+                            ),
+                            topLeft = r.topLeft,
+                            size = r.size,
+                            alpha = a
+                        )
+                    }
+                }
+            }
+    )
+}
+
 private class MiniBarGeometry {
     // Shared album art (bar thumbnail <-> Now Playing cover). barArt / artCornerPx are plain fields written on layout;
     // playerArt / artReady are state because the flying copy of the art reads them while drawing.
@@ -7466,6 +7568,69 @@ private class MiniBarGeometry {
     var rect: Rect? = null
     var cornerPx: Float = 0f
     var wrapperOrigin: Offset = Offset.Zero
+    var wrapperSize: Size = Size.Zero
+
+    /** True while the stretched bar background is drawn (by the growing card and by the bar under it). */
+    fun stretchActive(p: Float): Boolean = p > 0.001f && p < 0.99f && wrapperSize.width > 0f && wrapperSize.height > 0f
+
+    /** The bar's rectangle in the Now Playing wrapper's coordinates (a bottom pill guess until it is measured). */
+    fun barInWrapper(w: Float, h: Float, density: Float): Rect {
+        val bar = rect
+        val o = wrapperOrigin
+        if (bar != null) return Rect(bar.left - o.x, bar.top - o.y, bar.right - o.x, bar.bottom - o.y)
+        val margin = 12f * density
+        val b = h - margin - 24f * density
+        return Rect(margin, b - 64f * density, w - margin, b)
+    }
+
+    /**
+     * The Now Playing reveal window at progress [p] in a wrapper of [w] x [h] px: the bar's exact rounded rectangle
+     * at 0, the full screen at 1. Shared by the clip and the stretched bar background, so both are always the same shape.
+     */
+    fun revealRect(p: Float, w: Float, h: Float, density: Float): androidx.compose.ui.geometry.RoundRect {
+        val bar = barInWrapper(w, h, density)
+        // Sides and bottom reach the screen edges by ~70% of the travel, so only the top edge is still
+        // moving at the end. The top edge starts at the bar and, within the first 30%, hands over to the
+        // sliding screen's own top (it rides up with the cover, see screenLiftPx).
+        val s = nowPlayingStep(0f, 0.7f, p)
+        val l = bar.left * (1f - s)
+        val r = bar.right + (w - bar.right) * s
+        val b = bar.bottom + (h - bar.bottom) * s
+        val lift = screenLiftPx(p)
+        val t = bar.top * (1f - p) + (lift - bar.top * (1f - p)) * nowPlayingStep(0f, 0.3f, p)
+        // Corners round from the bar's radius towards the cover's 28 dp while flying, then square off at
+        // the very end as the window becomes the full screen.
+        val panelCorner = 28f * density
+        val corner = if (p < 0.85f) {
+            cornerPx + (panelCorner - cornerPx) * (p / 0.85f)
+        } else {
+            panelCorner * (1f - nowPlayingStep(0.85f, 1f, p))
+        }
+        return androidx.compose.ui.geometry.RoundRect(l, t, r, b, androidx.compose.ui.geometry.CornerRadius(corner, corner))
+    }
+
+    /**
+     * Runs [draw] at full opacity everywhere except over the bar. Over the bar the card leaves a hole: the bar under it
+     * draws the very same stretched background while the card moves (and fades its own buttons out), so the two are
+     * one solid, connected shape from the first frame and the art is never drawn twice on top of itself.
+     */
+    fun drawOverBar(
+        scope: androidx.compose.ui.graphics.drawscope.DrawScope,
+        p: Float,
+        w: Float,
+        h: Float,
+        draw: androidx.compose.ui.graphics.drawscope.DrawScope.(alpha: Float) -> Unit
+    ) = with(scope) {
+        // Pulled 1 dp inside the bar: the anti-aliased edge of the hole then lies over the bar, which shows the very
+        // same pixels there, instead of on the bar's outline where it showed as a faint line.
+        val inset = 1f * density
+        val bar = barInWrapper(w, h, density).deflate(inset)
+        val r = (cornerPx - inset).coerceAtLeast(0f)
+        val barPath = androidx.compose.ui.graphics.Path().apply {
+            addRoundRect(androidx.compose.ui.geometry.RoundRect(bar, androidx.compose.ui.geometry.CornerRadius(r, r)))
+        }
+        clipPath(barPath, androidx.compose.ui.graphics.ClipOp.Difference) { draw(1f) }
+    }
 
     /** The bar's background tone; the Now Playing container starts in it and darkens into the player. */
     var barTint: Color = Color(0xFF0F0A08)
