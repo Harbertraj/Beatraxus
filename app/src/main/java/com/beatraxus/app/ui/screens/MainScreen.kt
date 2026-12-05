@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.*
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -673,8 +674,25 @@ fun MainScreen(
         if (cur.isRadioStream || cur.isFromVideo) return@LaunchedEffect
         artPrewarmContext.imageLoader.enqueue(nowPlayingArtRequest(artPrewarmContext, cur.albumArtUri, fullCoverFly))
     }
-    // True while open and until the closing animation has finished; flips only twice per open/close.
-    val playerComposed by remember(playerOpen) { derivedStateOf { playerOpen || playerExpand.value > 0.001f } }
+    // The one extra animation: the stretched card fades in over the real bar as the motion starts, and back out to it as
+    // the card lands, so the bar's background never changes in a single frame. Time based, because the motion itself
+    // covers its first stretch too quickly for a fade tied to its progress to be seen.
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            val p = playerExpand.value
+            // Closing: start fading out just before the card lands (p = 0.06 is about 180 ms before the end).
+            p > 0.001f && (playerOpenNow || playerGesture.dragging || p > 0.06f)
+        }.collectLatest { showCard ->
+            miniBarGeometry.card.animateTo(
+                targetValue = if (showCard) 1f else 0f,
+                animationSpec = tween(280, easing = Easing { t -> t * t * (3f - 2f * t) })
+            )
+        }
+    }
+    // True while open and until the closing animation and the fade back to the bar have finished.
+    val playerComposed by remember(playerOpen) {
+        derivedStateOf { playerOpen || miniBarGeometry.moving(playerExpand.value) }
+    }
 
     // Sink UI state from ViewModel
     LaunchedEffect(uiState.showFullPlayer) {
@@ -3708,8 +3726,8 @@ items(artistSongs, key = { it.id }) { song ->
                                                 .fillMaxWidth()
                                                 .height(miniBarHeight)
                                                 // No fade of its own any more: the Now Playing container starts as this
-                                                // bar's exact rectangle, in this bar's colour, and covers it within the
-                                                // first fifth of the motion (and uncovers it at the end of a close).
+                                                // bar's exact rectangle and fades in over it as the motion
+                                                // starts (and fades back out to it as a close lands).
                                                 .shadow(16.dp, miniShape)
                                                 .clip(miniShape)
                                                 .combinedClickable(
@@ -4820,30 +4838,31 @@ items(artistSongs, key = { it.id }) { song ->
                         addRoundRect(miniBarGeometry.revealRect(p, size.width, size.height, this@drawWithContent.density))
                     }
                     clipPath(clip) {
-                        // Solid base under the stretched bar background, opaque from the first frame: the card covers
-                        // the bar completely (nothing of the bar shows through or sticks out while it grows), and a
-                        // semi-transparent Mini Player Background (Solid mode) never lets the list show through.
-                        val screenTone = androidx.compose.ui.graphics.lerp(currentDominantColor, Color.Black, 0.72f)
-                        // Not at rest (p = 0): the wrapper is composed a couple of frames before the motion starts.
-                        if (p > 0.001f) {
-                            drawRect(androidx.compose.ui.graphics.lerp(miniBarGeometry.barTint, screenTone, nowPlayingStep(0f, 0.8f, p)))
-                        }
                         this@drawWithContent.drawContent()
                     }
                 }
         ) {
-        // The bar's own album-art background, stretched with the growing window: it is drawn into the window's current
-        // rectangle with the bar's crop, blur and darkening, so at the first frame it is pixel-for-pixel the bar and the
-        // two read as one connected shape all the way up (and back down on close). It is opaque from the very first
-        // frame and covers the bar completely, so nothing of the bar shows through; it also drifts towards the Now
-        // Playing backdrop tone while the screen fades in on top, so the colour change is gradual. The Now Playing screen then fades in on top of it as before.
-        StretchedBarBackground(
-            geometry = miniBarGeometry,
-            progress = { playerExpand.value },
-            painter = revealArtPainter,
-            appearance = uiState.appearance,
-            dominant = currentDominantColor
-        )
+        // The bar's background, stretched with the growing window, over a solid base. Both are one layer whose opacity
+        // is the fade above: at 0 the real bar shows (static, animated or black), at 1 the card covers it. The base keeps
+        // a semi-transparent Mini Player Background (Solid mode) from letting the list show through once faded in.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = miniBarGeometry.card.value.coerceIn(0f, 1f) }
+                .drawBehind {
+                    val p = playerExpand.value.coerceIn(0f, 1f)
+                    val screenTone = androidx.compose.ui.graphics.lerp(currentDominantColor, Color.Black, 0.72f)
+                    drawRect(androidx.compose.ui.graphics.lerp(miniBarGeometry.barTint, screenTone, nowPlayingStep(0f, 0.8f, p)))
+                }
+        ) {
+            StretchedBarBackground(
+                geometry = miniBarGeometry,
+                progress = { playerExpand.value },
+                painter = revealArtPainter,
+                appearance = uiState.appearance,
+                dominant = currentDominantColor
+            )
+        }
         // The screen's content fades in as the rectangle grows (so the bar shows through at first). Reversed on close.
         Box(
             modifier = Modifier
@@ -7421,8 +7440,9 @@ private fun StretchedBarBackground(
                     if (!geometry.stretchActive(p)) return@drawBehind
                     val img = painter.intrinsicSize
                     if (img == Size.Unspecified || !(img.width > 0f && img.height > 0f)) return@drawBehind
-                    // Drawn a little past the window so the blur never pulls transparent pixels in at the edges.
-                    val bleed = blurDp.dp.toPx() * 2f
+                    // Starts with the bar's own crop (no sudden zoom), then eases past the window so the blur does not
+                    // pull transparent pixels in at the edges.
+                    val bleed = blurDp.dp.toPx() * 2f * nowPlayingStep(0f, 0.45f, p)
                     val artAlpha = if (mode == NowPlayingBackgroundMode.SOLID) solidIntensity else 1f
                     inWrapper(p) { win, a ->
                         val boxL = win.left - bleed
@@ -7501,17 +7521,23 @@ private class MiniBarGeometry {
     var playerArtist: Rect? by mutableStateOf(null)
     var playerPlay: Rect? by mutableStateOf(null)
 
+    /** Opacity of the stretched card over the real bar (see the fade in MainScreen). */
+    val card = Animatable(0f)
+
+    /** True while the card is moving, or has landed and is still fading back into the bar. */
+    fun moving(p: Float): Boolean = p > 0.001f || card.value > 0.001f
+
     /** Every shared piece has both ends measured, so title, artist and play button can fly. */
     fun metaReady(): Boolean =
         barTitle != null && barArtist != null && barPlay != null &&
             playerTitle != null && playerArtist != null && playerPlay != null
 
     /** True while the flying copies are shown (and the real bar / screen pieces are hidden). */
-    fun metaFlying(p: Float): Boolean = metaReady() && p > 0.001f && p < 0.999f
+    fun metaFlying(p: Float): Boolean = metaReady() && moving(p) && p < 0.999f
 
     /** True while the flying copy of the art is shown (and the two real covers are hidden). */
     fun artFlying(p: Float): Boolean =
-        artReady && barArt != null && playerArt != null && p > 0.001f && p < 0.999f
+        artReady && barArt != null && playerArt != null && moving(p) && p < 0.999f
 
     /**
      * One frame of the cover flight at progress [p], or null when it is not flying. The cover is laid out at its final
@@ -7549,7 +7575,7 @@ private class MiniBarGeometry {
     var wrapperSize: Size = Size.Zero
 
     /** True while the stretched bar background is drawn (by the growing card and by the bar under it). */
-    fun stretchActive(p: Float): Boolean = p > 0.001f && p < 0.99f && wrapperSize.width > 0f && wrapperSize.height > 0f
+    fun stretchActive(p: Float): Boolean = moving(p) && p < 0.99f && wrapperSize.width > 0f && wrapperSize.height > 0f
 
     /** The bar's rectangle in the Now Playing wrapper's coordinates (a bottom pill guess until it is measured). */
     fun barInWrapper(w: Float, h: Float, density: Float): Rect {
