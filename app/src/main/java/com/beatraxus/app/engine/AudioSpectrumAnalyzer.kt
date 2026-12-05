@@ -130,7 +130,7 @@ internal class AudioSpectrumAnalyzer(
         }
 
         fun badgeLabel(): String = when (authenticity) {
-            LosslessAuthenticity.ORIGINAL_LOSSLESS -> "ORIGINAL LOSSLESS"
+            LosslessAuthenticity.ORIGINAL_LOSSLESS -> "NO LOSSY CUTOFF"
             LosslessAuthenticity.LIKELY_LOSSLESS -> "LIKELY LOSSLESS"
             LosslessAuthenticity.POSSIBLY_UPSCALED -> "POSSIBLY UPSCALED"
             LosslessAuthenticity.DEFINITELY_UPSCALED -> "UPSCALED / FAKE"
@@ -196,11 +196,11 @@ internal class AudioSpectrumAnalyzer(
      *  and lossless-authenticity signals from the decoded PCM. */
     private suspend fun analyze(song: Song): SpectrumAnalysisResult? {
         val decoder = decoderFactory.create(song)
-        val sink = AnalysisSink(declaredBitDepth = song.bitDepth.takeIf { it > 0 } ?: 16)
+        val sink = AnalysisSink(declaredBitDepth = song.bitDepth.takeIf { it > 0 } ?: 16, durationMs = song.durationMs)
 
         val control = object : DecoderControl {
             @Volatile private var active = true
-            override fun isActive(): Boolean = active && sink.framesCollected() < MAX_ANALYSIS_FRAMES
+            override fun isActive(): Boolean = active && sink.framesCollected() < sink.maxFrames()
             override fun isSeekPending(): Boolean = false
             override fun consumePendingSeekMs(): Long? = null
             override fun setSeekListener(listener: () -> Unit) {}
@@ -226,7 +226,7 @@ internal class AudioSpectrumAnalyzer(
     // Streaming sink: consumes decoded PCM, builds envelope + spectrogram +
     // authenticity signals incrementally so we never hold the whole track in RAM.
     // ------------------------------------------------------------------
-    private inner class AnalysisSink(private val declaredBitDepth: Int) : DecoderSink {
+    private inner class AnalysisSink(private val declaredBitDepth: Int, private val durationMs: Long) : DecoderSink {
         private var sampleRate = 44100
         private var channels = 2
 
@@ -253,11 +253,16 @@ internal class AudioSpectrumAnalyzer(
         // rescaled to the declared bit depth. A genuine 24-bit source has a roughly
         // uniform/noisy low byte; a 16-bit source zero-padded to 24-bit has a low byte
         // that is (almost) always 0.
-        private val lowByteHistogram = IntArray(256)
-        private var lowByteSamples = 0L
+        // (Replaced the low-byte histogram, which depended on the exact float->int scale the decoder used and
+        // missed padded 16-bit files on loud masters.) Now: how many non-zero samples lie exactly on the
+        // 16-bit grid, regardless of 24-bit scaling.
+        private var gridSamples = 0L
+        private var gridHits = 0L
 
         private var framesCollected = 0L
+        private var maxFrames = FALLBACK_ANALYSIS_FRAMES
         fun framesCollected() = framesCollected
+        fun maxFrames() = maxFrames
 
         fun hasAnyData(): Boolean = spectrogramFrames.isNotEmpty() || maxPeaks.isNotEmpty()
 
@@ -265,12 +270,20 @@ internal class AudioSpectrumAnalyzer(
             sampleRate = format.sampleRate.takeIf { it > 0 } ?: sampleRate
             channels = format.channels.takeIf { it > 0 } ?: channels
 
-            val estimatedTotalSamples = -1L // unknown up front; envelope adapts via a rolling bucket size below
-            samplesPerEnvelopeBucket = if (estimatedTotalSamples > 0)
-                max(1L, estimatedTotalSamples / ENVELOPE_POINTS) else 4096L
-
-            val estimatedTotalFftFrames = 2000L // generous upper bound; stride recalculated as needed
-            frameStride = max(1, (estimatedTotalFftFrames / SPECTROGRAM_MAX_FRAMES).toInt())
+            // Size everything from the REAL track length (capped), so the 200 spectrogram columns and
+            // the ~500 envelope points span the whole analysed audio instead of just its first ~93 s.
+            val durationSec = if (durationMs > 0) durationMs / 1000.0 else 0.0
+            val analysedSec = if (durationSec > 0) min(durationSec, MAX_ANALYSIS_SECONDS.toDouble()) else 0.0
+            if (analysedSec > 0) {
+                val totalFrames = max(1L, (analysedSec * sampleRate / SPECTROGRAM_FFT_SIZE).toLong())
+                maxFrames = totalFrames + 2 // small slack for rounding in the reported duration
+                frameStride = max(1, ((totalFrames + SPECTROGRAM_MAX_FRAMES - 1) / SPECTROGRAM_MAX_FRAMES).toInt())
+                samplesPerEnvelopeBucket = max(1L, (analysedSec * sampleRate).toLong() / ENVELOPE_POINTS)
+            } else {
+                maxFrames = FALLBACK_ANALYSIS_FRAMES
+                frameStride = max(1, (FALLBACK_ANALYSIS_FRAMES / SPECTROGRAM_MAX_FRAMES).toInt())
+                samplesPerEnvelopeBucket = 4096L
+            }
         }
 
         override suspend fun write(data: FloatArray, sampleCount: Int) {
@@ -278,11 +291,11 @@ internal class AudioSpectrumAnalyzer(
             while (i < sampleCount) {
                 var mono = 0f
                 var ch = 0
-                var frameLowByteRef = 0
+                var firstChannelSample = 0f
                 while (ch < channels && i < sampleCount) {
                     val s = data[i]
                     mono += s
-                    if (ch == 0) frameLowByteRef = quantizedLowByte(s)
+                    if (ch == 0) firstChannelSample = s
                     i++
                     ch++
                 }
@@ -300,8 +313,8 @@ internal class AudioSpectrumAnalyzer(
 
                 // Bit-depth authenticity sampling (sparse — every 8th sample is plenty)
                 if (totalMonoSamplesSeen % 8L == 0L) {
-                    lowByteHistogram[frameLowByteRef and 0xFF]++
-                    lowByteSamples++
+                    val onGrid = onSixteenBitGrid(firstChannelSample)
+                    if (onGrid != null) { gridSamples++; if (onGrid) gridHits++ }
                 }
 
                 // Spectrogram / cutoff FFT feed
@@ -327,20 +340,19 @@ internal class AudioSpectrumAnalyzer(
             }
         }
 
-        private fun quantizedLowByte(sample: Float): Int {
-            // Rescale the normalized float sample back to an integer at the *declared*
-            // bit depth (capped at 24) and return its lowest byte.
-            val bits = declaredBitDepth.coerceIn(16, 24)
-            val scale = (1 shl (bits - 1)) - 1
-            val q = (sample.coerceIn(-1f, 1f) * scale).roundToInt()
-            return q and 0xFF
+        /** null = digital silence (sits on every grid, says nothing); else whether the sample is an exact
+         *  16-bit value. Accepts the 1/32768 and 1/32767 decoder conventions. */
+        private fun onSixteenBitGrid(sample: Float): Boolean? {
+            val a = kotlin.math.abs(sample.toDouble())
+            if (a < 1e-9) return null
+            return isOnGrid(sample.toDouble(), 32768.0) || isOnGrid(sample.toDouble(), 32767.0)
         }
 
         fun buildResult(song: Song): SpectrumAnalysisResult {
             if (bucketCount > 0) { minPeaks.add(bucketMin); maxPeaks.add(bucketMax) }
 
             val nyquist = sampleRate / 2
-            val bitDepthPadded = detectBitDepthPadding(lowByteHistogram, lowByteSamples, declaredBitDepth)
+            val bitDepthPadded = detectBitDepthPaddingGrid(gridHits, gridSamples, declaredBitDepth)
             val declaredLosslessCodec = LOSSLESS_CODECS.any { song.format.uppercase().contains(it) }
 
             val avgPower = DoubleArray(SPECTRUM_BINS) { binPower[it] / kotlin.math.max(1, activeFrames) }
@@ -411,7 +423,21 @@ internal class AudioSpectrumAnalyzer(
         private const val MIN_ACTIVE_FRAMES = 20
         private const val MIN_REF_DB = -80.0       // mid-band level below this = practically silent
         private const val BRICK_WALL_DROP_DB = 18.0
-        private const val MAX_ANALYSIS_FRAMES = 2000L // decode cap so a 3-hour file doesn't stall analysis
+        private const val WIDE_WALL_DROP_DB = 22.0
+        /** Decode cap (seconds of audio) so a 3-hour file doesn't stall analysis. The old cap was a flat
+         *  2000 FFT frames (~93 s at 44.1 kHz), which silently covered only the start of a normal song. */
+        private const val MAX_ANALYSIS_SECONDS = 600
+        private const val FALLBACK_ANALYSIS_FRAMES = 2000L // used only when the song's duration is unknown
+
+        /** Spectrogram colour range in ABSOLUTE dBFS (0 dB = full-scale sine). Previously every column was
+         *  rescaled to its own loudest bucket, so a -70 dB passage looked as bright as a -6 dB one. */
+        internal const val SPECTROGRAM_FLOOR_DB = -110.0
+        internal const val SPECTROGRAM_CEIL_DB = -20.0
+
+        /** A 16-bit source sits exactly on the 1/32768 grid; allow float rounding only. */
+        private const val GRID_TOLERANCE_LSB16 = 0.01
+        private const val GRID_PADDED_FRACTION = 0.90
+        private const val GRID_MIN_SAMPLES = 2000L
 
         private val LOSSLESS_CODECS = setOf("FLAC", "ALAC", "WAV", "AIFF", "APE", "WV", "DSD", "DSF", "PCM")
 
@@ -461,9 +487,33 @@ internal class AudioSpectrumAnalyzer(
             var bandwidth = 0
             for (i in bins - 1 downTo 0) if (s[i] >= refDb - 70.0) { bandwidth = (i * bw).toInt(); break }
 
-            val w = kotlin.math.max(4, (600.0 / bw).roundToInt())
+            // Pass 1: narrow 600 Hz windows catch the steep walls real encoders leave (>= 18 dB step).
+            // Pass 2: 1.5 kHz windows catch the same low-pass when it is spread over several kHz (gentle
+            // filters, resampler transition bands) and slipped under pass 1 as only ~15 dB per 600 Hz.
+            val narrow = scanEdge(s, sp, bw, nyquistHz, 600.0)
+            if (narrow != null && narrow.drop >= BRICK_WALL_DROP_DB) {
+                return SpectralEdge(narrow.edgeHz, narrow.drop, refDb, bandwidth, true)
+            }
+            val wide = scanEdge(s, sp, bw, nyquistHz, 1500.0)
+            if (wide != null && wide.drop >= WIDE_WALL_DROP_DB && wide.tailDrop >= WIDE_WALL_DROP_DB - 2.0) {
+                return SpectralEdge(wide.edgeHz, wide.drop, refDb, bandwidth, true)
+            }
+            val fallback = narrow ?: return SpectralEdge(nyquistHz, 0.0, refDb, bandwidth, false)
+            return SpectralEdge(fallback.edgeHz, fallback.drop, refDb, bandwidth, false)
+        }
+
+        private class EdgeScan(val edgeHz: Int, val drop: Double, val tailDrop: Double)
+
+        /** Largest "mean level of the [wHz] below minus mean level of the [wHz] above" step from 8 kHz up to just
+         *  under Nyquist. The reported edge is where the smoothed level crosses the middle of that step (the
+         *  window centre is biased towards the top of a wide transition). [tailDrop] = how far the level from the
+         *  edge's upper window to Nyquist stays below the level beneath the edge (a real low-pass doesn't recover). */
+        private fun scanEdge(s: DoubleArray, sp: DoubleArray, bw: Double, nyquistHz: Int, wHz: Double): EdgeScan? {
+            val bins = s.size
+            val w = kotlin.math.max(4, (wHz / bw).roundToInt())
             val start = (8000.0 / bw).toInt()
             val end = (nyquistHz * 0.985 / bw).toInt() - w
+            if (end <= start + w) return null
             var best = -1e9
             var bestIdx = -1
             for (i in (start + w) until end) {
@@ -472,8 +522,18 @@ internal class AudioSpectrumAnalyzer(
                 val d = below - above
                 if (d > best) { best = d; bestIdx = i }
             }
-            if (bestIdx < 0) return SpectralEdge(nyquistHz, 0.0, refDb, bandwidth, false)
-            return SpectralEdge((bestIdx * bw).roundToInt(), best, refDb, bandwidth, best >= BRICK_WALL_DROP_DB)
+            if (bestIdx < 0) return null
+            val below = (sp[bestIdx] - sp[bestIdx - w]) / w
+            val above = (sp[bestIdx + w] - sp[bestIdx]) / w
+            val mid = (below + above) / 2.0
+            var edgeIdx = bestIdx
+            for (k in (bestIdx - w)..(bestIdx + w)) {
+                if (k in 1 until bins && s[k] <= mid) { edgeIdx = k; break }
+            }
+            val tailEnd = kotlin.math.min(bins, (nyquistHz * 0.985 / bw).toInt())
+            val tailStart = kotlin.math.min(tailEnd - 1, bestIdx + w)
+            val tail = if (tailEnd > tailStart) (sp[tailEnd] - sp[tailStart]) / (tailEnd - tailStart) else above
+            return EdgeScan((edgeIdx * bw).roundToInt(), best, below - tail)
         }
 
         /** 0-100 "how likely is this a genuine, un-processed lossless file" from the spectrum + bit depth. */
@@ -488,7 +548,8 @@ internal class AudioSpectrumAnalyzer(
             var score: Int
             if (!edge.hasBrickWall) {
                 score = 95
-                reasons += "No artificial low-pass: the spectrum rolls off naturally up to ${"%.1f".format(edge.bandwidthHz / 1000.0)} kHz."
+                reasons += "No artificial low-pass: the spectrum rolls off naturally up to ${"%.1f".format(edge.bandwidthHz / 1000.0)} kHz. " +
+                    "This cannot prove the file is original: lossy encodes above roughly 160 kbps may show no cutoff at all."
             } else if (nyquistHz > 24000) {
                 // Hi-res container: genuine masters keep content well above CD bandwidth.
                 score = when {
@@ -650,6 +711,19 @@ internal class AudioSpectrumAnalyzer(
             return dominance > 0.85
         }
 
+        internal fun isOnGrid(sample: Double, scale: Double): Boolean {
+            val v = sample * scale
+            return kotlin.math.abs(v - Math.rint(v)) <= GRID_TOLERANCE_LSB16
+        }
+
+        /** Padded when (nearly) every non-silent sample is an exact 16-bit value although the file claims more
+         *  than 16 bits. Independent of how the decoder scaled the samples, and works on loud masters. A genuine
+         *  24-bit file has a noise floor of many LSBs, so only ~2% of its samples fall on the 16-bit grid by chance. */
+        internal fun detectBitDepthPaddingGrid(hits: Long, total: Long, declaredBitDepth: Int): Boolean {
+            if (declaredBitDepth <= 16 || total < GRID_MIN_SAMPLES) return false
+            return hits.toDouble() / total.toDouble() >= GRID_PADDED_FRACTION
+        }
+
         /** Windowed FFT -> 128-bucket log-magnitude spectrum, 0-1 normalized. Identical
          *  algorithm/constants to the previous WaveformExtractor so cached spectrogram
          *  visuals look the same to users. */
@@ -669,26 +743,23 @@ internal class AudioSpectrumAnalyzer(
                 val norm = (n / 4.0) * (n / 4.0)
                 for (i in 0 until min(half, powerOut.size)) powerOut[i] = (real[i] * real[i] + imag[i] * imag[i]) / norm
             }
+            // ABSOLUTE scale: 0 dBFS = full-scale sine (peak |X| = N/4 under a Hann window), so colour now
+            // means level and a quiet passage is dark instead of being stretched to full brightness.
             val binsPerBucket = max(1, half / SPECTROGRAM_BUCKETS)
-            val magnitudes = DoubleArray(SPECTROGRAM_BUCKETS)
-            var maxMag = 1e-9
+            val refMag = n / 4.0
+            val out = FloatArray(SPECTROGRAM_BUCKETS)
+            val span = SPECTROGRAM_CEIL_DB - SPECTROGRAM_FLOOR_DB
             for (b in 0 until SPECTROGRAM_BUCKETS) {
-                var sum = 0.0
+                var sumPow = 0.0
                 var i = 0
                 while (i < binsPerBucket && (b * binsPerBucket + i) < half) {
                     val idx = b * binsPerBucket + i
-                    sum += kotlin.math.sqrt(real[idx] * real[idx] + imag[idx] * imag[idx])
+                    sumPow += real[idx] * real[idx] + imag[idx] * imag[idx]
                     i++
                 }
-                magnitudes[b] = sum / binsPerBucket
-                maxMag = max(maxMag, magnitudes[b])
-            }
-
-            val out = FloatArray(SPECTROGRAM_BUCKETS)
-            val floorDb = -60.0
-            for (b in 0 until SPECTROGRAM_BUCKETS) {
-                val db = 20.0 * log10((magnitudes[b] / maxMag).coerceAtLeast(1e-9))
-                out[b] = ((db - floorDb) / -floorDb).coerceIn(0.0, 1.0).toFloat()
+                val rms = kotlin.math.sqrt(sumPow / binsPerBucket) / refMag
+                val db = 20.0 * log10(rms.coerceAtLeast(1e-9))
+                out[b] = ((db - SPECTROGRAM_FLOOR_DB) / span).coerceIn(0.0, 1.0).toFloat()
             }
             return out
         }
@@ -738,7 +809,7 @@ internal class AudioSpectrumAnalyzer(
     private fun cacheFile(context: Context, song: Song): File {
         val dir = File(context.filesDir, "spectrum_analysis_cache").apply { mkdirs() }
         // Task 3: key on both ID and size for extra safety against file swaps/updates.
-        return File(dir, "${song.id}_${song.fileSizeBytes}_v2.json")
+        return File(dir, "${song.id}_${song.fileSizeBytes}_v3.json")
     }
 
     private fun readCache(file: File): SpectrumAnalysisResult? = try {
@@ -885,17 +956,40 @@ internal fun SpectrogramAnalysisView(
             horizontalAlignment = Alignment.End
         ) {
             val nyquistK = (result?.nyquistHz ?: 22050) / 1000f
-            Text("${nyquistK.toInt()}k", color = Color.White.copy(0.4f), fontSize = 8.sp)
-            Text("${(nyquistK * 0.75f).toInt()}k", color = Color.White.copy(0.4f), fontSize = 8.sp)
-            Text("${(nyquistK * 0.5f).toInt()}k", color = Color.White.copy(0.4f), fontSize = 8.sp)
-            Text("${(nyquistK * 0.25f).toInt()}k", color = Color.White.copy(0.4f), fontSize = 8.sp)
+            fun label(f: Float) = "%.1fk".format(nyquistK * f).replace(".0k", "k")
+            Text(label(1f), color = Color.White.copy(0.4f), fontSize = 8.sp)
+            Text(label(0.75f), color = Color.White.copy(0.4f), fontSize = 8.sp)
+            Text(label(0.5f), color = Color.White.copy(0.4f), fontSize = 8.sp)
+            Text(label(0.25f), color = Color.White.copy(0.4f), fontSize = 8.sp)
             Text("0", color = Color.White.copy(0.4f), fontSize = 8.sp)
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             val frames = result?.spectrogramFrames
-            if (!frames.isNullOrEmpty()) {
-                Canvas(modifier = Modifier.fillMaxSize()) { drawSpectrogram(frames) }
+            if (result != null && frames != null && frames.isNotEmpty()) {
+                val cutoffFraction = if (result.hasBrickWall && result.nyquistHz > 0)
+                    (result.spectralCutoffHz.toFloat() / result.nyquistHz).coerceIn(0f, 1f) else null
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawSpectrogram(frames)
+                    // Dashed line at the detected low-pass edge so the verdict can be checked by eye.
+                    if (cutoffFraction != null) {
+                        val y = size.height * (1f - cutoffFraction)
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.85f),
+                            start = Offset(0f, y), end = Offset(size.width, y),
+                            strokeWidth = 1.5f,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                        )
+                    }
+                }
+                val coveredMs = result.analyzedSeconds * 1000L
+                if (result.durationMs > 0 && coveredMs + 2000L < result.durationMs) {
+                    Text(
+                        "first ${result.analyzedSeconds / 60} min ${result.analyzedSeconds % 60} s shown",
+                        color = Color.White.copy(0.55f), fontSize = 8.sp,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                    )
+                }
             }
         }
     }

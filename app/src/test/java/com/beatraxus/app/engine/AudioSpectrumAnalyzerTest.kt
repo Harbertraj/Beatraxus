@@ -122,4 +122,81 @@ class AudioSpectrumAnalyzerTest {
         val edge = AudioSpectrumAnalyzer.findSpectralEdge(spectrum(22050, null), 22050)
         assertTrue(verdict(edge, 22050, padded = true) <= 40)
     }
+
+    // ---- Regression tests for the verified fixes ----------------------------------------
+
+    @Test
+    fun gentleLowpassSpreadOverSeveralKhzIsStillFlagged() {
+        // 16 kHz low-pass spread over ~3 kHz: only ~15 dB per 600 Hz (missed before), ~40 dB over 1.5 kHz.
+        val bins = 1024
+        val bw = 22050.0 / bins
+        val spec = DoubleArray(bins) { i ->
+            val f = (i + 0.5) * bw
+            val db = if (f < 16000) -50.0 else (-50.0 - (f - 16000) * 45.0 / 1500.0).coerceAtLeast(-120.0)
+            Math.pow(10.0, db / 10.0)
+        }
+        val edge = AudioSpectrumAnalyzer.findSpectralEdge(spec, 22050)
+        assertTrue("wall expected, drop=${edge.dropDb}", edge.hasBrickWall)
+        assertTrue("edge ${edge.edgeHz}", edge.edgeHz in 15500..18500)
+    }
+
+    @Test
+    fun naturalRollOffIsNotFlagged() {
+        val bins = 1024
+        val bw = 22050.0 / bins
+        val spec = DoubleArray(bins) { i ->
+            val f = (i + 0.5) * bw
+            Math.pow(10.0, (-40.0 - 9.0 * kotlin.math.log10(1.0 + f / 500.0) * 3.0) / 10.0)
+        }
+        assertFalse(AudioSpectrumAnalyzer.findSpectralEdge(spec, 22050).hasBrickWall)
+    }
+
+    @Test
+    fun sixteenBitGridDetectedWhatever24BitScaleTheDecoderUsed() {
+        for (scale in doubleArrayOf(32768.0, 32767.0)) {
+            for (k in intArrayOf(1, 3, 12345, 16385, 30000, -30000)) {
+                assertTrue("k=$k scale=$scale", AudioSpectrumAnalyzer.isOnGrid(k / scale, scale))
+            }
+        }
+        // a genuine 24-bit sample (noise a few LSBs below the 16-bit step) is off the grid
+        assertFalse(AudioSpectrumAnalyzer.isOnGrid((12345 + 0.37) / 32768.0, 32768.0))
+    }
+
+    @Test
+    fun paddedGridDetectionNeedsMostSamplesOnGridAndDeclaredHiRes() {
+        assertTrue(AudioSpectrumAnalyzer.detectBitDepthPaddingGrid(4950, 5000, 24))
+        assertFalse(AudioSpectrumAnalyzer.detectBitDepthPaddingGrid(150, 5000, 24))   // ~3% = genuine 24-bit
+        assertFalse(AudioSpectrumAnalyzer.detectBitDepthPaddingGrid(5000, 5000, 16))  // 16-bit declared
+        assertFalse(AudioSpectrumAnalyzer.detectBitDepthPaddingGrid(1000, 1000, 24))  // too few samples
+    }
+
+    @Test
+    fun spectrogramBrightnessIsAbsoluteNotPerFrame() {
+        val n = 2048
+        fun peak(levelDb: Double): Float {
+            val a = Math.pow(10.0, levelDb / 20.0)
+            val buf = FloatArray(n) { (a * kotlin.math.sin(2.0 * Math.PI * 3000.0 * it / 44100.0)).toFloat() }
+            return AudioSpectrumAnalyzer.computeSpectrogramFrame(buf, 44100).maxOrNull()!!
+        }
+        val loud = peak(-6.0)
+        val mid = peak(-40.0)
+        val quiet = peak(-70.0)
+        assertTrue("loud=$loud", loud > 0.95f)
+        assertTrue("mid=$mid should be dimmer than loud", mid < loud - 0.2f)
+        assertTrue("quiet=$quiet should be dimmer than mid", quiet < mid - 0.2f)
+    }
+
+    @Test
+    fun spectrogramBucketMatchesToneFrequency() {
+        val n = 2048
+        val sr = 44100
+        for (f in intArrayOf(1000, 5000, 10000, 15000, 19000, 21000)) {
+            val buf = FloatArray(n) { (0.5 * kotlin.math.sin(2.0 * Math.PI * f * it / sr)).toFloat() }
+            val frame = AudioSpectrumAnalyzer.computeSpectrogramFrame(buf, sr)
+            val b = frame.indices.maxByOrNull { frame[it] }!!
+            val lo = b * (sr / 2.0) / frame.size
+            val hi = (b + 1) * (sr / 2.0) / frame.size
+            assertTrue("tone $f Hz in bucket $b ($lo..$hi)", f >= lo - 1 && f <= hi + 1)
+        }
+    }
 }

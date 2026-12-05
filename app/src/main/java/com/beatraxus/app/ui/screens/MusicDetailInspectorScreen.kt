@@ -665,8 +665,8 @@ private fun SpectrogramLegend() {
         )
         Spacer(Modifier.height(5.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Quiet", color = Color.White.copy(0.65f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            Text("Loud", color = Color.White.copy(0.65f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text("-110 dBFS", color = Color.White.copy(0.65f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text("-20 dBFS", color = Color.White.copy(0.65f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
         Spacer(Modifier.height(10.dp))
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(0.1f)))
