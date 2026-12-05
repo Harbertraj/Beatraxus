@@ -200,9 +200,22 @@ fun NowPlayingScreen(
     // Mini bar <-> Now Playing shared album art. The screen reports where its cover sits (null when it is not shown as a
     // normal square cover) and the caller can hide the cover while its own copy of it is flying between bar and screen.
     onArtBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
-    artHidden: () -> Boolean = { false }
+    artHidden: () -> Boolean = { false },
+    // Mini bar <-> Now Playing shared title / artist / play button: the screen reports where each one rests (null when
+    // it is not shown) and the caller hides them while its own flying copies travel between bar and screen.
+    onTitleBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    onArtistBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    onPlayBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    metaHidden: () -> Boolean = { false }
 ) {
     if (song == null) return
+    DisposableEffect(Unit) {
+        onDispose {
+            onTitleBounds(null)
+            onArtistBounds(null)
+            onPlayBounds(null)
+        }
+    }
     val abLoop = com.beatraxus.app.features.rememberAbLoopState(song.id)
     com.beatraxus.app.features.AbLoopEffect(
         state = abLoop,
@@ -1090,7 +1103,19 @@ fun NowPlayingScreen(
                                             horizontalAlignment = Alignment.Start,
                                             verticalArrangement = Arrangement.Center
                                         ) {
+                                            DisposableEffect(Unit) {
+                                                onDispose {
+                                                    onTitleBounds(null)
+                                                    onArtistBounds(null)
+                                                }
+                                            }
                                             Text(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .onGloballyPositioned { c ->
+                                                        onTitleBounds(if (showLyrics || !c.isAttached) null else c.boundsInRoot())
+                                                    }
+                                                    .graphicsLayer { alpha = if (metaHidden()) 0f else 1f },
                                                 text = song.title,
                                                 style = MaterialTheme.typography.headlineSmall.copy(
                                                     fontWeight = FontWeight.Bold,
@@ -1120,6 +1145,10 @@ fun NowPlayingScreen(
                                                 maxLines = 1,
                                                 modifier = Modifier
                                                     .offset(y = (3).dp)
+                                                    .onGloballyPositioned { c ->
+                                                        onArtistBounds(if (showLyrics || !c.isAttached) null else c.boundsInRoot())
+                                                    }
+                                                    .graphicsLayer { alpha = if (metaHidden()) 0f else 1f }
                                                     .basicMarquee(iterations = Int.MAX_VALUE)
                                                     .clickable {
                                                         onNavigateToAlbum(song.album)
@@ -1292,6 +1321,11 @@ fun NowPlayingScreen(
                             onClick = onPlayPause,
                             modifier = Modifier
                                 .size(72.dp)
+                                .onGloballyPositioned { c ->
+                                    onPlayBounds(if (!c.isAttached) null else c.boundsInRoot())
+                                }
+                                // Inside the layer, so the shadow disappears with the button while its copy flies.
+                                .graphicsLayer { alpha = if (metaHidden()) 0f else 1f }
                                 .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(0.5f)),
                             shape = CircleShape,
                             color = Color.White

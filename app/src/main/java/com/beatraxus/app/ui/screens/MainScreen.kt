@@ -113,6 +113,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.derivedStateOf
@@ -571,7 +578,8 @@ fun MainScreen(
         androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx() * 0.62f
     }
     // Critically damped: no bounce, and it carries the finger's / animation's velocity into the settle.
-    val playerSettleSpec = remember { spring<Float>(dampingRatio = 1f, stiffness = 420f, visibilityThreshold = 0.0005f) }
+    // Stiffness 420 / 1.25^2: the same 25% slowdown for drag release and re-taps.
+    val playerSettleSpec = remember { spring<Float>(dampingRatio = 1f, stiffness = 269f, visibilityThreshold = 0.0005f) }
 
     // Live drag: the screen follows the finger one-to-one. [totalDy] is the finger's travel since the drag began
     // (+ = down). It starts on the bar (closed, dragging up opens) or on the open screen (dragging down closes).
@@ -632,7 +640,7 @@ fun MainScreen(
                 // always look like the same object growing and shrinking. A gentle start and a long, soft finish: the
                 // screen is mostly in place early, and the last part of the travel eases in instead of snapping.
                 animationSpec = tween(
-                    durationMillis = if (playerOpen) 480 else 420,
+                    durationMillis = if (playerOpen) 600 else 525, // 25% slower than before (480 / 420)
                     easing = CubicBezierEasing(0.35f, 0.05f, 0.2f, 1f)
                 )
             )
@@ -3926,6 +3934,16 @@ items(artistSongs, key = { it.id }) { song ->
                                             ) {
                                                 val miniArtCorner = if (miniPill) miniAppearance.miniPlayerArtCornerRadius.coerceIn(0f, 40f).dp else 8.dp
                                                 miniBarGeometry.artCornerPx = with(LocalDensity.current) { miniArtCorner.toPx() }
+                                                // Text metrics of the bar's title / artist and the shape of its play button, so
+                                                // the flying copies start exactly like the real ones (plain fields, no recomposition).
+                                                miniBarGeometry.titleSize = if (miniPill) pillTitleSp else 15.sp
+                                                miniBarGeometry.titleLineHeight = if (miniPill) pillTitleSp * 1.2f else 18.sp
+                                                miniBarGeometry.artistSize = if (miniPill) pillArtistSp else 12.sp
+                                                miniBarGeometry.artistLineHeight = if (miniPill) pillArtistSp * 1.25f else 15.sp
+                                                miniBarGeometry.artistAlpha = if (miniPill) 0.62f else 0.7f
+                                                miniBarGeometry.artistMedium = miniPill
+                                                miniBarGeometry.playHasCircle = miniPill
+                                                miniBarGeometry.playIconFrac = if (miniPill) 0.8f else 1f
                                                 Surface(
                                                     modifier = Modifier
                                                         .size(if (miniPill) miniBarHeight - 20.dp else 44.dp)
@@ -3993,7 +4011,17 @@ items(artistSongs, key = { it.id }) { song ->
                                                         lineHeight = if (miniPill) pillTitleSp * 1.2f else 18.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .onGloballyPositioned { c ->
+                                                                miniBarGeometry.barTitle =
+                                                                    if (miniIsRadio || isFromVideo || !c.isAttached) null else c.boundsInRoot()
+                                                            }
+                                                            // Hidden while its flying copy travels to the Now Playing title.
+                                                            .graphicsLayer {
+                                                                alpha = if (miniBarGeometry.metaFlying(playerExpand.value)) 0f else 1f
+                                                            }
                                                     )
                                                     if (miniPill) {
                                                         Text(
@@ -4003,7 +4031,16 @@ items(artistSongs, key = { it.id }) { song ->
                                                             lineHeight = pillArtistSp * 1.25f,
                                                             fontWeight = FontWeight.Medium,
                                                             maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .onGloballyPositioned { c ->
+                                                                    miniBarGeometry.barArtist =
+                                                                        if (miniIsRadio || isFromVideo || !c.isAttached) null else c.boundsInRoot()
+                                                                }
+                                                                .graphicsLayer {
+                                                                    alpha = if (miniBarGeometry.metaFlying(playerExpand.value)) 0f else 1f
+                                                                }
                                                         )
                                                         if (miniIsRadio) {
                                                             MiniPlayerLiveText(
@@ -4029,7 +4066,15 @@ items(artistSongs, key = { it.id }) { song ->
                                                                 lineHeight = 15.sp,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis,
-                                                                modifier = Modifier.weight(1f, fill = false)
+                                                                modifier = Modifier
+                                                                    .weight(1f, fill = false)
+                                                                    .onGloballyPositioned { c ->
+                                                                        miniBarGeometry.barArtist =
+                                                                            if (miniIsRadio || isFromVideo || !c.isAttached) null else c.boundsInRoot()
+                                                                    }
+                                                                    .graphicsLayer {
+                                                                        alpha = if (miniBarGeometry.metaFlying(playerExpand.value)) 0f else 1f
+                                                                    }
                                                             )
                                                             Spacer(Modifier.width(6.dp))
                                                             if (miniIsRadio) {
@@ -4049,7 +4094,12 @@ items(artistSongs, key = { it.id }) { song ->
                                                         modifier = Modifier.size(pillRingSize),
                                                         contentAlignment = Alignment.Center
                                                     ) {
-                                                        Canvas(Modifier.fillMaxSize()) {
+                                                        Canvas(
+                                                            Modifier
+                                                                .fillMaxSize()
+                                                                // The ring stays behind while the button flies away.
+                                                                .graphicsLayer { alpha = 1f - nowPlayingStep(0f, 0.22f, playerExpand.value) }
+                                                        ) {
                                                             val stroke = 4.dp.toPx()
                                                             val inset = stroke / 2f
                                                             val arcSize = Size(size.width - stroke, size.height - stroke)
@@ -4072,6 +4122,13 @@ items(artistSongs, key = { it.id }) { song ->
                                                         Box(
                                                             modifier = Modifier
                                                                 .size(pillPlayButtonSize)
+                                                                .onGloballyPositioned { c ->
+                                                                    miniBarGeometry.barPlay =
+                                                                        if (miniIsRadio || isFromVideo || !c.isAttached) null else c.boundsInRoot()
+                                                                }
+                                                                .graphicsLayer {
+                                                                    alpha = if (miniBarGeometry.metaFlying(playerExpand.value)) 0f else 1f
+                                                                }
                                                                 .clip(CircleShape)
                                                                 .background(Color.White)
                                                                 .clickable(role = Role.Button) { viewModel.togglePlayPause() },
@@ -4088,6 +4145,7 @@ items(artistSongs, key = { it.id }) { song ->
                                                     Box(
                                                         modifier = Modifier
                                                             .size(46.dp)
+                                                            .graphicsLayer { alpha = 1f - nowPlayingStep(0f, 0.22f, playerExpand.value) }
                                                             .clip(CircleShape)
                                                             .clickable(role = Role.Button) {
                                                                 if (isFromVideo) viewModel.resumeBackgroundVideo() else miniNextState()
@@ -4108,7 +4166,15 @@ items(artistSongs, key = { it.id }) { song ->
                                                             if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                                             null,
                                                             tint = Color.White,
-                                                            modifier = Modifier.size(28.dp)
+                                                            modifier = Modifier
+                                                                .size(28.dp)
+                                                                .onGloballyPositioned { c ->
+                                                                    miniBarGeometry.barPlay =
+                                                                        if (miniIsRadio || isFromVideo || !c.isAttached) null else c.boundsInRoot()
+                                                                }
+                                                                .graphicsLayer {
+                                                                    alpha = if (miniBarGeometry.metaFlying(playerExpand.value)) 0f else 1f
+                                                                }
                                                         )
                                                     }
                                                     if (isFromVideo) {
@@ -4121,7 +4187,9 @@ items(artistSongs, key = { it.id }) { song ->
                                                                 Icons.Rounded.SkipNext,
                                                                 null,
                                                                 tint = Color.White.copy(0.8f),
-                                                                modifier = Modifier.size(24.dp)
+                                                                modifier = Modifier
+                                                                    .size(24.dp)
+                                                                    .graphicsLayer { alpha = 1f - nowPlayingStep(0f, 0.22f, playerExpand.value) }
                                                             )
                                                         }
                                                     }
@@ -4788,7 +4856,9 @@ items(artistSongs, key = { it.id }) { song ->
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = playerExpand.value.coerceIn(0f, 1f)
-                    alpha = nowPlayingStep(0.04f, 0.35f, p)
+                    // When the title, artist and play button fly, the rest of the screen (seek bar, controls, background
+                    // details) arrives a little later, so the eye follows the carried-over content first.
+                    alpha = if (miniBarGeometry.metaReady()) nowPlayingStep(0.12f, 0.55f, p) else nowPlayingStep(0.04f, 0.35f, p)
                 }
                 // The screen slides up with the cover, locked to it (instead of sitting still behind the growing
                 // window). This is a draw-time translation only: layout bounds are untouched, so the cover still
@@ -4861,6 +4931,10 @@ items(artistSongs, key = { it.id }) { song ->
                     onPlayerDragEnd = { onPlayerDragEndState.value(it) },
                     onArtBounds = { miniBarGeometry.playerArt = it },
                     artHidden = { miniBarGeometry.artFlying(playerExpand.value) },
+                    onTitleBounds = { miniBarGeometry.playerTitle = it },
+                    onArtistBounds = { miniBarGeometry.playerArtist = it },
+                    onPlayBounds = { miniBarGeometry.playerPlay = it },
+                    metaHidden = { miniBarGeometry.metaFlying(playerExpand.value) },
                     onSetShowSongInfoConsumed = { viewModel.setShowSongInfo(false) },
                     onClearPendingInspectorReturn = { viewModel.setPendingInspectorReturn(null) },
                     onToggleLyrics = { viewModel.toggleLyrics() },
@@ -4988,6 +5062,126 @@ items(artistSongs, key = { it.id }) { song ->
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr.coerceAtLeast(0f), rr.coerceAtLeast(0f)),
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(w)
                             )
+                        }
+                    }
+            )
+
+            // Shared title, artist and play button: the same 0..1 value carries them from the bar to their place on the
+            // Now Playing screen (and back). They are drawn here, in the draw phase only, with the text re-measured per
+            // frame at the interpolated size, so the motion costs no recomposition. The real pieces are hidden while
+            // these fly (metaHidden / graphicsLayer alpha), so each one is a single continuous object.
+            val flyTitleStyle = MaterialTheme.typography.headlineSmall
+            val flyArtistStyle = MaterialTheme.typography.titleMedium
+            val flyBarStyle = MaterialTheme.typography.bodyLarge
+            val flyMeasurer = rememberTextMeasurer()
+            val flyTransport = remember { transportIcons() }
+            val flyBarIcon = rememberVectorPainter(if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
+            val flyPlayerIcon = rememberVectorPainter(if (uiState.isPlaying) flyTransport.pause else flyTransport.play)
+            Spacer(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val p = playerExpand.value.coerceIn(0f, 1f)
+                        if (!miniBarGeometry.metaFlying(p)) return@drawBehind
+                        val bTitle = miniBarGeometry.barTitle ?: return@drawBehind
+                        val bArtist = miniBarGeometry.barArtist ?: return@drawBehind
+                        val bPlay = miniBarGeometry.barPlay ?: return@drawBehind
+                        val fTitle = miniBarGeometry.playerTitle ?: return@drawBehind
+                        val fArtist = miniBarGeometry.playerArtist ?: return@drawBehind
+                        val fPlay = miniBarGeometry.playerPlay ?: return@drawBehind
+                        val o = miniBarGeometry.wrapperOrigin
+
+                        // Title
+                        val titleStyle = TextStyle(
+                            color = Color.White,
+                            fontSize = flyLerpSp(miniBarGeometry.titleSize, 24.sp, p),
+                            lineHeight = flyLerpSp(miniBarGeometry.titleLineHeight, flyTitleStyle.lineHeight, p),
+                            letterSpacing = flyLerpSp(flyBarStyle.letterSpacing, flyTitleStyle.letterSpacing, p),
+                            fontWeight = FontWeight.Bold
+                        )
+                        val titleLayout = flyMeasurer.measure(
+                            text = flyingSong.title,
+                            style = titleStyle,
+                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 1,
+                            constraints = androidx.compose.ui.unit.Constraints(
+                                maxWidth = flyLerp(bTitle.width, fTitle.width, p).toInt().coerceAtLeast(1)
+                            )
+                        )
+                        drawText(
+                            titleLayout,
+                            topLeft = Offset(
+                                flyLerp(bTitle.left, fTitle.left, p) - o.x,
+                                flyLerp(bTitle.top, fTitle.top, p) - o.y
+                            )
+                        )
+
+                        // Artist (the screen adds the album after it: that part fades in once the line is on its way)
+                        val artistStyle = TextStyle(
+                            color = Color.White.copy(alpha = flyLerp(miniBarGeometry.artistAlpha, 0.6f, p)),
+                            fontSize = flyLerpSp(miniBarGeometry.artistSize, 15.sp, p),
+                            lineHeight = flyLerpSp(miniBarGeometry.artistLineHeight, flyArtistStyle.lineHeight, p),
+                            letterSpacing = flyLerpSp(flyBarStyle.letterSpacing, flyArtistStyle.letterSpacing, p),
+                            fontWeight = if (miniBarGeometry.artistMedium) FontWeight.Medium
+                            else FontWeight((flyLerp(FontWeight.Normal.weight.toFloat(), FontWeight.Medium.weight.toFloat(), p)).toInt())
+                        )
+                        val artistMaxW = flyLerp(bArtist.width, fArtist.width, p).toInt().coerceAtLeast(1)
+                        val artistLayout = flyMeasurer.measure(
+                            text = flyingSong.artist,
+                            style = artistStyle,
+                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 1,
+                            constraints = androidx.compose.ui.unit.Constraints(maxWidth = artistMaxW)
+                        )
+                        val artistTopLeft = Offset(
+                            flyLerp(bArtist.left, fArtist.left, p) - o.x,
+                            flyLerp(bArtist.top, fArtist.top, p) - o.y
+                        )
+                        drawText(artistLayout, topLeft = artistTopLeft)
+                        val albumAlpha = nowPlayingStep(0.45f, 0.9f, p)
+                        if (albumAlpha > 0f && flyingSong.album.isNotBlank()) {
+                            val albumLayout = flyMeasurer.measure(
+                                text = " \u2022 ${flyingSong.album}",
+                                style = artistStyle.copy(color = artistStyle.color.copy(alpha = artistStyle.color.alpha * albumAlpha)),
+                                overflow = TextOverflow.Clip,
+                                maxLines = 1,
+                                constraints = androidx.compose.ui.unit.Constraints(
+                                    maxWidth = (artistMaxW - artistLayout.size.width).coerceAtLeast(1)
+                                )
+                            )
+                            if (artistLayout.size.width < artistMaxW) {
+                                drawText(
+                                    albumLayout,
+                                    topLeft = Offset(artistTopLeft.x + artistLayout.size.width, artistTopLeft.y)
+                                )
+                            }
+                        }
+
+                        // Play / pause: the bar's button grows into the big Now Playing button. A bare bar icon (classic
+                        // style) gains the white disc along the way; the icon cross-fades from the bar's glyph to the
+                        // screen's, and turns black once it sits on the disc.
+                        val pw = flyLerp(bPlay.width, fPlay.width, p)
+                        val ph = flyLerp(bPlay.height, fPlay.height, p)
+                        val cx = flyLerp(bPlay.left, fPlay.left, p) - o.x + pw / 2f
+                        val cy = flyLerp(bPlay.top, fPlay.top, p) - o.y + ph / 2f
+                        val discAlpha = if (miniBarGeometry.playHasCircle) 1f else nowPlayingStep(0f, 0.5f, p)
+                        val diameter = kotlin.math.min(pw, ph)
+                        drawCircle(
+                            color = Color.White.copy(alpha = discAlpha),
+                            radius = diameter / 2f,
+                            center = Offset(cx, cy)
+                        )
+                        val iconSz = diameter * flyLerp(miniBarGeometry.playIconFrac, 0.5f, p)
+                        val swap = nowPlayingStep(0.15f, 0.6f, p)
+                        val barTint = if (miniBarGeometry.playHasCircle) Color.Black
+                        else androidx.compose.ui.graphics.lerp(Color.White, Color.Black, nowPlayingStep(0f, 0.5f, p))
+                        translate(left = cx - iconSz / 2f, top = cy - iconSz / 2f) {
+                            with(flyBarIcon) {
+                                draw(Size(iconSz, iconSz), alpha = 1f - swap, colorFilter = ColorFilter.tint(barTint))
+                            }
+                            with(flyPlayerIcon) {
+                                draw(Size(iconSz, iconSz), alpha = swap, colorFilter = ColorFilter.tint(Color.Black))
+                            }
                         }
                     }
             )
@@ -7102,6 +7296,14 @@ private fun nowPlayingArtRequest(
         .build()
 
 /** Smoothstep used by the mini bar <-> Now Playing cross-fade. */
+private fun flyLerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+private fun flyLerpSp(a: TextUnit, b: TextUnit, t: Float): TextUnit {
+    val x = if (a.isSpecified) a.value else 0f
+    val y = if (b.isSpecified) b.value else 0f
+    return flyLerp(x, y, t).sp
+}
+
 private fun nowPlayingStep(edge0: Float, edge1: Float, x: Float): Float {
     val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
@@ -7169,6 +7371,33 @@ private class MiniBarGeometry {
     var artCornerPx: Float = 0f
     var playerArt: Rect? by mutableStateOf(null)
     var artReady: Boolean by mutableStateOf(false)
+
+    // Shared title / artist / play button (bar <-> Now Playing). bar* rects and the text metrics are plain fields written on
+    // layout / composition; player* rects are state because the flying copies read them while drawing.
+    var barTitle: Rect? = null
+    var barArtist: Rect? = null
+    var barPlay: Rect? = null
+    var titleSize: TextUnit = 15.sp
+    var titleLineHeight: TextUnit = 18.sp
+    var artistSize: TextUnit = 12.sp
+    var artistLineHeight: TextUnit = 15.sp
+    var artistAlpha: Float = 0.7f
+    var artistMedium: Boolean = false
+    /** Pill style: the bar's play button is a white disc. Classic style: a bare icon that turns into the disc. */
+    var playHasCircle: Boolean = true
+    /** Icon size as a fraction of the play button's size, in the bar (the Now Playing button uses 0.5). */
+    var playIconFrac: Float = 0.8f
+    var playerTitle: Rect? by mutableStateOf(null)
+    var playerArtist: Rect? by mutableStateOf(null)
+    var playerPlay: Rect? by mutableStateOf(null)
+
+    /** Every shared piece has both ends measured, so title, artist and play button can fly. */
+    fun metaReady(): Boolean =
+        barTitle != null && barArtist != null && barPlay != null &&
+            playerTitle != null && playerArtist != null && playerPlay != null
+
+    /** True while the flying copies are shown (and the real bar / screen pieces are hidden). */
+    fun metaFlying(p: Float): Boolean = metaReady() && p > 0.001f && p < 0.999f
 
     /** True while the flying copy of the art is shown (and the two real covers are hidden). */
     fun artFlying(p: Float): Boolean =
