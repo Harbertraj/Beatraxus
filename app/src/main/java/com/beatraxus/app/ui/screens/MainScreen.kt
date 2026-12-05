@@ -4939,6 +4939,7 @@ items(artistSongs, key = { it.id }) { song ->
                     onArtistBounds = { miniBarGeometry.playerArtist = it },
                     onPlayBounds = { miniBarGeometry.playerPlay = it },
                     metaHidden = { miniBarGeometry.metaFlying(playerExpand.value) },
+                    playerSettled = { playerOpenNow && playerExpand.value >= 0.999f },
                     onSetShowSongInfoConsumed = { viewModel.setShowSongInfo(false) },
                     onClearPendingInspectorReturn = { viewModel.setPendingInspectorReturn(null) },
                     onToggleLyrics = { viewModel.toggleLyrics() },

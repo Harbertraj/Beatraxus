@@ -138,6 +138,8 @@ import com.beatraxus.app.ui.components.PipelineSignalPathSheet
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.util.Locale
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.beatraxus.app.ui.theme.Icon
@@ -206,7 +208,10 @@ fun NowPlayingScreen(
     onTitleBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
     onArtistBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
     onPlayBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
-    metaHidden: () -> Boolean = { false }
+    metaHidden: () -> Boolean = { false },
+    // True once the open transition has finished and the title has settled in its place. The audio quality badge waits
+    // for it, then pops in.
+    playerSettled: () -> Boolean = { true }
 ) {
     if (song == null) return
     DisposableEffect(Unit) {
@@ -366,17 +371,18 @@ fun NowPlayingScreen(
     val songChangeKey = song.id to (durationMs)
 
     val isBadgeEnabled = uiState.appearance.qualityBadgeStyle != com.beatraxus.app.model.QualityBadgeStyle.NONE
-    // The song this screen opened with: its badge is part of the screen from the first frame and arrives with it
-    // during the open transition (instead of popping in with a delayed spring afterwards). A song change while the
-    // screen is open still animates the new badge in.
-    val badgeOpenedWithSong = remember { song.id }
-    val badgeArrivesWithScreen = song.id == badgeOpenedWithSong
-    var badgeVisible by rememberSaveable(song.id) { mutableStateOf(badgeArrivesWithScreen) }
-    var shouldAnimateBadge by rememberSaveable(song.id) { mutableStateOf(!badgeArrivesWithScreen) }
+    // The badge waits until the open transition is over and the title has settled in its place, then pops in with its
+    // spring (fade + bouncy scale). Its row keeps its space from the first frame, so nothing moves when it appears.
+    // A song change while the screen is open pops the new badge in after a short pause.
+    var badgeVisible by rememberSaveable(song.id) { mutableStateOf(false) }
+    var shouldAnimateBadge by rememberSaveable(song.id) { mutableStateOf(true) }
 
     LaunchedEffect(song.id) {
         if (!badgeVisible) {
-            delay(350)
+            val alreadySettled = playerSettled()
+            // Opening: wait for the title to land (snapshotFlow follows the transition value without recomposing).
+            snapshotFlow { playerSettled() }.first { it }
+            delay(if (alreadySettled) 350 else 180)
             badgeVisible = true
         } else {
             // If already visible (returning from another screen), don't animate again
