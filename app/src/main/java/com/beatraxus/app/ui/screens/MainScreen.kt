@@ -578,8 +578,8 @@ fun MainScreen(
         androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx() * 0.62f
     }
     // Critically damped: no bounce, and it carries the finger's / animation's velocity into the settle.
-    // Stiffness 420 / 1.25^2: the same 25% slowdown for drag release and re-taps.
-    val playerSettleSpec = remember { spring<Float>(dampingRatio = 1f, stiffness = 269f, visibilityThreshold = 0.0005f) }
+    // Soft spring for drag release and re-taps, matched to the slower open / close (was 420, then 269).
+    val playerSettleSpec = remember { spring<Float>(dampingRatio = 1f, stiffness = 130f, visibilityThreshold = 0.0005f) }
 
     // Live drag: the screen follows the finger one-to-one. [totalDy] is the finger's travel since the drag began
     // (+ = down). It starts on the bar (closed, dragging up opens) or on the open screen (dragging down closes).
@@ -640,8 +640,9 @@ fun MainScreen(
                 // always look like the same object growing and shrinking. A gentle start and a long, soft finish: the
                 // screen is mostly in place early, and the last part of the travel eases in instead of snapping.
                 animationSpec = tween(
-                    durationMillis = if (playerOpen) 600 else 525, // 25% slower than before (480 / 420)
-                    easing = CubicBezierEasing(0.35f, 0.05f, 0.2f, 1f)
+                    // Slower and softer: a calm start and a long, gentle finish (was 480 / 420 ms, then 600 / 525 ms).
+                    durationMillis = if (playerOpen) 900 else 800,
+                    easing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
                 )
             )
         }
@@ -4841,10 +4842,12 @@ items(artistSongs, key = { it.id }) { song ->
                     }
                     clipPath(clip) {
                         // Solid backing under the fading screen: the growing rectangle never shows the list through.
-                        // It starts in the bar's colour and darkens into the player, instead of jumping to near-black.
+                        // It starts in the bar's colour and settles into the screen's own backdrop tone (the cover's
+                        // colour, darkened), so the growing card never turns into a black box before the screen arrives.
+                        val screenTone = androidx.compose.ui.graphics.lerp(currentDominantColor, Color.Black, 0.72f)
                         drawRect(
-                            androidx.compose.ui.graphics.lerp(miniBarGeometry.barTint, Color(0xFF0F0A08), p),
-                            alpha = nowPlayingStep(0f, 0.2f, p)
+                            androidx.compose.ui.graphics.lerp(miniBarGeometry.barTint, screenTone, nowPlayingStep(0f, 0.5f, p)),
+                            alpha = nowPlayingStep(0f, 0.15f, p)
                         )
                         this@drawWithContent.drawContent()
                     }
@@ -4856,9 +4859,10 @@ items(artistSongs, key = { it.id }) { song ->
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = playerExpand.value.coerceIn(0f, 1f)
-                    // When the title, artist and play button fly, the rest of the screen (seek bar, controls, background
-                    // details) arrives a little later, so the eye follows the carried-over content first.
-                    alpha = if (miniBarGeometry.metaReady()) nowPlayingStep(0.12f, 0.55f, p) else nowPlayingStep(0.04f, 0.35f, p)
+                    // When the title, artist and play button fly, the rest of the screen (seek bar, controls) arrives
+                    // last, so the eye follows the carried-over content first. The backdrop is already there: the card's
+                    // backing takes on its tone early (see the reveal above).
+                    alpha = if (miniBarGeometry.metaReady()) nowPlayingStep(0.3f, 0.7f, p) else nowPlayingStep(0.04f, 0.35f, p)
                 }
                 // The screen slides up with the cover, locked to it (instead of sitting still behind the growing
                 // window). This is a draw-time translation only: layout bounds are untouched, so the cover still
@@ -5090,13 +5094,38 @@ items(artistSongs, key = { it.id }) { song ->
                         val fArtist = miniBarGeometry.playerArtist ?: return@drawBehind
                         val fPlay = miniBarGeometry.playerPlay ?: return@drawBehind
                         val o = miniBarGeometry.wrapperOrigin
+                        // Staggered choreography: the cover leads, the title and artist leave a little later and arrive
+                        // last (so they do not cross the still-growing cover early), and the play button glides on its own.
+                        val tp = nowPlayingStep(0.06f, 0.98f, p).let { it * it * (3f - 2f * it) }
+                        val pp = nowPlayingStep(0f, 1f, p)
+
+                        // Soft scrim behind the text while it crosses the cover (peaks mid-flight, gone at both ends).
+                        run {
+                            val band = 24.dp.toPx()
+                            val top = flyLerp(bTitle.top, fTitle.top, tp) - o.y - band
+                            val bottom = flyLerp(bArtist.bottom, fArtist.bottom, tp) - o.y + band
+                            val a = 0.5f * kotlin.math.sin(Math.PI.toFloat() * p)
+                            if (a > 0.01f && bottom > top) {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.5f to Color.Black.copy(alpha = a),
+                                        1f to Color.Transparent,
+                                        startY = top,
+                                        endY = bottom
+                                    ),
+                                    topLeft = Offset(0f, top),
+                                    size = Size(size.width, bottom - top)
+                                )
+                            }
+                        }
 
                         // Title
                         val titleStyle = TextStyle(
                             color = Color.White,
-                            fontSize = flyLerpSp(miniBarGeometry.titleSize, 24.sp, p),
-                            lineHeight = flyLerpSp(miniBarGeometry.titleLineHeight, flyTitleStyle.lineHeight, p),
-                            letterSpacing = flyLerpSp(flyBarStyle.letterSpacing, flyTitleStyle.letterSpacing, p),
+                            fontSize = flyLerpSp(miniBarGeometry.titleSize, 24.sp, tp),
+                            lineHeight = flyLerpSp(miniBarGeometry.titleLineHeight, flyTitleStyle.lineHeight, tp),
+                            letterSpacing = flyLerpSp(flyBarStyle.letterSpacing, flyTitleStyle.letterSpacing, tp),
                             fontWeight = FontWeight.Bold
                         )
                         val titleLayout = flyMeasurer.measure(
@@ -5105,27 +5134,27 @@ items(artistSongs, key = { it.id }) { song ->
                             overflow = TextOverflow.Ellipsis,
                             maxLines = 1,
                             constraints = androidx.compose.ui.unit.Constraints(
-                                maxWidth = flyLerp(bTitle.width, fTitle.width, p).toInt().coerceAtLeast(1)
+                                maxWidth = flyLerp(bTitle.width, fTitle.width, tp).toInt().coerceAtLeast(1)
                             )
                         )
                         drawText(
                             titleLayout,
                             topLeft = Offset(
-                                flyLerp(bTitle.left, fTitle.left, p) - o.x,
-                                flyLerp(bTitle.top, fTitle.top, p) - o.y
+                                flyLerp(bTitle.left, fTitle.left, tp) - o.x,
+                                flyLerp(bTitle.top, fTitle.top, tp) - o.y
                             )
                         )
 
                         // Artist (the screen adds the album after it: that part fades in once the line is on its way)
                         val artistStyle = TextStyle(
-                            color = Color.White.copy(alpha = flyLerp(miniBarGeometry.artistAlpha, 0.6f, p)),
-                            fontSize = flyLerpSp(miniBarGeometry.artistSize, 15.sp, p),
-                            lineHeight = flyLerpSp(miniBarGeometry.artistLineHeight, flyArtistStyle.lineHeight, p),
-                            letterSpacing = flyLerpSp(flyBarStyle.letterSpacing, flyArtistStyle.letterSpacing, p),
+                            color = Color.White.copy(alpha = flyLerp(miniBarGeometry.artistAlpha, 0.6f, tp)),
+                            fontSize = flyLerpSp(miniBarGeometry.artistSize, 15.sp, tp),
+                            lineHeight = flyLerpSp(miniBarGeometry.artistLineHeight, flyArtistStyle.lineHeight, tp),
+                            letterSpacing = flyLerpSp(flyBarStyle.letterSpacing, flyArtistStyle.letterSpacing, tp),
                             fontWeight = if (miniBarGeometry.artistMedium) FontWeight.Medium
                             else FontWeight((flyLerp(FontWeight.Normal.weight.toFloat(), FontWeight.Medium.weight.toFloat(), p)).toInt())
                         )
-                        val artistMaxW = flyLerp(bArtist.width, fArtist.width, p).toInt().coerceAtLeast(1)
+                        val artistMaxW = flyLerp(bArtist.width, fArtist.width, tp).toInt().coerceAtLeast(1)
                         val artistLayout = flyMeasurer.measure(
                             text = flyingSong.artist,
                             style = artistStyle,
@@ -5134,8 +5163,8 @@ items(artistSongs, key = { it.id }) { song ->
                             constraints = androidx.compose.ui.unit.Constraints(maxWidth = artistMaxW)
                         )
                         val artistTopLeft = Offset(
-                            flyLerp(bArtist.left, fArtist.left, p) - o.x,
-                            flyLerp(bArtist.top, fArtist.top, p) - o.y
+                            flyLerp(bArtist.left, fArtist.left, tp) - o.x,
+                            flyLerp(bArtist.top, fArtist.top, tp) - o.y
                         )
                         drawText(artistLayout, topLeft = artistTopLeft)
                         val albumAlpha = nowPlayingStep(0.45f, 0.9f, p)
@@ -5143,7 +5172,7 @@ items(artistSongs, key = { it.id }) { song ->
                             val albumLayout = flyMeasurer.measure(
                                 text = " \u2022 ${flyingSong.album}",
                                 style = artistStyle.copy(color = artistStyle.color.copy(alpha = artistStyle.color.alpha * albumAlpha)),
-                                overflow = TextOverflow.Clip,
+                                overflow = TextOverflow.Ellipsis,
                                 maxLines = 1,
                                 constraints = androidx.compose.ui.unit.Constraints(
                                     maxWidth = (artistMaxW - artistLayout.size.width).coerceAtLeast(1)
@@ -5160,10 +5189,10 @@ items(artistSongs, key = { it.id }) { song ->
                         // Play / pause: the bar's button grows into the big Now Playing button. A bare bar icon (classic
                         // style) gains the white disc along the way; the icon cross-fades from the bar's glyph to the
                         // screen's, and turns black once it sits on the disc.
-                        val pw = flyLerp(bPlay.width, fPlay.width, p)
-                        val ph = flyLerp(bPlay.height, fPlay.height, p)
-                        val cx = flyLerp(bPlay.left, fPlay.left, p) - o.x + pw / 2f
-                        val cy = flyLerp(bPlay.top, fPlay.top, p) - o.y + ph / 2f
+                        val pw = flyLerp(bPlay.width, fPlay.width, pp)
+                        val ph = flyLerp(bPlay.height, fPlay.height, pp)
+                        val cx = flyLerp(bPlay.left, fPlay.left, pp) - o.x + pw / 2f
+                        val cy = flyLerp(bPlay.top, fPlay.top, pp) - o.y + ph / 2f
                         val discAlpha = if (miniBarGeometry.playHasCircle) 1f else nowPlayingStep(0f, 0.5f, p)
                         val diameter = kotlin.math.min(pw, ph)
                         drawCircle(
@@ -5171,7 +5200,7 @@ items(artistSongs, key = { it.id }) { song ->
                             radius = diameter / 2f,
                             center = Offset(cx, cy)
                         )
-                        val iconSz = diameter * flyLerp(miniBarGeometry.playIconFrac, 0.5f, p)
+                        val iconSz = diameter * flyLerp(miniBarGeometry.playIconFrac, 0.5f, pp)
                         val swap = nowPlayingStep(0.15f, 0.6f, p)
                         val barTint = if (miniBarGeometry.playHasCircle) Color.Black
                         else androidx.compose.ui.graphics.lerp(Color.White, Color.Black, nowPlayingStep(0f, 0.5f, p))
