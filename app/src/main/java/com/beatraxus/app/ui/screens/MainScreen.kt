@@ -28,6 +28,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -562,24 +563,80 @@ fun MainScreen(
     val miniBarGeometry = remember { MiniBarGeometry() }
     val playerOpen = showFullPlayer && uiState.currentSong != null
     val playerExpand = remember { Animatable(if (playerOpen) 1f else 0f) }
+    val playerScope = rememberCoroutineScope()
+    val playerGesture = remember { PlayerGestureState() }
+    val playerOpenNow by rememberUpdatedState(playerOpen)
+    // How far a finger has to travel to take the player from fully closed to fully open (and back).
+    val playerDragTravelPx = with(LocalDensity.current) {
+        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx() * 0.62f
+    }
+    // Critically damped: no bounce, and it carries the finger's / animation's velocity into the settle.
+    val playerSettleSpec = remember { spring<Float>(dampingRatio = 1f, stiffness = 420f, visibilityThreshold = 0.0005f) }
+
+    // Live drag: the screen follows the finger one-to-one. [totalDy] is the finger's travel since the drag began
+    // (+ = down). It starts on the bar (closed, dragging up opens) or on the open screen (dragging down closes).
+    val onPlayerDrag: (Float) -> Unit = { totalDy ->
+        playerGesture.dragging = true
+        val base = if (playerOpenNow) 1f else 0f
+        val p = (base - totalDy / playerDragTravelPx).coerceIn(0f, 1f)
+        playerScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { playerExpand.snapTo(p) }
+    }
+    // Release: decide from position AND speed (a quick flick works from anywhere), then settle with a spring that
+    // starts at the finger's speed so the motion never stops and restarts.
+    val onPlayerDragEnd: (Float) -> Unit = { velocityY ->
+        playerGesture.dragging = false
+        val p = playerExpand.value
+        val wantOpen = when {
+            velocityY < -900f -> true
+            velocityY > 900f -> false
+            else -> p > 0.5f
+        }
+        // The tap/close effect below must not restart the animation we are about to run ourselves.
+        if (wantOpen != playerOpenNow) playerGesture.settledByGesture = true
+        showFullPlayer = wantOpen
+        playerScope.launch {
+            playerExpand.animateTo(
+                targetValue = if (wantOpen) 1f else 0f,
+                animationSpec = playerSettleSpec,
+                initialVelocity = -velocityY / playerDragTravelPx
+            )
+        }
+    }
+    val onPlayerDragState = rememberUpdatedState(onPlayerDrag)
+    val onPlayerDragEndState = rememberUpdatedState(onPlayerDragEnd)
+
     LaunchedEffect(playerOpen) {
-        if (playerOpen) {
+        if (playerGesture.settledByGesture) {
+            // A drag release already started the (velocity-aware) settle for this change.
+            playerGesture.settledByGesture = false
+            return@LaunchedEffect
+        }
+        if (playerOpen && playerExpand.value < 0.001f) {
             // The screen composes and measures for the first time on this very frame; if the motion started now, its
             // first frames would be swallowed by that work and the opening would jump ahead of the bar. Two frames
             // later the layout is settled and the animation starts from exactly the bar's rectangle.
             androidx.compose.runtime.withFrameNanos { }
             androidx.compose.runtime.withFrameNanos { }
         }
-        playerExpand.animateTo(
-            targetValue = if (playerOpen) 1f else 0f,
-            // One curve in both directions (the close is the exact reverse of the open), so the player and the bar
-            // always look like the same object growing and shrinking. A gentle start and a long, soft finish: the
-            // screen is mostly in place early, and the last part of the travel eases in instead of snapping.
-            animationSpec = tween(
-                durationMillis = if (playerOpen) 480 else 420,
-                easing = CubicBezierEasing(0.35f, 0.05f, 0.2f, 1f)
+        val target = if (playerOpen) 1f else 0f
+        val from = playerExpand.value
+        if (kotlin.math.abs(target - from) < 0.98f) {
+            // Interrupted part-way (tapped again mid-flight, or released from a predictive-back swipe): a spring that
+            // inherits the current velocity reverses or finishes smoothly. A fresh tween here would stall at 0
+            // velocity and always take the full duration, which is what made quick re-taps feel sticky.
+            playerExpand.animateTo(target, playerSettleSpec, initialVelocity = playerExpand.velocity)
+        } else {
+            playerExpand.animateTo(
+                targetValue = target,
+                // One curve in both directions (the close is the exact reverse of the open), so the player and the bar
+                // always look like the same object growing and shrinking. A gentle start and a long, soft finish: the
+                // screen is mostly in place early, and the last part of the travel eases in instead of snapping.
+                animationSpec = tween(
+                    durationMillis = if (playerOpen) 480 else 420,
+                    easing = CubicBezierEasing(0.35f, 0.05f, 0.2f, 1f)
+                )
             )
-        )
+        }
     }
     // Decode the cover at Now Playing size ahead of time (into the shared memory cache), so the flying art has its
     // pixels on the very first frame of the opening animation.
@@ -649,6 +706,8 @@ fun MainScreen(
     var playlistToDelete by remember { mutableStateOf<com.beatraxus.app.model.Playlist?>(null) }
     var showPipelineOverlay by remember { mutableStateOf(false) }
     var showDrawer by rememberSaveable { mutableStateOf(false) }
+    // Whatever way the player closes (button, back, drag, flick) the pipeline sheet that lives inside it goes too.
+    LaunchedEffect(playerOpen) { if (!playerOpen) showPipelineOverlay = false }
 
     var categoryGridColumns by rememberSaveable { mutableIntStateOf(2) }
     var trackLayoutDensity by rememberSaveable { mutableIntStateOf(1) }
@@ -764,6 +823,23 @@ fun MainScreen(
             }
         } else if (uiState.currentView != LibraryView.HOME) {
             viewModel.setLibraryView(LibraryView.HOME)
+        }
+    }
+
+    // Predictive back for the player: while the system back gesture is in progress the screen shrinks back towards
+    // the bar with the finger; releasing commits the close (the same settle spring finishes it), cancelling springs
+    // the screen back open. Only when nothing else (queue, drawer, sheets...) would handle back first; otherwise the
+    // BackHandler above keeps doing exactly what it did.
+    androidx.activity.compose.PredictiveBackHandler(
+        enabled = playerOpen && !uiState.showQueue && !showDrawer && !uiState.isMultiSelectMode &&
+            !showPipelineOverlay && activeMainSheet != MainSheetType.SORT
+    ) { progress ->
+        try {
+            progress.collect { event -> playerExpand.snapTo(1f - 0.35f * event.progress) }
+            showPipelineOverlay = false
+            showFullPlayer = false // the LaunchedEffect(playerOpen) above springs it the rest of the way
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            playerScope.launch { playerExpand.animateTo(1f, playerSettleSpec) }
         }
     }
 
@@ -3665,6 +3741,35 @@ items(artistSongs, key = { it.id }) { song ->
                                                         }
                                                     }
                                                 )
+                                                // Drag up on the bar: Now Playing grows under the finger (see onPlayerDrag).
+                                                .pointerInput(isFromVideo) {
+                                                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                                                    var totalY = 0f
+                                                    var live = false
+                                                    detectVerticalDragGestures(
+                                                        onDragStart = {
+                                                            totalY = 0f
+                                                            tracker.resetTracking()
+                                                            live = miniInteractive && !isFromVideo
+                                                        },
+                                                        onDragEnd = {
+                                                            if (live) onPlayerDragEndState.value(tracker.calculateVelocity().y)
+                                                            live = false
+                                                        },
+                                                        onDragCancel = {
+                                                            if (live) onPlayerDragEndState.value(0f)
+                                                            live = false
+                                                        },
+                                                        onVerticalDrag = { change, dragAmount ->
+                                                            if (live) {
+                                                                change.consume()
+                                                                tracker.addPosition(change.uptimeMillis, change.position)
+                                                                totalY += dragAmount
+                                                                onPlayerDragState.value(totalY)
+                                                            }
+                                                        }
+                                                    )
+                                                }
                                                 .pointerInput(Unit) {
                                                     var totalX = 0f
                                                     detectHorizontalDragGestures(
@@ -4752,6 +4857,8 @@ items(artistSongs, key = { it.id }) { song ->
                     onNavigateToInspector = { songId ->
                         onNavigateToInspector(songId)
                     },
+                    onPlayerDrag = { onPlayerDragState.value(it) },
+                    onPlayerDragEnd = { onPlayerDragEndState.value(it) },
                     onArtBounds = { miniBarGeometry.playerArt = it },
                     artHidden = { miniBarGeometry.artFlying(playerExpand.value) },
                     onSetShowSongInfoConsumed = { viewModel.setShowSongInfo(false) },
@@ -7045,6 +7152,14 @@ private fun flyCoverFadeBrush(strength: Float, startY: Float, endY: Float): Brus
         startY = startY,
         endY = endY
     )
+}
+
+/** Plain flags shared by the drag / back / tap code that drive the player's open-close value (no recomposition). */
+private class PlayerGestureState {
+    /** A finger is currently moving the player. */
+    var dragging = false
+    /** A drag release already started the settle animation for the open/close change that is about to be observed. */
+    var settledByGesture = false
 }
 
 private class MiniBarGeometry {

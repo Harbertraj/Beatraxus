@@ -189,6 +189,10 @@ fun NowPlayingScreen(
     onGoToArtist: (String) -> Unit = {},
     onGoToFolder: (String, String) -> Unit = { _, _ -> },
     onGoToGenre: (String) -> Unit = {},
+    /** Live drag-to-close: finger travel since the drag began (+ = down). The host moves the whole screen with it. */
+    onPlayerDrag: (Float) -> Unit = {},
+    /** Release of that drag, with the finger's vertical velocity in px/s (+ = down); the host settles open or closed. */
+    onPlayerDragEnd: (Float) -> Unit = {},
     onTagsSaved: (Song, com.beatraxus.app.features.TagData) -> Unit = { _, _ -> },
     onLoadLyrics: suspend (Song) -> String? = { null },
     onPlaySongs: (List<Song>, Int) -> Unit = { _, _ -> },
@@ -602,7 +606,8 @@ fun NowPlayingScreen(
                 )
         )
 
-        val dismissState = remember { mutableStateOf(0f) }
+        val latestPlayerDrag by rememberUpdatedState(onPlayerDrag)
+        val latestPlayerDragEnd by rememberUpdatedState(onPlayerDragEnd)
 
         // Full Cover Art + "Hide Top Bar": the title, info icon and close arrow disappear on the main player
         // only. Queue and lyrics keep their top content exactly as before.
@@ -616,17 +621,20 @@ fun NowPlayingScreen(
         Scaffold(
             modifier = Modifier
                 .pointerInput(Unit) {
+                    // Pull down anywhere that doesn't scroll: the screen follows the finger and, on release, either
+                    // settles closed (past halfway or flicked) or springs back. Scrollable children consume their own
+                    // drags first, so lists, lyrics and sliders are unaffected.
+                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                    var totalY = 0f
                     detectVerticalDragGestures(
-                        onVerticalDrag = { _, dragAmount ->
-                            dismissState.value += dragAmount
+                        onDragStart = { totalY = 0f; tracker.resetTracking() },
+                        onVerticalDrag = { change, dragAmount ->
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            totalY += dragAmount
+                            latestPlayerDrag(totalY)
                         },
-                        onDragEnd = {
-                            if (dismissState.value > 100) {
-                                onTogglePipeline(false)
-                                onClose()
-                            }
-                            dismissState.value = 0f
-                        }
+                        onDragEnd = { latestPlayerDragEnd(tracker.calculateVelocity().y) },
+                        onDragCancel = { latestPlayerDragEnd(0f) }
                     )
                 },
             containerColor = Color.Transparent,
