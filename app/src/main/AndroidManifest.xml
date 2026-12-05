@@ -146,6 +146,11 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".service.LosslessCheckService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />

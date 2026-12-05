@@ -271,6 +271,8 @@ object LosslessCheckRunner {
     ) {
         if (isRunning()) return
         val app = context.applicationContext
+        // Mark as running before the service starts, so its watcher never sees a stale "finished" state.
+        _progress.value = Progress(running = true)
         job = scope.launch {
             ensureLoaded(app)
             val existing = _verdicts.value
@@ -329,10 +331,23 @@ object LosslessCheckRunner {
                 _progress.update { it.copy(running = false, finished = !cancelled, cancelled = cancelled, currentTitle = "") }
             }
         }
+        // Safety net: if the job dies before reaching its finally block (e.g. cancelled while loading the saved
+        // verdicts), never leave the UI / service thinking a check is still running.
+        job?.invokeOnCompletion {
+            _progress.update { p -> if (p.running) p.copy(running = false, cancelled = true, currentTitle = "") else p }
+        }
+        // Foreground service + partial wake lock so the check keeps running when the app is left or the
+        // screen is locked (it stops itself when the check ends).
+        com.beatraxus.app.service.LosslessCheckService.start(app)
     }
 
     fun cancel() {
         job?.cancel()
+    }
+
+    /** Suspends until the current check (if any) has fully finished, including its final save. */
+    suspend fun awaitIdle() {
+        job?.join()
     }
 
     /** Forgets every saved verdict (the Smart Library lists go back to the plain format-based filters). */

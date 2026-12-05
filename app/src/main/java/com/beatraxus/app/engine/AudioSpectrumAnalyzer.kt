@@ -182,7 +182,7 @@ internal class AudioSpectrumAnalyzer(
     suspend fun quickCheck(song: Song): QuickCheck? = withContext(Dispatchers.IO) {
         readCache(cacheFile(context, song))?.let { return@withContext QuickCheck(it.authenticity, it.spectralCutoffHz) }
         try {
-            analyze(song)?.let { QuickCheck(it.authenticity, it.spectralCutoffHz) }
+            analyze(song, quick = true)?.let { QuickCheck(it.authenticity, it.spectralCutoffHz) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -194,9 +194,25 @@ internal class AudioSpectrumAnalyzer(
     /** Decodes the track once (via the SAME DecoderFactory playback uses — this is what
      *  fixes local ALAC / DSD / cloud-any-format) and derives the waveform, spectrogram,
      *  and lossless-authenticity signals from the decoded PCM. */
-    private suspend fun analyze(song: Song): SpectrumAnalysisResult? {
+    private suspend fun analyze(song: Song, quick: Boolean = false): SpectrumAnalysisResult? {
         val decoder = decoderFactory.create(song)
-        val sink = AnalysisSink(declaredBitDepth = song.bitDepth.takeIf { it > 0 } ?: 16, durationMs = song.durationMs)
+        // Quick (batch lossless check) mode: the verdict only needs the long-term spectrum, so decode one
+        // QUICK_ANALYSIS_SECONDS window from inside the song (intros are often quiet / band-limited) instead of
+        // the whole track, and skip the waveform + spectrogram picture entirely.
+        val durationSec = if (song.durationMs > 0) song.durationMs / 1000.0 else 0.0
+        val startMs = if (quick && durationSec > QUICK_ANALYSIS_SECONDS + 20) {
+            min((durationSec * 0.25 * 1000).toLong(), ((durationSec - QUICK_ANALYSIS_SECONDS) * 1000).toLong())
+        } else 0L
+        val analysisSec = when {
+            durationSec <= 0 -> 0.0
+            quick -> min(durationSec - startMs / 1000.0, QUICK_ANALYSIS_SECONDS.toDouble())
+            else -> min(durationSec, MAX_ANALYSIS_SECONDS.toDouble())
+        }
+        val sink = AnalysisSink(
+            declaredBitDepth = song.bitDepth.takeIf { it > 0 } ?: 16,
+            analysisSec = analysisSec,
+            quick = quick
+        )
 
         val control = object : DecoderControl {
             @Volatile private var active = true
@@ -210,7 +226,7 @@ internal class AudioSpectrumAnalyzer(
             fun stop() { active = false }
         }
 
-        val request = PlaybackRequest(song = song, startPositionMs = 0L)
+        val request = PlaybackRequest(song = song, startPositionMs = startMs)
         try {
             decoder.decode(request, sink, control)
         } catch (t: Throwable) {
@@ -226,7 +242,13 @@ internal class AudioSpectrumAnalyzer(
     // Streaming sink: consumes decoded PCM, builds envelope + spectrogram +
     // authenticity signals incrementally so we never hold the whole track in RAM.
     // ------------------------------------------------------------------
-    private inner class AnalysisSink(private val declaredBitDepth: Int, private val durationMs: Long) : DecoderSink {
+    private inner class AnalysisSink(
+        private val declaredBitDepth: Int,
+        /** Seconds of audio this run will cover (0 = unknown duration). */
+        private val analysisSec: Double,
+        /** Batch check: verdict only, no waveform / spectrogram picture. */
+        private val quick: Boolean
+    ) : DecoderSink {
         private var sampleRate = 44100
         private var channels = 2
 
@@ -243,6 +265,10 @@ internal class AudioSpectrumAnalyzer(
         private val spectrogramFrames = ArrayList<FloatArray>()
         private var frameCounter = 0
         private var frameStride = 1
+        /** Only every [fftStride]-th frame is FFT'd for the average spectrum (at most MAX_FFT_FRAMES per song):
+         *  the long-term average does not get more accurate from 6000 frames than from 1200, but it costs 5x. */
+        private var fftStride = 1
+        private val frameFft = FrameFft(SPECTROGRAM_FFT_SIZE)
 
         // Average linear power per FFT bin (dBFS-normalised) over all non-silent frames.
         private val binPower = DoubleArray(SPECTRUM_BINS)
@@ -264,26 +290,25 @@ internal class AudioSpectrumAnalyzer(
         fun framesCollected() = framesCollected
         fun maxFrames() = maxFrames
 
-        fun hasAnyData(): Boolean = spectrogramFrames.isNotEmpty() || maxPeaks.isNotEmpty()
+        fun hasAnyData(): Boolean = spectrogramFrames.isNotEmpty() || maxPeaks.isNotEmpty() || framesCollected > 0
 
         override suspend fun configure(format: PcmAudioFormat) {
             sampleRate = format.sampleRate.takeIf { it > 0 } ?: sampleRate
             channels = format.channels.takeIf { it > 0 } ?: channels
 
-            // Size everything from the REAL track length (capped), so the 200 spectrogram columns and
+            // Size everything from the REAL analysed length (capped), so the 200 spectrogram columns and
             // the ~500 envelope points span the whole analysed audio instead of just its first ~93 s.
-            val durationSec = if (durationMs > 0) durationMs / 1000.0 else 0.0
-            val analysedSec = if (durationSec > 0) min(durationSec, MAX_ANALYSIS_SECONDS.toDouble()) else 0.0
-            if (analysedSec > 0) {
-                val totalFrames = max(1L, (analysedSec * sampleRate / SPECTROGRAM_FFT_SIZE).toLong())
+            if (analysisSec > 0) {
+                val totalFrames = max(1L, (analysisSec * sampleRate / SPECTROGRAM_FFT_SIZE).toLong())
                 maxFrames = totalFrames + 2 // small slack for rounding in the reported duration
                 frameStride = max(1, ((totalFrames + SPECTROGRAM_MAX_FRAMES - 1) / SPECTROGRAM_MAX_FRAMES).toInt())
-                samplesPerEnvelopeBucket = max(1L, (analysedSec * sampleRate).toLong() / ENVELOPE_POINTS)
+                samplesPerEnvelopeBucket = max(1L, (analysisSec * sampleRate).toLong() / ENVELOPE_POINTS)
             } else {
-                maxFrames = FALLBACK_ANALYSIS_FRAMES
-                frameStride = max(1, (FALLBACK_ANALYSIS_FRAMES / SPECTROGRAM_MAX_FRAMES).toInt())
+                maxFrames = if (quick) QUICK_FALLBACK_FRAMES else FALLBACK_ANALYSIS_FRAMES
+                frameStride = max(1, (maxFrames / SPECTROGRAM_MAX_FRAMES).toInt())
                 samplesPerEnvelopeBucket = 4096L
             }
+            fftStride = max(1, ((maxFrames + MAX_FFT_FRAMES - 1) / MAX_FFT_FRAMES).toInt())
         }
 
         override suspend fun write(data: FloatArray, sampleCount: Int) {
@@ -299,16 +324,18 @@ internal class AudioSpectrumAnalyzer(
                     i++
                     ch++
                 }
-                mono /= max(1, channels)
+                mono /= channels
                 totalMonoSamplesSeen++
 
-                // Envelope
-                bucketMin = min(bucketMin, mono)
-                bucketMax = max(bucketMax, mono)
-                bucketCount++
-                if (bucketCount >= samplesPerEnvelopeBucket) {
-                    minPeaks.add(bucketMin); maxPeaks.add(bucketMax)
-                    bucketMin = 0f; bucketMax = 0f; bucketCount = 0
+                // Envelope (not needed for the batch verdict)
+                if (!quick) {
+                    if (mono < bucketMin) bucketMin = mono
+                    if (mono > bucketMax) bucketMax = mono
+                    bucketCount++
+                    if (bucketCount >= samplesPerEnvelopeBucket) {
+                        minPeaks.add(bucketMin); maxPeaks.add(bucketMax)
+                        bucketMin = 0f; bucketMax = 0f; bucketCount = 0
+                    }
                 }
 
                 // Bit-depth authenticity sampling (sparse — every 8th sample is plenty)
@@ -322,17 +349,22 @@ internal class AudioSpectrumAnalyzer(
                 fftFill++
                 if (fftFill >= SPECTROGRAM_FFT_SIZE) {
                     fftFill = 0
-                    val frame = computeSpectrogramFrame(fftBuffer, sampleRate, framePower)
-
-                    // Skip near-silent frames (intros, gaps) so they can't fake a "cutoff".
-                    var sumSq = 0.0
-                    for (v in fftBuffer) sumSq += v.toDouble() * v
-                    if (kotlin.math.sqrt(sumSq / fftBuffer.size) >= SILENCE_RMS) {
-                        for (k in 0 until SPECTRUM_BINS) binPower[k] += framePower[k]
-                        activeFrames++
-                    }
-                    if (frameCounter % frameStride == 0 && spectrogramFrames.size < SPECTROGRAM_MAX_FRAMES) {
-                        spectrogramFrames.add(frame)
+                    val wantColumn = !quick && frameCounter % frameStride == 0 &&
+                        spectrogramFrames.size < SPECTROGRAM_MAX_FRAMES
+                    val wantAverage = frameCounter % fftStride == 0
+                    if (wantColumn || wantAverage) {
+                        frameFft.transform(fftBuffer)
+                        if (wantAverage) {
+                            // Skip near-silent frames (intros, gaps) so they can't fake a "cutoff".
+                            var sumSq = 0.0
+                            for (v in fftBuffer) sumSq += v.toDouble() * v
+                            if (kotlin.math.sqrt(sumSq / fftBuffer.size) >= SILENCE_RMS) {
+                                frameFft.power(framePower)
+                                for (k in 0 until SPECTRUM_BINS) binPower[k] += framePower[k]
+                                activeFrames++
+                            }
+                        }
+                        if (wantColumn) spectrogramFrames.add(frameFft.buckets())
                     }
                     frameCounter++
                     framesCollected++
@@ -428,6 +460,11 @@ internal class AudioSpectrumAnalyzer(
          *  2000 FFT frames (~93 s at 44.1 kHz), which silently covered only the start of a normal song. */
         private const val MAX_ANALYSIS_SECONDS = 600
         private const val FALLBACK_ANALYSIS_FRAMES = 2000L // used only when the song's duration is unknown
+        /** Upper bound of FFTs feeding the average spectrum per song (evenly spread across the analysed audio). */
+        private const val MAX_FFT_FRAMES = 1200L
+        /** Batch lossless check: seconds decoded per song (one window from inside the track). */
+        private const val QUICK_ANALYSIS_SECONDS = 75
+        private const val QUICK_FALLBACK_FRAMES = 1700L // ~80 s at 44.1 kHz, unknown duration
 
         /** Spectrogram colour range in ABSOLUTE dBFS (0 dB = full-scale sine). Previously every column was
          *  rescaled to its own loudest bucket, so a -70 dB passage looked as bright as a -6 dB one. */
@@ -728,77 +765,88 @@ internal class AudioSpectrumAnalyzer(
          *  algorithm/constants to the previous WaveformExtractor so cached spectrogram
          *  visuals look the same to users. */
         internal fun computeSpectrogramFrame(buffer: FloatArray, sampleRate: Int, powerOut: DoubleArray? = null): FloatArray {
-            val n = buffer.size
-            val real = DoubleArray(n)
-            val imag = DoubleArray(n)
-            for (i in 0 until n) {
-                val w = 0.5 * (1.0 - cos(2.0 * PI * i / (n - 1))) // Hann window
-                real[i] = buffer[i] * w
-            }
-            fft(real, imag)
-
-            val half = n / 2
-            if (powerOut != null) {
-                // dBFS-normalised power: a full-scale sine under a Hann window peaks at |X| = N/4.
-                val norm = (n / 4.0) * (n / 4.0)
-                for (i in 0 until min(half, powerOut.size)) powerOut[i] = (real[i] * real[i] + imag[i] * imag[i]) / norm
-            }
-            // ABSOLUTE scale: 0 dBFS = full-scale sine (peak |X| = N/4 under a Hann window), so colour now
-            // means level and a quiet passage is dark instead of being stretched to full brightness.
-            val binsPerBucket = max(1, half / SPECTROGRAM_BUCKETS)
-            val refMag = n / 4.0
-            val out = FloatArray(SPECTROGRAM_BUCKETS)
-            val span = SPECTROGRAM_CEIL_DB - SPECTROGRAM_FLOOR_DB
-            for (b in 0 until SPECTROGRAM_BUCKETS) {
-                var sumPow = 0.0
-                var i = 0
-                while (i < binsPerBucket && (b * binsPerBucket + i) < half) {
-                    val idx = b * binsPerBucket + i
-                    sumPow += real[idx] * real[idx] + imag[idx] * imag[idx]
-                    i++
-                }
-                val rms = kotlin.math.sqrt(sumPow / binsPerBucket) / refMag
-                val db = 20.0 * log10(rms.coerceAtLeast(1e-9))
-                out[b] = ((db - SPECTROGRAM_FLOOR_DB) / span).coerceIn(0.0, 1.0).toFloat()
-            }
-            return out
+            val f = FrameFft(buffer.size)
+            f.transform(buffer)
+            if (powerOut != null) f.power(powerOut)
+            return f.buckets()
         }
 
-        /** In-place iterative radix-2 Cooley-Tukey FFT. `n` must be a power of two. */
-        private fun fft(real: DoubleArray, imag: DoubleArray) {
-            val n = real.size
-            var j = 0
-            for (i in 1 until n) {
-                var bit = n shr 1
-                while (j and bit != 0) { j = j xor bit; bit = bit shr 1 }
-                j = j or bit
-                if (i < j) {
-                    val tr = real[i]; real[i] = real[j]; real[j] = tr
-                    val ti = imag[i]; imag[i] = imag[j]; imag[j] = ti
+        /**
+         * Reusable FFT for one analysis run: Hann window, bit-reversal and twiddle tables are built once and the
+         * work buffers are reused, so a frame costs no allocations and no cos()/sin() calls. (The old path
+         * allocated two 2048-double arrays and computed 2048 cosines for EVERY frame — thousands per song.)
+         * Same maths / scaling as before, so spectrogram colours and verdicts are unchanged.
+         */
+        internal class FrameFft(private val n: Int) {
+            private val window = DoubleArray(n) { 0.5 * (1.0 - cos(2.0 * PI * it / (n - 1))) }
+            private val cosT = DoubleArray(n / 2) { cos(-2.0 * PI * it / n) }
+            private val sinT = DoubleArray(n / 2) { sin(-2.0 * PI * it / n) }
+            private val rev = IntArray(n).also { r ->
+                var j = 0
+                for (i in 1 until n) {
+                    var bit = n shr 1
+                    while (j and bit != 0) { j = j xor bit; bit = bit shr 1 }
+                    j = j or bit
+                    r[i] = j
                 }
             }
-            var len = 2
-            while (len <= n) {
-                val ang = -2.0 * PI / len
-                val wR = cos(ang); val wI = sin(ang)
-                var i = 0
-                while (i < n) {
-                    var curR = 1.0; var curI = 0.0
-                    for (k in 0 until len / 2) {
-                        val uR = real[i + k]; val uI = imag[i + k]
-                        val vR = real[i + k + len / 2] * curR - imag[i + k + len / 2] * curI
-                        val vI = real[i + k + len / 2] * curI + imag[i + k + len / 2] * curR
-                        real[i + k] = uR + vR; imag[i + k] = uI + vI
-                        real[i + k + len / 2] = uR - vR; imag[i + k + len / 2] = uI - vI
-                        val nextR = curR * wR - curI * wI
-                        val nextI = curR * wI + curI * wR
-                        curR = nextR; curI = nextI
+            private val real = DoubleArray(n)
+            private val imag = DoubleArray(n)
+
+            fun transform(buffer: FloatArray) {
+                for (i in 0 until n) { real[rev[i]] = buffer[i] * window[i]; imag[i] = 0.0 }
+                var len = 2
+                while (len <= n) {
+                    val half = len shr 1
+                    val step = n / len
+                    var i = 0
+                    while (i < n) {
+                        var t = 0
+                        for (k in 0 until half) {
+                            val wr = cosT[t]; val wi = sinT[t]
+                            val a = i + k; val b = a + half
+                            val vR = real[b] * wr - imag[b] * wi
+                            val vI = real[b] * wi + imag[b] * wr
+                            val uR = real[a]; val uI = imag[a]
+                            real[a] = uR + vR; imag[a] = uI + vI
+                            real[b] = uR - vR; imag[b] = uI - vI
+                            t += step
+                        }
+                        i += len
                     }
-                    i += len
+                    len = len shl 1
                 }
-                len = len shl 1
+            }
+
+            /** dBFS-normalised power per bin (full-scale sine under a Hann window peaks at |X| = N/4). */
+            fun power(out: DoubleArray) {
+                val norm = (n / 4.0) * (n / 4.0)
+                for (i in 0 until min(n / 2, out.size)) out[i] = (real[i] * real[i] + imag[i] * imag[i]) / norm
+            }
+
+            /** SPECTROGRAM_BUCKETS absolute-dBFS column, 0-1. */
+            fun buckets(): FloatArray {
+                val half = n / 2
+                val binsPerBucket = max(1, half / SPECTROGRAM_BUCKETS)
+                val refMag = n / 4.0
+                val out = FloatArray(SPECTROGRAM_BUCKETS)
+                val span = SPECTROGRAM_CEIL_DB - SPECTROGRAM_FLOOR_DB
+                for (b in 0 until SPECTROGRAM_BUCKETS) {
+                    var sumPow = 0.0
+                    var i = 0
+                    while (i < binsPerBucket && (b * binsPerBucket + i) < half) {
+                        val idx = b * binsPerBucket + i
+                        sumPow += real[idx] * real[idx] + imag[idx] * imag[idx]
+                        i++
+                    }
+                    val rms = kotlin.math.sqrt(sumPow / binsPerBucket) / refMag
+                    val db = 20.0 * log10(rms.coerceAtLeast(1e-9))
+                    out[b] = ((db - SPECTROGRAM_FLOOR_DB) / span).coerceIn(0.0, 1.0).toFloat()
+                }
+                return out
             }
         }
+
     }
 
     // ------------------------------------------------------------------
