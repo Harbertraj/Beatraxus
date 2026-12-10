@@ -278,7 +278,8 @@ class MainActivity : FragmentActivity() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
 
-        handleIntent(intent)
+        // Only on a fresh launch: after a recreation the same intent would start the file again.
+        if (savedInstanceState == null) handleIntent(intent)
 
         // A refresh rate picked in Settings applies at once; the saved choice is loaded off the main thread at startup.
         lifecycleScope.launch {
@@ -629,13 +630,6 @@ fun BeatraxusApp(
         }
     }
 
-    LaunchedEffect(uiState.navigateToVideoPlayer) {
-        uiState.navigateToVideoPlayer?.let { videoId ->
-            navController.navigate("video_player/$videoId")
-            viewModel.consumeVideoNavigation()
-        }
-    }
-
     val driveAccountLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -739,6 +733,25 @@ fun BeatraxusApp(
     // (First run and warm starts skip the animation, so they compose the content immediately.)
     val playAppOpen = remember { !AppOpenSplashState.shown && !uiState.isFirstRun }
     var contentReady by remember { mutableStateOf(!playAppOpen) }
+
+    // A video opened from a file manager arrives while the app-open screen is still showing (cold start), i.e.
+    // before the NavHost has a graph. Navigating then threw and closed the app, so wait for the graph first.
+    LaunchedEffect(uiState.navigateToVideoPlayer, contentReady) {
+        val videoId = uiState.navigateToVideoPlayer ?: return@LaunchedEffect
+        if (!contentReady) return@LaunchedEffect
+        val graphReady = kotlinx.coroutines.withTimeoutOrNull(5000L) {
+            while (navController.currentBackStackEntry == null) kotlinx.coroutines.delay(50L)
+            true
+        } == true
+        if (graphReady) {
+            try {
+                navController.navigate("video_player/$videoId")
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Could not open the video player", e)
+            }
+        }
+        viewModel.consumeVideoNavigation()
+    }
     if (!contentReady) {
         // Safety net: if the animation never reaches its calm point, still show the app.
         LaunchedEffect(Unit) {

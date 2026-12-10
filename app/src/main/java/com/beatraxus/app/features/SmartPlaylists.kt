@@ -170,9 +170,68 @@ fun applySmartOrder(
 }
 
 /**
+ * Builds every smart playlist once. The caller owns the result so the chip strip (above the library's top icon
+ * strip) and [SmartPlaylistsScreen] share it. Empty while [enabled] is false, so other views pay nothing.
+ */
+@Composable
+fun rememberSmartPlaylistLists(songs: List<Song>, enabled: Boolean): Map<SmartPlaylistKind, List<Song>> {
+    val context = LocalContext.current
+    LaunchedEffect(enabled) { if (enabled) LosslessCheckRunner.ensureLoaded(context) }
+    val verdicts by LosslessCheckRunner.verdicts.collectAsState()
+    return remember(songs, verdicts, enabled) {
+        if (!enabled) emptyMap()
+        else SmartPlaylistKind.values().associateWith { buildSmartPlaylist(context, it, songs, verdicts) }
+    }
+}
+
+/** The smart-playlist chips (Most Played, Never Played, ...). Lives above the library's top icon strip. */
+@Composable
+fun SmartPlaylistChips(
+    lists: Map<SmartPlaylistKind, List<Song>>,
+    selectedOrdinal: Int,
+    onSelectedOrdinalChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val kinds = remember { SmartPlaylistKind.values().toList() }
+    val current = kinds[selectedOrdinal.coerceIn(0, kinds.lastIndex)]
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(kinds, key = { it.ordinal }) { kind ->
+            val isSelected = kind == current
+            val count = lists[kind]?.size ?: 0
+            val shape = RoundedCornerShape(50)
+            Row(
+                modifier = Modifier
+                    .clip(shape)
+                    .background(if (isSelected) kind.color.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f))
+                    .border(1.dp, if (isSelected) kind.color.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.1f), shape)
+                    .clickable { onSelectedOrdinalChange(kind.ordinal) }
+                    .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(kind.icon, null, tint = kind.color, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    kind.title,
+                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.75f),
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 13.sp,
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("$count", color = kind.color, fontWeight = FontWeight.Black, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+/**
  * Smart Playlists screen. Plug into the library with the SMART_PLAYLISTS view.
  *
- * It only shows the smart-playlist chips, the selected list and its songs. Shuffle All, the Sort / Filter
+ * It only shows the selected list and its songs. The chips ([SmartPlaylistChips]) sit above the top icon strip; Shuffle All, the Sort / Filter
  * dropdown (same as All Songs) and the layout density live in the library's shared top icon strip. The
  * selected playlist ([selectedOrdinal]) is owned by the caller, the sort / quality settings are applied
  * here with [applySmartOrder], and the resulting list is reported back through [onCurrentListChange]
@@ -183,8 +242,8 @@ fun applySmartOrder(
 @Composable
 fun SmartPlaylistsScreen(
     songs: List<Song>,
+    lists: Map<SmartPlaylistKind, List<Song>>,
     selectedOrdinal: Int,
-    onSelectedOrdinalChange: (Int) -> Unit,
     layoutDensity: Int,
     currentSongId: String?,
     isPlaying: Boolean,
@@ -204,11 +263,7 @@ fun SmartPlaylistsScreen(
     val context = LocalContext.current
     val kinds = remember { SmartPlaylistKind.values().toList() }
     // Verdicts saved by Library settings > Lossless audio check (empty until a check has run).
-    LaunchedEffect(Unit) { LosslessCheckRunner.ensureLoaded(context) }
     val verdicts by LosslessCheckRunner.verdicts.collectAsState()
-    val lists = remember(songs, verdicts) {
-        kinds.associateWith { buildSmartPlaylist(context, it, songs, verdicts) }
-    }
     val current = kinds[selectedOrdinal.coerceIn(0, kinds.lastIndex)]
     val baseList = lists[current].orEmpty()
     val list = remember(baseList, sortActive, sortType, sortAscending, qualityTier, qualityTiers) {
@@ -224,39 +279,6 @@ fun SmartPlaylistsScreen(
     }
 
     Column(modifier.fillMaxSize()) {
-        // Scrollable options
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(kinds, key = { it.ordinal }) { kind ->
-                val isSelected = kind == current
-                val count = lists[kind]?.size ?: 0
-                val shape = RoundedCornerShape(50)
-                Row(
-                    modifier = Modifier
-                        .clip(shape)
-                        .background(if (isSelected) kind.color.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f))
-                        .border(1.dp, if (isSelected) kind.color.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.1f), shape)
-                        .clickable { onSelectedOrdinalChange(kind.ordinal) }
-                        .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(kind.icon, null, tint = kind.color, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        kind.title,
-                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.75f),
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 13.sp,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("$count", color = kind.color, fontWeight = FontWeight.Black, fontSize = 12.sp)
-                }
-            }
-        }
-
         // Selected playlist header (no Play / Shuffle buttons: Shuffle All is in the top icon strip)
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Text(current.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

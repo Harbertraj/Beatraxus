@@ -7,6 +7,7 @@ import android.util.Log
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.Choreographer
@@ -381,7 +382,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Looks up a single song by id as a Flow, for the Music Detail Inspector screen. */
     fun songByIdFlow(songId: String): Flow<Song?> =
-        allSongsWithFavorites.map { list -> list.find { it.id == songId } }
+        combine(allSongsWithFavorites, _externalSongs) { list, external ->
+            // A file opened from outside the library is not in the database: without this fallback the
+            // Inspector waited for it forever.
+            list.find { it.id == songId } ?: external[songId]
+        }
+
+    /** Songs opened from a file manager that are not part of the library, by id (for the Inspector). */
+    private val _externalSongs = MutableStateFlow<Map<String, Song>>(emptyMap())
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
 
@@ -2861,67 +2869,168 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         loadLyrics(song)
     }
 
-    fun playExternalUri(uri: Uri) {
-        viewModelScope.launch {
-            // Try to find if this song is already in our loaded library
-            val existing = allSongs.value.find { it.uri.toString() == uri.toString() }
+    /** Display name and size of an external file (works for content:// and file:// addresses). */
+    private fun queryOpenable(uri: Uri): Pair<String?, Long> {
+        val context = getApplication<Application>()
+        if (uri.scheme == "file") {
+            val f = uri.path?.let { File(it) }
+            return f?.name to (f?.length() ?: 0L)
+        }
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val name = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { c.getString(it) }
+                    val size = c.getColumnIndex(android.provider.OpenableColumns.SIZE).takeIf { it >= 0 }?.let { c.getLong(it) } ?: 0L
+                    return name to size
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("PlayerViewModel", "Could not query file name for $uri", e)
+        }
+        return null to 0L
+    }
 
-            if (existing != null) {
-                playSong(existing)
-            } else {
-                val context = getApplication<Application>()
-                var tempTitle = uri.lastPathSegment ?: "External Song"
-                var tempArtist = "External Source"
-                var tempAlbum = "External"
-                var tempDurationMs = 0L
-                var tempAlbumArtUri: Uri? = null
-
-                withContext(Dispatchers.IO) {
-                    val retriever = MediaMetadataRetriever()
-                    try {
-                        retriever.setDataSource(context, uri)
-                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }?.let { tempTitle = it }
-                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }?.let { tempArtist = it }
-                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }?.let { tempAlbum = it }
-                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { tempDurationMs = it }
-
-                        retriever.embeddedPicture?.let { picture ->
-                            val hash = uri.toString().hashCode()
-                            val cacheFile = File(context.cacheDir, "ext_art_$hash.jpg")
-                            if (!cacheFile.exists()) {
-                                FileOutputStream(cacheFile).use { fos ->
-                                    fos.write(picture)
-                                }
-                            }
-                            tempAlbumArtUri = Uri.fromFile(cacheFile)
+    /** The MediaStore id (= library song id) of an external audio address, or null when it cannot be worked out. */
+    private fun mediaStoreAudioId(uri: Uri): String? {
+        val context = getApplication<Application>()
+        try {
+            var path: String? = null
+            if (uri.scheme == "content") {
+                if (uri.authority == "media") return android.content.ContentUris.parseId(uri).toString()
+                if (android.provider.DocumentsContract.isDocumentUri(context, uri)) {
+                    val docId = android.provider.DocumentsContract.getDocumentId(uri)
+                    when (uri.authority) {
+                        "com.android.providers.media.documents" ->
+                            return docId.substringAfter(':').takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                        "com.android.externalstorage.documents" -> {
+                            val volume = docId.substringBefore(':')
+                            val rel = docId.substringAfter(':', "")
+                            path = if (volume.equals("primary", true)) "/storage/emulated/0/$rel" else "/storage/$volume/$rel"
                         }
-                    } catch (e: Exception) {
-                        Log.e("PlayerViewModel", "Failed to read external metadata", e)
-                    } finally {
-                        try { retriever.release() } catch (e: Exception) {}
                     }
                 }
-
-                // Not in DB, create a temporary song object
-                val tempSong = Song(
-                    id = "external_${System.currentTimeMillis()}",
-                    uri = uri,
-                    title = tempTitle,
-                    artist = tempArtist,
-                    album = tempAlbum,
-                    durationMs = tempDurationMs,
-                    format = uri.toString().substringAfterLast('.', "mp3"),
-                    sampleRateHz = 44100,
-                    source = SongSource.LOCAL,
-                    albumArtUri = tempAlbumArtUri
-                )
-
-                // Wait for service
-                while (service == null) delay(100)
-
-                service?.playSong(tempSong)
-                setShowFullPlayer(true)
+            } else if (uri.scheme == "file") {
+                path = uri.path
             }
+            if (path != null) {
+                context.contentResolver.query(
+                    android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    arrayOf(android.provider.MediaStore.Audio.Media._ID),
+                    "${android.provider.MediaStore.Audio.Media.DATA}=?",
+                    arrayOf(path), null
+                )?.use { c -> if (c.moveToFirst()) return c.getLong(0).toString() }
+            }
+        } catch (e: Exception) {
+            Log.w("PlayerViewModel", "Could not map $uri to a library song", e)
+        }
+        return null
+    }
+
+    fun playExternalUri(uri: Uri) {
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+
+            // Is this file already in the library? Match by address first, then by the MediaStore id the file
+            // manager's address points to, so the song keeps its real title, artist, art and quality data.
+            val libraryId = withContext(Dispatchers.IO) { mediaStoreAudioId(uri) }
+            val library = allSongs.value.ifEmpty {
+                if (libraryId != null) withTimeoutOrNull(2500L) { allSongs.first { it.isNotEmpty() } } ?: emptyList()
+                else emptyList()
+            }
+            val existing = library.find { it.uri.toString() == uri.toString() }
+                ?: libraryId?.let { id -> library.find { it.id == id } }
+
+            if (existing != null) {
+                while (service == null) delay(100)
+                playSong(existing)
+                setShowFullPlayer(true)
+                return@launch
+            }
+
+            val (displayName, sizeBytes) = withContext(Dispatchers.IO) { queryOpenable(uri) }
+            val fileName = displayName ?: uri.lastPathSegment?.substringAfterLast('/')
+            var tempTitle = fileName?.substringBeforeLast('.', fileName) ?: "External Song"
+            var tempArtist = "Unknown Artist"
+            var tempAlbum = "Unknown Album"
+            var tempDurationMs = 0L
+            var tempAlbumArtUri: Uri? = null
+            var tempYear = 0
+            var tempGenre = "Unknown"
+            var tempAlbumArtist: String? = null
+            var tempComposer: String? = null
+            var tempTrack: Int? = null
+            var tempBitrate = 0
+            var tempSampleRate = 44100
+
+            withContext(Dispatchers.IO) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, uri)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }?.let { tempTitle = it }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }?.let { tempArtist = it }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }?.let { tempAlbum = it }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { tempDurationMs = it }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)?.takeIf { it.isNotBlank() }?.let { tempGenre = it }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.takeIf { it.isNotBlank() }?.let { tempAlbumArtist = it }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)?.takeIf { it.isNotBlank() }?.let { tempComposer = it }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()?.let { tempBitrate = it }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)?.take(4)?.toIntOrNull()?.let { tempYear = it }
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.substringBefore('/')?.toIntOrNull()?.let { tempTrack = it }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()?.let { tempSampleRate = it }
+                    }
+
+                    retriever.embeddedPicture?.let { picture ->
+                        val hash = uri.toString().hashCode()
+                        val cacheFile = File(context.cacheDir, "ext_art_$hash.jpg")
+                        if (!cacheFile.exists()) {
+                            FileOutputStream(cacheFile).use { fos ->
+                                fos.write(picture)
+                            }
+                        }
+                        tempAlbumArtUri = Uri.fromFile(cacheFile)
+                    }
+                } catch (e: Exception) {
+                    Log.e("PlayerViewModel", "Failed to read external metadata", e)
+                } finally {
+                    try { retriever.release() } catch (e: Exception) {}
+                }
+            }
+
+            // Not in the library: a temporary song. The id is stable per address so caches and the
+            // Inspector's analysis results are reused when the same file is opened again.
+            val tempSong = Song(
+                id = "external_${uri.toString().hashCode().toUInt()}",
+                uri = uri,
+                title = tempTitle,
+                artist = tempArtist,
+                album = tempAlbum,
+                durationMs = tempDurationMs,
+                format = (fileName?.substringAfterLast('.', "") ?: "").ifBlank { "mp3" }.lowercase(),
+                sampleRateHz = tempSampleRate,
+                bitrate = tempBitrate,
+                fileSizeBytes = sizeBytes,
+                source = SongSource.LOCAL,
+                albumArtUri = tempAlbumArtUri,
+                year = tempYear,
+                genre = tempGenre,
+                albumArtist = tempAlbumArtist,
+                composer = tempComposer,
+                trackNumber = tempTrack,
+                dateAdded = System.currentTimeMillis() / 1000
+            )
+            _externalSongs.update { it + (tempSong.id to tempSong) }
+
+            // Wait for service
+            while (service == null) delay(100)
+
+            service?.playSong(tempSong)
+            loadLyrics(tempSong)
+            setShowFullPlayer(true)
         }
     }
 
@@ -2946,14 +3055,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
 
+            val (videoName, videoSize) = withContext(Dispatchers.IO) { queryOpenable(uri) }
+            val niceName = videoName ?: uri.lastPathSegment?.substringAfterLast('/') ?: "External Video"
             val video = Video(
-                id = "ext_video_${System.currentTimeMillis()}",
+                id = "ext_video_${uri.toString().hashCode().toUInt()}",
                 uri = uri,
-                title = uri.lastPathSegment ?: "External Video",
-                displayName = uri.lastPathSegment ?: "External Video",
+                title = niceName.substringBeforeLast('.', niceName),
+                displayName = niceName,
                 folderPath = "External",
                 durationMs = durationMs,
-                sizeBytes = 0L,
+                sizeBytes = videoSize,
                 resolutionWidth = width,
                 resolutionHeight = height,
                 mimeType = type ?: "video/mp4",

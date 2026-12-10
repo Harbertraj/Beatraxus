@@ -424,6 +424,7 @@ fun MainScreen(
 
     val songs   by viewModel.songs.collectAsStateWithLifecycle()
     val smartAllSongs by viewModel.allSongs.collectAsStateWithLifecycle()
+    var smartCurrentList by remember { mutableStateOf<List<com.beatraxus.app.model.Song>>(emptyList()) }
     val smartQualityTiers by viewModel.songQualityTiers.collectAsStateWithLifecycle()
     val albums  by viewModel.albums.collectAsStateWithLifecycle()
     val artists by viewModel.artists.collectAsStateWithLifecycle()
@@ -448,7 +449,7 @@ fun MainScreen(
         }
     }
 
-    val activeItemsCount by remember(uiState.currentView, uiState.isSearchActive, songs, albums, artists, folders, years, genres, playlists, searchResults) {
+    val activeItemsCount by remember(uiState.currentView, uiState.isSearchActive, songs, albums, artists, folders, years, genres, playlists, searchResults, smartCurrentList) {
         derivedStateOf {
             if (uiState.isSearchActive) searchResults.size
             else when (uiState.currentView) {
@@ -464,6 +465,8 @@ fun MainScreen(
                 LibraryView.VIDEO_FOLDER_DETAIL -> uiState.videos.size
                 LibraryView.VIDEO_RECENTLY_ADDED -> uiState.videos.size
                 LibraryView.VIDEO_RECENTLY_PLAYED -> uiState.videos.size
+                // Smart Playlists show their own list, so the strip hides on scroll like All Songs
+                LibraryView.SMART_PLAYLISTS -> smartCurrentList.size
                 else -> songs.size
             }
         }
@@ -709,7 +712,9 @@ fun MainScreen(
     var smartKindOrdinal by rememberSaveable { mutableIntStateOf(0) }
     // Smart playlists keep their own natural order until the user picks a sort in the filter dropdown
     var smartSortActive by rememberSaveable { mutableStateOf(false) }
-    var smartCurrentList by remember { mutableStateOf<List<com.beatraxus.app.model.Song>>(emptyList()) }
+    val smartLists = com.beatraxus.app.features.rememberSmartPlaylistLists(
+        smartAllSongs, enabled = uiState.currentView == LibraryView.SMART_PLAYLISTS
+    )
     var selectedSongForOptions by remember { mutableStateOf<com.beatraxus.app.model.Song?>(null) }
     var selectedVideoForOptions by remember { mutableStateOf<com.beatraxus.app.model.Video?>(null) }
     var reopenSongOptionsInfo by remember { mutableStateOf(false) }
@@ -1806,6 +1811,15 @@ fun MainScreen(
                                 ) {
                                     if (!uiState.isMultiSelectMode) libraryActionStrip()
                                 }
+                            }
+
+                            // Smart playlist chips: above the top icon strip, always visible (only the strip hides on scroll)
+                            if (uiState.currentView == LibraryView.SMART_PLAYLISTS && !minimalPage) {
+                                com.beatraxus.app.features.SmartPlaylistChips(
+                                    lists = smartLists,
+                                    selectedOrdinal = smartKindOrdinal,
+                                    onSelectedOrdinalChange = { smartKindOrdinal = it }
+                                )
                             }
 
                             // Action Icons Row
@@ -3186,8 +3200,8 @@ items(artistSongs, key = { it.id }) { song ->
                                                 LibraryView.SMART_PLAYLISTS -> {
                                                     com.beatraxus.app.features.SmartPlaylistsScreen(
                                                         songs = smartAllSongs,
+                                                        lists = smartLists,
                                                         selectedOrdinal = smartKindOrdinal,
-                                                        onSelectedOrdinalChange = { smartKindOrdinal = it },
                                                         layoutDensity = trackLayoutDensity,
                                                         currentSongId = uiState.currentSong?.id,
                                                         isPlaying = uiState.isPlaying,
