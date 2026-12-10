@@ -303,6 +303,7 @@ class MainActivity : FragmentActivity() {
                 )
                 val pendingThemeLink by com.beatraxus.app.theme.ThemeInbox.pending.collectAsStateWithLifecycle()
                 pendingThemeLink?.let { com.beatraxus.app.ui.screens.ThemeImportDialog(it) }
+                com.beatraxus.app.ui.components.UpdateAvailableHost()
             }
         }
 
