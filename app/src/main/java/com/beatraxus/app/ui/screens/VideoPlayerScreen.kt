@@ -290,7 +290,6 @@ fun VideoPlayerScreen(
     var doubleTapRippleText by remember { mutableStateOf("") }
 
     var showChapterStrip by remember { mutableStateOf(false) }
-    var lastScrubSeek by remember { mutableLongStateOf(0L) }
 
     // Auto-hide controls
     LaunchedEffect(controlsVisible, uiState.isPlaying, uiState.isLocked, uiState.scrubbingTimeMs == null, openToolCategory) {
@@ -329,7 +328,8 @@ fun VideoPlayerScreen(
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (playerOptions.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // FLAG_KEEP_SCREEN_ON is now driven by the play state (see the LaunchedEffect below),
+            // so a paused video lets the device's own screen-timeout apply.
             // The brightness the viewer last set in the player is used again; the system value returns on exit.
             applySavedPlayerBrightness(context, window)
         }
@@ -350,6 +350,17 @@ fun VideoPlayerScreen(
                 window.attributes = layoutParams
             }
         }
+    }
+
+    // Keep the screen awake only while the video is actually playing (or buffering mid-play).
+    // When paused, the flag is cleared so the system screen-timeout set by the user applies,
+    // counted from the last touch (the tap that paused the video counts as a touch).
+    val keepAwake = playerOptions.keepScreenOn &&
+        (uiState.isPlaying || uiState.playbackState == androidx.media3.common.Player.STATE_BUFFERING)
+    LaunchedEffect(keepAwake) {
+        val window = activity?.window ?: return@LaunchedEffect
+        if (keepAwake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     BackHandler {
@@ -385,7 +396,6 @@ fun VideoPlayerScreen(
                         firstDown.position.y < 130.dp.toPx()
                     )
                     var seekStartPos = 0L
-                    var lastLiveSeek = 0L
                     var volumeAccum = 0f
                     var volumeGestureActive = false
                     
@@ -400,7 +410,7 @@ fun VideoPlayerScreen(
                                 val dur = uiState.duration.coerceAtLeast(0L)
                                 val target = (seekStartPos + (gestureValue * 1000f).toLong())
                                     .coerceIn(0L, if (dur > 0) dur else Long.MAX_VALUE)
-                                viewModel.seekTo(target)
+                                viewModel.endScrub(target)
                             }
                             break
                         }
@@ -486,12 +496,9 @@ fun VideoPlayerScreen(
                                     val dur = uiState.duration.coerceAtLeast(0L)
                                     val target = (seekStartPos + (deltaSeconds * 1000f).toLong())
                                         .coerceIn(0L, if (dur > 0) dur else Long.MAX_VALUE)
-                                    // live seek (throttled) so the picture follows the finger
-                                    val now = System.currentTimeMillis()
-                                    if (now - lastLiveSeek > 120) {
-                                        lastLiveSeek = now
-                                        viewModel.seekTo(target)
-                                    }
+                                    // Live scrub: the view model keeps one seek in flight and always
+                                    // jumps to the newest finger position, so frames follow smoothly.
+                                    viewModel.scrubTo(target)
                                     gestureSubText = "${formatTime(target)} / ${formatTime(dur)}"
                                 }
                                 GestureType.SUBTITLE -> {
@@ -1027,7 +1034,7 @@ fun VideoPlayerScreen(
                     PlayerBottomBar(
                         uiState = uiState,
                         positionFlow = viewModel.positionFlow,
-                        onSeek = { viewModel.seekTo(it) },
+                        onSeek = { viewModel.endScrub(it) },
                         onLock = { viewModel.toggleLock() },
                         onTimeClick = { viewModel.toggleTimeDisplay() },
                         onAspectRatioClick = {
@@ -1035,13 +1042,7 @@ fun VideoPlayerScreen(
                         },
                         onScrubbing = {
                             viewModel.updateScrubbingPreview(it)
-                            if (it != null) {
-                                val now = System.currentTimeMillis()
-                                if (now - lastScrubSeek > 120) {
-                                    lastScrubSeek = now
-                                    viewModel.seekTo(it)
-                                }
-                            }
+                            if (it != null) viewModel.scrubTo(it)
                         },
                         onLongPress = { showChapterStrip = true },
                         modifier = Modifier
@@ -2048,7 +2049,8 @@ fun PlayerBottomBar(
                             onScrubbing(it.toLong())
                         },
                         onValueChangeFinished = {
-                            uiState.scrubbingTimeMs?.let { onSeek(it) }
+                            // Always close the scrub, even if the preview time was already cleared.
+                            onSeek(uiState.scrubbingTimeMs ?: currentPosition)
                             onScrubbing(null)
                         },
                         valueRange = 0f..uiState.duration.toFloat().coerceAtLeast(1f),

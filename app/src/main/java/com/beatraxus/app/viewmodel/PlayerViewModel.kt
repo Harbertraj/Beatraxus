@@ -960,6 +960,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         // Trigger video scan on init
         loadVideos()
 
+        // Watch MediaStore so a video that finishes downloading (or is copied/recorded) while the
+        // app is open shows up in the video library right away, without reopening the app.
+        registerVideoStoreObserver()
+
         // Cloud videos: show the cached Telegram + cloud-drive videos immediately, refresh them once the sources are ready.
         viewModelScope.launch(Dispatchers.IO) {
             val cached = telegramVideoRepository.loadCached() + cloudVideoRepository.loadCached()
@@ -1753,21 +1757,34 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
 
 
-    fun loadVideos(targetFolders: List<String>? = null, forceImmediate: Boolean = false) {
+    /**
+     * @param silent background rescan (e.g. a new video was just downloaded): no pull-to-refresh
+     *               spinner, and the list is updated in place.
+     */
+    fun loadVideos(targetFolders: List<String>? = null, forceImmediate: Boolean = false, silent: Boolean = false) {
         enrichmentJob?.cancel()
 
         enrichmentJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingVideos = true) }
+            if (!silent) _uiState.update { it.copy(isLoadingVideos = true) }
             try {
                 val blocked = musicRepository.getBlockedFolders()
                 val folders = targetFolders ?: withContext(Dispatchers.IO) {
                     videoFolderDao.getActiveFoldersList().map { it.path }
                 }
 
-                val scannedVideos = videoScanner.scanVideos(folders, blocked)
+                val freshScan = videoScanner.scanVideos(folders, blocked)
 
-                _videos.value = scannedVideos
-                _uiState.update { it.copy(isLoadingVideos = false) }
+                // Keep thumbnails / HDR flags already extracted for videos we knew before, so a
+                // rescan doesn't blank the grid and only the new videos need enriching.
+                val known = _videos.value.associateBy { it.id }
+                val mergedVideos = freshScan.map { v ->
+                    val old = known[v.id]
+                    if (old != null && old.uri == v.uri) v.copy(thumbnailUri = old.thumbnailUri, isHdr = old.isHdr) else v
+                }
+                val scannedVideos = mergedVideos.filter { known[it.id]?.thumbnailUri == null || known[it.id]?.uri != it.uri }
+
+                _videos.value = mergedVideos
+                if (!silent) _uiState.update { it.copy(isLoadingVideos = false) }
 
                 // Delay thumbnail and HDR extraction until UI settles
                 if (!forceImmediate) {
@@ -1805,8 +1822,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load videos", e)
-                _uiState.update { it.copy(isLoadingVideos = false) }
+                if (!silent) _uiState.update { it.copy(isLoadingVideos = false) }
             }
+        }
+    }
+
+    private var videoStoreObserver: android.database.ContentObserver? = null
+    private var videoStoreRescanJob: Job? = null
+
+    private fun registerVideoStoreObserver() {
+        if (videoStoreObserver != null) return
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = scheduleVideoStoreRescan()
+            override fun onChange(selfChange: Boolean, uri: android.net.Uri?) = scheduleVideoStoreRescan()
+        }
+        try {
+            getApplication<Application>().contentResolver.registerContentObserver(
+                android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                /* notifyForDescendants = */ true,
+                observer
+            )
+            videoStoreObserver = observer
+        } catch (e: Exception) {
+            Log.w(TAG, "Video MediaStore observer not registered", e)
+        }
+    }
+
+    /** MediaStore fires several changes per download (insert, pending -> ready, metadata); coalesce them. */
+    private fun scheduleVideoStoreRescan() {
+        videoStoreRescanJob?.cancel()
+        videoStoreRescanJob = viewModelScope.launch {
+            delay(1200L)
+            loadVideos(forceImmediate = true, silent = true)
         }
     }
 
@@ -7171,6 +7218,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         super.onCleared()
         enrichmentJob?.cancel()
+        videoStoreRescanJob?.cancel()
+        videoStoreObserver?.let {
+            runCatching { getApplication<Application>().contentResolver.unregisterContentObserver(it) }
+        }
+        videoStoreObserver = null
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         aiAnalysisDispatcher.close()
     }

@@ -959,6 +959,8 @@ class VideoPlayerViewModel(
             override fun onRenderedFirstFrame() {
                 firstFrameRendered = true
                 firstFrameWatchdog?.cancel()
+                // A seek issued while scrubbing has put its frame on screen: the next one may go.
+                scrubFrameSignal?.complete(Unit)
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -1388,6 +1390,82 @@ class VideoPlayerViewModel(
         positionFlow.value = position
         if (_uiState.value.routeAudioToEngine) {
             VideoAudioBridge.getAudioEngine()?.seekVideoAudio(position)
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Smooth scrubbing (seek-bar drag and left/right swipe).
+    //
+    // The old path fired an EXACT seek every 120 ms. Each exact seek has to decode from the
+    // previous key frame up to the target, which on long-GOP / HEVC / 4K files takes longer
+    // than 120 ms, so seeks piled up inside ExoPlayer: the picture froze, then jumped.
+    //
+    // Now: only one seek is in flight at a time and the newest finger position always wins
+    // (conflated StateFlow). While the finger moves we seek to the nearest key frame (fast to
+    // decode, so the picture keeps up with the finger); as soon as the finger rests for a
+    // moment, or is lifted, an exact seek lands on the precise frame for the shown time.
+    // ---------------------------------------------------------------------------------------
+    private val scrubTarget = MutableStateFlow(C.TIME_UNSET)
+    private var scrubJob: Job? = null
+    private var scrubSettleJob: Job? = null
+    @Volatile private var scrubFrameSignal: CompletableDeferred<Unit>? = null
+    private var isScrubbing = false
+
+    private fun beginScrub() {
+        if (isScrubbing) return
+        val player = exoPlayer ?: return
+        isScrubbing = true
+        // Engine-routed audio is muted for the duration of the drag and re-synced on release.
+        if (_uiState.value.routeAudioToEngine) VideoAudioBridge.getAudioEngine()?.pauseVideoAudio()
+        scrubTarget.value = C.TIME_UNSET
+        scrubJob?.cancel()
+        scrubJob = viewModelScope.launch {
+            scrubTarget.collect { target ->
+                if (target == C.TIME_UNSET || !isScrubbing) return@collect
+                val signal = CompletableDeferred<Unit>()
+                scrubFrameSignal = signal
+                player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
+                player.seekTo(target)
+                // Wait for the frame to be drawn (bounded, in case the renderer skips the callback).
+                withTimeoutOrNull(SCRUB_FRAME_TIMEOUT_MS) { signal.await() }
+                if (scrubFrameSignal === signal) scrubFrameSignal = null
+            }
+        }
+    }
+
+    /** Live seek while the user drags the seek bar or swipes left/right. Call as often as you like. */
+    fun scrubTo(position: Long) {
+        if (_uiState.value.castDeviceName != null) {
+            positionFlow.value = position
+            return
+        }
+        val player = exoPlayer ?: return
+        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: Long.MAX_VALUE
+        val target = position.coerceIn(0L, dur)
+        beginScrub()
+        positionFlow.value = target
+        scrubTarget.value = target
+        // Finger resting: refine to the exact frame so the still picture matches the time shown.
+        scrubSettleJob?.cancel()
+        scrubSettleJob = viewModelScope.launch {
+            delay(SCRUB_SETTLE_MS)
+            if (!isScrubbing) return@launch
+            player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
+            player.seekTo(target)
+        }
+    }
+
+    /** Finger lifted: land exactly on [position] and hand playback back to the normal path. */
+    fun endScrub(position: Long) {
+        scrubSettleJob?.cancel(); scrubSettleJob = null
+        scrubJob?.cancel(); scrubJob = null
+        scrubFrameSignal = null
+        val wasScrubbing = isScrubbing
+        isScrubbing = false
+        exoPlayer?.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
+        seekTo(position)
+        if (wasScrubbing && _uiState.value.routeAudioToEngine && exoPlayer?.isPlaying == true) {
+            VideoAudioBridge.getAudioEngine()?.resumeVideoAudio()
         }
     }
 
@@ -3353,6 +3431,8 @@ class VideoPlayerViewModel(
     fun getPlayer(): Player? = exoPlayer
 
     override fun onCleared() {
+        scrubJob?.cancel()
+        scrubSettleJob?.cancel()
         if (_uiState.value.routeAudioToEngine) {
             stopEngineRouting(restoreExoAudio = false)
         }
@@ -3421,3 +3501,8 @@ class VideoPlayerViewModelFactory(private val application: Application, private 
         return VideoPlayerViewModel(application, videoQueue, initialVideoId) as T
     }
 }
+
+/** Longest wait for a scrub seek to put its frame on screen before the next one is allowed. */
+private const val SCRUB_FRAME_TIMEOUT_MS = 250L
+/** How long the finger must rest during a scrub before an exact (frame-accurate) seek is made. */
+private const val SCRUB_SETTLE_MS = 140L
