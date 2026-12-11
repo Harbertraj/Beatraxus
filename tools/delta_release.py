@@ -66,6 +66,8 @@ def prepare(args):
     for abi, meta in target_meta.items():
         if meta["packageName"] != PACKAGE:
             raise RuntimeError(f"{abi} package mismatch: {meta['packageName']}")
+        if abi not in meta["nativeAbis"]:
+            raise RuntimeError(f"{abi} APK filename/native ABI mismatch: {meta['nativeAbis']}")
     versions = {(m["versionCode"], m["versionName"]) for m in target_meta.values()}
     if len(versions) != 1: raise RuntimeError("ABI APKs have different version metadata")
     version_code, version_name = next(iter(versions))
