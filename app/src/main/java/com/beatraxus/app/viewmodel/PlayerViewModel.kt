@@ -6766,6 +6766,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setMiniPlayerAutoHideAudio(enabled: Boolean) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerAutoHideAudio(enabled) }
+    }
+
+    fun setMiniPlayerAutoHideVideo(enabled: Boolean) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerAutoHideVideo(enabled) }
+    }
+
     fun setMiniPlayerAnimatedBackground(enabled: Boolean) {
         viewModelScope.launch {
             appearancePreferences.setMiniPlayerAnimatedBackground(enabled)

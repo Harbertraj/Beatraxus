@@ -247,6 +247,10 @@ data class AppearanceConfig(
     val miniPlayerShowProgressRing: Boolean = true,
     val miniPlayerShowTime: Boolean = true,
     val miniPlayerTintFromArt: Boolean = true,
+    /** Tuck the Now Playing bar into an arrow tab at the left edge while in audio mode. */
+    val miniPlayerAutoHideAudio: Boolean = false,
+    /** Same as [miniPlayerAutoHideAudio], for video mode. */
+    val miniPlayerAutoHideVideo: Boolean = true,
 
     // Home Screen Sections
     val showGreetingHeader: Boolean = true,

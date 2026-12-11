@@ -87,8 +87,10 @@ object UpdateChecker {
 
     /** Reads "3.3.9-stable", "v3.4.0-stable", "v.2.8.3-beta" -> [3,3,9] etc. Null when no version numbers are found. */
     internal fun parseVersion(text: String): List<Int>? {
-        val m = Regex("""(\d+)(?:\.(\d+))?(?:\.(\d+))?""").find(text) ?: return null
-        return m.groupValues.drop(1).map { it.toIntOrNull() ?: 0 }
+        val m = Regex("""(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?""").find(text) ?: return null
+        val parts = m.groupValues.drop(1).map { it.toIntOrNull() ?: 0 }
+        // The 4th number (e.g. 3.4.0.1) is kept only when the text has one.
+        return if (m.groupValues[4].isEmpty()) parts.take(3) else parts
     }
 
     internal fun compare(a: List<Int>, b: List<Int>): Int {

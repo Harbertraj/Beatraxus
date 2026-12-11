@@ -1363,6 +1363,19 @@ private fun MiniPlayerLayoutSection(
             }
         }
 
+        MiniPlayerToggleRow(
+            title = "Auto-hide in audio mode",
+            subtitle = "Tuck the bar to the left edge; tap the arrow to show it",
+            checked = appearance.miniPlayerAutoHideAudio,
+            onCheckedChange = { playerViewModel.setMiniPlayerAutoHideAudio(it) }
+        )
+        MiniPlayerToggleRow(
+            title = "Auto-hide in video mode",
+            subtitle = "Tuck the bar to the left edge; tap the arrow to show it",
+            checked = appearance.miniPlayerAutoHideVideo,
+            onCheckedChange = { playerViewModel.setMiniPlayerAutoHideVideo(it) }
+        )
+
         if (isPill) {
             AppearanceSliderRow(
                 title = "Height",

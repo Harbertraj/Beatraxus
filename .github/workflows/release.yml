@@ -171,10 +171,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
         run: |
-          gh release create "$TAG" dist/* --title "Beatraxus $TAG" --generate-notes
+          gh release create "$TAG" dist/* --title "Beatraxus $TAG" --notes-file dist/.release-notes.md
       - name: Release summary
         if: success()
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
         run: |
           echo "## Beatraxus $TAG" >> "$GITHUB_STEP_SUMMARY"

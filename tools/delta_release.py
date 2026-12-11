@@ -39,10 +39,12 @@ def api_json(url, token):
     with urllib.request.urlopen(req, timeout=90) as response:
         return json.load(response)
 
-def download(url, target, token):
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}",
-        "Accept": "application/octet-stream", "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "Beatraxus-Delta-Release"})
+def download(url, target, token=None):
+    # Public asset URLs need no token; sending one through GitHub's redirect can break the download.
+    headers = {"Accept": "application/octet-stream", "User-Agent": "Beatraxus-Delta-Release"}
+    if token:
+        headers.update({"Authorization": f"Bearer {token}", "X-GitHub-Api-Version": "2022-11-28"})
+    req = urllib.request.Request(url, headers=headers)
     target.parent.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(req, timeout=240) as response, target.open("wb") as out:
         while True:
@@ -51,7 +53,25 @@ def download(url, target, token):
             out.write(block)
 
 def version_from_tag(tag):
-    return tag[1:] if tag.startswith("v") else tag
+    # Handles both v3.5.0 and the older v.3.4.1 tag style.
+    return re.sub(r"^v\.?", "", tag)
+
+def human_size(n):
+    return f"{n / 1048576:.1f} MB" if n >= 1048576 else f"{n / 1024:.0f} KB"
+
+def write_release_body(path, args, version_name, notes, entries):
+    """GitHub Release description: notes, latest APKs, and the small update patches."""
+    base = f"https://github.com/{args.repository}/releases/download/{args.tag}"
+    lines = [f"## Beatraxus {args.tag}", "", "### What's new", notes.strip(), "", "### Download latest", "",
+             "| Device | Full APK | Small update patches |", "|---|---|---|"]
+    for e in entries:
+        patches = "<br>".join(f"[{p['sourceVersion']} → {version_name}]({p['patchDownloadUrl']}) ({human_size(p['patchFileSize'])})"
+                              for p in e["patches"]) or "none (first release or no eligible older APK)"
+        lines.append(f"| `{e['abi']}` | [{e['fullApkFile']}]({e['fullApkDownloadUrl']}) ({human_size(e['fullApkFileSize'])}) | {patches} |")
+    lines += ["", "Most phones need `arm64-v8a`. Install the full APK, or use a small patch if you already have that exact older version.",
+              "Every patch is verified byte-for-byte against the full APK before publishing.",
+              f"Checksums: [SHA256SUMS.txt]({base}/SHA256SUMS.txt) · Manifest: [update-manifest.json]({base}/update-manifest.json)"]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 def prepare(args):
     out = Path(args.output_dir); out.mkdir(parents=True, exist_ok=True)
@@ -116,7 +136,11 @@ def prepare(args):
             patch = out / patch_name
             rebuilt = out / f".rebuild-{accepted}-{abi}.apk"
             try:
-                download(asset["url"], old, token)
+                try:
+                    download(asset["browser_download_url"], old)
+                except OSError:
+                    old.unlink(missing_ok=True)
+                    download(asset["url"], old, token)
                 old_meta = apk_info(old, args.aapt, args.apksigner)
                 if old_meta["packageName"] != PACKAGE or abi not in old_meta["nativeAbis"] or old_meta["versionCode"] >= meta["versionCode"]: continue
                 if old_meta["certificateSha256"] != meta["certificateSha256"]:
@@ -161,6 +185,7 @@ def prepare(args):
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     checksums.append(f"{digest(manifest_path)}  update-manifest.json")
     (out / "SHA256SUMS.txt").write_text("\n".join(checksums) + "\n", encoding="utf-8")
+    write_release_body(out / ".release-notes.md", args, version_name, notes, entries)
     print(f"Validated both ABI APKs. {sum(len(e['patches']) for e in entries)} delta patch(es) passed reconstruction.")
 
 def main():

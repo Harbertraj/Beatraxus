@@ -113,6 +113,8 @@ class AppearancePreferences(context: Context) {
             miniPlayerShowProgressRing = preferences[MINI_PLAYER_SHOW_PROGRESS_RING] ?: true,
             miniPlayerShowTime = preferences[MINI_PLAYER_SHOW_TIME] ?: true,
             miniPlayerTintFromArt = preferences[MINI_PLAYER_TINT_FROM_ART] ?: true,
+            miniPlayerAutoHideAudio = preferences[MINI_PLAYER_AUTO_HIDE_AUDIO] ?: false,
+            miniPlayerAutoHideVideo = preferences[MINI_PLAYER_AUTO_HIDE_VIDEO] ?: true,
 
             // Orders saved before the extra sections existed get them inserted right after MOODS.
             homeScreenSectionsOrder = preferences[HOME_SCREEN_SECTIONS_ORDER]?.split(",")?.filter { it.isNotBlank() }
@@ -541,6 +543,14 @@ class AppearancePreferences(context: Context) {
         dataStore.edit { it[MINI_PLAYER_BLUR_DARKNESS] = value }
     }
 
+    suspend fun setMiniPlayerAutoHideAudio(enabled: Boolean) {
+        dataStore.edit { it[MINI_PLAYER_AUTO_HIDE_AUDIO] = enabled }
+    }
+
+    suspend fun setMiniPlayerAutoHideVideo(enabled: Boolean) {
+        dataStore.edit { it[MINI_PLAYER_AUTO_HIDE_VIDEO] = enabled }
+    }
+
     suspend fun setMiniPlayerStyle(style: MiniPlayerStyle) {
         dataStore.edit { it[MINI_PLAYER_STYLE] = style.name }
     }
@@ -747,6 +757,8 @@ class AppearancePreferences(context: Context) {
         private val MINI_PLAYER_SOLID_COLOR_DARKNESS = floatPreferencesKey("mini_player_solid_color_darkness")
         private val MINI_PLAYER_BLUR_INTENSITY = floatPreferencesKey("mini_player_blur_intensity")
         private val MINI_PLAYER_BLUR_DARKNESS = floatPreferencesKey("mini_player_blur_darkness")
+        private val MINI_PLAYER_AUTO_HIDE_AUDIO = booleanPreferencesKey("mini_player_auto_hide_audio")
+        private val MINI_PLAYER_AUTO_HIDE_VIDEO = booleanPreferencesKey("mini_player_auto_hide_video")
         private val MINI_PLAYER_STYLE = stringPreferencesKey("mini_player_style")
         private val MINI_PLAYER_HEIGHT = floatPreferencesKey("mini_player_height")
         private val MINI_PLAYER_CORNER_RADIUS = floatPreferencesKey("mini_player_corner_radius")

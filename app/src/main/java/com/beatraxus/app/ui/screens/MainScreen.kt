@@ -572,6 +572,26 @@ fun MainScreen(
     // the mini player's own rectangle (position, size and corner radius) and shrinks back into it on close. It is
     // only read while drawing, so the animation never recomposes this screen.
     val miniBarGeometry = remember { MiniBarGeometry() }
+
+    // Auto-hide (Settings > Appearance > Mini Player): the bar rests as an arrow tab at the left edge until the
+    // arrow is tapped. Keyed on the mode, so switching Audio <-> Video always tucks it away again.
+    val miniAutoHide = if (uiState.playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
+        uiState.appearance.miniPlayerAutoHideVideo
+    } else {
+        uiState.appearance.miniPlayerAutoHideAudio
+    }
+    var miniRevealed by remember(uiState.playbackMode) { mutableStateOf(false) }
+    // Now Playing shrinks back into the bar when it closes, so the bar has to be showing by then.
+    LaunchedEffect(showFullPlayer, uiState.playbackMode) {
+        if (showFullPlayer) miniRevealed = true
+    }
+    val miniCollapsed = miniAutoHide && !miniRevealed
+    // Starts at its target, so an app opened in a hidden mode shows the bar already tucked away.
+    val miniHideProgress = animateFloatAsState(
+        targetValue = if (miniCollapsed) 1f else 0f,
+        animationSpec = tween(360, easing = FastOutSlowInEasing),
+        label = "miniPlayerAutoHide"
+    )
     // The bar's album art at a small size, for the stretched background of the opening / closing animation. Loaded
     // as soon as a song plays, so it is ready on the first frame of the motion.
     val revealArtContext = LocalContext.current
@@ -1254,6 +1274,11 @@ fun MainScreen(
                                 alpha = alphaByScan
                             }
                         } else Modifier
+                    )
+                    .hideMiniPlayerOnOutsideTouch(
+                        enabled = miniAutoHide && miniRevealed,
+                        barBounds = { miniBarGeometry.rect },
+                        onHide = { miniRevealed = false }
                     )
             ) {
                 Scaffold(
@@ -3673,6 +3698,21 @@ items(artistSongs, key = { it.id }) { song ->
                                             if (c.size.height > 0) miniBarGeometry.rect = c.boundsInRoot()
                                         }
                                 ) {
+                                    val tabAppearance = uiState.appearance
+                                    MiniPlayerRevealTab(
+                                        visible = uiState.currentSong != null && miniCollapsed,
+                                        height = if (tabAppearance.miniPlayerStyle == com.beatraxus.app.model.MiniPlayerStyle.PILL) {
+                                            tabAppearance.miniPlayerHeight.coerceIn(56f, 120f).dp
+                                        } else 64.dp,
+                                        color = if (tabAppearance.miniPlayerBackgroundMode == NowPlayingBackgroundMode.BLACK) bgTone(0xFF121212)
+                                            else androidx.compose.ui.graphics.lerp(currentDominantColor, Color.Black, 0.5f),
+                                        onClick = { miniRevealed = true },
+                                        modifier = Modifier
+                                            .align(Alignment.CenterStart)
+                                            // Cancels the bar's side padding so the tab sits on the screen edge.
+                                            .offset(x = (-12).dp)
+                                    )
+
                                     // The bar stays composed while Now Playing opens and closes (it used to be removed on open
                                     // and slid / faded back in on close, out of step with the growing screen). Its own opacity
                                     // follows the same 0..1 value as the screen (see below), so the two cross-fade exactly in
@@ -3737,6 +3777,7 @@ items(artistSongs, key = { it.id }) { song ->
 
                                         Box(
                                             modifier = Modifier
+                                                .miniPlayerTuck { miniHideProgress.value }
                                                 .fillMaxWidth()
                                                 .height(miniBarHeight)
                                                 // No fade of its own any more: the Now Playing container starts as this
