@@ -87,6 +87,13 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
           JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_ENDPOINT: ${{ secrets.LLM_ENDPOINT }}
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          SPEECH_API_KEY: ${{ secrets.SPEECH_API_KEY }}
+          SPEECH_ENDPOINT: ${{ secrets.SPEECH_ENDPOINT }}
+          SPEECH_MODEL: ${{ secrets.SPEECH_MODEL }}
         shell: bash
         run: |
           set -euo pipefail
@@ -112,6 +119,13 @@ jobs:
             printf 'TMDB_API_KEY=%s\n' "$TMDB_API_KEY"
             printf 'OPENSUBTITLES_API_KEY=%s\n' "$OPENSUBTITLES_API_KEY"
             printf 'JAMENDO_CLIENT_ID=%s\n' "$JAMENDO_CLIENT_ID"
+            printf 'LLM_API_KEY=%s\n' "$LLM_API_KEY"
+            printf 'LLM_ENDPOINT=%s\n' "${LLM_ENDPOINT:-https://api.openai.com/v1/chat/completions}"
+            printf 'LLM_PROVIDER=%s\n' "${LLM_PROVIDER:-openai}"
+            printf 'LLM_MODEL=%s\n' "${LLM_MODEL:-gemini-2.0-flash}"
+            printf 'SPEECH_API_KEY=%s\n' "$SPEECH_API_KEY"
+            printf 'SPEECH_ENDPOINT=%s\n' "${SPEECH_ENDPOINT:-https://api.openai.com/v1/audio/transcriptions}"
+            printf 'SPEECH_MODEL=%s\n' "${SPEECH_MODEL:-whisper-1}"
           } > local.properties
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
@@ -130,7 +144,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: cundong/SmartAppUpdates
-          ref: master
+          ref: f0faa3633135613bba4a34fc096eb76cb2d4144d
           path: tools/SmartAppUpdates
           persist-credentials: false
       - name: Build APK patch CLI
