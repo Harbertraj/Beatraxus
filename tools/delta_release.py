@@ -22,12 +22,14 @@ def apk_info(path, aapt, apksigner):
     match = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
     if not match:
         raise RuntimeError(f"Could not read package/version from {path.name}")
+    native = re.search(r"^native-code: (.+)$", badging, re.M)
+    native_abis = re.findall(r"'([^']+)'", native.group(1)) if native else []
     certs = run([apksigner, "verify", "--print-certs", str(path)])
     cert = re.search(r"Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]+)", certs)
     if not cert:
         raise RuntimeError(f"Signature verification failed: {path.name}")
     return {"packageName": match.group(1), "versionCode": int(match.group(2)),
-            "versionName": match.group(3), "sha256": digest(path),
+            "versionName": match.group(3), "nativeAbis": native_abis, "sha256": digest(path),
             "certificateSha256": cert.group(1).lower(), "size": path.stat().st_size}
 
 def api_json(url, token):
@@ -114,7 +116,7 @@ def prepare(args):
             try:
                 download(asset["url"], old, token)
                 old_meta = apk_info(old, args.aapt, args.apksigner)
-                if old_meta["packageName"] != PACKAGE or old_meta["versionCode"] >= meta["versionCode"]: continue
+                if old_meta["packageName"] != PACKAGE or abi not in old_meta["nativeAbis"] or old_meta["versionCode"] >= meta["versionCode"]: continue
                 if old_meta["certificateSha256"] != meta["certificateSha256"]:
                     print(f"Skipping {source_tag}/{abi}: signing certificate differs", file=sys.stderr); continue
                 if old_meta["sha256"] == meta["sha256"]: continue
