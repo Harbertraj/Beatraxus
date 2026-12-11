@@ -26,6 +26,8 @@ Create these under **Settings → Secrets and variables → Actions → Reposito
 | `BOX_CLIENT_ID`, `BOX_CLIENT_SECRET` | Optional | Box integration |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID` | Optional | Google integrations |
 | `TMDB_API_KEY`, `OPENSUBTITLES_API_KEY`, `JAMENDO_CLIENT_ID` | Optional | Corresponding integrations |
+| `LLM_API_KEY`, `LLM_ENDPOINT`, `LLM_PROVIDER`, `LLM_MODEL` | Optional | LLM assistant integration |
+| `SPEECH_API_KEY`, `SPEECH_ENDPOINT`, `SPEECH_MODEL` | Optional | Speech transcription integration |
 
 Create the keystore secret value locally without committing the keystore:
 ```bash
