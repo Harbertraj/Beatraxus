@@ -60,17 +60,13 @@ def human_size(n):
     return f"{n / 1048576:.1f} MB" if n >= 1048576 else f"{n / 1024:.0f} KB"
 
 def write_release_body(path, args, version_name, notes, entries):
-    """GitHub Release description: notes, latest APKs, and the small update patches."""
-    base = f"https://github.com/{args.repository}/releases/download/{args.tag}"
-    lines = [f"## Beatraxus {args.tag}", "", "### What's new", notes.strip(), "", "### Download latest", "",
-             "| Device | Full APK | Small update patches |", "|---|---|---|"]
-    for e in entries:
-        patches = "<br>".join(f"[{p['sourceVersion']} → {version_name}]({p['patchDownloadUrl']}) ({human_size(p['patchFileSize'])})"
-                              for p in e["patches"]) or "none (first release or no eligible older APK)"
-        lines.append(f"| `{e['abi']}` | [{e['fullApkFile']}]({e['fullApkDownloadUrl']}) ({human_size(e['fullApkFileSize'])}) | {patches} |")
-    lines += ["", "Most phones need `arm64-v8a`. Install the full APK, or use a small patch if you already have that exact older version.",
-              "Every patch is verified byte-for-byte against the full APK before publishing.",
-              f"Checksums: [SHA256SUMS.txt]({base}/SHA256SUMS.txt) · Manifest: [update-manifest.json]({base}/update-manifest.json)"]
+    """GitHub Release description: What's new only; downloads remain in release assets."""
+    lines = [
+        f"## Beatraxus {args.tag}",
+        "",
+        "### What's new",
+        notes.strip(),
+    ]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 def prepare(args):
