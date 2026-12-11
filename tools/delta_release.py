@@ -69,13 +69,24 @@ def prepare(args):
     version_code, version_name = next(iter(versions))
     if version_from_tag(args.tag).split("-")[0] != version_name.split("-")[0]:
         raise RuntimeError(f"Tag {args.tag} does not match Gradle versionName {version_name}")
-    notes = args.release_notes or f"Beatraxus {version_name} (versionCode {version_code})."
     token = os.environ.get("GH_TOKEN")
     if not token: raise RuntimeError("GH_TOKEN is required")
     releases = api_json(f"https://api.github.com/repos/{args.repository}/releases?per_page=50", token)
     if not isinstance(releases, list): raise RuntimeError("Unexpected GitHub Releases API response")
     releases = [r for r in releases if not r.get("draft") and not r.get("prerelease") and r.get("tag_name") != args.tag]
     releases.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
+    if args.release_notes:
+        notes = args.release_notes
+    else:
+        previous_tag = next((r.get("tag_name") for r in releases if r.get("tag_name")), None)
+        if previous_tag:
+            try:
+                notes = run(["git", "log", "--no-merges", "--pretty=format:- %s", f"{previous_tag}..HEAD"])
+            except subprocess.CalledProcessError:
+                notes = ""
+        else:
+            notes = ""
+        notes = notes or f"Beatraxus {version_name} (versionCode {version_code})."
 
     entries, checksums = [], []
     for abi, target in targets.items():
@@ -130,10 +141,12 @@ def prepare(args):
             "sourceApkSha256": patches[0]["sourceApkSha256"] if patches else None,
             "targetApkSha256": meta["sha256"],
             "patchFileSize": patches[0]["patchFileSize"] if patches else None})
-    all_sources = [p["sourceVersion"] for e in entries for p in e["patches"]]
+    all_source_patches = [p for e in entries for p in e["patches"]]
+    oldest_source = min(all_source_patches, key=lambda p: p["sourceVersionCode"]) if all_source_patches else None
     manifest = {"schemaVersion": 1, "packageName": PACKAGE, "versionCode": version_code,
         "versionName": version_name, "tag": args.tag,
-        "minimumSupportedVersion": all_sources[-1] if all_sources else version_name,
+        "minimumSupportedVersion": oldest_source["sourceVersion"] if oldest_source else version_name,
+        "minimumSupportedVersionCode": oldest_source["sourceVersionCode"] if oldest_source else version_code,
         "supportedAbis": list(ABIS), "releaseNotes": notes, "assets": entries,
         "generatedBy": "Beatraxus GitHub Actions"}
     manifest_path = out / "update-manifest.json"
