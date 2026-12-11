@@ -1,0 +1,93 @@
+# Beatraxus automated releases and delta APK updates
+
+This replaces the old release workflow with a release-only pipeline. It reuses the existing `:app:assembleRelease` task and current ABI splits from `app/build.gradle.kts`; it does not add variants or change the package/signing identity.
+
+## GitHub settings
+
+1. Open **Settings → Actions → General → Workflow permissions**.
+2. Allow GitHub Actions to read and write repository contents. The release workflow needs this to create Releases and upload assets.
+3. Keep the other workflows read-only. Existing `cloud-apk-build.yml` and `phase1-regression.yml` are intentionally preserved.
+4. Protect release tags with repository rulesets if desired.
+
+## Required Actions secrets
+
+Create these under **Settings → Secrets and variables → Actions → Repository secrets**:
+
+| Secret | Required | Purpose |
+|---|---:|---|
+| `KEYSTORE_BASE64` | Yes | Base64 encoding of the existing production keystore |
+| `RELEASE_STORE_PASSWORD` | Yes | Keystore password |
+| `RELEASE_KEY_ALIAS` | Yes | Existing signing alias |
+| `RELEASE_KEY_PASSWORD` | Yes | Private key password |
+| `GOOGLE_SERVICES_JSON_BASE64` | Recommended | Base64 encoding of `app/google-services.json` |
+| `LASTFM_API_KEY`, `LASTFM_SECRET` | Optional | Last.fm integration |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | Optional | Telegram integration |
+| `PAXSENIX_API_KEY`, `DROPBOX_APP_KEY`, `ONEDRIVE_CLIENT_ID` | Optional | Corresponding integrations |
+| `BOX_CLIENT_ID`, `BOX_CLIENT_SECRET` | Optional | Box integration |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID` | Optional | Google integrations |
+| `TMDB_API_KEY`, `OPENSUBTITLES_API_KEY`, `JAMENDO_CLIENT_ID` | Optional | Corresponding integrations |
+
+Create the keystore secret value locally without committing the keystore:
+```bash
+base64 -w 0 release.jks
+```
+On macOS: `base64 < release.jks | tr -d '\n'`. Paste the output into `KEYSTORE_BASE64`. Never add signing files or passwords to Git.
+
+For Firebase: `base64 -w 0 app/google-services.json`; store the output as `GOOGLE_SERVICES_JSON_BASE64`.
+
+The workflow fails closed if any of the four signing secrets is absent. It does not publish debug-signed APKs.
+
+## Publish a release
+
+Increment `versionCode` and update `versionName` in `app/build.gradle.kts`. The numeric version prefix must match the tag (for example `versionName = "3.5.0-stable"` with tag `v3.5.0`).
+
+```bash
+git add .
+git commit -m "Prepare Beatraxus 3.5.0 release"
+git push origin main
+git tag v3.5.0
+git push origin v3.5.0
+```
+
+The workflow runs only on `v*` tags or manual dispatch with an existing tag. It does not publish a release for ordinary commits. Existing Releases are never overwritten; the workflow stops if that tag already has a Release.
+
+## Patch generation and verification
+
+The workflow checks out and builds the Apache-2.0 SmartAppUpdates host CLI from source. It generates BSDIFF40 APK patches for up to three previous stable Releases per ABI. A source APK is eligible only when package name, ABI, increasing versionCode and signing certificate match. The patch is applied to the exact source APK. It is retained only when the reconstructed file's SHA-256 and signing certificate exactly match the target APK.
+
+Full APKs are always published as fallback. Missing old assets, first release, different signing identity or patch errors simply skip that patch; the full APK release can still proceed. Patch size is not guaranteed to be smaller. This is an APK-targeted byte-exact BSDIFF patch, and it requires the exact source APK.
+
+This repository automation does not itself add an in-app patch downloader/installer. The app updater must separately validate trusted manifest data, hashes, package/version, reconstruct off the main thread, verify the result and request Android installation.
+
+## Release assets and manifest
+
+Each release contains:
+- `Beatraxus-<versionName>-arm64-v8a.apk`
+- `Beatraxus-<versionName>-armeabi-v7a.apk`
+- zero or more `<source>-to-<target>-<abi>.patch` files
+- `update-manifest.json`
+- `SHA256SUMS.txt`
+
+The manifest includes package, version code/name, supported ABIs, full APK URLs/sizes/hashes, release notes and per-source patch URLs/sizes/source and target hashes. URLs are generated from the actual tag and asset names.
+
+## Test reconstruction
+
+Using the same SmartAppUpdates CLI:
+```bash
+java -jar ApkPatchLibraryServer-2.0-all.jar patch old.apk rebuilt.apk update.patch
+sha256sum rebuilt.apk target.apk
+cmp target.apk rebuilt.apk
+apksigner verify --print-certs rebuilt.apk
+```
+The reconstructed and target APK hashes must match exactly.
+
+## Troubleshooting
+
+- **Signing secret missing:** Configure all four required secrets. The release job intentionally fails rather than falling back to the debug key.
+- **Tag/version mismatch:** Align the tag numeric prefix with Gradle `versionName`.
+- **No patch generated:** Confirm the previous Release has the correct ABI APK, package, lower versionCode and identical signing certificate. Full APK fallback remains.
+- **Patch CLI/network failure:** The job fails before release publication; retry after resolving the dependency/network issue.
+- **Rate limit/download issue:** The workflow uses the repository-scoped `GITHUB_TOKEN`; retry after GitHub's limit resets. Previous releases are not deleted or modified.
+- **Unexpected APK output:** Exactly one release split APK for each ABI is expected, matching the current Gradle ABI split and output naming configuration.
+- **Firebase features:** Add `GOOGLE_SERVICES_JSON_BASE64` for the real Firebase project config.
+
