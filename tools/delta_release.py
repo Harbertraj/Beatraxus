@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Create and byte-verify Beatraxus APK delta assets with SmartAppUpdates."""
+from __future__ import annotations
+import argparse, hashlib, json, os, re, subprocess, sys, urllib.request
+from pathlib import Path
+
+ABIS = ("arm64-v8a", "armeabi-v7a")
+PACKAGE = "com.beatraxus.app"
+
+def run(cmd):
+    return subprocess.run(cmd, check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.strip()
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+def apk_info(path, aapt, apksigner):
+    badging = run([aapt, "dump", "badging", str(path)])
+    match = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
+    if not match:
+        raise RuntimeError(f"Could not read package/version from {path.name}")
+    certs = run([apksigner, "verify", "--print-certs", str(path)])
+    cert = re.search(r"Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]+)", certs)
+    if not cert:
+        raise RuntimeError(f"Signature verification failed: {path.name}")
+    return {"packageName": match.group(1), "versionCode": int(match.group(2)),
+            "versionName": match.group(3), "sha256": digest(path),
+            "certificateSha256": cert.group(1).lower(), "size": path.stat().st_size}
+
+def api_json(url, token):
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "Beatraxus-Delta-Release"})
+    with urllib.request.urlopen(req, timeout=90) as response:
+        return json.load(response)
+
+def download(url, target, token):
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}",
+        "Accept": "application/octet-stream", "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "Beatraxus-Delta-Release"})
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(req, timeout=240) as response, target.open("wb") as out:
+        while True:
+            block = response.read(1024 * 1024)
+            if not block: break
+            out.write(block)
+
+def version_from_tag(tag):
+    return tag[1:] if tag.startswith("v") else tag
+
+def prepare(args):
+    out = Path(args.output_dir); out.mkdir(parents=True, exist_ok=True)
+    apk_dir = Path(args.apk_dir)
+    targets = {}
+    for abi in ABIS:
+        found = sorted(apk_dir.glob(f"*{abi}*release*.apk"))
+        if len(found) != 1:
+            raise RuntimeError(f"Expected exactly one {abi} release split APK; found {[p.name for p in found]}")
+        targets[abi] = found[0]
+    target_meta = {abi: apk_info(p, args.aapt, args.apksigner) for abi, p in targets.items()}
+    for abi, meta in target_meta.items():
+        if meta["packageName"] != PACKAGE:
+            raise RuntimeError(f"{abi} package mismatch: {meta['packageName']}")
+    versions = {(m["versionCode"], m["versionName"]) for m in target_meta.values()}
+    if len(versions) != 1: raise RuntimeError("ABI APKs have different version metadata")
+    version_code, version_name = next(iter(versions))
+    if version_from_tag(args.tag).split("-")[0] != version_name.split("-")[0]:
+        raise RuntimeError(f"Tag {args.tag} does not match Gradle versionName {version_name}")
+    notes = args.release_notes or f"Beatraxus {version_name} (versionCode {version_code})."
+    token = os.environ.get("GH_TOKEN")
+    if not token: raise RuntimeError("GH_TOKEN is required")
+    releases = api_json(f"https://api.github.com/repos/{args.repository}/releases?per_page=50", token)
+    if not isinstance(releases, list): raise RuntimeError("Unexpected GitHub Releases API response")
+    releases = [r for r in releases if not r.get("draft") and not r.get("prerelease") and r.get("tag_name") != args.tag]
+    releases.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
+
+    entries, checksums = [], []
+    for abi, target in targets.items():
+        meta = target_meta[abi]
+        full_name = f"Beatraxus-{version_name}-{abi}.apk"
+        full = out / full_name
+        full.write_bytes(target.read_bytes())
+        checksums.append(f"{meta['sha256']}  {full_name}")
+        patches, accepted = [], 0
+        for release in releases:
+            if accepted == 3: break
+            source_tag = release.get("tag_name", "")
+            assets = release.get("assets", [])
+            asset = next((a for a in assets if abi in a.get("name", "") and a.get("name", "").lower().endswith(".apk")
+                          and "universal" not in a.get("name", "").lower()), None)
+            if not asset: continue
+            old = out / ".previous" / source_tag / asset["name"]
+            patch_name = f"{version_from_tag(source_tag)}-to-{version_name}-{abi}.patch"
+            patch = out / patch_name
+            rebuilt = out / f".rebuild-{accepted}-{abi}.apk"
+            try:
+                download(asset["url"], old, token)
+                old_meta = apk_info(old, args.aapt, args.apksigner)
+                if old_meta["packageName"] != PACKAGE or old_meta["versionCode"] >= meta["versionCode"]: continue
+                if old_meta["certificateSha256"] != meta["certificateSha256"]:
+                    print(f"Skipping {source_tag}/{abi}: signing certificate differs", file=sys.stderr); continue
+                if old_meta["sha256"] == meta["sha256"]: continue
+                run(["java", "-jar", args.patcher, "diff", str(old), str(full), str(patch)])
+                run(["java", "-jar", args.patcher, "patch", str(old), str(rebuilt), str(patch)])
+                rebuilt_meta = apk_info(rebuilt, args.aapt, args.apksigner)
+                if rebuilt_meta["sha256"] != meta["sha256"]:
+                    raise RuntimeError(f"Reconstructed SHA-256 differs for {patch_name}")
+                if rebuilt_meta["certificateSha256"] != meta["certificateSha256"]:
+                    raise RuntimeError(f"Reconstructed signing identity differs for {patch_name}")
+                patches.append({"sourceVersion": old_meta["versionName"], "sourceVersionCode": old_meta["versionCode"],
+                    "sourceApkSha256": old_meta["sha256"], "targetApkSha256": meta["sha256"],
+                    "patchFile": patch_name,
+                    "patchDownloadUrl": f"https://github.com/{args.repository}/releases/download/{args.tag}/{patch_name}",
+                    "patchFileSize": patch.stat().st_size, "reconstructionVerified": True})
+                checksums.append(f"{digest(patch)}  {patch_name}")
+                accepted += 1
+            except (subprocess.CalledProcessError, OSError, RuntimeError) as error:
+                print(f"Delta skipped for {source_tag}/{abi}: {error}", file=sys.stderr)
+                patch.unlink(missing_ok=True)
+            finally:
+                rebuilt.unlink(missing_ok=True)
+        entries.append({"abi": abi, "fullApkFile": full_name,
+            "fullApkDownloadUrl": f"https://github.com/{args.repository}/releases/download/{args.tag}/{full_name}",
+            "fullApkSha256": meta["sha256"], "fullApkFileSize": meta["size"], "patches": patches,
+            "patchDownloadUrl": patches[0]["patchDownloadUrl"] if patches else None,
+            "sourceVersion": patches[0]["sourceVersion"] if patches else None,
+            "sourceApkSha256": patches[0]["sourceApkSha256"] if patches else None,
+            "targetApkSha256": meta["sha256"],
+            "patchFileSize": patches[0]["patchFileSize"] if patches else None})
+    all_sources = [p["sourceVersion"] for e in entries for p in e["patches"]]
+    manifest = {"schemaVersion": 1, "packageName": PACKAGE, "versionCode": version_code,
+        "versionName": version_name, "tag": args.tag,
+        "minimumSupportedVersion": all_sources[-1] if all_sources else version_name,
+        "supportedAbis": list(ABIS), "releaseNotes": notes, "assets": entries,
+        "generatedBy": "Beatraxus GitHub Actions"}
+    manifest_path = out / "update-manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    checksums.append(f"{digest(manifest_path)}  update-manifest.json")
+    (out / "SHA256SUMS.txt").write_text("\n".join(checksums) + "\n", encoding="utf-8")
+    print(f"Validated both ABI APKs. {sum(len(e['patches']) for e in entries)} delta patch(es) passed reconstruction.")
+
+def main():
+    parser = argparse.ArgumentParser()
+    subs = parser.add_subparsers(dest="command", required=True)
+    p = subs.add_parser("prepare")
+    for name in ("apk-dir", "output-dir", "patcher", "aapt", "apksigner", "repository", "tag"):
+        p.add_argument("--" + name, required=True)
+    p.add_argument("--release-notes", default="")
+    args = parser.parse_args()
+    prepare(args)
+
+if __name__ == "__main__":
+    try: main()
+    except Exception as exc:
+        print(f"::error::{exc}", file=sys.stderr); raise
