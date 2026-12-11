@@ -71,8 +71,12 @@ def prepare(args):
         raise RuntimeError(f"Tag {args.tag} does not match Gradle versionName {version_name}")
     token = os.environ.get("GH_TOKEN")
     if not token: raise RuntimeError("GH_TOKEN is required")
-    releases = api_json(f"https://api.github.com/repos/{args.repository}/releases?per_page=50", token)
-    if not isinstance(releases, list): raise RuntimeError("Unexpected GitHub Releases API response")
+    try:
+        releases = api_json(f"https://api.github.com/repos/{args.repository}/releases?per_page=50", token)
+        if not isinstance(releases, list): raise RuntimeError("Unexpected GitHub Releases API response")
+    except Exception as error:
+        print(f"Previous Releases unavailable; publishing full APK fallback only: {error}", file=sys.stderr)
+        releases = []
     releases = [r for r in releases if not r.get("draft") and not r.get("prerelease") and r.get("tag_name") != args.tag]
     releases.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
     if args.release_notes:
