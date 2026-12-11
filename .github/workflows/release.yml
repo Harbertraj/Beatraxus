@@ -1,103 +1,80 @@
-name: Build APKs (Debug + Release)
-
+name: Automated Android Release + Delta Updates
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
-      build_type:
-        description: 'Build Type'
+      tag:
+        description: Existing version tag (for example v3.5.0)
         required: true
-        default: 'both'
-        type: choice
-        options:
-          - both
-          - release
-          - debug
-      enable_r8_timing:
-        description: 'Enable R8 timing breakdown (-Dcom.android.tools.r8.printtimes=1)'
+        type: string
+      release_notes:
+        description: Optional release notes
         required: false
-        default: false
-        type: boolean
-      enable_profile:
-        description: 'Enable Gradle build profile (--profile)'
-        required: false
-        default: false
-        type: boolean
-  push:
-    tags:
-      - 'v*'
-
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: beatraxus-release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  build-release:
-    name: Build APKs
+  release:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
-
+    timeout-minutes: 300
+    env:
+      ANDROID_HOME: ${{ vars.ANDROID_HOME || '/usr/local/lib/android/sdk' }}
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx10g -XX:+UseG1GC -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
     steps:
-      # A debug-only run needs no secrets (missing keys just stay empty and the debug key signs the APK).
-      # Tag pushes have no inputs, so they build both and need everything below.
-      - name: Verify Required GitHub Secrets
-        if: inputs.build_type != 'debug'
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - name: Resolve tag
+        id: release
         env:
-          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          INPUT_TAG: ${{ inputs.tag }}
+        shell: bash
         run: |
-          MISSING=0
-          check_secret() {
-            if [ -z "$2" ]; then
-              echo "::error::Required GitHub secret '$1' is missing or empty."
-              MISSING=1
-            fi
-          }
-          check_secret "LASTFM_API_KEY" "$LASTFM_API_KEY"
-          check_secret "LASTFM_SECRET" "$LASTFM_SECRET"
-          check_secret "KEYSTORE_BASE64" "$KEYSTORE_BASE64"
-          check_secret "RELEASE_STORE_PASSWORD" "$RELEASE_STORE_PASSWORD"
-          check_secret "RELEASE_KEY_ALIAS" "$RELEASE_KEY_ALIAS"
-          check_secret "RELEASE_KEY_PASSWORD" "$RELEASE_KEY_PASSWORD"
-
-          if [ $MISSING -eq 1 ]; then
-            echo "::error::Missing required secrets. Configure them in Repository Settings > Secrets and variables > Actions."
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then TAG="$INPUT_TAG"; else TAG="$GITHUB_REF_NAME"; fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "::error::Invalid tag $TAG"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Reject existing Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists; existing releases are immutable."
             exit 1
           fi
-          echo "All required secrets are present."
-
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17 (JetBrains JDK)
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'jetbrains'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Install Android SDK, NDK, and CMake
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK components
         run: |
-          echo "Accepting Android SDK licenses..."
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
-
-          echo "Installing required SDK components..."
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "ndk;29.0.14206865" \
-            "cmake;3.31.0"
-
-      - name: Create local.properties and Keystore File
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.0"
+      - name: Require production signing secrets
         env:
-          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Missing required secret $name"; exit 1; fi
+          done
+      - name: Prepare private configuration
+        env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           PAXSENIX_API_KEY: ${{ secrets.PAXSENIX_API_KEY }}
@@ -110,115 +87,80 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
           JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
+        shell: bash
         run: |
-          # Write local.properties using printf without printing values to logs
-          printf "LASTFM_API_KEY=%s\n" "$LASTFM_API_KEY" > local.properties
-          printf "LASTFM_SECRET=%s\n" "$LASTFM_SECRET" >> local.properties
-
-          # Decode keystore outside repo directory to avoid accidental git tracking or artifact capture.
-          # Only when the secret exists: build.gradle.kts switches to release signing as soon as
-          # RELEASE_STORE_FILE points at a file, so an empty keystore would break a debug-only run.
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
-            printf "RELEASE_STORE_FILE=%s\n" "$KEYSTORE_PATH" >> local.properties
-            printf "RELEASE_STORE_PASSWORD=%s\n" "$RELEASE_STORE_PASSWORD" >> local.properties
-            printf "RELEASE_KEY_ALIAS=%s\n" "$RELEASE_KEY_ALIAS" >> local.properties
-            printf "RELEASE_KEY_PASSWORD=%s\n" "$RELEASE_KEY_PASSWORD" >> local.properties
-          else
-            echo "No keystore secret: APKs will be signed with the debug key."
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/beatraxus-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          {
+            printf 'RELEASE_STORE_FILE=%s\n' "$KEYSTORE_PATH"
+            printf 'RELEASE_STORE_PASSWORD=%s\n' "$RELEASE_STORE_PASSWORD"
+            printf 'RELEASE_KEY_ALIAS=%s\n' "$RELEASE_KEY_ALIAS"
+            printf 'RELEASE_KEY_PASSWORD=%s\n' "$RELEASE_KEY_PASSWORD"
+            printf 'LASTFM_API_KEY=%s\n' "$LASTFM_API_KEY"
+            printf 'LASTFM_SECRET=%s\n' "$LASTFM_SECRET"
+            printf 'TELEGRAM_API_ID=%s\n' "${TELEGRAM_API_ID:-0}"
+            printf 'TELEGRAM_API_HASH=%s\n' "$TELEGRAM_API_HASH"
+            printf 'PAXSENIX_API_KEY=%s\n' "$PAXSENIX_API_KEY"
+            printf 'DROPBOX_APP_KEY=%s\n' "$DROPBOX_APP_KEY"
+            printf 'ONEDRIVE_CLIENT_ID=%s\n' "$ONEDRIVE_CLIENT_ID"
+            printf 'BOX_CLIENT_ID=%s\n' "$BOX_CLIENT_ID"
+            printf 'BOX_CLIENT_SECRET=%s\n' "$BOX_CLIENT_SECRET"
+            printf 'GOOGLE_CLIENT_ID=%s\n' "$GOOGLE_CLIENT_ID"
+            printf 'GOOGLE_WEB_CLIENT_ID=%s\n' "$GOOGLE_WEB_CLIENT_ID"
+            printf 'TMDB_API_KEY=%s\n' "$TMDB_API_KEY"
+            printf 'OPENSUBTITLES_API_KEY=%s\n' "$OPENSUBTITLES_API_KEY"
+            printf 'JAMENDO_CLIENT_ID=%s\n' "$JAMENDO_CLIENT_ID"
+          } > local.properties
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            python3 -m json.tool app/google-services.json >/dev/null
           fi
-          printf "TELEGRAM_API_ID=%s\n" "${TELEGRAM_API_ID:-0}" >> local.properties
-          printf "TELEGRAM_API_HASH=%s\n" "$TELEGRAM_API_HASH" >> local.properties
-          printf "PAXSENIX_API_KEY=%s\n" "$PAXSENIX_API_KEY" >> local.properties
-          printf "DROPBOX_APP_KEY=%s\n" "$DROPBOX_APP_KEY" >> local.properties
-          printf "ONEDRIVE_CLIENT_ID=%s\n" "$ONEDRIVE_CLIENT_ID" >> local.properties
-          printf "BOX_CLIENT_ID=%s\n" "$BOX_CLIENT_ID" >> local.properties
-          printf "BOX_CLIENT_SECRET=%s\n" "$BOX_CLIENT_SECRET" >> local.properties
-          printf "GOOGLE_CLIENT_ID=%s\n" "$GOOGLE_CLIENT_ID" >> local.properties
-          printf "GOOGLE_WEB_CLIENT_ID=%s\n" "$GOOGLE_WEB_CLIENT_ID" >> local.properties
-          printf "TMDB_API_KEY=%s\n" "$TMDB_API_KEY" >> local.properties
-          printf "OPENSUBTITLES_API_KEY=%s\n" "$OPENSUBTITLES_API_KEY" >> local.properties
-          printf "JAMENDO_CLIENT_ID=%s\n" "$JAMENDO_CLIENT_ID" >> local.properties
-
-      - name: Build APKs
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build existing release variant
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace --build-cache --max-workers=4
+      - name: Checkout APK patch engine
+        uses: actions/checkout@v4
+        with:
+          repository: cundong/SmartAppUpdates
+          ref: master
+          path: tools/SmartAppUpdates
+          persist-credentials: false
+      - name: Build APK patch CLI
+        working-directory: tools/SmartAppUpdates
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :server:build --no-daemon --stacktrace
+          test -s ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar
+      - name: Generate and verify delta patches
         env:
-          GRADLE_OPTS: "-Dorg.gradle.jvmargs=\"-Xmx10g -XX:+UseG1GC -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8\""
-          BUILD_TYPE: ${{ inputs.build_type }}
+          GH_TOKEN: ${{ github.token }}
+          PATCHER_JAR: tools/SmartAppUpdates/ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar
+          BUILD_TOOLS: ${{ env.ANDROID_HOME }}/build-tools/36.0.0
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_NOTES_INPUT: ${{ inputs.release_notes }}
         run: |
-          EXTRA_ARGS="--no-daemon --stacktrace"
-
-          # One Gradle run for both variants so they share configuration and compiled code.
-          # Tag pushes have no inputs (empty BUILD_TYPE) and build both.
-          case "$BUILD_TYPE" in
-            debug)   TASKS="assembleDebug" ;;
-            release) TASKS="assembleRelease" ;;
-            *)       TASKS="assembleDebug assembleRelease" ;;
-          esac
-          echo "Gradle tasks: $TASKS"
-
-          if [ "${{ inputs.enable_r8_timing }}" = "true" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS -Dcom.android.tools.r8.printtimes=1"
-          fi
-
-          if [ "${{ inputs.enable_profile }}" = "true" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --profile"
-          fi
-
-          ./gradlew $TASKS $EXTRA_ARGS
-
-      - name: Generate Job Summary
+          python3 tools/delta_release.py prepare \
+            --apk-dir app/build/outputs/apk/release --output-dir dist \
+            --patcher "$PATCHER_JAR" --aapt "$BUILD_TOOLS/aapt" \
+            --apksigner "$BUILD_TOOLS/apksigner" --repository "$GITHUB_REPOSITORY" \
+            --tag "$RELEASE_TAG" --release-notes "$RELEASE_NOTES_INPUT"
+      - name: Publish immutable GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          gh release create "$TAG" dist/* --title "Beatraxus $TAG" --generate-notes
+      - name: Release summary
+        if: success()
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          echo "## Beatraxus $TAG" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "$TAG" --json assets --jq '.assets[] | "- " + .name + " (" + (.size|tostring) + " bytes)"' >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove private configuration
         if: always()
-        run: |
-          echo "### 🚀 Beatraxus Build Summary" >> $GITHUB_STEP_SUMMARY
-
-          for variant in debug release; do
-            if [ -d "app/build/outputs/apk/$variant" ]; then
-              echo "#### 📦 Generated ${variant} APKs" >> $GITHUB_STEP_SUMMARY
-              echo "| File Name | Size |" >> $GITHUB_STEP_SUMMARY
-              echo "| --- | --- |" >> $GITHUB_STEP_SUMMARY
-              for apk in app/build/outputs/apk/$variant/*.apk; do
-                if [ -f "$apk" ]; then
-                  fname=$(basename "$apk")
-                  fsize=$(du -h "$apk" | cut -f1)
-                  echo "| \`$fname\` | $fsize |" >> $GITHUB_STEP_SUMMARY
-                fi
-              done
-              echo "" >> $GITHUB_STEP_SUMMARY
-            fi
-          done
-
-          MAPPING_FILE="app/build/outputs/mapping/release/mapping.txt"
-          if [ -f "$MAPPING_FILE" ]; then
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "#### 🛠 R8 Compiler Version" >> $GITHUB_STEP_SUMMARY
-            R8_INFO=$(grep -E "^# compiler" "$MAPPING_FILE" | head -n 1 || echo "# compiler: R8")
-            echo "\`$R8_INFO\`" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Upload Debug APKs
-        if: success() && inputs.build_type != 'release'
-        uses: actions/upload-artifact@v4
-        with:
-          name: beatraxus-debug-apks
-          retention-days: 14
-          if-no-files-found: error
-          path: app/build/outputs/apk/debug/*.apk
-
-      - name: Upload Release APKs and Mapping
-        if: success() && inputs.build_type != 'debug'
-        uses: actions/upload-artifact@v4
-        with:
-          name: beatraxus-release-apks
-          retention-days: 14
-          if-no-files-found: error
-          path: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/mapping/release/*
-            build/reports/profile/*
-
-      - name: Clean up Secrets & Keystore File
-        if: always()
-        run: |
-          rm -f local.properties
-          rm -f "${{ runner.temp }}/release.keystore"
-          echo "Cleanup executed successfully."
+        run: rm -f local.properties app/google-services.json "$RUNNER_TEMP/beatraxus-release.jks"
