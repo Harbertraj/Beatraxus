@@ -118,6 +118,10 @@ jobs:
             python3 -m json.tool app/google-services.json >/dev/null
           fi
       - uses: gradle/actions/setup-gradle@v4
+      - name: Validate workflow generator syntax
+        run: |
+          python3 -m py_compile tools/delta_release.py
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/release.yml")'
       - name: Build existing release variant
         run: |
           chmod +x ./gradlew
