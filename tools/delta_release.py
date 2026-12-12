@@ -61,12 +61,12 @@ def human_size(n):
 
 def write_release_body(path, args, version_name, notes, entries):
     """GitHub Release description: What's new only; downloads remain in release assets."""
-    lines = [
-        f"## Beatraxus {args.tag}",
-        "",
-        "### What's new",
-        notes.strip(),
-    ]
+    notes = notes.strip()
+    lines = [f"## Beatraxus {args.tag}", ""]
+    # Notes that start with their own heading (for example from RELEASE_NOTES.md) are used as written.
+    if not notes.startswith("#"):
+        lines += ["### What's new"]
+    lines += [notes]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 def prepare(args):
