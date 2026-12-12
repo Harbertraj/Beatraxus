@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,7 +94,15 @@ fun UpdateAvailableHost() {
     var workLabel by remember { mutableStateOf<String?>(null) }
     var workFraction by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { update = UpdateChecker.check(context) }
+    // Saved across activity re-creation (theme change etc.), so that is not counted as another open.
+    var openRecorded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!openRecorded) {
+            UpdateChecker.recordOpen(context)
+            openRecorded = true
+        }
+        update = UpdateChecker.check(context)
+    }
 
     val u = update ?: return
     val busy = workLabel != null

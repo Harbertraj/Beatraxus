@@ -50,6 +50,9 @@ object UpdateChecker {
     private const val RELEASES_URL = "https://api.github.com/repos/Harbertraj/Beatraxus/releases?per_page=30"
     private const val PREFS = "update_checker"
     private const val KEY_DISMISSED = "dismissed_version"
+    private const val KEY_OPENS_SINCE_DISMISS = "opens_since_dismiss"
+    /** After "Later", the card for the same release returns on this app open. */
+    private const val REMIND_AFTER_OPENS = 10
 
     suspend fun check(context: Context): AppUpdate? = withContext(Dispatchers.IO) {
         try {
@@ -69,7 +72,7 @@ object UpdateChecker {
             val json = newer[0].second
 
             val tag = json.optString("tag_name")
-            if (dismissedVersion(context) == tag) return@withContext null
+            if (isPostponed(context, tag)) return@withContext null
 
             val pageUrl = json.optString("html_url")
             val assets = json.optJSONArray("assets")
@@ -228,14 +231,30 @@ object UpdateChecker {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** "Later": do not show the card again for this release (a newer one will show again). */
+    /** "Later": hide the card for this release until the app has been opened again enough times. */
     fun dismiss(context: Context, update: AppUpdate) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_DISMISSED, "v" + update.versionName).apply()
+        prefs(context).edit()
+            .putString(KEY_DISMISSED, "v" + update.versionName)
+            .putInt(KEY_OPENS_SINCE_DISMISS, 0)
+            .apply()
     }
 
-    private fun dismissedVersion(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DISMISSED, null)
+    /** Call once for every time the app is opened, before [check]. Counts the opens since "Later". */
+    fun recordOpen(context: Context) {
+        val prefs = prefs(context)
+        if (!prefs.contains(KEY_DISMISSED)) return
+        val opens = prefs.getInt(KEY_OPENS_SINCE_DISMISS, 0)
+        if (opens < REMIND_AFTER_OPENS) prefs.edit().putInt(KEY_OPENS_SINCE_DISMISS, opens + 1).apply()
+    }
+
+    /** True while "Later" still hides [tag]. A newer release has another tag, so it shows at once. */
+    private fun isPostponed(context: Context, tag: String): Boolean {
+        val prefs = prefs(context)
+        return prefs.getString(KEY_DISMISSED, null) == tag &&
+            prefs.getInt(KEY_OPENS_SINCE_DISMISS, 0) < REMIND_AFTER_OPENS
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Reads "3.3.9-stable", "v3.4.0-stable", "v.2.8.3-beta" -> [3,3,9] etc. Null when no version numbers are found. */
     internal fun parseVersion(text: String): List<Int>? {
