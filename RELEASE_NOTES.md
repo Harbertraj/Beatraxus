@@ -6,14 +6,10 @@
   the heading "What's new" is added automatically.
   Comments like this one are removed. Leave the file empty to use the commit list instead.
 -->
-### What's new in 3.4.1.4-beta
+### What's new in 3.4.1.5-beta
 
-- New: 13 toggle styles. Pick one in Settings > Appearance > Settings Interface > Toggle Style; it applies to the app's on/off switches.
-- New: 13 slider styles for the settings screens, in Settings > Appearance > Settings Interface > Slider Style.
-- New: 11 album art animations (3D Cube, Card flip, Flip up, Spin, Card toss, Open door, Swing, Drop in, Zoom through, Wheel roll and Cover flow), in Settings > Appearance > Now Playing Interface > Album Art Animation.
-- Improved: on song change the whole album cover now moves, not just the picture inside its frame.
-- Fixed: an empty album art card could show for a moment while changing songs.
-- Changed: "Auto-separate every song" in Stem Mixer is now off by default. It also turns off once after this update; switch it on again if you want it.
-- Changed: Hide Top Bar now turns on and off together with Full Cover Art. You can still change it on its own.
-- Improved: the OpenSubtitles "Sign In" button text is now black and easier to read.
-- Removed: OneDrive support.
+- New: Album Art Animation now shows a live preview card for every style, in Settings > Appearance > Settings Interface. Tap a card to select it and play the animation.
+- New: Quality Badge Style now shows a live preview of each badge style in Settings > Appearance > Settings Interface.
+- Changed: Power Rocker is now the default toggle style, and Ruler is the default slider style. Your own choice is kept if you already picked one.
+- Improved: "Reset layout" is now "Default layout" and "Reset order" is now "Default order". Both buttons use the same look as the Surround reset button.
+- Improved: in Lyrics Database the "Default order" button now sits at the end of the provider list instead of being fixed at the bottom of the screen.
