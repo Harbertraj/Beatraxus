@@ -96,6 +96,11 @@ object UpdateChecker {
             val patchInfo = try { manifest?.let { findPatch(context, it) } } catch (_: Exception) { null }
             val fullSha = try { manifest?.let { fullApkSha(it, best?.first) } } catch (_: Exception) { null }
 
+            // Show the card only when the release can really be installed: an APK file or a patch for this phone
+            // (at least one). A release with neither (for example while its files are still uploading) is skipped.
+            val hasApk = best != null && best.second.isNotBlank()
+            if (!hasApk && patchInfo == null) return@withContext null
+
             AppUpdate(
                 versionName = tag.trimStart('v', 'V', '.'),
                 title = json.optString("name").ifBlank { tag },
