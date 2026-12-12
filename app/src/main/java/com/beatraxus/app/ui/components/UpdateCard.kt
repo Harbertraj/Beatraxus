@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,8 @@ import com.beatraxus.app.ui.utils.DialogBlurBehind
 import com.beatraxus.app.ui.utils.rememberWindowBlurSupported
 import com.beatraxus.app.util.AppUpdate
 import com.beatraxus.app.util.UpdateChecker
+import com.beatraxus.app.util.UpdateInstaller
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // Palette taken from the "Update available" design.
@@ -83,17 +87,25 @@ private val LinkColor = Color(0xFF7FB0FF)
 @Composable
 fun UpdateAvailableHost() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<AppUpdate?>(null) }
+    // While a patch update is being downloaded/built: what is happening and how far along (0..1).
+    var workLabel by remember { mutableStateOf<String?>(null) }
+    var workFraction by remember { mutableStateOf(0f) }
+    var message by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { update = UpdateChecker.check(context) }
 
     val u = update ?: return
+    val busy = workLabel != null
     val dismiss = { UpdateChecker.dismiss(context, u); update = null }
 
     Dialog(
-        onDismissRequest = dismiss,
+        onDismissRequest = { if (!busy) dismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
+            dismissOnBackPress = !busy,
+            dismissOnClickOutside = !busy,
         ),
     ) {
         // Blur + dim the whole screen behind the dialog window (covers the status bar too).
@@ -106,13 +118,48 @@ fun UpdateAvailableHost() {
 
         UpdateCard(
             update = u,
+            workLabel = workLabel,
+            workFraction = workFraction,
+            message = message,
+            onPatchUpdate = {
+                if (!busy) {
+                    if (!UpdateInstaller.canInstall(context)) {
+                        // Android asks once per app. Open that screen; the user comes back and taps Update again.
+                        message = "Allow Beatraxus to install updates in the screen that just opened, then come back and tap Update now."
+                        runCatching { UpdateInstaller.openInstallPermissionSettings(context) }
+                    } else {
+                        message = null
+                        workLabel = "Starting"
+                        workFraction = 0f
+                        scope.launch {
+                            try {
+                                val apk = UpdateInstaller.preparePatched(context, u) { label, fraction ->
+                                    workLabel = label
+                                    workFraction = fraction
+                                }
+                                UpdateInstaller.launchInstall(context, apk)
+                                workLabel = null
+                                update = null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: UpdateInstaller.UpdateException) {
+                                workLabel = null
+                                message = (e.message ?: "The patch update failed.") + " You can download the full APK instead."
+                            } catch (e: Exception) {
+                                workLabel = null
+                                message = "The patch update failed. You can download the full APK instead."
+                            }
+                        }
+                    }
+                }
+            },
             onDownload = {
                 runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.downloadUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
                 update = null
             },
-            onLater = dismiss,
+            onLater = { if (!busy) dismiss() },
             onViewOnGithub = {
                 runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.releasePageUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -125,6 +172,10 @@ fun UpdateAvailableHost() {
 @Composable
 private fun UpdateCard(
     update: AppUpdate,
+    workLabel: String?,
+    workFraction: Float,
+    message: String?,
+    onPatchUpdate: () -> Unit,
     onDownload: () -> Unit,
     onLater: () -> Unit,
     onViewOnGithub: () -> Unit,
@@ -225,19 +276,67 @@ private fun UpdateCard(
             }
         }
 
-        // Primary gradient button
+        // Primary gradient button (patch update when one exists for the installed build)
         Spacer(Modifier.height(20.dp))
-        val sizeLabel = if (update.sizeBytes > 0) " · %.1f MB".format(update.sizeBytes / 1_048_576.0) else ""
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(AccentBlue, AccentViolet)))
-                .clickable(role = Role.Button, onClick = onDownload),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Download update$sizeLabel", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        val fullLabel = if (update.sizeBytes > 0) " · %.1f MB".format(update.sizeBytes / 1_048_576.0) else ""
+        val patch = update.patch
+        if (workLabel != null) {
+            // Progress while the patch is downloaded and applied
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    workLabel + "  " + (workFraction * 100).toInt() + "%",
+                    color = TitleColor, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(OldPillBg),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(workFraction.coerceIn(0.02f, 1f))
+                            .clip(CircleShape)
+                            .background(Brush.horizontalGradient(listOf(AccentBlue, AccentViolet))),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Please keep the app open", color = MutedText, fontSize = 12.5.sp)
+            }
+        } else {
+            val primaryText = if (patch != null) {
+                "Update now · %.1f MB".format(patch.sizeBytes / 1_048_576.0)
+            } else {
+                "Download update$fullLabel"
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(CircleShape)
+                    .background(Brush.horizontalGradient(listOf(AccentBlue, AccentViolet)))
+                    .clickable(role = Role.Button, onClick = if (patch != null) onPatchUpdate else onDownload),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(primaryText, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            if (patch != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Small patch update. The full app is %.1f MB.".format(update.sizeBytes / 1_048_576.0),
+                    color = MutedText, fontSize = 12.5.sp, textAlign = TextAlign.Center,
+                )
+                TextButton(onClick = onDownload) {
+                    Text("Download full APK$fullLabel", color = LinkColor, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        if (message != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(message, color = Color(0xFFFFB4A9), fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
         }
 
         // Secondary actions

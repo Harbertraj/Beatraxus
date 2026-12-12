@@ -59,7 +59,16 @@ The workflow checks out and builds the Apache-2.0 SmartAppUpdates host CLI from 
 
 Full APKs are always published as fallback. Missing old assets, first release, different signing identity or patch errors simply skip that patch; the full APK release can still proceed. Patch size is not guaranteed to be smaller. This is an APK-targeted byte-exact BSDIFF patch, and it requires the exact source APK.
 
-This repository automation does not itself add an in-app patch downloader/installer. The app updater must separately validate trusted manifest data, hashes, package/version, reconstruct off the main thread, verify the result and request Android installation.
+## In-app patch update
+
+The update card in the app uses these patches (`util/UpdateChecker.kt`, `util/UpdateInstaller.kt`, `util/patch/BsPatch.java`):
+
+1. It reads `update-manifest.json` from the latest release and looks for a patch whose `sourceVersionCode` is the installed version and whose `sourceApkSha256` equals the SHA-256 of the installed APK, for one of the phone's CPU types.
+2. If found, the card shows **Update now · <patch size>** and keeps **Download full APK** as a second choice. If not (older install, universal or split install, different signing, no manifest), only the full APK is offered, as before.
+3. Update now downloads the patch, rebuilds the new APK from the installed one (pure Java BSDIFF40 + bzip2, no native code), checks that its SHA-256 equals `targetApkSha256` and that it is a Beatraxus package with the new version code, then opens Android's installer. Android still refuses it unless the signature matches the installed app.
+4. Any failure shows a message and the full APK stays available.
+
+Android asks once for "Install unknown apps" for Beatraxus (`REQUEST_INSTALL_PACKAGES`). Builds before this feature have no in-app patching, so users need one normal full update first.
 
 ## Release assets and manifest
 

@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- In-app updates: installs the APK that the patch update rebuilt -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Needed to set a song as ringtone / notification / alarm -->
@@ -191,5 +193,15 @@
                 android:resource="@xml/widget_info_medium" />
         </receiver>
 
+        <!-- Hands the rebuilt update APK to Android's installer (see util/UpdateInstaller.kt) -->
+        <provider
+            android:name=".util.UpdateFileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_file_paths" />
+        </provider>
     </application>
 </manifest>
