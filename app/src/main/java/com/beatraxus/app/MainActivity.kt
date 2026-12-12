@@ -298,13 +298,18 @@ class MainActivity : FragmentActivity() {
                 themeAccentSecondary = uiState.appearance.themeAccentSecondary,
                 activeTheme = uiState.appearance.activeTheme
             ) {
-                BeatraxusApp(
-                    viewModel = viewModel,
-                    onRequestPermissions = { action -> requestPermissions(action) }
-                )
-                val pendingThemeLink by com.beatraxus.app.theme.ThemeInbox.pending.collectAsStateWithLifecycle()
-                pendingThemeLink?.let { com.beatraxus.app.ui.screens.ThemeImportDialog(it) }
-                com.beatraxus.app.ui.components.UpdateAvailableHost()
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.beatraxus.app.ui.components.LocalToggleStyle provides uiState.appearance.toggleStyle,
+                    com.beatraxus.app.ui.components.LocalSliderStyle provides uiState.appearance.sliderStyle
+                ) {
+                    BeatraxusApp(
+                        viewModel = viewModel,
+                        onRequestPermissions = { action -> requestPermissions(action) }
+                    )
+                    val pendingThemeLink by com.beatraxus.app.theme.ThemeInbox.pending.collectAsStateWithLifecycle()
+                    pendingThemeLink?.let { com.beatraxus.app.ui.screens.ThemeImportDialog(it) }
+                    com.beatraxus.app.ui.components.UpdateAvailableHost()
+                }
             }
         }
 

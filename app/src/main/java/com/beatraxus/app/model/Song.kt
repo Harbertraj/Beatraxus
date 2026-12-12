@@ -177,6 +177,40 @@ enum class AlbumArtTransform { NONE, SOFT_FADE, SLIDE, DEPTH, POP }
 
 enum class QualityBadgeStyle { NONE, GOLDEN_SHIMMER, MINIMAL_OUTLINE, GLASSMORPHIC, NEON_PULSE }
 
+/** Look of every slider on the settings screens. CLASSIC is the original slim-track slider and the default. */
+enum class SliderStyle(val label: String) {
+    CLASSIC("Classic"),
+    HAIRLINE("Hairline"),
+    PILL_FILL("Pill Fill"),
+    GLOW("Neon Glow"),
+    GRADIENT("Gradient"),
+    ONYX("Onyx"),
+    BARS("Equalizer Bars"),
+    DOTS("Dots"),
+    LED_METER("LED Meter"),
+    DIAMOND("Diamond"),
+    RULER("Ruler"),
+    WAVE("Wave"),
+    CAPSULE("Capsule")
+}
+
+/** Look of every on/off toggle in the app. ONYX is the original Beatraxus toggle and the default. */
+enum class ToggleStyle(val label: String) {
+    ONYX("Onyx"),
+    IOS("Classic Pill"),
+    MATERIAL("Material Check"),
+    NEON("Neon Glow"),
+    GLASS("Frosted Glass"),
+    MINIMAL("Minimal Line"),
+    SEGMENTED("Segmented"),
+    GRADIENT("Gradient Pill"),
+    LED("Retro LED"),
+    RING("Ring"),
+    DAY_NIGHT("Day / Night"),
+    ROCKER("Power Rocker"),
+    FILL_BAR("Fill Bar")
+}
+
 enum class SeekbarStyle {
     // Animated frosted-glass wave seekbar
     WAVY_GLASS,
@@ -212,6 +246,12 @@ data class AppearanceConfig(
     val qualityBadgeStyle: QualityBadgeStyle = QualityBadgeStyle.GLASSMORPHIC,
 
     val seekbarStyle: SeekbarStyle = SeekbarStyle.BEATRAXUS_MATRIX,
+
+    /** Look of every on/off toggle in the app (chosen in Settings Interface). */
+    val toggleStyle: ToggleStyle = ToggleStyle.ONYX,
+
+    /** Look of every slider on the settings screens (chosen in Settings Interface). */
+    val sliderStyle: SliderStyle = SliderStyle.CLASSIC,
 
     // Main Screen Background
     val mainBackgroundMode: NowPlayingBackgroundMode = if (DeviceUtils.isClassicDevice()) NowPlayingBackgroundMode.BLACK else NowPlayingBackgroundMode.BLUR,

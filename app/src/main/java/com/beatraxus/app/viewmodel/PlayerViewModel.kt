@@ -7150,6 +7150,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setSliderStyle(style: com.beatraxus.app.model.SliderStyle) {
+        viewModelScope.launch {
+            appearancePreferences.setSliderStyle(style)
+        }
+    }
+
+    fun setToggleStyle(style: com.beatraxus.app.model.ToggleStyle) {
+        viewModelScope.launch {
+            appearancePreferences.setToggleStyle(style)
+        }
+    }
+
     fun setSeekbarStyle(style: com.beatraxus.app.model.SeekbarStyle) {
         viewModelScope.launch {
             appearancePreferences.setSeekbarStyle(style)

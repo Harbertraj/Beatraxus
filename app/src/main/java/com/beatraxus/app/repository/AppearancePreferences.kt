@@ -10,6 +10,8 @@ import com.beatraxus.app.model.MiniPlayerStyle
 import com.beatraxus.app.model.AlbumArtTransform
 import com.beatraxus.app.model.QualityBadgeStyle
 import com.beatraxus.app.model.SeekbarStyle
+import com.beatraxus.app.model.ToggleStyle
+import com.beatraxus.app.model.SliderStyle
 import com.beatraxus.app.repository.lyrics.LyricsProviderRegistry
 import com.beatraxus.app.theme.ThemeCodec
 import com.beatraxus.app.theme.ThemeSpec
@@ -56,6 +58,12 @@ class AppearancePreferences(context: Context) {
             seekbarStyle = runCatching {
                 SeekbarStyle.valueOf(preferences[SEEKBAR_STYLE] ?: SeekbarStyle.BEATRAXUS_MATRIX.name)
             }.getOrDefault(SeekbarStyle.BEATRAXUS_MATRIX),
+            toggleStyle = runCatching {
+                ToggleStyle.valueOf(preferences[TOGGLE_STYLE] ?: ToggleStyle.ONYX.name)
+            }.getOrDefault(ToggleStyle.ONYX),
+            sliderStyle = runCatching {
+                SliderStyle.valueOf(preferences[SLIDER_STYLE] ?: SliderStyle.CLASSIC.name)
+            }.getOrDefault(SliderStyle.CLASSIC),
 
             // Home Screen Sections
             showGreetingHeader = preferences[SHOW_GREETING_HEADER] ?: true,
@@ -275,6 +283,8 @@ class AppearancePreferences(context: Context) {
     suspend fun resetThemeToDefault() {
         dataStore.edit { p ->
             p.remove(SEEKBAR_STYLE)
+            p.remove(TOGGLE_STYLE)
+            p.remove(SLIDER_STYLE)
             p.remove(SELECTED_FONT_ID)
 
             p.remove(DSP_PALETTE_ID)
@@ -417,6 +427,14 @@ class AppearancePreferences(context: Context) {
 
     suspend fun setSeekbarStyle(style: SeekbarStyle) {
         dataStore.edit { it[SEEKBAR_STYLE] = style.name }
+    }
+
+    suspend fun setSliderStyle(style: SliderStyle) {
+        dataStore.edit { it[SLIDER_STYLE] = style.name }
+    }
+
+    suspend fun setToggleStyle(style: ToggleStyle) {
+        dataStore.edit { it[TOGGLE_STYLE] = style.name }
     }
 
     suspend fun setQualityBadgeStyle(style: QualityBadgeStyle) {
@@ -723,6 +741,8 @@ class AppearancePreferences(context: Context) {
         private val MINI_PLAYER_ANIMATED_BG = booleanPreferencesKey("mini_player_animated_bg")
         private val QUALITY_BADGE_STYLE = stringPreferencesKey("quality_badge_style")
         private val SEEKBAR_STYLE = stringPreferencesKey("seekbar_style")
+        private val TOGGLE_STYLE = stringPreferencesKey("toggle_style")
+        private val SLIDER_STYLE = stringPreferencesKey("slider_style")
 
         // Home Screen Sections
         private val SHOW_GREETING_HEADER = booleanPreferencesKey("show_greeting_header")

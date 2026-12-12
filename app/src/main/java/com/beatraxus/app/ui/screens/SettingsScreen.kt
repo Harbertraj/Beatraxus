@@ -131,6 +131,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.beatraxus.app.BuildConfig
 import com.beatraxus.app.ui.components.PremiumSwitch
+import com.beatraxus.app.ui.components.ToggleStyleSection
+import com.beatraxus.app.ui.components.PremiumSlider
+import com.beatraxus.app.ui.components.SliderStyleSection
 import com.beatraxus.app.ui.components.BitPerfectUnbypassRow
 import com.beatraxus.app.ui.components.glassIconBackground
 import com.beatraxus.app.ui.components.seekbars.AppSeekBar
@@ -1460,7 +1463,8 @@ private fun MiniPlayerToggleRow(
             Text(title, color = Color.White.copy(0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Text(subtitle, color = Color.White.copy(0.5f), fontSize = 11.sp)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Spacer(Modifier.width(12.dp))
+        PremiumSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -1972,6 +1976,20 @@ fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: Pla
             onBlurIntensityChange = { playerViewModel.setSettingsBlurIntensity(it) },
             onBlurDarknessChange = { playerViewModel.setSettingsBlurDarkness(it) },
             onReset = { playerViewModel.resetSettingsBackground() }
+        )
+
+        HorizontalDivider(color = Color.White.copy(0.05f))
+
+        ToggleStyleSection(
+            selected = appearance.toggleStyle,
+            onSelect = { playerViewModel.setToggleStyle(it) }
+        )
+
+        HorizontalDivider(color = Color.White.copy(0.05f))
+
+        SliderStyleSection(
+            selected = appearance.sliderStyle,
+            onSelect = { playerViewModel.setSliderStyle(it) }
         )
     }
 }
@@ -3979,16 +3997,12 @@ private fun LimiterSlider(
                 modifier = Modifier.clickable { onLongPress() }
             )
         }
-        Slider(
+        PremiumSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = range,
             interactionSource = interactionSource,
-            colors = SliderDefaults.colors(
-                thumbColor = PremiumAccent,
-                activeTrackColor = PremiumAccent,
-                inactiveTrackColor = Color.White.copy(0.1f)
-            ),
+            accentColor = PremiumAccent,
             modifier = Modifier.height(32.dp)
         )
     }
@@ -6671,23 +6685,14 @@ private fun DspSliderRow(
 
         Spacer(Modifier.height(6.dp))
 
-        Slider(
+        PremiumSlider(
             value = value,
-            onValueChange = {
-                onValueChange(it)
-                // Subtle tick-like haptic? Maybe too much. Let's keep it simple.
-            },
+            onValueChange = onValueChange,
             valueRange = range,
             steps = steps,
             enabled = enabled,
-            colors = SliderDefaults.colors(
-                activeTrackColor = PrimaryCyan,
-                inactiveTrackColor = Color.White.copy(0.08f),
-                thumbColor = Color.White,
-                disabledActiveTrackColor = PrimaryCyan.copy(0.2f),
-                disabledInactiveTrackColor = Color.White.copy(0.02f),
-                disabledThumbColor = Color.White.copy(0.15f)
-            ),
+            accentColor = PrimaryCyan,
+            thumbColor = Color.White,
             modifier = Modifier.height(34.dp)
         )
     }
@@ -7137,7 +7142,7 @@ private fun BufferSizeSliderRow(title: String, value: Float, range: ClosedFloati
             Text(title, color = Color.White.copy(0.7f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(valueText(value), color = PrimaryCyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
-        Slider(value = value, onValueChange = onValueChange, valueRange = range, steps = steps, colors = SliderDefaults.colors(activeTrackColor = PrimaryCyan, inactiveTrackColor = Color.White.copy(0.1f), thumbColor = PrimaryCyan), modifier = Modifier.padding(top = 4.dp))
+        PremiumSlider(value = value, onValueChange = onValueChange, valueRange = range, steps = steps, accentColor = PrimaryCyan, modifier = Modifier.padding(top = 4.dp).height(40.dp))
     }
 }
 
@@ -7224,15 +7229,11 @@ private fun AppearanceSliderRow(
                 )
             }
         }
-        Slider(
+        PremiumSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = range,
-            colors = SliderDefaults.colors(
-                activeTrackColor = PremiumAccent,
-                inactiveTrackColor = Color.White.copy(0.05f),
-                thumbColor = PremiumAccent
-            ),
+            accentColor = PremiumAccent,
             modifier = Modifier.height(32.dp)
         )
     }
