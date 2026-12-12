@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -938,6 +939,10 @@ fun NowPlayingScreen(
                                             else if (targetId == song.id) resolveHdCover(hdCtx, targetId.toString(), song.uri, targetArtUri)
                                             else null
                                         }
+                                        // The HD cover is prepared after the plain cover is already on screen. Swapping the picture
+                                        // used to leave the art empty for a moment (a blink). The picture that is showing stays as the
+                                        // placeholder and the HD one fades in over it, slowly enough not to be noticed.
+                                        var shownArtKey by remember { mutableStateOf<MemoryCache.Key?>(null) }
                                         AsyncImage(
                                             model = ImageRequest.Builder(LocalContext.current)
                                                 .data(hdModel ?: targetArtUri)
@@ -945,14 +950,16 @@ fun NowPlayingScreen(
                                                 .memoryCachePolicy(CachePolicy.ENABLED)
                                                 .size(600, 600) // Lower size for foreground too, enough for most screens
                                                 .precision(Precision.INEXACT)
-                                                .crossfade(false)
+                                                .placeholderMemoryCacheKey(shownArtKey)
+                                                .crossfade(if (shownArtKey != null) 320 else 0)
                                                 .error(ImageUtils.getDefaultAlbumArtRes())
                                                 .fallback(ImageUtils.getDefaultAlbumArtRes())
                                                 .build(),
                                             contentDescription = null,
                                             modifier = Modifier
                                                 .fillMaxSize(),
-                                            contentScale = ContentScale.Crop
+                                            contentScale = ContentScale.Crop,
+                                            onSuccess = { shownArtKey = it.result.memoryCacheKey }
                                         )
                                     }
                                     Box(

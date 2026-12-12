@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.memory.MemoryCache
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.CachePolicy
@@ -383,6 +384,8 @@ internal fun FullCoverLayer(
     val context = LocalContext.current
     val density = LocalDensity.current
     var imageLoadedFor by remember { mutableStateOf<Any?>(null) }
+    // The picture that is on screen stays as the placeholder while the next one (the HD file) loads, then fades in.
+    var shownArtKey by remember { mutableStateOf<MemoryCache.Key?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
@@ -476,6 +479,8 @@ internal fun FullCoverLayer(
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .size(Size(decodeW, decodeH))
                 .precision(Precision.INEXACT)
+                .placeholderMemoryCacheKey(shownArtKey)
+                .crossfade(if (shownArtKey != null) 320 else 0)
                 .error(ImageUtils.getDefaultAlbumArtRes())
                 .fallback(ImageUtils.getDefaultAlbumArtRes())
                 .apply {
@@ -518,7 +523,7 @@ internal fun FullCoverLayer(
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop, // box already has the cover's aspect
-                        onSuccess = { imageLoadedFor = displayUri },
+                        onSuccess = { imageLoadedFor = displayUri; shownArtKey = it.result.memoryCacheKey },
                         onError = { imageLoadedFor = displayUri },
                         filterQuality = FilterQuality.High
                     )
@@ -529,7 +534,7 @@ internal fun FullCoverLayer(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                         alignment = BiasAlignment(0f, cropBias),
-                        onSuccess = { imageLoadedFor = displayUri },
+                        onSuccess = { imageLoadedFor = displayUri; shownArtKey = it.result.memoryCacheKey },
                         onError = { imageLoadedFor = displayUri },
                         filterQuality = FilterQuality.High
                     )
@@ -540,7 +545,7 @@ internal fun FullCoverLayer(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.TopCenter,
-                        onSuccess = { imageLoadedFor = displayUri },
+                        onSuccess = { imageLoadedFor = displayUri; shownArtKey = it.result.memoryCacheKey },
                         onError = { imageLoadedFor = displayUri },
                         filterQuality = FilterQuality.High
                     )

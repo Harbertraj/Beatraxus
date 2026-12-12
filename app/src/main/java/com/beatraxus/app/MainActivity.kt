@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.zIndex
@@ -1155,8 +1156,11 @@ fun BeatraxusApp(
         var showAppOpen by remember { mutableStateOf(playAppOpen) }
         // A song opened from another app while the app is already running plays the screen again (onNewIntent).
         val appOpenReplay = AppOpenSplashState.replayToken.intValue
-        LaunchedEffect(appOpenReplay) {
-            if (appOpenReplay > 0) showAppOpen = true
+        var handledReplay by remember { mutableIntStateOf(appOpenReplay) }
+        if (appOpenReplay != handledReplay) {
+            // Applied in the same composition (not in an effect one frame later), so the old screen never shows first.
+            handledReplay = appOpenReplay
+            showAppOpen = true
         }
         AnimatedVisibility(
             visible = showAppOpen,
