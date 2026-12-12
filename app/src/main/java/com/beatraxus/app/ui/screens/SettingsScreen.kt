@@ -131,6 +131,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.beatraxus.app.BuildConfig
 import com.beatraxus.app.ui.components.PremiumSwitch
+import com.beatraxus.app.ui.components.AlbumArtAnimationSection
+import com.beatraxus.app.ui.components.QualityBadgeStyleSection
 import com.beatraxus.app.ui.components.ToggleStyleSection
 import com.beatraxus.app.ui.components.PremiumSlider
 import com.beatraxus.app.ui.components.SliderStyleSection
@@ -1466,7 +1468,7 @@ private fun MiniPlayerToggleRow(
     }
 }
 
-private fun qualityBadgeStyleLabel(style: com.beatraxus.app.model.QualityBadgeStyle): String = when (style) {
+internal fun qualityBadgeStyleLabel(style: com.beatraxus.app.model.QualityBadgeStyle): String = when (style) {
     com.beatraxus.app.model.QualityBadgeStyle.NONE -> "None"
     com.beatraxus.app.model.QualityBadgeStyle.GOLDEN_SHIMMER -> "Golden Shimmer"
     com.beatraxus.app.model.QualityBadgeStyle.MINIMAL_OUTLINE -> "Minimal Outline"
@@ -1474,7 +1476,7 @@ private fun qualityBadgeStyleLabel(style: com.beatraxus.app.model.QualityBadgeSt
     com.beatraxus.app.model.QualityBadgeStyle.NEON_PULSE -> "Neon Pulse"
 }
 
-private fun albumArtTransformLabel(t: AlbumArtTransform) = when (t) {
+internal fun albumArtTransformLabel(t: AlbumArtTransform) = when (t) {
     AlbumArtTransform.NONE -> "None"
     AlbumArtTransform.SOFT_FADE -> "Soft fade"
     AlbumArtTransform.SLIDE -> "Slide"
@@ -1999,6 +2001,20 @@ fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: Pla
         SliderStyleSection(
             selected = appearance.sliderStyle,
             onSelect = { playerViewModel.setSliderStyle(it) }
+        )
+
+        HorizontalDivider(color = Color.White.copy(0.05f))
+
+        AlbumArtAnimationSection(
+            selected = appearance.albumArtTransform,
+            onSelect = { playerViewModel.setAlbumArtTransform(it) }
+        )
+
+        HorizontalDivider(color = Color.White.copy(0.05f))
+
+        QualityBadgeStyleSection(
+            selected = appearance.qualityBadgeStyle,
+            onSelect = { playerViewModel.setQualityBadgeStyle(it) }
         )
     }
 }

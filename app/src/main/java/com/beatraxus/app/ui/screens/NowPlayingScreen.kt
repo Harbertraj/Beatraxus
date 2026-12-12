@@ -1621,6 +1621,38 @@ fun AudioQualityBadge(
 
 
 /**
+ * Settings preview of a badge style: the real badge with sample Hi-Res text, not clickable.
+ * [QualityBadgeStyle.NONE] shows a muted "No badge" note instead.
+ */
+@Composable
+internal fun QualityBadgeSample(style: QualityBadgeStyle) {
+    val primaryColor = Color(0xFFFFD54F)
+    val secondaryColor = Color(0xFFFF8F00)
+    val label = "HIRES LOSSLESS"
+    val icon = Icons.Rounded.Diamond
+    val noClick: () -> Unit = {}
+    when (style) {
+        QualityBadgeStyle.NONE -> Text(
+            text = "No badge",
+            color = Color.White.copy(alpha = 0.45f),
+            fontSize = 13.sp
+        )
+        QualityBadgeStyle.MINIMAL_OUTLINE -> QualityBadgeMinimalOutline(
+            primaryColor, label, icon, noClick, noClick
+        )
+        QualityBadgeStyle.GLASSMORPHIC -> QualityBadgeGlassmorphic(
+            primaryColor, secondaryColor, label, icon, noClick, noClick
+        )
+        QualityBadgeStyle.NEON_PULSE -> QualityBadgeNeonPulse(
+            primaryColor, secondaryColor, label, icon, noClick, noClick
+        )
+        QualityBadgeStyle.GOLDEN_SHIMMER -> QualityBadgeGoldenShimmer(
+            primaryColor, secondaryColor, label, icon, noClick, noClick
+        )
+    }
+}
+
+/**
  * Press handling for the quality badge. The clickable is clipped to the badge's own shape and has
  * no indication, so a long press never paints the square dark ripple/shade over the curved badge.
  */
