@@ -137,7 +137,9 @@ import org.drinkless.tdlib.TdApi
 import com.beatraxus.app.service.AudioPlaybackService
 import com.beatraxus.app.cast.CastManager
 import com.arthenica.ffmpegkit.FFmpegKitConfig
+import com.arthenica.ffmpegkit.FFprobeKit
 import com.arthenica.ffmpegkit.Level
+import com.arthenica.ffmpegkit.ReturnCode
 import com.beatraxus.app.model.PlaybackMode
 import com.beatraxus.app.model.Video
 import com.beatraxus.app.model.VideoSource
@@ -2977,6 +2979,49 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         return null
     }
 
+    /** Sample rate, bit depth and bitrate of an external audio file, read from its real stream (0 = unknown). */
+    private data class ExternalAudioProbe(val sampleRate: Int = 0, val bitDepth: Int = 0, val bitrate: Int = 0)
+
+    /**
+     * Reads the real stream details of an external file with FFprobe. MediaMetadataRetriever only reports the bit
+     * depth on Android 12+, and MediaExtractor rarely carries it for FLAC / ALAC / WAV, so without this a 24-bit
+     * file opened from a file manager was shown as 16-bit (the default of a new Song).
+     */
+    private fun probeExternalAudio(context: Application, uri: Uri): ExternalAudioProbe {
+        return try {
+            val source = FFmpegKitConfig.getSafParameterForRead(context, uri)
+            val session = FFprobeKit.executeWithArguments(
+                arrayOf("-v", "quiet", "-print_format", "json", "-select_streams", "a:0", "-show_streams", "-show_format", source)
+            )
+            if (!ReturnCode.isSuccess(session.returnCode)) return ExternalAudioProbe()
+            val json = JSONObject(session.output.orEmpty())
+            val stream = json.optJSONArray("streams")?.optJSONObject(0) ?: return ExternalAudioProbe()
+            val bitsPerRaw = stream.optString("bits_per_raw_sample").toIntOrNull() ?: 0
+            val bitsPerSample = stream.optString("bits_per_sample").toIntOrNull() ?: 0
+            val sampleFmt = stream.optString("sample_fmt").lowercase()
+            val depth = when {
+                bitsPerRaw > 0 -> bitsPerRaw
+                bitsPerSample > 0 -> bitsPerSample
+                sampleFmt.startsWith("s32") || sampleFmt.startsWith("flt") || sampleFmt.startsWith("dbl") -> 32
+                sampleFmt.startsWith("s24") -> 24
+                sampleFmt.startsWith("s16") -> 16
+                else -> 0
+            }
+            val bitrate = stream.optString("bit_rate").toIntOrNull()
+                ?: json.optJSONObject("format")?.optString("bit_rate")?.toIntOrNull()
+                ?: 0
+            ExternalAudioProbe(
+                sampleRate = stream.optString("sample_rate").toIntOrNull() ?: 0,
+                bitDepth = depth,
+                bitrate = bitrate
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w("PlayerViewModel", "FFprobe could not read external audio details", e)
+            ExternalAudioProbe()
+        }
+    }
+
     fun playExternalUri(uri: Uri) {
         viewModelScope.launch {
             val context = getApplication<Application>()
@@ -2994,7 +3039,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (existing != null) {
                 while (service == null) delay(100)
                 playSong(existing)
-                setShowFullPlayer(true)
+                openPlayerAfterAppOpen()
                 return@launch
             }
 
@@ -3012,6 +3057,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             var tempTrack: Int? = null
             var tempBitrate = 0
             var tempSampleRate = 44100
+            var tempBitDepth = 0
 
             withContext(Dispatchers.IO) {
                 val retriever = MediaMetadataRetriever()
@@ -3029,6 +3075,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.substringBefore('/')?.toIntOrNull()?.let { tempTrack = it }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()?.let { tempSampleRate = it }
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)?.toIntOrNull()
+                            ?.takeIf { it >= 8 }?.let { tempBitDepth = it }
                     }
 
                     retriever.embeddedPicture?.let { picture ->
@@ -3056,8 +3104,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 try {
                     extractor.setDataSource(context, uri, null)
                     for (i in 0 until extractor.trackCount) {
-                        val mime = extractor.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME)?.lowercase() ?: ""
-                        if (mime.startsWith("audio/")) { tempCodecMime = mime; break }
+                        val trackFormat = extractor.getTrackFormat(i)
+                        val mime = trackFormat.getString(android.media.MediaFormat.KEY_MIME)?.lowercase() ?: ""
+                        if (mime.startsWith("audio/")) {
+                            tempCodecMime = mime
+                            if (trackFormat.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) {
+                                trackFormat.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE).takeIf { it > 0 }
+                                    ?.let { tempSampleRate = it }
+                            }
+                            // Same sources as the library scan: an explicit bit count, else the PCM encoding.
+                            if (trackFormat.containsKey("bits-per-sample")) {
+                                trackFormat.getInteger("bits-per-sample").takeIf { it >= 8 }?.let { tempBitDepth = it }
+                            } else if (trackFormat.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING)) {
+                                when (trackFormat.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING)) {
+                                    android.media.AudioFormat.ENCODING_PCM_16BIT -> 16
+                                    android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                                    android.media.AudioFormat.ENCODING_PCM_32BIT, android.media.AudioFormat.ENCODING_PCM_FLOAT -> 32
+                                    else -> 0
+                                }.takeIf { it > 0 }?.let { tempBitDepth = it }
+                            }
+                            break
+                        }
                     }
                 } catch (e: Exception) {
                     Log.w("PlayerViewModel", "Could not read external codec", e)
@@ -3083,6 +3150,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
 
+            // Bit depth: a lossless file opened from a file manager was always shown as 16-bit because a new Song
+            // defaults to 16. FFprobe reads the real value (24-bit FLAC / ALAC / WAV ...); lossy files have no
+            // bit depth (0), exactly like songs from the library scan.
+            val isLossyExternal = externalFormat in setOf(
+                "mp3", "aac", "m4a", "mp4", "ogg", "oga", "opus", "wma", "mp2", "amr", "ac3", "eac3", "dts"
+            )
+            if (isLossyExternal) {
+                tempBitDepth = 0
+            } else {
+                val probe = withContext(Dispatchers.IO) { probeExternalAudio(context, uri) }
+                if (probe.bitDepth >= 8) tempBitDepth = probe.bitDepth
+                if (probe.sampleRate > 0) tempSampleRate = probe.sampleRate
+                if (tempBitrate <= 0 && probe.bitrate > 0) tempBitrate = probe.bitrate
+                // Last resort, same rule as the library scan: a bitrate above 2116 kbps cannot be 16-bit / 44.1 kHz.
+                if (tempBitDepth in 1..16 && tempBitrate > 2116000) tempBitDepth = 24
+                if (tempBitDepth <= 0) tempBitDepth = 16
+            }
+
             // Not in the library: a temporary song. The id is stable per address so caches and the
             // Inspector's analysis results are reused when the same file is opened again.
             val tempSong = Song(
@@ -3094,6 +3179,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 durationMs = tempDurationMs,
                 format = externalFormat,
                 sampleRateHz = tempSampleRate,
+                bitDepth = tempBitDepth,
                 bitrate = tempBitrate,
                 fileSizeBytes = sizeBytes,
                 source = SongSource.LOCAL,
@@ -3112,8 +3198,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
             service?.playSong(tempSong)
             loadLyrics(tempSong)
-            setShowFullPlayer(true)
+            openPlayerAfterAppOpen()
         }
+    }
+
+    /**
+     * Opens Now Playing for a song started from another app. The player waits for the app-open animation to
+     * finish: the animation always plays first, and Now Playing then opens with its own animation instead of
+     * already being open behind (and swallowing) the app-open screen.
+     */
+    private suspend fun openPlayerAfterAppOpen() {
+        var waited = 0L
+        while (!AppOpenSplashState.shown && waited < 10_000L) {
+            delay(100)
+            waited += 100
+        }
+        setShowFullPlayer(true)
     }
 
     fun playExternalVideoUri(uri: Uri, type: String?) {

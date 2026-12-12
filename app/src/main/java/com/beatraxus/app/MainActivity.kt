@@ -325,7 +325,36 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // A song or video sent from another app while Beatraxus is already running: play the app-open screen
+        // first, as a normal launch does (it is reset before the intent is handled, so Now Playing waits for it).
+        if (isExternalMediaIntent(intent)) AppOpenSplashState.requestReplay()
         handleIntent(intent)
+    }
+
+    /** The address an ACTION_VIEW / ACTION_SEND intent points to, or null for any other intent. */
+    private fun intentUri(intent: Intent?): Uri? {
+        if (intent == null) return null
+        if (intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_SEND) return null
+        return if (intent.action == Intent.ACTION_SEND) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            }
+        } else {
+            intent.data
+        }
+    }
+
+    /** True when another app asked Beatraxus to play an audio or video file. */
+    private fun isExternalMediaIntent(intent: Intent?): Boolean {
+        val uri = intentUri(intent) ?: return false
+        if (uri.scheme == "beatraxus") return false
+        val type = intent?.type ?: contentResolver.getType(uri)
+        val text = uri.toString()
+        return type?.startsWith("audio/") == true || type?.startsWith("video/") == true ||
+            listOf(".mp3", ".flac", ".wav", ".m4a", ".mp4", ".mkv", ".avi", ".mov", ".webm").any { text.endsWith(it, true) }
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -335,16 +364,7 @@ class MainActivity : FragmentActivity() {
 
         // Handle Last.fm auth callback and external audio VIEW/SEND intents
         if (intent?.action == Intent.ACTION_VIEW || intent?.action == Intent.ACTION_SEND) {
-            val uri = if (intent.action == Intent.ACTION_SEND) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-                }
-            } else {
-                intent.data
-            }
+            val uri = intentUri(intent)
 
             if (uri != null) {
                 if (uri.scheme == "beatraxus" && uri.host == "lastfm") {
@@ -1133,19 +1153,27 @@ fun BeatraxusApp(
         // App-open screen: cold start only, once per process; lasts APP_OPEN_DURATION_MS in total, the
         // last APP_OPEN_EXIT_FADE_MS of which is this fade-out.
         var showAppOpen by remember { mutableStateOf(playAppOpen) }
+        // A song opened from another app while the app is already running plays the screen again (onNewIntent).
+        val appOpenReplay = AppOpenSplashState.replayToken.intValue
+        LaunchedEffect(appOpenReplay) {
+            if (appOpenReplay > 0) showAppOpen = true
+        }
         AnimatedVisibility(
             visible = showAppOpen,
             modifier = Modifier.fillMaxSize().zIndex(1000f),
             enter = EnterTransition.None,
             exit = fadeOut(tween(APP_OPEN_EXIT_FADE_MS))
         ) {
-            AppOpenScreen(
-                onReachedCalm = { contentReady = true },
-                onFinished = {
-                    AppOpenSplashState.shown = true
-                    showAppOpen = false
-                }
-            )
+            // Keyed on the replay counter so a replay always starts the animation from the beginning.
+            androidx.compose.runtime.key(appOpenReplay) {
+                AppOpenScreen(
+                    onReachedCalm = { contentReady = true },
+                    onFinished = {
+                        AppOpenSplashState.shown = true
+                        showAppOpen = false
+                    }
+                )
+            }
         }
     }
 }

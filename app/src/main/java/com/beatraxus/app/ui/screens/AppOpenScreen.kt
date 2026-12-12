@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
@@ -60,11 +61,26 @@ object AppOpenSplashState {
     @Volatile
     var contentSettled: Boolean = false
 
+    /** Bumped each time the app-open screen must play again while the main UI is already up (see [requestReplay]). */
+    val replayToken = mutableIntStateOf(0)
+
     /** New cold start: forget what the previous activity of this process reported. */
     fun reset() {
         shown = false
         serviceReady = false
         contentSettled = false
+    }
+
+    /**
+     * A song / video was opened from another app while Beatraxus was already running (the existing activity gets the
+     * new intent, so no cold start happens). Plays the app-open screen once more, like a normal launch does. The
+     * service and the main UI already exist, so nothing needs to wait for them.
+     */
+    fun requestReplay() {
+        reset()
+        serviceReady = true
+        contentSettled = true
+        replayToken.intValue = replayToken.intValue + 1
     }
 
     suspend fun awaitMainScreen(settleMs: Long = 5000L) {
