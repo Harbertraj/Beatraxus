@@ -81,12 +81,7 @@ object UpdateInstaller {
             if (UpdateChecker.sha256(newApk) != patch.targetSha256) {
                 throw UpdateException("The rebuilt update failed verification.")
             }
-            val info = context.packageManager.getPackageArchiveInfo(newApk.absolutePath, 0)
-            @Suppress("DEPRECATION")
-            val code = info?.versionCode ?: -1
-            if (info == null || info.packageName != context.packageName || (update.versionCode > 0 && code != update.versionCode)) {
-                throw UpdateException("The rebuilt update is not a valid Beatraxus package.")
-            }
+            checkPackage(context, newApk, update.versionCode)
             onProgress("Ready to install", 1f)
             newApk
         } catch (e: CancellationException) {
@@ -98,6 +93,58 @@ object UpdateInstaller {
         } catch (e: Exception) {
             dir.listFiles()?.forEach { it.delete() }
             throw UpdateException("The patch update could not be completed (" + (e.message ?: e.javaClass.simpleName) + ").")
+        }
+    }
+
+    /**
+     * Downloads the full APK inside the app (progress bar, size and checksum checks) instead of handing the link to a
+     * browser, whose download manager can stall at 100%. Returns the verified APK, ready to install.
+     */
+    suspend fun prepareFull(
+        context: Context,
+        update: AppUpdate,
+        onProgress: (label: String, fraction: Float) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
+        if (!update.canDownloadInApp) throw UpdateException("This release has no APK file to download.")
+        val dir = File(context.cacheDir, DIR)
+        dir.mkdirs()
+        dir.listFiles()?.forEach { it.delete() }
+
+        val needed = update.sizeBytes + 40L * 1024 * 1024
+        if (dir.usableSpace < needed) {
+            throw UpdateException("Not enough free storage. About %d MB is needed.".format(needed / 1_048_576))
+        }
+        val apk = File(dir, "update.apk")
+        try {
+            download(update.downloadUrl, apk, update.sizeBytes) { f -> onProgress("Downloading update", f * 0.92f) }
+            onProgress("Verifying", 0.94f)
+            ensureActive()
+            val expected = update.fullApkSha256
+            if (expected != null && UpdateChecker.sha256(apk) != expected) {
+                throw UpdateException("The downloaded file failed verification.")
+            }
+            checkPackage(context, apk, update.versionCode)
+            onProgress("Ready to install", 1f)
+            apk
+        } catch (e: CancellationException) {
+            dir.listFiles()?.forEach { it.delete() }
+            throw e
+        } catch (e: UpdateException) {
+            dir.listFiles()?.forEach { it.delete() }
+            throw e
+        } catch (e: Exception) {
+            dir.listFiles()?.forEach { it.delete() }
+            throw UpdateException("The download could not be completed (" + (e.message ?: e.javaClass.simpleName) + ").")
+        }
+    }
+
+    /** The file must be a Beatraxus package (and, when the new version code is known, exactly that version). */
+    private fun checkPackage(context: Context, apk: File, expectedVersionCode: Int) {
+        val info = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+        @Suppress("DEPRECATION")
+        val code = info?.versionCode ?: -1
+        if (info == null || info.packageName != context.packageName || (expectedVersionCode > 0 && code != expectedVersionCode)) {
+            throw UpdateException("The update file is not a valid Beatraxus package.")
         }
     }
 

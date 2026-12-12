@@ -99,6 +99,46 @@ fun UpdateAvailableHost() {
     val busy = workLabel != null
     val dismiss = { UpdateChecker.dismiss(context, u); update = null }
 
+    // Patch update (usePatch) or in-app full download, then Android's installer.
+    fun startUpdate(usePatch: Boolean) {
+        if (busy) return
+        if (!UpdateInstaller.canInstall(context)) {
+            // Android asks once per app. Open that screen; the user comes back and taps Update again.
+            message = "Allow Beatraxus to install updates in the screen that just opened, then come back and tap Update again."
+            runCatching { UpdateInstaller.openInstallPermissionSettings(context) }
+            return
+        }
+        message = null
+        workLabel = "Starting"
+        workFraction = 0f
+        scope.launch {
+            try {
+                val onProgress = { label: String, fraction: Float ->
+                    workLabel = label
+                    workFraction = fraction
+                }
+                val apk = if (usePatch) {
+                    UpdateInstaller.preparePatched(context, u, onProgress)
+                } else {
+                    UpdateInstaller.prepareFull(context, u, onProgress)
+                }
+                UpdateInstaller.launchInstall(context, apk)
+                workLabel = null
+                update = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: UpdateInstaller.UpdateException) {
+                workLabel = null
+                message = (e.message ?: "The update failed.") +
+                    if (usePatch) " You can download the full APK instead." else " Try again, or use View on GitHub."
+            } catch (e: Exception) {
+                workLabel = null
+                message = if (usePatch) "The patch update failed. You can download the full APK instead."
+                else "The download failed. Try again, or use View on GitHub."
+            }
+        }
+    }
+
     Dialog(
         onDismissRequest = { if (!busy) dismiss() },
         properties = DialogProperties(
@@ -121,43 +161,17 @@ fun UpdateAvailableHost() {
             workLabel = workLabel,
             workFraction = workFraction,
             message = message,
-            onPatchUpdate = {
-                if (!busy) {
-                    if (!UpdateInstaller.canInstall(context)) {
-                        // Android asks once per app. Open that screen; the user comes back and taps Update again.
-                        message = "Allow Beatraxus to install updates in the screen that just opened, then come back and tap Update now."
-                        runCatching { UpdateInstaller.openInstallPermissionSettings(context) }
-                    } else {
-                        message = null
-                        workLabel = "Starting"
-                        workFraction = 0f
-                        scope.launch {
-                            try {
-                                val apk = UpdateInstaller.preparePatched(context, u) { label, fraction ->
-                                    workLabel = label
-                                    workFraction = fraction
-                                }
-                                UpdateInstaller.launchInstall(context, apk)
-                                workLabel = null
-                                update = null
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: UpdateInstaller.UpdateException) {
-                                workLabel = null
-                                message = (e.message ?: "The patch update failed.") + " You can download the full APK instead."
-                            } catch (e: Exception) {
-                                workLabel = null
-                                message = "The patch update failed. You can download the full APK instead."
-                            }
-                        }
-                    }
-                }
-            },
+            onPatchUpdate = { startUpdate(true) },
             onDownload = {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.downloadUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                if (u.canDownloadInApp) {
+                    startUpdate(false)
+                } else {
+                    // No APK file in the release: open the release page instead.
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.downloadUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    update = null
                 }
-                update = null
             },
             onLater = { if (!busy) dismiss() },
             onViewOnGithub = {
@@ -187,6 +201,7 @@ private fun UpdateCard(
         UpdateChecker.parseVersion(update.versionName)?.joinToString(".") ?: update.versionName
     }
     val notes = remember(update.notes) { parseReleaseNotes(update.notes) }
+    val showVersionLabels = notes.size > 1
 
     // Small pop-in: scale + fade.
     val scale = remember { Animatable(0.92f) }
@@ -260,16 +275,21 @@ private fun UpdateCard(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    notes.forEach { line ->
-                        Row(verticalAlignment = Alignment.Top) {
-                            Icon(
-                                Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = AccentBlue,
-                                modifier = Modifier.padding(top = 1.dp).size(18.dp),
-                            )
-                            Spacer(Modifier.size(12.dp))
-                            Text(line, color = BodyText, fontSize = 14.5.sp, lineHeight = 20.sp)
+                    notes.forEach { group ->
+                        if (showVersionLabels && group.label != null) {
+                            Text(group.label, color = NewPillText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        group.lines.forEach { line ->
+                            Row(verticalAlignment = Alignment.Top) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = AccentBlue,
+                                    modifier = Modifier.padding(top = 1.dp).size(18.dp),
+                                )
+                                Spacer(Modifier.size(12.dp))
+                                Text(line, color = BodyText, fontSize = 14.5.sp, lineHeight = 20.sp)
+                            }
                         }
                     }
                 }
@@ -368,20 +388,38 @@ private fun VersionPill(text: String, bg: Color, fg: Color) {
     }
 }
 
+/** Release notes of one version (or, when several releases are combined, one group per version). */
+private class NotesGroup(val label: String?, val lines: List<String>)
+
 /**
- * Turns GitHub release markdown into short checklist lines: drops headings and blank lines,
- * strips bullet markers, bold/code marks and link URLs.
+ * Reads the notes text built by [UpdateChecker]: "## version" starts a group, other lines are the items.
+ * Plain markdown (a single block with bullets) also works: headings are skipped, bullet marks and links cleaned.
  */
-private fun parseReleaseNotes(markdown: String): List<String> =
-    markdown.lines()
-        .map { it.trim() }
-        .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("---") }
-        .map { line ->
-            line.replace(Regex("""^([-*+•]|\d+[.)])\s+"""), "")
-                .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
-                .replace("**", "")
-                .replace("__", "")
-                .replace("`", "")
-                .trim()
+private fun parseReleaseNotes(markdown: String): List<NotesGroup> {
+    val groups = ArrayList<NotesGroup>()
+    var label: String? = null
+    var current = ArrayList<String>()
+    fun flush() {
+        if (current.isNotEmpty()) groups.add(NotesGroup(label, current))
+        current = ArrayList()
+    }
+    for (raw in markdown.lines()) {
+        val line = raw.trim()
+        if (line.isEmpty()) continue
+        if (line.startsWith("## ")) {
+            flush()
+            label = line.removePrefix("## ").trim()
+            continue
         }
-        .filter { it.isNotEmpty() }
+        if (line.startsWith("#") || line.startsWith("---")) continue
+        val text = line.replace(Regex("""^([-*+•]|\d+[.)])\s+"""), "")
+            .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
+            .replace("**", "")
+            .replace("__", "")
+            .replace("`", "")
+            .trim()
+        if (text.isNotEmpty()) current.add(text)
+    }
+    flush()
+    return groups
+}

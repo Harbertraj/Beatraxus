@@ -67,6 +67,8 @@ The update card in the app uses these patches (`util/UpdateChecker.kt`, `util/Up
 2. If found, the card shows **Update now · <patch size>** and keeps **Download full APK** as a second choice. If not (older install, universal or split install, different signing, no manifest), only the full APK is offered, as before.
 3. Update now downloads the patch, rebuilds the new APK from the installed one (pure Java BSDIFF40 + bzip2, no native code), checks that its SHA-256 equals `targetApkSha256` and that it is a Beatraxus package with the new version code, then opens Android's installer. Android still refuses it unless the signature matches the installed app.
 4. Any failure shows a message and the full APK stays available.
+5. **Download full APK** also runs inside the app (progress bar, size and SHA-256 check, then Android's installer) instead of opening the browser, whose download manager can stall at 100%.
+6. The card's "What's new" combines the notes of every published release newer than the installed version (for example 3.4.0 to 3.4.1.1 shows 3.4.1.1 and 3.4.1), newest first, under one title with a small version label per release. Headings and the standard "Which APK / Install / Beta notice" sections are dropped, and repeated lines are shown once.
 
 Android asks once for "Install unknown apps" for Beatraxus (`REQUEST_INSTALL_PACKAGES`). Builds before this feature have no in-app patching, so users need one normal full update first.
 

@@ -24,7 +24,12 @@ data class AppUpdate(
     val versionCode: Int = 0,
     /** Set only when a small patch exists for exactly the build that is installed right now. */
     val patch: PatchUpdate? = null,
-)
+    /** SHA-256 of the full APK, from the update manifest; null when the release has no manifest entry for it. */
+    val fullApkSha256: String? = null,
+) {
+    /** True when [downloadUrl] is a real APK file the app can download itself (not just the release page). */
+    val canDownloadInApp: Boolean get() = downloadUrl.endsWith(".apk", ignoreCase = true)
+}
 
 /**
  * A BSDIFF40 patch that turns the installed APK into the new release's APK for this phone's CPU type.
@@ -42,26 +47,28 @@ data class PatchUpdate(
  * Any failure (offline, rate limit, odd tag) simply means "no update": it never disturbs the user.
  */
 object UpdateChecker {
-    private const val LATEST_URL = "https://api.github.com/repos/Harbertraj/Beatraxus/releases/latest"
+    private const val RELEASES_URL = "https://api.github.com/repos/Harbertraj/Beatraxus/releases?per_page=30"
     private const val PREFS = "update_checker"
     private const val KEY_DISMISSED = "dismissed_version"
 
     suspend fun check(context: Context): AppUpdate? = withContext(Dispatchers.IO) {
         try {
-            val conn = URL(LATEST_URL).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.setRequestProperty("User-Agent", "Beatraxus-App")
-            conn.setRequestProperty("Accept", "application/vnd.github+json")
-            conn.connectTimeout = 8000
-            conn.readTimeout = 8000
-            if (conn.responseCode != 200) return@withContext null
-            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            if (json.optBoolean("draft") || json.optBoolean("prerelease")) return@withContext null
+            val local = parseVersion(BuildConfig.VERSION_NAME) ?: return@withContext null
+            val list = JSONArray(httpGetText(RELEASES_URL, json = true) ?: return@withContext null)
+
+            // Every published (not draft, not pre-release) release newer than the installed app, newest first.
+            val newer = ArrayList<Pair<List<Int>, JSONObject>>()
+            for (i in 0 until list.length()) {
+                val r = list.getJSONObject(i)
+                if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
+                val v = parseVersion(r.optString("tag_name")) ?: continue
+                if (compare(v, local) > 0) newer.add(v to r)
+            }
+            if (newer.isEmpty()) return@withContext null
+            newer.sortWith { x, y -> compare(y.first, x.first) }
+            val json = newer[0].second
 
             val tag = json.optString("tag_name")
-            val remote = parseVersion(tag) ?: return@withContext null
-            val local = parseVersion(BuildConfig.VERSION_NAME) ?: return@withContext null
-            if (compare(remote, local) <= 0) return@withContext null
             if (dismissedVersion(context) == tag) return@withContext null
 
             val pageUrl = json.optString("html_url")
@@ -81,18 +88,21 @@ object UpdateChecker {
                 ?: candidates.firstOrNull { it.first.contains("universal", ignoreCase = true) }
                 ?: candidates.firstOrNull()
 
-            // Patch update: only when the release manifest has a patch for the installed build and CPU type.
-            val patchInfo = try { findPatch(context, assets) } catch (_: Exception) { null }
+            // The release manifest gives the patch for the installed build and the checksum of the full APK.
+            val manifest = try { loadManifest(context, assets) } catch (_: Exception) { null }
+            val patchInfo = try { manifest?.let { findPatch(context, it) } } catch (_: Exception) { null }
+            val fullSha = try { manifest?.let { fullApkSha(it, best?.first) } } catch (_: Exception) { null }
 
             AppUpdate(
                 versionName = tag.trimStart('v', 'V', '.'),
                 title = json.optString("name").ifBlank { tag },
-                notes = json.optString("body").trim(),
+                notes = combineNotes(newer.map { it.second.optString("tag_name") to it.second.optString("body") }),
                 downloadUrl = best?.second?.takeIf { it.isNotBlank() } ?: pageUrl,
                 sizeBytes = best?.third ?: 0L,
                 releasePageUrl = pageUrl,
-                versionCode = patchInfo?.first ?: 0,
-                patch = patchInfo?.second,
+                versionCode = manifest?.optInt("versionCode") ?: 0,
+                patch = patchInfo,
+                fullApkSha256 = fullSha,
             )
         } catch (_: Exception) {
             null
@@ -100,11 +110,37 @@ object UpdateChecker {
     }
 
     /**
-     * Reads the release's update-manifest.json and looks for a patch whose source is exactly the installed APK
-     * (same version code and same SHA-256) for one of this phone's CPU types. Returns the new version code
-     * and the patch, or null (then the card offers the full APK only).
+     * One "What's new" list for the whole jump. Each release newer than the installed app contributes its own
+     * notes (newest first) under a "## version" line; the card shows one title, with version labels only when
+     * several releases are combined. Headings and the standard install/APK/beta sections are dropped, and a line
+     * that already appeared in a newer release is not repeated.
      */
-    private fun findPatch(context: Context, assets: JSONArray?): Pair<Int, PatchUpdate>? {
+    internal fun combineNotes(releases: List<Pair<String, String>>): String {
+        val seen = HashSet<String>()
+        val out = StringBuilder()
+        for ((tag, body) in releases) {
+            val lines = ArrayList<String>()
+            for (raw in body.lines()) {
+                val line = raw.trim()
+                if (line.isEmpty() || line.startsWith("#")) continue
+                // Everything after the first bold section title ("**Which APK to download**" ...) or rule is boilerplate.
+                if (line.startsWith("---") || Regex("""^\*\*[^*]+\*\*:?$""").matches(line)) break
+                val text = line.replace(Regex("""^([-*+•]|\d+[.)])\s+"""), "")
+                    .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
+                    .replace("**", "").replace("__", "").replace("`", "").trim()
+                if (text.isEmpty() || !seen.add(text.lowercase())) continue
+                lines.add(text)
+            }
+            if (lines.isEmpty()) continue
+            if (out.isNotEmpty()) out.append('\n')
+            out.append("## ").append(tag.trimStart('v', 'V', '.')).append('\n')
+            lines.forEach { out.append("- ").append(it).append('\n') }
+        }
+        return out.toString().trim()
+    }
+
+    /** Downloads and validates the release's update-manifest.json (null when absent or not for this app/version). */
+    private fun loadManifest(context: Context, assets: JSONArray?): JSONObject? {
         if (assets == null) return null
         var manifestUrl = ""
         for (i in 0 until assets.length()) {
@@ -112,16 +148,34 @@ object UpdateChecker {
             if (a.optString("name") == "update-manifest.json") manifestUrl = a.optString("browser_download_url")
         }
         if (manifestUrl.isBlank()) return null
-
         val manifest = JSONObject(httpGetText(manifestUrl) ?: return null)
         if (manifest.optInt("schemaVersion") != 1) return null
         if (manifest.optString("packageName") != context.packageName) return null
-        val targetCode = manifest.optInt("versionCode")
-        if (targetCode <= BuildConfig.VERSION_CODE) return null
-        val entries = manifest.optJSONArray("assets") ?: return null
+        if (manifest.optInt("versionCode") <= BuildConfig.VERSION_CODE) return null
+        return manifest
+    }
 
-        // Only a plain single-APK install can be patched (split installs are not byte-identical to a release APK).
+    /** SHA-256 of the full APK asset called [apkName], when the manifest lists it. */
+    private fun fullApkSha(manifest: JSONObject, apkName: String?): String? {
+        if (apkName == null) return null
+        val entries = manifest.optJSONArray("assets") ?: return null
+        for (j in 0 until entries.length()) {
+            val e = entries.getJSONObject(j)
+            if (e.optString("fullApkFile") == apkName) {
+                return e.optString("fullApkSha256").lowercase().takeIf { it.length == 64 }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Looks in the manifest for a patch whose source is exactly the installed APK (same version code and same
+     * SHA-256) for one of this phone's CPU types. Null means the card offers the full APK only.
+     */
+    private fun findPatch(context: Context, manifest: JSONObject): PatchUpdate? {
+        val entries = manifest.optJSONArray("assets") ?: return null
         val appInfo = context.applicationInfo
+        // Only a plain single-APK install can be patched (split installs are not byte-identical to a release APK).
         if (!appInfo.splitSourceDirs.isNullOrEmpty()) return null
 
         // Candidate patches for the installed version code, in this phone's CPU order.
@@ -143,16 +197,15 @@ object UpdateChecker {
             }
         }
         if (candidates.isEmpty()) return null
-
         val installedSha = sha256(File(appInfo.sourceDir))
-        val match = candidates.firstOrNull { it.sourceSha256 == installedSha } ?: return null
-        return targetCode to match
+        return candidates.firstOrNull { it.sourceSha256 == installedSha }
     }
 
-    private fun httpGetText(url: String): String? {
+    private fun httpGetText(url: String, json: Boolean = false): String? {
         val conn = URL(url).openConnection() as HttpURLConnection
         return try {
             conn.setRequestProperty("User-Agent", "Beatraxus-App")
+            if (json) conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.connectTimeout = 8000
             conn.readTimeout = 8000
             if (conn.responseCode != 200) null else conn.inputStream.bufferedReader().use { it.readText() }
