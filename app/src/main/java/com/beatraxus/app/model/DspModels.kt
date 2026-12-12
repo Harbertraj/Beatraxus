@@ -411,7 +411,7 @@ data class DspConfig(
     /** Max only: one "Other + Guitar + Piano" strip instead of three, so Max can be mixed like the 4-stem Fast engine. */
     val stemCombineOther: Boolean = false,
     /** On = every new song starts separating by itself. Off = only when the user taps "Separate this song". */
-    val stemAutoSeparate: Boolean = true
+    val stemAutoSeparate: Boolean = false
 ) {
     fun activeEffects(): List<String> = buildList {
         if (outputMode == OutputMode.HI_RES) add("MTK HiFi")

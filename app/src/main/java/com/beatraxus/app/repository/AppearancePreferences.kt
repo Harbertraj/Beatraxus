@@ -394,7 +394,11 @@ class AppearancePreferences(context: Context) {
     }
 
     suspend fun setNowPlayingFullCoverArt(enabled: Boolean) {
-        dataStore.edit { it[NOW_PLAYING_FULL_COVER_ART] = enabled }
+        dataStore.edit {
+            it[NOW_PLAYING_FULL_COVER_ART] = enabled
+            // Hide Top Bar follows Full Cover Art when that is switched; it can still be changed on its own afterwards.
+            it[NOW_PLAYING_HIDE_TOP_BAR] = enabled
+        }
     }
 
     suspend fun setNowPlayingHdCover(enabled: Boolean) {

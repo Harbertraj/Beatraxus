@@ -5152,7 +5152,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Max only: one "Other + Guitar + Piano" strip instead of three. */
     fun setStemCombineOther(combine: Boolean) = applyDspConfig { it.copy(stemCombineOther = combine) }
 
-    /** Auto-separate every new song (default), or only when the user taps "Separate this song". */
+    /** Auto-separate every new song, or (default) only when the user taps "Separate this song". */
     fun setStemAutoSeparate(auto: Boolean) = applyDspConfig(triggerStems = auto) { it.copy(stemAutoSeparate = auto) }
 
     /** The "Separate this song" button: starts (or queues) the song that is playing now. */

@@ -268,7 +268,7 @@ class DspPreferences(private val context: Context) {
             // their names, so nobody loses a level, mute or solo; a 4-value gains string is widened by deserializeStemGains.
             stemQuality = StemQuality.fromStored(pref(STEM_QUALITY, StemQuality.FAST.name)),
             stemCombineOther = pref(STEM_COMBINE_OTHER, false),
-            stemAutoSeparate = pref(STEM_AUTO_SEPARATE, true)
+            stemAutoSeparate = pref(STEM_AUTO_SEPARATE, false)
         )
     }
 
@@ -1051,7 +1051,8 @@ class DspPreferences(private val context: Context) {
         private val STEM_SOLO_MASK = intPreferencesKey("stem_solo_mask")
         private val STEM_QUALITY = stringPreferencesKey("stem_quality")
         private val STEM_COMBINE_OTHER = booleanPreferencesKey("stem_combine_other")
-        private val STEM_AUTO_SEPARATE = booleanPreferencesKey("stem_auto_separate")
+        // Off by default. New key name: the old "stem_auto_separate" was saved as true just because that was the default.
+        private val STEM_AUTO_SEPARATE = booleanPreferencesKey("stem_auto_separate_opt_in")
         private val REVERB_ENABLED = booleanPreferencesKey("reverb_enabled")
         private val REVERB_AMOUNT = floatPreferencesKey("reverb_amount")
         private val REVERB_PRESET = stringPreferencesKey("reverb_preset")
