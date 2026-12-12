@@ -26,6 +26,7 @@ import androidx.compose.material.icons.sharp.PlayArrow
 import androidx.compose.material.icons.sharp.Pause
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import com.beatraxus.app.utils.ImageUtils
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.*
@@ -112,6 +113,8 @@ import com.beatraxus.app.ui.components.fluidBlurScale
 import com.beatraxus.app.ui.components.fluidBrightnessScale
 import com.beatraxus.app.ui.components.isFluidSupported
 import com.beatraxus.app.ui.components.FullCoverLayer
+import com.beatraxus.app.ui.components.albumArtContentTransform
+import com.beatraxus.app.ui.components.albumArtMotion
 import com.beatraxus.app.ui.components.cachedHdCover
 import com.beatraxus.app.ui.components.resolveHdCover
 import com.beatraxus.app.ui.components.prefetchCover
@@ -878,54 +881,47 @@ fun NowPlayingScreen(
                             // behind the art while it scaled back in after the lyrics closed.
                             val artShape = RoundedCornerShape(28.dp)
                             // Full Cover Art: the cover is already the background, so the framed art is not drawn.
-                            if (!fullCoverArt) Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(artShape)
-                                    .border(1.dp, Color.White.copy(alpha = 0.10f), artShape)
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    AnimatedContent(
-                                        targetState = song.id to song.albumArtUri,
-                                        transitionSpec = {
-                                            when (uiState.appearance.albumArtTransform) {
-                                                // Soft cross-fade; the new art settles in from a hair larger.
-                                                AlbumArtTransform.SOFT_FADE ->
-                                                    (fadeIn(tween(220, easing = LinearOutSlowInEasing)) +
-                                                        scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 1.04f))
-                                                        .togetherWith(fadeOut(tween(160)))
-                                                // New art glides in from the right while the old one drifts left.
-                                                AlbumArtTransform.SLIDE ->
-                                                    (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 3 } +
-                                                        fadeIn(tween(200)))
-                                                        .togetherWith(
-                                                            slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 3 } +
-                                                                fadeOut(tween(160))
-                                                        )
-                                                // Depth: old art sinks back, new art rises up from behind.
-                                                AlbumArtTransform.DEPTH ->
-                                                    (scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.9f) +
-                                                        slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 10 } +
-                                                        fadeIn(tween(220)))
-                                                        .togetherWith(
-                                                            scaleOut(tween(220, easing = FastOutSlowInEasing), targetScale = 0.94f) +
-                                                                fadeOut(tween(160))
-                                                        )
-                                                // Pop: new art springs in with a small, soft bounce.
-                                                AlbumArtTransform.POP ->
-                                                    (scaleIn(
-                                                        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                                                        initialScale = 0.86f
-                                                    ) + fadeIn(tween(140)))
-                                                        .togetherWith(fadeOut(tween(120)))
-                                                // None: switch instantly.
-                                                AlbumArtTransform.NONE ->
-                                                    EnterTransition.None.togetherWith(ExitTransition.None)
-                                            }
-                                        },
-                                        label = "albumArtTransition",
-                                        modifier = Modifier.fillMaxSize()
-                                    ) { (targetId, targetArtUri) ->
+                            if (!fullCoverArt) {
+                                // The next cover is shown only once its picture is loaded, so an empty card never moves in.
+                                val artContext = LocalContext.current
+                                val artHdOn = uiState.appearance.nowPlayingHdCover
+                                var shownArt by remember { mutableStateOf(FramedArt(song.id, song.albumArtUri, 0, null)) }
+                                LaunchedEffect(song.id, song.albumArtUri, artHdOn) {
+                                    if (shownArt.songId == song.id && shownArt.uri == song.albumArtUri) return@LaunchedEffect
+                                    val data: Any? = (if (artHdOn) cachedHdCover(artContext, song.id.toString()) else null) ?: song.albumArtUri
+                                    val result = withTimeoutOrNull(FRAMED_COVER_READY_TIMEOUT_MS) {
+                                        artContext.imageLoader.execute(
+                                            ImageRequest.Builder(artContext)
+                                                .data(data)
+                                                .diskCachePolicy(CachePolicy.ENABLED)
+                                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                                .size(600, 600)
+                                                .precision(Precision.INEXACT)
+                                                .build()
+                                        )
+                                    }
+                                    shownArt = FramedArt(
+                                        song.id, song.albumArtUri, shownArt.order + 1,
+                                        (result as? SuccessResult)?.memoryCacheKey
+                                    )
+                                }
+
+                                AnimatedContent(
+                                    targetState = shownArt,
+                                    transitionSpec = {
+                                        albumArtContentTransform(uiState.appearance.albumArtTransform, targetState.order)
+                                    },
+                                    contentKey = { it.songId to it.uri },
+                                    label = "albumArtTransition",
+                                    modifier = Modifier.fillMaxSize()
+                                ) { (targetId, targetArtUri, _, readyKey) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(albumArtMotion(uiState.appearance.albumArtTransform, coverDirection))
+                                            .clip(artShape)
+                                            .border(1.dp, Color.White.copy(alpha = 0.10f), artShape)
+                                    ) {
                                         // HD Cover on the normal art: original embedded cover, sharpened (falls back to the library art).
                                         val hdOn = uiState.appearance.nowPlayingHdCover
                                         val hdCtx = LocalContext.current
@@ -942,7 +938,7 @@ fun NowPlayingScreen(
                                         // The HD cover is prepared after the plain cover is already on screen. Swapping the picture
                                         // used to leave the art empty for a moment (a blink). The picture that is showing stays as the
                                         // placeholder and the HD one fades in over it, slowly enough not to be noticed.
-                                        var shownArtKey by remember { mutableStateOf<MemoryCache.Key?>(null) }
+                                        var shownArtKey by remember { mutableStateOf(readyKey) }
                                         AsyncImage(
                                             model = ImageRequest.Builder(LocalContext.current)
                                                 .data(hdModel ?: targetArtUri)
@@ -961,20 +957,20 @@ fun NowPlayingScreen(
                                             contentScale = ContentScale.Crop,
                                             onSuccess = { shownArtKey = it.result.memoryCacheKey }
                                         )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    colors = listOf(
-                                                        Color.White.copy(alpha = 0.02f),
-                                                        Color.Transparent,
-                                                        Color.Black.copy(alpha = 0.08f)
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            Color.White.copy(alpha = 0.02f),
+                                                            Color.Transparent,
+                                                            Color.Black.copy(alpha = 0.08f)
+                                                        )
                                                     )
                                                 )
-                                            )
-                                    )
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2557,6 +2553,8 @@ private fun FullCoverArtBackground(
         // final one, does the loading so the real layer finds everything in the caches and shows on its first frame.
         val wanted = Triple(songKey, artUri, audioUri)
         var onShow by remember { mutableStateOf(wanted) }
+        // Counts song changes; decides which cover is drawn on top while they move.
+        var showOrder by remember { mutableIntStateOf(0) }
         if (onShow != wanted) {
             key(wanted) {
                 Box(
@@ -2575,12 +2573,13 @@ private fun FullCoverArtBackground(
                         blurRadius = blurRadius,
                         blurDim = blurDim,
                         reachBottom = reachBadge,
-                        onReady = { onShow = wanted }
+                        onReady = { if (onShow != wanted) { showOrder++; onShow = wanted } }
                     )
                 }
                 // A cover that never becomes ready (slow network art, decode failure) must not freeze the screen.
                 LaunchedEffect(wanted) {
                     delay(FULL_COVER_READY_TIMEOUT_MS)
+                    showOrder++
                     onShow = wanted
                 }
             }
@@ -2596,21 +2595,23 @@ private fun FullCoverArtBackground(
         ) {
             AnimatedContent(
                 targetState = onShow,
-                transitionSpec = { fullCoverTransition(transform, direction) },
+                transitionSpec = { albumArtContentTransform(transform, showOrder) },
                 label = "fullCoverArt",
                 modifier = Modifier.fillMaxSize()
             ) { (key, uri, audio) ->
-                FullCoverLayer(
-                    uri = uri,
-                    songId = key,
-                    audioUri = audio,
-                    hdEnabled = hdCover,
-                    isBlurred = isBlurred,
-                    strongBlur = strongBlur,
-                    blurRadius = blurRadius,
-                    blurDim = blurDim,
-                    reachBottom = reachBadge
-                )
+                Box(Modifier.fillMaxSize().then(albumArtMotion(transform, direction))) {
+                    FullCoverLayer(
+                        uri = uri,
+                        songId = key,
+                        audioUri = audio,
+                        hdEnabled = hdCover,
+                        isBlurred = isBlurred,
+                        strongBlur = strongBlur,
+                        blurRadius = blurRadius,
+                        blurDim = blurDim,
+                        reachBottom = reachBadge
+                    )
+                }
             }
         }
         // One even dim over the WHOLE screen (cover area + blurred backdrop), not only the cover's half.
@@ -2620,49 +2621,19 @@ private fun FullCoverArtBackground(
     }
 }
 
+/** The framed cover on screen. [order] counts song changes; [cacheKey] is its already loaded picture. */
+private data class FramedArt(
+    val songId: String,
+    val uri: android.net.Uri?,
+    val order: Int,
+    val cacheKey: MemoryCache.Key?
+)
+
+/** Longest the framed cover waits for the next picture before switching anyway. */
+private const val FRAMED_COVER_READY_TIMEOUT_MS = 600L
+
 /** Longest the previous cover stays on screen while the next one prepares. */
 private const val FULL_COVER_READY_TIMEOUT_MS = 100L
-
-/**
- * Song-change animation for the Full Cover Art cover (the whole full-width cover moves, not a
- * picture inside a frame). Same styles as the framed art; Slide is direction aware.
- */
-private fun fullCoverTransition(transform: AlbumArtTransform, direction: Int): ContentTransform {
-    val dir = if (direction >= 0) 1 else -1
-    return when (transform) {
-        // Keep the full-bleed cover's song-change motion in sync with the framed-cover
-        // transition used when Full Cover Art is disabled.
-        AlbumArtTransform.SOFT_FADE ->
-            (fadeIn(tween(220, easing = LinearOutSlowInEasing)) +
-                scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 1.04f))
-                .togetherWith(fadeOut(tween(160)))
-        // Next: current cover leaves to the left, the next one arrives from the right.
-        // Previous: current cover leaves to the right, the previous one arrives from the left.
-        AlbumArtTransform.SLIDE ->
-            (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 3 * dir } +
-                fadeIn(tween(200)))
-                .togetherWith(
-                    slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 3 * dir } +
-                        fadeOut(tween(160))
-                )
-        AlbumArtTransform.DEPTH ->
-            (scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.9f) +
-                slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 10 } +
-                fadeIn(tween(220)))
-                .togetherWith(
-                    scaleOut(tween(220, easing = FastOutSlowInEasing), targetScale = 0.94f) +
-                        fadeOut(tween(160))
-                )
-        AlbumArtTransform.POP ->
-            (scaleIn(
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                initialScale = 0.86f
-            ) + fadeIn(tween(140)))
-                .togetherWith(fadeOut(tween(120)))
-        AlbumArtTransform.NONE ->
-            EnterTransition.None.togetherWith(ExitTransition.None)
-    }
-}
 
 @Composable
 internal fun UtilityItem(

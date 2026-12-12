@@ -173,7 +173,10 @@ enum class NowPlayingBackgroundMode { BLACK, SOLID, BLUR }
 /** Layout of the bottom now-playing (mini player) bar. */
 enum class MiniPlayerStyle { PILL, CLASSIC }
 
-enum class AlbumArtTransform { NONE, SOFT_FADE, SLIDE, DEPTH, POP }
+enum class AlbumArtTransform {
+    NONE, SOFT_FADE, SLIDE, DEPTH, POP,
+    CUBE, FLIP, FLIP_UP, SPIN, CARD_STACK, DOOR, SWING, DROP, ZOOM, ROLL, COVER_FLOW
+}
 
 enum class QualityBadgeStyle { NONE, GOLDEN_SHIMMER, MINIMAL_OUTLINE, GLASSMORPHIC, NEON_PULSE }
 

@@ -1482,6 +1482,17 @@ private fun albumArtTransformLabel(t: AlbumArtTransform) = when (t) {
     AlbumArtTransform.SLIDE -> "Slide"
     AlbumArtTransform.DEPTH -> "Depth"
     AlbumArtTransform.POP -> "Pop"
+    AlbumArtTransform.CUBE -> "3D Cube"
+    AlbumArtTransform.FLIP -> "Card flip"
+    AlbumArtTransform.FLIP_UP -> "Flip up"
+    AlbumArtTransform.SPIN -> "Spin"
+    AlbumArtTransform.CARD_STACK -> "Card toss"
+    AlbumArtTransform.DOOR -> "Open door"
+    AlbumArtTransform.SWING -> "Swing"
+    AlbumArtTransform.DROP -> "Drop in"
+    AlbumArtTransform.ZOOM -> "Zoom through"
+    AlbumArtTransform.ROLL -> "Wheel roll"
+    AlbumArtTransform.COVER_FLOW -> "Cover flow"
 }
 
 @Composable
