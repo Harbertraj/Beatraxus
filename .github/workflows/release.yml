@@ -9,7 +9,7 @@ on:
         required: true
         type: string
       move_existing_tag:
-        description: If the tag already exists on an older commit (and has no Release), move it to the branch being built
+        description: If the tag already exists on an older commit and has no Release, move it to the branch being built
         required: false
         default: false
         type: boolean
@@ -45,14 +45,14 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then TAG="$INPUT_TAG"; else TAG="$GITHUB_REF_NAME"; fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Invalid tag $TAG"; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-      - name: Reject existing Release
+      - name: Detect existing Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::error::Release $TAG already exists; existing releases are immutable."
-            exit 1
+            echo "::notice::Release $TAG already exists; its notes, APKs and patches will be replaced."
+            echo "REPLACE_RELEASE=1" >> "$GITHUB_ENV"
           fi
       - name: Check version and tag before building
         env:
@@ -71,7 +71,8 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             REMOTE_SHA=$(git ls-remote --tags origin "refs/tags/$TAG^{}" | cut -f1)
             [ -n "$REMOTE_SHA" ] || REMOTE_SHA=$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)
-            if [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" != "$GITHUB_SHA" ]; then
+            # A release being replaced takes its tag with it (see the publish step).
+            if [ "${REPLACE_RELEASE:-}" != 1 ] && [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" != "$GITHUB_SHA" ]; then
               if [ "$MOVE_TAG" = true ]; then
                 echo "Tag $TAG exists at $REMOTE_SHA; it will be moved to $GITHUB_SHA."
                 echo "MOVE_TAG_NOW=1" >> "$GITHUB_ENV"
@@ -213,16 +214,35 @@ jobs:
             --apksigner "$BUILD_TOOLS/apksigner" --repository "$GITHUB_REPOSITORY" \
             --tag "$RELEASE_TAG" --release-notes "$RELEASE_NOTES_INPUT" \
             --notes-file RELEASE_NOTES.md
-      - name: Publish immutable GitHub Release
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
         run: |
-          if [ "${MOVE_TAG_NOW:-}" = 1 ]; then
-            git push origin --delete "refs/tags/$TAG"
+          set -euo pipefail
+          if [ "${REPLACE_RELEASE:-}" != 1 ]; then
+            if [ "${MOVE_TAG_NOW:-}" = 1 ]; then
+              git push origin --delete "refs/tags/$TAG"
+            fi
+            # --target creates the tag at the built commit when it does not exist yet.
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file dist/.release-notes.md
+            exit 0
           fi
-          # --target creates the tag at the built commit when it does not exist yet.
-          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file dist/.release-notes.md
+          # Replace in place. This runs only after the build and patches succeeded, so a failed build leaves the
+          # old release as it was. The manifest goes last, so it never points at files not uploaded yet.
+          for file in dist/*; do
+            case "${file##*/}" in update-manifest.json|SHA256SUMS.txt) continue ;; esac
+            gh release upload "$TAG" "$file" --clobber
+          done
+          gh release upload "$TAG" dist/update-manifest.json dist/SHA256SUMS.txt --clobber
+          # Remove files of the old build that the new one does not have (for example an older patch).
+          gh release view "$TAG" --json assets --jq '.assets[].name' | while IFS= read -r name; do
+            [ -f "dist/$name" ] || gh release delete-asset "$TAG" "$name" --yes
+          done
+          # Force-update (never delete) the tag: deleting a tag turns its Release into a draft.
+          git push --force origin "$GITHUB_SHA:refs/tags/$TAG"
+          gh release edit "$TAG" --title "$TAG" --notes-file dist/.release-notes.md
       - name: Release summary
         if: success()
         env:

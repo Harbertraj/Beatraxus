@@ -51,7 +51,9 @@ git tag v3.5.0
 git push origin v3.5.0
 ```
 
-The workflow runs only on `v*` tags or manual dispatch with an existing tag. It does not publish a release for ordinary commits. Existing Releases are never overwritten; the workflow stops if that tag already has a Release.
+The workflow runs only on `v*` tags or manual dispatch with an existing tag. It does not publish a release for ordinary commits. If that tag already has a Release, the workflow replaces its notes, APKs, patches and manifest, and moves the tag to the built commit. The old Release is changed only after the new build and patches succeed.
+
+A rebuilt release with the same `versionCode` is not offered as an update to phones that already have that version. Increase `versionCode` when they need to receive it.
 
 ## Patch generation and verification
 
@@ -101,7 +103,7 @@ The reconstructed and target APK hashes must match exactly.
 - **Tag/version mismatch:** Align the tag numeric prefix with Gradle `versionName`.
 - **No patch generated:** Confirm the previous Release has the correct ABI APK, package, lower versionCode and identical signing certificate. Full APK fallback remains.
 - **Patch CLI/network failure:** The job fails before release publication; retry after resolving the dependency/network issue.
-- **Rate limit/download issue:** The workflow uses the repository-scoped `GITHUB_TOKEN`; retry after GitHub's limit resets. Previous releases are not deleted or modified.
+- **Rate limit/download issue:** The workflow uses the repository-scoped `GITHUB_TOKEN`; retry after GitHub's limit resets. Other releases are not deleted or modified.
 - **Unexpected APK output:** Exactly one release split APK for each ABI is expected, matching the current Gradle ABI split and output naming configuration.
 - **Firebase features:** Add `GOOGLE_SERVICES_JSON_BASE64` for the real Firebase project config.
 
