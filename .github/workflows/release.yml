@@ -5,9 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag (for example v3.5.0)
+        description: Version tag to create/release (for example v3.4.1-beta). Number must match versionName in app/build.gradle.kts
         required: true
         type: string
+      move_existing_tag:
+        description: If the tag already exists on an older commit (and has no Release), move it to the branch being built
+        required: false
+        default: false
+        type: boolean
       release_notes:
         description: Optional release notes
         required: false
@@ -28,7 +33,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          # Manual runs build the branch they were started from (main) and create the tag afterwards;
+          # tag pushes build the pushed tag.
+          ref: ${{ github.ref }}
       - name: Resolve tag
         id: release
         env:
@@ -46,6 +53,33 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::error::Release $TAG already exists; existing releases are immutable."
             exit 1
+          fi
+      - name: Check version and tag before building
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          MOVE_TAG: ${{ inputs.move_existing_tag }}
+        shell: bash
+        run: |
+          GRADLE_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          TAG_NUM=$(echo "${TAG#v}" | sed 's/^\.//' | cut -d- -f1)
+          GRADLE_NUM=$(echo "$GRADLE_VERSION" | cut -d- -f1)
+          echo "Tag $TAG, Gradle versionName $GRADLE_VERSION"
+          if [ "$TAG_NUM" != "$GRADLE_NUM" ]; then
+            echo "::error::Tag $TAG does not match versionName $GRADLE_VERSION in app/build.gradle.kts. Update versionName/versionCode, push to main, then run again."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            REMOTE_SHA=$(git ls-remote --tags origin "refs/tags/$TAG^{}" | cut -f1)
+            [ -n "$REMOTE_SHA" ] || REMOTE_SHA=$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)
+            if [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" != "$GITHUB_SHA" ]; then
+              if [ "$MOVE_TAG" = true ]; then
+                echo "Tag $TAG exists at $REMOTE_SHA; it will be moved to $GITHUB_SHA."
+                echo "MOVE_TAG_NOW=1" >> "$GITHUB_ENV"
+              else
+                echo "::error::Tag $TAG already exists on another commit ($REMOTE_SHA), not the build commit ($GITHUB_SHA). Re-run with move_existing_tag enabled, or use a new tag."
+                exit 1
+              fi
+            fi
           fi
       - uses: actions/setup-java@v4
         with:
@@ -183,7 +217,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
         run: |
-          gh release create "$TAG" dist/* --title "$TAG" --notes-file dist/.release-notes.md
+          if [ "${MOVE_TAG_NOW:-}" = 1 ]; then
+            git push origin --delete "refs/tags/$TAG"
+          fi
+          # --target creates the tag at the built commit when it does not exist yet.
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file dist/.release-notes.md
       - name: Release summary
         if: success()
         env:
