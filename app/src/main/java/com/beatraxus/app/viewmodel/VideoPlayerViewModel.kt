@@ -746,7 +746,7 @@ class VideoPlayerViewModel(
             .build()
 
         // Same chain as before for every normal Uri; `tgvideo://` Telegram videos are streamed through TDLib
-        // and `cloudvideo://` cloud-drive videos (Drive, Dropbox, OneDrive, Box, Nextcloud) are
+        // and `cloudvideo://` cloud-drive videos (Drive, Dropbox, Box, Nextcloud) are
         // resolved to an authorised https address first.
         val streamDataSourceFactory = com.beatraxus.app.telegram.TelegramAwareDataSourceFactory(
             (context.applicationContext as BeatraxusApplication).tdLibManager,

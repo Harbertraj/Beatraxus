@@ -255,19 +255,7 @@
 -keepclassmembers class com.dropbox.core.** { *; }
 -dontwarn com.dropbox.core.**
 
-# ══════════════════════════════════════════════════════════════════════════════
-# MICROSOFT MSAL + GRAPH (OneDrive)
-# ══════════════════════════════════════════════════════════════════════════════
--keep class com.microsoft.identity.client.** { *; }
--keep class com.microsoft.identity.common.** { *; }
--keep class com.microsoft.graph.** { *; }
--keep interface com.microsoft.graph.** { *; }
--keepclassmembers class com.microsoft.identity.client.** { *; }
 -keepattributes *Annotation*
--dontwarn com.microsoft.identity.**
--dontwarn com.microsoft.graph.**
-# MSAL reads its config from res/raw/msal_config.json — keep the class it deserializes into
--keep class com.microsoft.identity.client.PublicClientApplicationConfiguration { *; }
 
 # ══════════════════════════════════════════════════════════════════════════════
 # BOX SDK

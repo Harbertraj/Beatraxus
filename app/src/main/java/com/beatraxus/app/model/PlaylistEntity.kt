@@ -78,6 +78,7 @@ data class SongEntity(
     val driveAccountEmail: String? = null,
     val dropboxFileId: String? = null,
     val dropboxAccountEmail: String? = null,
+    // Unused. Kept only so existing databases still match without a migration.
     val onedriveFileId: String? = null,
     val onedriveAccountEmail: String? = null,
     val boxFileId: String? = null,

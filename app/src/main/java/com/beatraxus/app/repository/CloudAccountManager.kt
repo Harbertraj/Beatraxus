@@ -11,7 +11,6 @@ class CloudAccountManager(private val context: Context, private val database: co
     private val app = context.applicationContext as BeatraxusApplication
     val driveAccountRepository = app.driveAccountRepository
     val dropboxAccountRepository = app.dropboxAccountRepository
-    val onedriveAccountRepository = app.onedriveAccountRepository
     val boxAccountRepository = app.boxAccountRepository
     val nextcloudAccountRepository = app.nextcloudAccountRepository
     val telegramChannelRepository = TelegramChannelRepository(context)
@@ -28,11 +27,6 @@ class CloudAccountManager(private val context: Context, private val database: co
     suspend fun removeDropboxAccount(email: String, onSongsRemoved: (List<String>) -> Unit) {
         dropboxAccountRepository.removeAccount(email)
         cleanupCloudAccountData(email, SongSource.DROPBOX, onSongsRemoved)
-    }
-
-    suspend fun removeOneDriveAccount(email: String, onSongsRemoved: (List<String>) -> Unit) {
-        onedriveAccountRepository.removeAccount(email)
-        cleanupCloudAccountData(email, SongSource.ONEDRIVE, onSongsRemoved)
     }
 
     suspend fun removeBoxAccount(email: String, onSongsRemoved: (List<String>) -> Unit) {
@@ -62,7 +56,6 @@ class CloudAccountManager(private val context: Context, private val database: co
             val songsToRemove = when (source) {
                 SongSource.GDRIVE -> songDao.getSongsByAccount(emailLower)
                 SongSource.DROPBOX -> songDao.getSongsByDropboxAccount(emailLower)
-                SongSource.ONEDRIVE -> songDao.getSongsByOneDriveAccount(emailLower)
                 SongSource.BOX -> songDao.getSongsByBoxAccount(emailLower)
                 SongSource.NEXTCLOUD -> songDao.getSongsByNextcloudAccount(emailLower)
                 else -> emptyList()
@@ -72,7 +65,6 @@ class CloudAccountManager(private val context: Context, private val database: co
             when (source) {
                 SongSource.GDRIVE -> songDao.deleteSongsByAccount(emailLower)
                 SongSource.DROPBOX -> songDao.deleteSongsByDropboxAccount(emailLower)
-                SongSource.ONEDRIVE -> songDao.deleteSongsByOneDriveAccount(emailLower)
                 SongSource.BOX -> songDao.deleteSongsByBoxAccount(emailLower)
                 SongSource.NEXTCLOUD -> songDao.deleteSongsByNextcloudAccount(emailLower)
                 else -> {}

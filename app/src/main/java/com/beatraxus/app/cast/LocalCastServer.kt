@@ -323,15 +323,11 @@ object LocalCastServer {
                                 }
                             } else null
                         }
-                        SongSource.WEB, SongSource.DROPBOX, SongSource.ONEDRIVE, SongSource.BOX, SongSource.NEXTCLOUD, SongSource.SMB, SongSource.FTP -> {
+                        SongSource.WEB, SongSource.DROPBOX, SongSource.BOX, SongSource.NEXTCLOUD, SongSource.SMB, SongSource.FTP -> {
                             fun authHeader(): Pair<String, String>? = when (song.source) {
                                 SongSource.DROPBOX -> runBlocking {
                                     val repo = com.beatraxus.app.repository.DropboxAccountRepository(context)
                                     repo.getAccessToken(song.dropboxAccountEmail ?: "")
-                                }?.let { "Authorization" to "Bearer $it" }
-                                SongSource.ONEDRIVE -> runBlocking {
-                                    val repo = com.beatraxus.app.repository.OneDriveAccountRepository(context)
-                                    repo.getAccessToken(song.onedriveAccountEmail ?: "")
                                 }?.let { "Authorization" to "Bearer $it" }
                                 SongSource.BOX -> runBlocking {
                                     val repo = com.beatraxus.app.repository.BoxAccountRepository(context)
@@ -377,7 +373,7 @@ object LocalCastServer {
                                 // freshly fetched token before giving up. This is the #1 reason
                                 // cloud songs silently fail to cast while local files always work.
                                 if ((code == 401 || code == 403) &&
-                                    song.source in setOf(SongSource.DROPBOX, SongSource.ONEDRIVE, SongSource.BOX)
+                                    song.source in setOf(SongSource.DROPBOX, SongSource.BOX)
                                 ) {
                                     Log.w(TAG, "Auth failed ($code) for ${song.source}, retrying with a fresh token")
                                     http.disconnect()

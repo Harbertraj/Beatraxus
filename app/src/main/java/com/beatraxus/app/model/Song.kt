@@ -7,7 +7,7 @@ import com.beatraxus.app.repository.LyricsSource
 import com.beatraxus.app.telegram.AuthState
 import com.beatraxus.app.utils.DeviceUtils
 
-enum class SongSource { LOCAL, GDRIVE, WEB, TELEGRAM, DROPBOX, ONEDRIVE, BOX, NEXTCLOUD, SMB, FTP }
+enum class SongSource { LOCAL, GDRIVE, WEB, TELEGRAM, DROPBOX, BOX, NEXTCLOUD, SMB, FTP }
 
 data class Song(
     val id: String,
@@ -41,8 +41,6 @@ data class Song(
     val driveAccountEmail: String? = null,
     val dropboxFileId: String? = null,
     val dropboxAccountEmail: String? = null,
-    val onedriveFileId: String? = null,
-    val onedriveAccountEmail: String? = null,
     val boxFileId: String? = null,
     val boxAccountEmail: String? = null,
     val nextcloudFileId: String? = null,
@@ -60,7 +58,7 @@ data class Song(
 ) {
     fun isCloud(): Boolean = source in setOf(
         SongSource.GDRIVE, SongSource.TELEGRAM,
-        SongSource.DROPBOX, SongSource.ONEDRIVE, SongSource.BOX, SongSource.NEXTCLOUD
+        SongSource.DROPBOX, SongSource.BOX, SongSource.NEXTCLOUD
     )
 }
 
@@ -95,8 +93,6 @@ fun Song.toEntity() = SongEntity(
     driveAccountEmail = driveAccountEmail,
     dropboxFileId = dropboxFileId,
     dropboxAccountEmail = dropboxAccountEmail,
-    onedriveFileId = onedriveFileId,
-    onedriveAccountEmail = onedriveAccountEmail,
     boxFileId = boxFileId,
     boxAccountEmail = boxAccountEmail,
     nextcloudFileId = nextcloudFileId,
@@ -144,8 +140,6 @@ fun SongEntity.toSong() = Song(
     driveAccountEmail = driveAccountEmail,
     dropboxFileId = dropboxFileId,
     dropboxAccountEmail = dropboxAccountEmail,
-    onedriveFileId = onedriveFileId,
-    onedriveAccountEmail = onedriveAccountEmail,
     boxFileId = boxFileId,
     boxAccountEmail = boxAccountEmail,
     nextcloudFileId = nextcloudFileId,
@@ -424,7 +418,7 @@ enum class SyncQuality {
 }
 
 enum class CloudProvider {
-    GDRIVE, TELEGRAM, DROPBOX, ONEDRIVE, BOX, NEXTCLOUD
+    GDRIVE, TELEGRAM, DROPBOX, BOX, NEXTCLOUD
 }
 
 /**
@@ -475,7 +469,6 @@ data class PlayerUiState(
     val errorMessage: String? = null,
     val driveErrorMessage: String? = null,
     val dropboxErrorMessage: String? = null,
-    val onedriveErrorMessage: String? = null,
     val boxErrorMessage: String? = null,
     val nextcloudErrorMessage: String? = null,
     val telegramSyncErrorMessage: String? = null,
@@ -571,7 +564,6 @@ data class PlayerUiState(
     // Cloud
     val driveAccounts: List<com.beatraxus.app.repository.DriveAccount> = emptyList(),
     val dropboxAccounts: List<com.beatraxus.app.repository.DropboxAccount> = emptyList(),
-    val onedriveAccounts: List<com.beatraxus.app.repository.OneDriveAccount> = emptyList(),
     val boxAccounts: List<com.beatraxus.app.repository.BoxAccount> = emptyList(),
     val nextcloudAccounts: List<com.beatraxus.app.repository.NextcloudAccount> = emptyList(),
     val telegramChannels: List<TelegramChannel> = emptyList(),
@@ -660,7 +652,6 @@ data class PlayerUiState(
                 errorMessage == other.errorMessage &&
                 driveErrorMessage == other.driveErrorMessage &&
                 dropboxErrorMessage == other.dropboxErrorMessage &&
-                onedriveErrorMessage == other.onedriveErrorMessage &&
                 boxErrorMessage == other.boxErrorMessage &&
                 nextcloudErrorMessage == other.nextcloudErrorMessage &&
                 telegramSyncErrorMessage == other.telegramSyncErrorMessage &&
@@ -741,7 +732,6 @@ data class PlayerUiState(
                 playbackMode == other.playbackMode &&
                 driveAccounts == other.driveAccounts &&
                 dropboxAccounts == other.dropboxAccounts &&
-                onedriveAccounts == other.onedriveAccounts &&
                 boxAccounts == other.boxAccounts &&
                 nextcloudAccounts == other.nextcloudAccounts &&
                 telegramChannels == other.telegramChannels &&
@@ -818,7 +808,6 @@ data class PlayerUiState(
         result = 31 * result + (errorMessage?.hashCode() ?: 0)
         result = 31 * result + (driveErrorMessage?.hashCode() ?: 0)
         result = 31 * result + (dropboxErrorMessage?.hashCode() ?: 0)
-        result = 31 * result + (onedriveErrorMessage?.hashCode() ?: 0)
         result = 31 * result + (boxErrorMessage?.hashCode() ?: 0)
         result = 31 * result + (nextcloudErrorMessage?.hashCode() ?: 0)
         result = 31 * result + (telegramSyncErrorMessage?.hashCode() ?: 0)
@@ -898,7 +887,6 @@ data class PlayerUiState(
         result = 31 * result + playbackMode.hashCode()
         result = 31 * result + driveAccounts.hashCode()
         result = 31 * result + dropboxAccounts.hashCode()
-        result = 31 * result + onedriveAccounts.hashCode()
         result = 31 * result + boxAccounts.hashCode()
         result = 31 * result + nextcloudAccounts.hashCode()
         result = 31 * result + telegramChannels.hashCode()
@@ -993,7 +981,6 @@ data class PlayerUiState(
         result = 31 * result + playbackMode.hashCode()
         result = 31 * result + driveAccounts.hashCode()
         result = 31 * result + dropboxAccounts.hashCode()
-        result = 31 * result + onedriveAccounts.hashCode()
         result = 31 * result + boxAccounts.hashCode()
         result = 31 * result + nextcloudAccounts.hashCode()
         result = 31 * result + telegramChannels.hashCode()

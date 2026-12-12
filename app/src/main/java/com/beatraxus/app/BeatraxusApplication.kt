@@ -61,7 +61,6 @@ class BeatraxusApplication : Application(), ImageLoaderFactory {
 
     val driveAccountRepository by lazy { com.beatraxus.app.repository.DriveAccountRepository(this) }
     val dropboxAccountRepository by lazy { com.beatraxus.app.repository.DropboxAccountRepository(this) }
-    val onedriveAccountRepository by lazy { com.beatraxus.app.repository.OneDriveAccountRepository(this) }
     val boxAccountRepository by lazy { com.beatraxus.app.repository.BoxAccountRepository(this) }
     val nextcloudAccountRepository by lazy { com.beatraxus.app.repository.NextcloudAccountRepository(this) }
     val smbConnectionRepository by lazy { com.beatraxus.app.repository.SmbConnectionRepository(this) }
@@ -80,7 +79,6 @@ class BeatraxusApplication : Application(), ImageLoaderFactory {
             this,
             driveAccountRepository,
             dropboxAccountRepository,
-            onedriveAccountRepository,
             boxAccountRepository,
             nextcloudAccountRepository,
             smbConnectionRepository,
@@ -138,7 +136,7 @@ class BeatraxusApplication : Application(), ImageLoaderFactory {
                 cacheCleanupDone.await(2, TimeUnit.SECONDS)
                 cloudCacheManager
                 database.openHelper.writableDatabase // opens the DB and runs any pending migration off the main thread
-                driveAccountRepository; dropboxAccountRepository; onedriveAccountRepository
+                driveAccountRepository; dropboxAccountRepository
                 boxAccountRepository; nextcloudAccountRepository; smbConnectionRepository; ftpConnectionRepository
             } catch (t: Throwable) {
                 Log.w("BeatraxusApplication", "Startup warm-up failed (the UI will build these itself)", t)

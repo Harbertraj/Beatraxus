@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  *
  *  - Google Drive: the `alt=media` endpoint with a bearer token.
  *  - Dropbox: a temporary link (the normal download endpoint is a POST, which players can't use).
- *  - OneDrive / Box: the pre-authorised address the `/content` endpoint redirects to. Players keep
+ *  - Box: the pre-authorised address the `/content` endpoint redirects to. Players keep
  *    request headers when they follow a redirect, which these hosts reject, so the redirect is
  *    resolved here and the final address is used without the token.
  *  - Nextcloud: the WebDAV file URL with basic auth.
@@ -56,7 +56,6 @@ class CloudVideoStreamResolver private constructor(context: Context) {
             when (parsed.source) {
                 VideoSource.GDRIVE -> resolveDrive(parsed)
                 VideoSource.DROPBOX -> resolveDropbox(parsed)
-                VideoSource.ONEDRIVE -> resolveOneDrive(parsed)
                 VideoSource.BOX -> resolveBox(parsed)
                 VideoSource.NEXTCLOUD -> resolveNextcloud(parsed)
                 else -> throw IOException("Unsupported cloud source ${parsed.source}")
@@ -87,16 +86,6 @@ class CloudVideoStreamResolver private constructor(context: Context) {
             ?: throw IOException("Dropbox sign-in expired. Reconnect the account in Settings.")
         val link = client.files().getTemporaryLink(p.fileId).link
         return Resolved(link, emptyMap()) to LINK_TTL_LONG_MS
-    }
-
-    private suspend fun resolveOneDrive(p: CloudVideoUri.Parsed): Pair<Resolved, Long> {
-        val token = cachedToken("ONEDRIVE|${p.account}") { app.onedriveAccountRepository.getAccessToken(p.account) }
-            ?: throw IOException("OneDrive sign-in expired. Reconnect the account in Settings.")
-        val auth = mapOf("Authorization" to "Bearer $token")
-        val url = "https://graph.microsoft.com/v1.0/me/drive/items/${Uri.encode(p.fileId)}/content"
-        val target = peekRedirect(url, auth)
-        return if (target != null) Resolved(target, emptyMap()) to LINK_TTL_LONG_MS
-        else Resolved(url, auth) to LINK_TTL_SHORT_MS
     }
 
     private suspend fun resolveBox(p: CloudVideoUri.Parsed): Pair<Resolved, Long> {

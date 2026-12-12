@@ -64,7 +64,7 @@ Beatraxus plays your local files, cloud drives, network shares and online source
 - **Backup and restore** of your app data.
 
 ### ☁️ Cloud, network and online
-- **Cloud drives:** Google Drive, Dropbox, OneDrive, Box and Nextcloud.
+- **Cloud drives:** Google Drive, Dropbox, Box and Nextcloud.
 - **Network shares:** SMB, FTP and SFTP.
 - **Telegram channels** as a music and video source.
 - **Internet radio** and **Live TV** (M3U playlists).

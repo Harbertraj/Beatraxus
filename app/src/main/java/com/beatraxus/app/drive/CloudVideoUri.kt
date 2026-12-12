@@ -4,7 +4,7 @@ import android.net.Uri
 import com.beatraxus.app.model.VideoSource
 
 /**
- * Playable address of a video that lives in a cloud drive (Google Drive, Dropbox, OneDrive, Box,
+ * Playable address of a video that lives in a cloud drive (Google Drive, Dropbox, Box,
  * Nextcloud):
  * `cloudvideo://stream?src=<VideoSource>&acct=<account>&file=<provider file id>&size=<bytes>`
  *

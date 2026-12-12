@@ -289,7 +289,6 @@ internal class MediaCodecAudioDecoder(
         val url = when (song.source) {
             SongSource.GDRIVE -> "https://www.googleapis.com/drive/v3/files/${song.driveFileId}?alt=media"
             SongSource.DROPBOX -> "https://content.dropboxapi.com/2/files/download"
-            SongSource.ONEDRIVE -> "https://graph.microsoft.com/v1.0/me/drive/items/${song.onedriveFileId}/content"
             SongSource.BOX -> "https://api.box.com/2.0/files/${song.boxFileId}/content"
             SongSource.NEXTCLOUD -> song.uri.toString()
             else -> if (song.uri.scheme?.startsWith("http") == true) song.uri.toString() else ""

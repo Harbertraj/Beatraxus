@@ -2080,7 +2080,6 @@ fun MainScreen(
                                                 LibraryView.CLOUD -> {
                                                     val accounts = uiState.driveAccounts.isNotEmpty() ||
                                                         uiState.dropboxAccounts.isNotEmpty() ||
-                                                        uiState.onedriveAccounts.isNotEmpty() ||
                                                         uiState.boxAccounts.isNotEmpty() ||
                                                         uiState.nextcloudAccounts.isNotEmpty()
                                                     val tgChannels = uiState.telegramChannels
@@ -4464,8 +4463,6 @@ items(artistSongs, key = { it.id }) { song ->
                                 CloudAccountUi(it.email, it.accountName, it.enabled, com.beatraxus.app.model.SongSource.GDRIVE)
                             } + uiState.dropboxAccounts.map {
                                 CloudAccountUi(it.email, it.accountName, it.enabled, com.beatraxus.app.model.SongSource.DROPBOX)
-                            } + uiState.onedriveAccounts.map {
-                                CloudAccountUi(it.email, it.accountName, it.enabled, com.beatraxus.app.model.SongSource.ONEDRIVE)
                             } + uiState.boxAccounts.map {
                                 CloudAccountUi(it.email, it.accountName, it.enabled, com.beatraxus.app.model.SongSource.BOX)
                             } + uiState.nextcloudAccounts.map {
@@ -4480,7 +4477,6 @@ items(artistSongs, key = { it.id }) { song ->
                                     when (account.source) {
                                         com.beatraxus.app.model.SongSource.GDRIVE -> viewModel.scanDriveAccount(account.email)
                                         com.beatraxus.app.model.SongSource.DROPBOX -> viewModel.scanDropboxAccount(account.email)
-                                        com.beatraxus.app.model.SongSource.ONEDRIVE -> viewModel.scanOneDriveAccount(account.email)
                                         com.beatraxus.app.model.SongSource.BOX -> viewModel.scanBoxAccount(account.email)
                                         com.beatraxus.app.model.SongSource.NEXTCLOUD -> {
                                             val nc = uiState.nextcloudAccounts.find { it.username == account.email }
@@ -6072,14 +6068,12 @@ fun HomeScreen(
                                 if (showCloudPopup) {
                                     val allCloudAccounts = remember(
                                         uiState.driveAccounts, uiState.dropboxAccounts,
-                                        uiState.onedriveAccounts, uiState.boxAccounts, uiState.nextcloudAccounts
+                                        uiState.boxAccounts, uiState.nextcloudAccounts
                                     ) {
                                         uiState.driveAccounts.map {
                                             CloudAccountUi(it.email, it.accountName, it.enabled, com.beatraxus.app.model.SongSource.GDRIVE)
                                         } + uiState.dropboxAccounts.map {
                                             CloudAccountUi(it.email, it.accountName, it.enabled, com.beatraxus.app.model.SongSource.DROPBOX)
-                                        } + uiState.onedriveAccounts.map {
-                                            CloudAccountUi(it.email, it.accountName, it.enabled, com.beatraxus.app.model.SongSource.ONEDRIVE)
                                         } + uiState.boxAccounts.map {
                                             CloudAccountUi(it.email, it.accountName, it.enabled, com.beatraxus.app.model.SongSource.BOX)
                                         } + uiState.nextcloudAccounts.map {
@@ -6098,7 +6092,6 @@ fun HomeScreen(
                                             when (account.source) {
                                                 com.beatraxus.app.model.SongSource.GDRIVE -> viewModel.scanDriveAccount(account.email)
                                                 com.beatraxus.app.model.SongSource.DROPBOX -> viewModel.scanDropboxAccount(account.email)
-                                                com.beatraxus.app.model.SongSource.ONEDRIVE -> viewModel.scanOneDriveAccount(account.email)
                                                 com.beatraxus.app.model.SongSource.BOX -> viewModel.scanBoxAccount(account.email)
                                                 com.beatraxus.app.model.SongSource.NEXTCLOUD -> {
                                                     val nc = uiState.nextcloudAccounts.find { it.username == account.email }

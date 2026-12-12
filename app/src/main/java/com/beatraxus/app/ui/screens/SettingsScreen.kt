@@ -655,7 +655,6 @@ fun SettingsScreen(
                                 onNavigateToGDriveSettings = { sectionStack.add("GDrive Settings") },
                                 onNavigateToTelegramCloud = { sectionStack.add("Telegram Channels") },
                                 onNavigateToDropboxSettings = { sectionStack.add("Dropbox Settings") },
-                                onNavigateToOneDriveSettings = { sectionStack.add("OneDrive Settings") },
                                 onNavigateToBoxSettings = { sectionStack.add("Box Settings") },
                                 onNavigateToNextcloudSettings = { sectionStack.add("Nextcloud Settings") }
                             )
@@ -667,7 +666,6 @@ fun SettingsScreen(
                             "GDrive Settings" -> MetadataSyncContent(uiState, playerViewModel, provider = com.beatraxus.app.model.CloudProvider.GDRIVE)
                             "Telegram Settings" -> MetadataSyncContent(uiState, playerViewModel, provider = com.beatraxus.app.model.CloudProvider.TELEGRAM)
                             "Dropbox Settings" -> MetadataSyncContent(uiState, playerViewModel, provider = com.beatraxus.app.model.CloudProvider.DROPBOX)
-                            "OneDrive Settings" -> MetadataSyncContent(uiState, playerViewModel, provider = com.beatraxus.app.model.CloudProvider.ONEDRIVE)
                             "Box Settings" -> MetadataSyncContent(uiState, playerViewModel, provider = com.beatraxus.app.model.CloudProvider.BOX)
                             "Nextcloud Settings" -> MetadataSyncContent(uiState, playerViewModel, provider = com.beatraxus.app.model.CloudProvider.NEXTCLOUD)
                             "Last.fm" -> LastFmContent(uiState, playerViewModel)
@@ -4719,18 +4717,15 @@ fun CloudContent(
     onNavigateToGDriveSettings: () -> Unit,
     onNavigateToTelegramCloud: () -> Unit,
     onNavigateToDropboxSettings: () -> Unit,
-    onNavigateToOneDriveSettings: () -> Unit,
     onNavigateToBoxSettings: () -> Unit,
     onNavigateToNextcloudSettings: () -> Unit
 ) {
     val driveAccounts = uiState.driveAccounts
     val dropboxAccounts = uiState.dropboxAccounts
-    val onedriveAccounts = uiState.onedriveAccounts
     val boxAccounts = uiState.boxAccounts
     val nextcloudAccounts = uiState.nextcloudAccounts
 
     var dropboxQuery by remember { mutableStateOf("") }
-    var onedriveQuery by remember { mutableStateOf("") }
     var boxQuery by remember { mutableStateOf("") }
     var showNextcloudDialog by remember { mutableStateOf(false) }
     var showSmbDialog by remember { mutableStateOf(false) }
@@ -4878,69 +4873,6 @@ fun CloudContent(
                 icon = Icons.Rounded.Settings,
                 accentColor = Color(0xFF0061FF),
                 onClick = onNavigateToDropboxSettings
-            )
-        }
-
-        // --- ONEDRIVE ---
-        SettingsSection(
-            title = "ONEDRIVE",
-            icon = Icons.Rounded.CloudCircle,
-            isActive = true,
-            subtitle = "Enrichment rules, network and data saver",
-            accentColor = Color(0xFF00A1F1)
-        ) {
-            val context = LocalContext.current
-            AddCloudAccountButton(
-                text = "Add OneDrive Account",
-                onClick = {
-                    val activity = context.findActivity()
-                    if (activity != null) viewModel.startOneDriveLogin(activity)
-                }
-            )
-
-            val error = uiState.onedriveErrorMessage
-            val status = uiState.enrichmentStatus
-
-            if (error != null) {
-                Text(
-                    text = error,
-                    color = if (error.contains("failed", ignoreCase = true)) Color.Red else Color(0xFF00A1F1),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                )
-            } else if (status != null && onedriveAccounts.any { it.email == uiState.selectedCloudEmail }) {
-                Text(
-                    text = status,
-                    color = Color(0xFF00A1F1),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                )
-            }
-
-            if (onedriveAccounts.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                onedriveAccounts.forEach { account ->
-                    CloudAccountRow(
-                        name = account.accountName,
-                        email = account.email,
-                        enabled = account.enabled,
-                        icon = Icons.Rounded.CloudCircle,
-                        iconColor = Color(0xFF00A1F1),
-                        onSync = { viewModel.scanOneDriveAccount(account.email) },
-                        onToggle = { enabled -> viewModel.toggleOneDriveAccountEnabled(account.email, enabled) },
-                        onRemove = { viewModel.removeOneDriveAccount(account.email) }
-                    )
-                }
-            }
-
-            HorizontalDivider(color = Color.White.copy(0.08f), modifier = Modifier.padding(vertical = 8.dp))
-
-            CloudSettingsButton(
-                title = "OneDrive Settings",
-                subtitle = "Network, data saver and sync options",
-                icon = Icons.Rounded.Settings,
-                accentColor = Color(0xFF00A1F1),
-                onClick = onNavigateToOneDriveSettings
             )
         }
 
@@ -5831,7 +5763,7 @@ fun FeatureCatalogCard() {
                 title = "☁️ Connectivity",
                 items = listOf(
                     "" to listOf(
-                        "**Cloud Sync**: Stream from GDrive, Dropbox, OneDrive, Box, and Nextcloud.",
+                        "**Cloud Sync**: Stream from GDrive, Dropbox, Box, and Nextcloud.",
                         "**NAS Support**: Direct high-speed streaming via SMB and FTP/SFTP.",
                         "**Telegram**: Access your music library directly from Telegram channels.",
                         "**AI Intelligence**: Automated mood and genre tagging via local TFLite models."
@@ -6903,7 +6835,6 @@ fun MetadataSyncContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel
         com.beatraxus.app.model.CloudProvider.GDRIVE -> "GDrive Network"
         com.beatraxus.app.model.CloudProvider.TELEGRAM -> "Telegram Network"
         com.beatraxus.app.model.CloudProvider.DROPBOX -> "Dropbox Network"
-        com.beatraxus.app.model.CloudProvider.ONEDRIVE -> "OneDrive Network"
         com.beatraxus.app.model.CloudProvider.BOX -> "Box Network"
         com.beatraxus.app.model.CloudProvider.NEXTCLOUD -> "Nextcloud Network"
     }
@@ -6912,7 +6843,6 @@ fun MetadataSyncContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel
         com.beatraxus.app.model.CloudProvider.GDRIVE -> "Selective GDrive format sync"
         com.beatraxus.app.model.CloudProvider.TELEGRAM -> "Selective Telegram format sync"
         com.beatraxus.app.model.CloudProvider.DROPBOX -> "Selective Dropbox format sync"
-        com.beatraxus.app.model.CloudProvider.ONEDRIVE -> "Selective OneDrive format sync"
         com.beatraxus.app.model.CloudProvider.BOX -> "Selective Box format sync"
         com.beatraxus.app.model.CloudProvider.NEXTCLOUD -> "Selective Nextcloud format sync"
     }

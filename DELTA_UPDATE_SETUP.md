@@ -22,7 +22,7 @@ Create these under **Settings → Secrets and variables → Actions → Reposito
 | `GOOGLE_SERVICES_JSON_BASE64` | Recommended | Base64 encoding of `app/google-services.json` |
 | `LASTFM_API_KEY`, `LASTFM_SECRET` | Optional | Last.fm integration |
 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | Optional | Telegram integration |
-| `PAXSENIX_API_KEY`, `DROPBOX_APP_KEY`, `ONEDRIVE_CLIENT_ID` | Optional | Corresponding integrations |
+| `PAXSENIX_API_KEY`, `DROPBOX_APP_KEY` | Optional | Corresponding integrations |
 | `BOX_CLIENT_ID`, `BOX_CLIENT_SECRET` | Optional | Box integration |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID` | Optional | Google integrations |
 | `TMDB_API_KEY`, `OPENSUBTITLES_API_KEY`, `JAMENDO_CLIENT_ID` | Optional | Corresponding integrations |

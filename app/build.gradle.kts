@@ -64,9 +64,6 @@ configure<ApplicationExtension> {
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
         manifestPlaceholders["DROPBOX_APP_KEY"] = dropboxAppKey
 
-        val onedriveClientId = localProperties.getProperty("ONEDRIVE_CLIENT_ID", "")
-        buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$onedriveClientId\"")
-
         val boxClientId = localProperties.getProperty("BOX_CLIENT_ID", "")
         val boxClientSecret = localProperties.getProperty("BOX_CLIENT_SECRET", "")
         buildConfigField("String", "BOX_CLIENT_ID", "\"$boxClientId\"")
@@ -299,6 +296,7 @@ dependencies {
     val retrofitVersion = "2.9.0"
     implementation("com.squareup.retrofit2:retrofit:$retrofitVersion")
     implementation("com.squareup.retrofit2:converter-gson:$retrofitVersion")
+    implementation("com.google.code.gson:gson:2.10.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Play Together: free peer-to-peer song transfer (WebRTC data channel)
     implementation("io.getstream:stream-webrtc-android:1.3.8")
@@ -361,10 +359,6 @@ dependencies {
     // Dropbox
     implementation("com.dropbox.core:dropbox-core-sdk:8.0.1")
     implementation("com.dropbox.core:dropbox-android-sdk:8.0.1")
-
-    // OneDrive / Microsoft Graph
-    implementation("com.microsoft.identity.client:msal:5.5.0")
-    implementation("com.microsoft.graph:microsoft-graph:5.80.0")
 
     // Box
     implementation("com.box:box-android-sdk:5.0.0")

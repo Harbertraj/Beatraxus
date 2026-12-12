@@ -27,7 +27,6 @@ class CloudCacheManager private constructor(
     private val context: Context,
     private val driveAccountRepository: DriveAccountRepository,
     private val dropboxAccountRepository: com.beatraxus.app.repository.DropboxAccountRepository,
-    private val onedriveAccountRepository: com.beatraxus.app.repository.OneDriveAccountRepository,
     private val boxAccountRepository: com.beatraxus.app.repository.BoxAccountRepository,
     private val nextcloudAccountRepository: com.beatraxus.app.repository.NextcloudAccountRepository,
     private val smbConnectionRepository: com.beatraxus.app.repository.SmbConnectionRepository,
@@ -43,7 +42,6 @@ class CloudCacheManager private constructor(
             context: Context,
             driveAccountRepository: DriveAccountRepository,
             dropboxAccountRepository: com.beatraxus.app.repository.DropboxAccountRepository,
-            onedriveAccountRepository: com.beatraxus.app.repository.OneDriveAccountRepository,
             boxAccountRepository: com.beatraxus.app.repository.BoxAccountRepository,
             nextcloudAccountRepository: com.beatraxus.app.repository.NextcloudAccountRepository,
             smbConnectionRepository: com.beatraxus.app.repository.SmbConnectionRepository,
@@ -56,7 +54,6 @@ class CloudCacheManager private constructor(
                     context,
                     driveAccountRepository,
                     dropboxAccountRepository,
-                    onedriveAccountRepository,
                     boxAccountRepository,
                     nextcloudAccountRepository,
                     smbConnectionRepository,
@@ -409,7 +406,6 @@ class CloudCacheManager private constructor(
         // any existing persistent files for these sources should be purged immediately.
         playbackLruCache.reconcileSource(SongSource.GDRIVE, emptySet())
         playbackLruCache.reconcileSource(SongSource.DROPBOX, emptySet())
-        playbackLruCache.reconcileSource(SongSource.ONEDRIVE, emptySet())
         playbackLruCache.reconcileSource(SongSource.BOX, emptySet())
         playbackLruCache.reconcileSource(SongSource.NEXTCLOUD, emptySet())
 
@@ -832,13 +828,6 @@ class CloudCacheManager private constructor(
                     headers["Dropbox-API-Arg"] = argJson
                 }
             }
-            SongSource.ONEDRIVE -> {
-                val email = song.onedriveAccountEmail ?: return headers
-                val token = onedriveAccountRepository.getAccessToken(email)
-                if (token != null) {
-                    headers["Authorization"] = "Bearer $token"
-                }
-            }
             SongSource.BOX -> {
                 val email = song.boxAccountEmail ?: return headers
                 val token = boxAccountRepository.getAccessToken(email)
@@ -879,7 +868,6 @@ class CloudCacheManager private constructor(
                 if (song.dropboxFileId == null) null
                 else "https://content.dropboxapi.com/2/files/download"
             }
-            SongSource.ONEDRIVE -> "https://graph.microsoft.com/v1.0/me/drive/items/${song.onedriveFileId}/content"
             SongSource.BOX -> "https://api.box.com/2.0/files/${song.boxFileId}/content"
             SongSource.NEXTCLOUD, SongSource.SMB, SongSource.FTP -> song.uri.toString()
             else -> song.uri.toString()

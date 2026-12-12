@@ -59,7 +59,6 @@ import kotlinx.coroutines.flow.*
 import com.beatraxus.app.drive.DrivePlaybackHelper
 import com.beatraxus.app.drive.DriveLibraryScanner
 import com.beatraxus.app.drive.DropboxLibraryScanner
-import com.beatraxus.app.drive.OneDriveLibraryScanner
 import com.beatraxus.app.drive.BoxLibraryScanner
 import com.beatraxus.app.drive.NextcloudLibraryScanner
 import com.beatraxus.app.model.SongSource
@@ -547,7 +546,6 @@ class AudioPlaybackService : Service() {
 
     private val driveAccountRepository by lazy { (application as com.beatraxus.app.BeatraxusApplication).driveAccountRepository }
     private val dropboxAccountRepository by lazy { (application as com.beatraxus.app.BeatraxusApplication).dropboxAccountRepository }
-    private val onedriveAccountRepository by lazy { (application as com.beatraxus.app.BeatraxusApplication).onedriveAccountRepository }
     private val boxAccountRepository by lazy { (application as com.beatraxus.app.BeatraxusApplication).boxAccountRepository }
     private val nextcloudAccountRepository by lazy { (application as com.beatraxus.app.BeatraxusApplication).nextcloudAccountRepository }
     private val smbConnectionRepository by lazy { (application as com.beatraxus.app.BeatraxusApplication).smbConnectionRepository }
@@ -1329,101 +1327,6 @@ class AudioPlaybackService : Service() {
         job.invokeOnCompletion { activeCloudScanJobs.remove(normalizedId) }
     }
 
-
-    fun runOneDriveScan(
-        account: com.beatraxus.app.repository.OneDriveAccount,
-        allowedFormats: Set<String>,
-        onProgress: (Float) -> Unit,
-        onDiscoveryComplete: (List<Song>) -> Unit,
-        onEnrichmentProgress: (Float, Int, Int) -> Unit,
-        onStatusUpdate: (String?) -> Unit,
-        onSongUpdated: (Song) -> Unit,
-        onComplete: (String) -> Unit,
-        onError: (String) -> Unit
-    ) {
-        val normalizedId = account.email.lowercase()
-        val job = serviceScope.launch(Dispatchers.Default) {
-            scanMutex.withLock {
-                acquireScanWakeLock()
-                try {
-                    // Rule: Stop if account is removed during enrichment
-                    val accountWatcher = launch {
-                        onedriveAccountRepository.accounts.collect { accounts ->
-                            if (accounts.none { it.email.lowercase() == normalizedId }) {
-                                this@launch.cancel("Account removed during scan")
-                            }
-                        }
-                    }
-
-                    val token = onedriveAccountRepository.getAccessToken(account.email)
-                    if (token == null) {
-                        onError("Failed to get OneDrive access token")
-                        return@withLock
-                    }
-
-                    val scanner = com.beatraxus.app.drive.OneDriveLibraryScanner(application)
-                    val graphClient = com.microsoft.graph.requests.GraphServiceClient.builder()
-                        .authenticationProvider { _ ->
-                            java.util.concurrent.CompletableFuture.completedFuture(token)
-                        }
-                        .buildClient()
-
-                    var discovered = mutableListOf<Song>()
-                    scanner.scanAccountFlow(graphClient, account.email, allowedFormats).collect { page ->
-                        discovered.addAll(page)
-                        withContext(Dispatchers.IO) {
-                            songDao.insertSongs(page.map { it.toEntity() })
-                        }
-                        onDiscoveryComplete(page)
-                    }
-
-                    if (discovered.isNotEmpty()) {
-                        val toEnrich = discovered.filter { !it.isEnriched }
-                        if (toEnrich.isNotEmpty()) {
-                            val extractor = com.beatraxus.app.repository.MetadataExtractor(application)
-                            var processed = 0
-                            val total = toEnrich.size
-
-                            onStatusUpdate("Enriching $total new songs...")
-                            try {
-                                extractor.extractCloudMetadataBatch(toEnrich, null) { updatedSong ->
-                                    processed++
-                                    val progress = processed.toFloat() / total.toFloat()
-                                    onProgress(progress)
-                                    onEnrichmentProgress(progress, processed, total)
-                                    updateEnrichingProgress(progress, processed, total)
-
-                                    songDao.insertSong(updatedSong.toEntity())
-                                    onSongUpdated(updatedSong)
-                                }
-                            } finally {
-                                onStatusUpdate(null)
-                                updateEnrichingProgress(1.0f, total, total)
-                            }
-                        }
-                    }
-
-                    onComplete("OneDrive sync complete. Found ${discovered.size} songs.")
-                } catch (e: Exception) {
-                    if (e is CancellationException) {
-                        val stillExists = onedriveAccountRepository.accounts.first().any { it.email.lowercase() == normalizedId }
-                        if (!stillExists) {
-                            withContext(Dispatchers.IO) {
-                                songDao.deleteSongsByOneDriveAccount(normalizedId)
-                            }
-                        }
-                        onError("OneDrive scan cancelled")
-                        return@launch
-                    }
-                    onError(e.message ?: "OneDrive scan failed")
-                } finally {
-                    releaseScanWakeLock()
-                }
-            }
-        }
-        activeCloudScanJobs[normalizedId] = job
-        job.invokeOnCompletion { activeCloudScanJobs.remove(normalizedId) }
-    }
 
 
     fun runBoxScan(

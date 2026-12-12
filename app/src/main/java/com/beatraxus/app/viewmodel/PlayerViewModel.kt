@@ -181,7 +181,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val highlightRepository = com.beatraxus.app.repository.HighlightRepository(db.highlightDao())
     private val loudnessRepository = com.beatraxus.app.repository.LoudnessRepository(db.loudnessDao())
     private val dropboxAccountRepository = app.dropboxAccountRepository
-    private val onedriveAccountRepository = app.onedriveAccountRepository
     private val boxAccountRepository = app.boxAccountRepository
     private val nextcloudAccountRepository = app.nextcloudAccountRepository
     private val smbConnectionRepository = app.smbConnectionRepository
@@ -451,7 +450,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // On-device videos (MediaStore scan).
     private val _videos = MutableStateFlow<List<com.beatraxus.app.model.Video>>(emptyList())
 
-    // Videos streamed from cloud sources: Telegram channels and cloud drives (Drive, Dropbox, OneDrive, Box, Nextcloud).
+    // Videos streamed from cloud sources: Telegram channels and cloud drives (Drive, Dropbox, Box, Nextcloud).
     private val telegramVideoRepository = com.beatraxus.app.repository.TelegramVideoRepository(application)
     private val cloudVideoRepository = com.beatraxus.app.repository.CloudVideoRepository(application)
     private val _cloudVideos = MutableStateFlow<List<com.beatraxus.app.model.Video>>(emptyList())
@@ -460,14 +459,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val cloudVideoAccounts: Flow<List<com.beatraxus.app.repository.CloudVideoAccount>> = combine(
         driveAccountRepository.accounts,
         dropboxAccountRepository.accounts,
-        onedriveAccountRepository.accounts,
         boxAccountRepository.accounts,
         nextcloudAccountRepository.accounts
-    ) { drive, dropbox, onedrive, box, nextcloud ->
+    ) { drive, dropbox, box, nextcloud ->
         buildList {
             drive.forEach { add(com.beatraxus.app.repository.CloudVideoAccount(VideoSource.GDRIVE, it.email, it.enabled)) }
             dropbox.forEach { add(com.beatraxus.app.repository.CloudVideoAccount(VideoSource.DROPBOX, it.email, it.enabled)) }
-            onedrive.forEach { add(com.beatraxus.app.repository.CloudVideoAccount(VideoSource.ONEDRIVE, it.email, it.enabled)) }
             box.forEach { add(com.beatraxus.app.repository.CloudVideoAccount(VideoSource.BOX, it.email, it.enabled)) }
             nextcloud.forEach { add(com.beatraxus.app.repository.CloudVideoAccount(VideoSource.NEXTCLOUD, it.username, it.enabled)) }
         }
@@ -605,7 +602,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         favorites,
         driveAccountRepository.accounts,
         dropboxAccountRepository.accounts,
-        onedriveAccountRepository.accounts,
         boxAccountRepository.accounts,
         nextcloudAccountRepository.accounts,
         telegramChannelRepository.channels
@@ -614,14 +610,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val favoriteIds = args[1] as Set<String>
         val driveAccounts = args[2] as List<com.beatraxus.app.repository.DriveAccount>
         val dropboxAccounts = args[3] as List<com.beatraxus.app.repository.DropboxAccount>
-        val onedriveAccounts = args[4] as List<com.beatraxus.app.repository.OneDriveAccount>
-        val boxAccounts = args[5] as List<com.beatraxus.app.repository.BoxAccount>
-        val nextcloudAccounts = args[6] as List<com.beatraxus.app.repository.NextcloudAccount>
-        val tgChannels = args[7] as List<com.beatraxus.app.model.TelegramChannel>
+        val boxAccounts = args[4] as List<com.beatraxus.app.repository.BoxAccount>
+        val nextcloudAccounts = args[5] as List<com.beatraxus.app.repository.NextcloudAccount>
+        val tgChannels = args[6] as List<com.beatraxus.app.model.TelegramChannel>
 
         val enabledDriveEmails = driveAccounts.filter { it.enabled }.map { it.email.lowercase() }.toSet()
         val enabledDropboxEmails = dropboxAccounts.filter { it.enabled }.map { it.email.lowercase() }.toSet()
-        val enabledOnedriveEmails = onedriveAccounts.filter { it.enabled }.map { it.email.lowercase() }.toSet()
         val enabledBoxEmails = boxAccounts.filter { it.enabled }.map { it.email.lowercase() }.toSet()
         val enabledNextcloudUsernames = nextcloudAccounts.filter { it.enabled }.map { it.username.lowercase() }.toSet()
         val enabledTgUrls = tgChannels.filter { it.enabled }.map { it.url }.toSet()
@@ -630,7 +624,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             when (song.source) {
                 SongSource.GDRIVE -> song.driveAccountEmail == null || song.driveAccountEmail.lowercase() in enabledDriveEmails
                 SongSource.DROPBOX -> song.dropboxAccountEmail == null || song.dropboxAccountEmail.lowercase() in enabledDropboxEmails
-                SongSource.ONEDRIVE -> song.onedriveAccountEmail == null || song.onedriveAccountEmail.lowercase() in enabledOnedriveEmails
                 SongSource.BOX -> song.boxAccountEmail == null || song.boxAccountEmail.lowercase() in enabledBoxEmails
                 SongSource.NEXTCLOUD -> song.nextcloudAccountEmail == null || song.nextcloudAccountEmail.lowercase() in enabledNextcloudUsernames
                 SongSource.TELEGRAM -> song.telegramChannelUrl == null || song.telegramChannelUrl in enabledTgUrls
@@ -865,7 +858,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     when (it.source) {
                         SongSource.GDRIVE -> it.driveAccountEmail?.lowercase() == target
                         SongSource.DROPBOX -> it.dropboxAccountEmail?.lowercase() == target
-                        SongSource.ONEDRIVE -> it.onedriveAccountEmail?.lowercase() == target
                         SongSource.BOX -> it.boxAccountEmail?.lowercase() == target
                         SongSource.NEXTCLOUD -> it.nextcloudAccountEmail?.lowercase() == target
                         else -> false
@@ -1215,11 +1207,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
-            onedriveAccountRepository.accounts.collect { accounts ->
-                _uiState.update { it.copy(onedriveAccounts = accounts) }
-            }
-        }
-        viewModelScope.launch {
             boxAccountRepository.accounts.collect { accounts ->
                 _uiState.update { it.copy(boxAccounts = accounts) }
             }
@@ -1250,11 +1237,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
-            com.beatraxus.app.drive.OneDrivePlaybackHelper.errorState.collect { error ->
-                _uiState.update { it.copy(onedriveErrorMessage = error) }
-            }
-        }
-        viewModelScope.launch {
             com.beatraxus.app.drive.BoxPlaybackHelper.errorState.collect { error ->
                 _uiState.update { it.copy(boxErrorMessage = error) }
             }
@@ -1275,19 +1257,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             combine(
                 driveAccountRepository.accounts,
                 dropboxAccountRepository.accounts,
-                onedriveAccountRepository.accounts,
                 boxAccountRepository.accounts,
                 nextcloudAccountRepository.accounts,
                 telegramChannelRepository.channels
-            ) { args ->
-                val drive = args[0] as List<com.beatraxus.app.repository.DriveAccount>
-                val dropbox = args[1] as List<com.beatraxus.app.repository.DropboxAccount>
-                val onedrive = args[2] as List<com.beatraxus.app.repository.OneDriveAccount>
-                val box = args[3] as List<com.beatraxus.app.repository.BoxAccount>
-                val nextcloud = args[4] as List<com.beatraxus.app.repository.NextcloudAccount>
-                val tg = args[5] as List<com.beatraxus.app.model.TelegramChannel>
-
-                drive.isNotEmpty() || dropbox.isNotEmpty() || onedrive.isNotEmpty() ||
+            ) { drive, dropbox, box, nextcloud, tg ->
+                drive.isNotEmpty() || dropbox.isNotEmpty() ||
                         box.isNotEmpty() || nextcloud.isNotEmpty() || tg.isNotEmpty()
             }
                 .distinctUntilChanged()
@@ -1310,7 +1284,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     s.isCloud() && when {
                         email != null -> s.driveAccountEmail == email ||
                                 s.dropboxAccountEmail == email ||
-                                s.onedriveAccountEmail == email ||
                                 s.boxAccountEmail == email ||
                                 s.nextcloudAccountEmail == email
                         telegramUrl != null -> s.telegramChannelUrl == telegramUrl
@@ -1635,8 +1608,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             driveAccountEmail = entity.driveAccountEmail,
                             dropboxFileId = entity.dropboxFileId,
                             dropboxAccountEmail = entity.dropboxAccountEmail,
-                            onedriveFileId = entity.onedriveFileId,
-                            onedriveAccountEmail = entity.onedriveAccountEmail,
                             boxFileId = entity.boxFileId,
                             boxAccountEmail = entity.boxAccountEmail,
                             nextcloudFileId = entity.nextcloudFileId,
@@ -1963,7 +1934,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Lists the videos of the connected cloud drives (Google Drive, Dropbox, OneDrive, Box, Nextcloud) and
+     * Lists the videos of the connected cloud drives (Google Drive, Dropbox, Box, Nextcloud) and
      * merges them into the cloud library. Silent on failure (the cached list stays), throttled unless [force].
      * Thumbnails and runtimes are filled in afterwards.
      */
@@ -2190,14 +2161,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun removeDropboxAccount(email: String) {
         viewModelScope.launch {
             cloudAccountManager.removeDropboxAccount(email) { removedIds ->
-                _songs.update { it.filterNot { s -> s.id in removedIds } }
-            }
-        }
-    }
-
-    fun removeOneDriveAccount(email: String) {
-        viewModelScope.launch {
-            cloudAccountManager.removeOneDriveAccount(email) { removedIds ->
                 _songs.update { it.filterNot { s -> s.id in removedIds } }
             }
         }
@@ -2435,95 +2398,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    private var onedriveAuthClient: com.microsoft.identity.client.ISingleAccountPublicClientApplication? = null
-
-    fun startOneDriveLogin(activity: android.app.Activity) {
-        viewModelScope.launch {
-            try {
-                if (onedriveAuthClient == null) {
-                    onedriveAuthClient = com.microsoft.identity.client.PublicClientApplication.createSingleAccountPublicClientApplication(
-                        activity,
-                        com.beatraxus.app.R.raw.msal_config
-                    )
-                }
-
-                onedriveAuthClient?.signIn(activity, null, arrayOf("Files.Read", "User.Read"), object : com.microsoft.identity.client.AuthenticationCallback {
-                    override fun onSuccess(authenticationResult: com.microsoft.identity.client.IAuthenticationResult) {
-                        viewModelScope.launch {
-                            val account = authenticationResult.account
-                            val onedriveAccount = com.beatraxus.app.repository.OneDriveAccount(
-                                email = account.username,
-                                accountName = account.username,
-                                photoUrl = null,
-                                tenantId = account.tenantId,
-                                enabled = true
-                            )
-                            onedriveAccountRepository.addAccount(onedriveAccount)
-                            scanOneDriveAccount(onedriveAccount.email)
-                        }
-                    }
-
-                    override fun onError(exception: com.microsoft.identity.client.exception.MsalException) {
-                        _uiState.update { it.copy(errorMessage = "OneDrive login failed: ${exception.message}") }
-                    }
-
-                    override fun onCancel() {
-                        Log.d(TAG, "OneDrive login cancelled")
-                    }
-                })
-            } catch (e: Exception) {
-                Log.e(TAG, "OneDrive init failed", e)
-                _uiState.update { it.copy(errorMessage = "OneDrive init failed: ${e.message}") }
-            }
-        }
-    }
-
-    fun scanOneDriveAccount(email: String) {
-        val svc = service ?: return
-        val account = _uiState.value.onedriveAccounts.find { it.email == email } ?: return
-
-        incrementEnrichment()
-        _uiState.update { it.copy(scanProgress = 0f, onedriveErrorMessage = "OneDrive scan queued...") }
-
-        svc.runOneDriveScan(
-            account = account,
-            allowedFormats = _uiState.value.gdriveAllowedFormats,
-            onProgress = { progress -> _uiState.update { it.copy(scanProgress = progress) } },
-            onDiscoveryComplete = { discovered ->
-                _songs.update { current ->
-                    val discoveredIds = discovered.map { it.id }.toSet()
-                    (current.filter { it.id !in discoveredIds } + discovered).sortedBy { it.title }
-                }
-            },
-            onEnrichmentProgress = { progress, current, total ->
-                // service handles notification, we handle UI status if needed
-            },
-            onStatusUpdate = { status ->
-                _uiState.update { it.copy(enrichmentStatus = status) }
-            },
-            onSongUpdated = { updated ->
-                // AI Analysis for cloud song after enrichment
-                viewModelScope.launch(Dispatchers.Default) {
-                    aiAnalysisChannel.send(updated)
-                    if (updated.year == 0) yearEnrichmentChannel.send(updated)
-                }
-
-                _songs.update { current ->
-                    current.map { if (it.id == updated.id) updated else it }
-                }
-            },
-            onComplete = { msg ->
-                _uiState.update { it.copy(onedriveErrorMessage = msg, scanProgress = 1f, enrichmentStatus = null, isSyncFinishedRecently = true) }
-                decrementEnrichment()
-                startSyncDismissTimer()
-            },
-            onError = { err ->
-                _uiState.update { it.copy(onedriveErrorMessage = "OneDrive scan failed: $err", enrichmentStatus = null, isSyncFinishedRecently = true) }
-                decrementEnrichment()
-                startSyncDismissTimer()
-            }
-        )
-    }
 
     fun startBoxLogin(activity: android.app.Activity) {
         val clientId = com.beatraxus.app.BuildConfig.BOX_CLIENT_ID
@@ -2676,12 +2550,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleDropboxAccountEnabled(email: String, enabled: Boolean) {
         viewModelScope.launch {
             dropboxAccountRepository.updateAccountEnabled(email, enabled)
-        }
-    }
-
-    fun toggleOneDriveAccountEnabled(email: String, enabled: Boolean) {
-        viewModelScope.launch {
-            onedriveAccountRepository.updateAccountEnabled(email, enabled)
         }
     }
 
@@ -3289,7 +3157,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     accountEmail = when (song.source) {
                         SongSource.GDRIVE -> song.driveAccountEmail
                         SongSource.DROPBOX -> song.dropboxAccountEmail
-                        SongSource.ONEDRIVE -> song.onedriveAccountEmail
                         SongSource.BOX -> song.boxAccountEmail
                         SongSource.NEXTCLOUD -> song.nextcloudAccountEmail
                         else -> null
@@ -3487,7 +3354,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             when {
                 state.driveAccounts.any { it.email == email } -> scanDriveAccount(email)
                 state.dropboxAccounts.any { it.email == email } -> scanDropboxAccount(email)
-                state.onedriveAccounts.any { it.email == email } -> scanOneDriveAccount(email)
                 state.boxAccounts.any { it.email == email } -> scanBoxAccount(email)
                 else -> {
                     val nc = state.nextcloudAccounts.find { it.username == email }
@@ -5981,7 +5847,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     when (it.source) {
                         SongSource.GDRIVE -> it.driveAccountEmail?.lowercase() == target
                         SongSource.DROPBOX -> it.dropboxAccountEmail?.lowercase() == target
-                        SongSource.ONEDRIVE -> it.onedriveAccountEmail?.lowercase() == target
                         SongSource.BOX -> it.boxAccountEmail?.lowercase() == target
                         SongSource.NEXTCLOUD -> it.nextcloudAccountEmail?.lowercase() == target
                         else -> false

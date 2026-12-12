@@ -43,9 +43,6 @@ interface SongDao {
     @Query("DELETE FROM songs WHERE LOWER(dropboxAccountEmail) = LOWER(:email)")
     suspend fun deleteSongsByDropboxAccount(email: String)
 
-    @Query("DELETE FROM songs WHERE LOWER(onedriveAccountEmail) = LOWER(:email)")
-    suspend fun deleteSongsByOneDriveAccount(email: String)
-
     @Query("DELETE FROM songs WHERE LOWER(boxAccountEmail) = LOWER(:email)")
     suspend fun deleteSongsByBoxAccount(email: String)
 
@@ -60,9 +57,6 @@ interface SongDao {
 
     @Query("SELECT * FROM songs WHERE LOWER(dropboxAccountEmail) = LOWER(:email)")
     suspend fun getSongsByDropboxAccount(email: String): List<SongEntity>
-
-    @Query("SELECT * FROM songs WHERE LOWER(onedriveAccountEmail) = LOWER(:email)")
-    suspend fun getSongsByOneDriveAccount(email: String): List<SongEntity>
 
     @Query("SELECT * FROM songs WHERE LOWER(boxAccountEmail) = LOWER(:email)")
     suspend fun getSongsByBoxAccount(email: String): List<SongEntity>

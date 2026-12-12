@@ -10,7 +10,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.InterruptedIOException
 
 /**
- * Lets ExoPlayer play `cloudvideo://` addresses (Google Drive, Dropbox, OneDrive, Box, Nextcloud).
+ * Lets ExoPlayer play `cloudvideo://` addresses (Google Drive, Dropbox, Box, Nextcloud).
  *
  * Wraps the player's normal [DataSource.Factory]: each time a data source is opened the address is
  * resolved to the real https URL + fresh auth headers (see [CloudVideoStreamResolver]) and handed to

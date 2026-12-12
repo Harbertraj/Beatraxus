@@ -73,7 +73,6 @@ enum class CloudVideoProvider(
 ) {
     TELEGRAM("Telegram", Icons.AutoMirrored.Rounded.Send, Color(0xFF2AABEE), listOf("Cloud", "Telegram Channels"), VideoSource.TELEGRAM),
     GDRIVE("Google Drive", Icons.Rounded.Cloud, Color(0xFF34A853), listOf("Cloud"), VideoSource.GDRIVE),
-    ONEDRIVE("OneDrive", Icons.Rounded.CloudCircle, Color(0xFF00A1F1), listOf("Cloud"), VideoSource.ONEDRIVE),
     DROPBOX("Dropbox", Icons.Rounded.CloudQueue, Color(0xFF0061FF), listOf("Cloud"), VideoSource.DROPBOX),
     BOX("Box", Icons.Rounded.Cloud, Color(0xFF0075C9), listOf("Cloud"), VideoSource.BOX),
     NEXTCLOUD("Nextcloud", Icons.Rounded.Dns, Color(0xFF0082C9), listOf("Cloud"), VideoSource.NEXTCLOUD)
@@ -82,7 +81,6 @@ enum class CloudVideoProvider(
 private fun connectedCount(state: PlayerUiState, p: CloudVideoProvider): Int = when (p) {
     CloudVideoProvider.TELEGRAM -> state.telegramChannels.size
     CloudVideoProvider.GDRIVE -> state.driveAccounts.size
-    CloudVideoProvider.ONEDRIVE -> state.onedriveAccounts.size
     CloudVideoProvider.DROPBOX -> state.dropboxAccounts.size
     CloudVideoProvider.BOX -> state.boxAccounts.size
     CloudVideoProvider.NEXTCLOUD -> state.nextcloudAccounts.size

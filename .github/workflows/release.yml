@@ -119,7 +119,6 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           PAXSENIX_API_KEY: ${{ secrets.PAXSENIX_API_KEY }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
-          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
           BOX_CLIENT_ID: ${{ secrets.BOX_CLIENT_ID }}
           BOX_CLIENT_SECRET: ${{ secrets.BOX_CLIENT_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -151,7 +150,6 @@ jobs:
             printf 'TELEGRAM_API_HASH=%s\n' "$TELEGRAM_API_HASH"
             printf 'PAXSENIX_API_KEY=%s\n' "$PAXSENIX_API_KEY"
             printf 'DROPBOX_APP_KEY=%s\n' "$DROPBOX_APP_KEY"
-            printf 'ONEDRIVE_CLIENT_ID=%s\n' "$ONEDRIVE_CLIENT_ID"
             printf 'BOX_CLIENT_ID=%s\n' "$BOX_CLIENT_ID"
             printf 'BOX_CLIENT_SECRET=%s\n' "$BOX_CLIENT_SECRET"
             printf 'GOOGLE_CLIENT_ID=%s\n' "$GOOGLE_CLIENT_ID"

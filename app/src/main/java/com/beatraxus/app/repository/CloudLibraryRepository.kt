@@ -21,7 +21,6 @@ class CloudLibraryRepository(
             song.isCloud() && (email == null || 
                 song.driveAccountEmail == email || 
                 song.dropboxAccountEmail == email || 
-                song.onedriveAccountEmail == email || 
                 song.boxAccountEmail == email || 
                 song.nextcloudAccountEmail == email)
         }

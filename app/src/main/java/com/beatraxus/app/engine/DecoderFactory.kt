@@ -229,7 +229,6 @@ internal class DecoderFactory(
         return when (song.source) {
             SongSource.GDRIVE -> "https://www.googleapis.com/drive/v3/files/${song.driveFileId}?alt=media"
             SongSource.DROPBOX -> song.uri.toString()
-            SongSource.ONEDRIVE -> "https://graph.microsoft.com/v1.0/me/drive/items/${song.onedriveFileId}/content"
             SongSource.BOX -> "https://api.box.com/2.0/files/${song.boxFileId}/content"
             SongSource.NEXTCLOUD -> song.uri.toString()
             SongSource.TELEGRAM -> ""

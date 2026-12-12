@@ -57,7 +57,7 @@ object CloudVideoMetadataBus {
 }
 
 /**
- * Lists the videos stored in the connected cloud drives (Google Drive, Dropbox, OneDrive, Box,
+ * Lists the videos stored in the connected cloud drives (Google Drive, Dropbox, Box,
  * Nextcloud) and keeps a small JSON cache of them so the library can show them instantly.
  *
  * Nothing is downloaded: each video gets a `cloudvideo://` address that
@@ -115,7 +115,6 @@ class CloudVideoRepository(private val context: Context) {
     suspend fun connectedAccounts(): List<CloudVideoAccount> = buildList {
         app.driveAccountRepository.accounts.first().forEach { add(CloudVideoAccount(VideoSource.GDRIVE, it.email, it.enabled)) }
         app.dropboxAccountRepository.accounts.first().forEach { add(CloudVideoAccount(VideoSource.DROPBOX, it.email, it.enabled)) }
-        app.onedriveAccountRepository.accounts.first().forEach { add(CloudVideoAccount(VideoSource.ONEDRIVE, it.email, it.enabled)) }
         app.boxAccountRepository.accounts.first().forEach { add(CloudVideoAccount(VideoSource.BOX, it.email, it.enabled)) }
         app.nextcloudAccountRepository.accounts.first().forEach { add(CloudVideoAccount(VideoSource.NEXTCLOUD, it.username, it.enabled)) }
     }
@@ -132,7 +131,6 @@ class CloudVideoRepository(private val context: Context) {
                 val found = when (account.source) {
                     VideoSource.GDRIVE -> scanDrive(account.key)
                     VideoSource.DROPBOX -> scanDropbox(account.key)
-                    VideoSource.ONEDRIVE -> scanOneDrive(account.key)
                     VideoSource.BOX -> scanBox(account.key)
                     VideoSource.NEXTCLOUD -> scanNextcloud(account.key)
                     else -> null
@@ -227,50 +225,6 @@ class CloudVideoRepository(private val context: Context) {
             result = client.files().listFolderContinue(result.cursor)
         }
         return out
-    }
-
-    // OneDrive -------------------------------------------------------------------------------
-
-    private suspend fun scanOneDrive(email: String): List<Video>? {
-        val token = app.onedriveAccountRepository.getAccessToken(email) ?: return null
-        val auth = mapOf("Authorization" to "Bearer $token")
-        val byId = LinkedHashMap<String, Video>()
-        var anySearchWorked = false
-
-        // OneDrive can't filter by type, so look for each common video extension and keep real video files.
-        for (ext in ONEDRIVE_SEARCH_EXTENSIONS) {
-            var url: String? = "https://graph.microsoft.com/v1.0/me/drive/root/search(q='$ext')" +
-                "?\$select=id,name,size,lastModifiedDateTime,file,video&\$top=200"
-            while (url != null) {
-                val json = getJson(url, auth) ?: break
-                anySearchWorked = true
-                val items = json.optJSONArray("value") ?: JSONArray()
-                for (i in 0 until items.length()) {
-                    val item = items.getJSONObject(i)
-                    if (!item.has("file")) continue // folder
-                    val name = item.optString("name")
-                    val id = item.optString("id")
-                    val facet = item.optJSONObject("video")
-                    if (id.isEmpty() || (facet == null && !isVideoName(name))) continue
-                    val video = newVideo(
-                        source = VideoSource.ONEDRIVE,
-                        account = email,
-                        fileId = id,
-                        name = name,
-                        size = item.optLong("size"),
-                        modifiedSec = isoToEpochSec(item.optString("lastModifiedDateTime")),
-                        mime = item.optJSONObject("file")?.optString("mimeType").orEmpty(),
-                        folderSuffix = "",
-                        durationMs = facet?.optLong("duration") ?: 0L,
-                        width = facet?.optInt("width") ?: 0,
-                        height = facet?.optInt("height") ?: 0
-                    )
-                    byId[video.id] = video
-                }
-                url = json.optString("@odata.nextLink").takeIf { it.isNotEmpty() }
-            }
-        }
-        return if (anySearchWorked) byId.values.toList() else null
     }
 
     // Box ------------------------------------------------------------------------------------
@@ -586,11 +540,6 @@ class CloudVideoRepository(private val context: Context) {
                 val token = app.driveAccountRepository.getAccessToken(parsed.account) ?: return null
                 return fetchBytes(link.replace("=s220", "=s480"), mapOf("Authorization" to "Bearer $token"))
             }
-            VideoSource.ONEDRIVE -> {
-                val token = app.onedriveAccountRepository.getAccessToken(parsed.account) ?: return null
-                val url = "https://graph.microsoft.com/v1.0/me/drive/items/${Uri.encode(parsed.fileId)}/thumbnails/0/medium/content"
-                return fetchBytes(url, mapOf("Authorization" to "Bearer $token"))
-            }
             VideoSource.BOX -> {
                 val token = app.boxAccountRepository.getAccessToken(parsed.account) ?: return null
                 val url = "https://api.box.com/2.0/files/${Uri.encode(parsed.fileId)}/thumbnail.jpg" +
@@ -701,7 +650,6 @@ class CloudVideoRepository(private val context: Context) {
     private fun schemeOf(source: VideoSource): String = when (source) {
         VideoSource.GDRIVE -> "gdrive"
         VideoSource.DROPBOX -> "dropbox"
-        VideoSource.ONEDRIVE -> "onedrive"
         VideoSource.BOX -> "box"
         VideoSource.NEXTCLOUD -> "nextcloud"
         else -> source.name.lowercase()
@@ -729,10 +677,9 @@ class CloudVideoRepository(private val context: Context) {
         private const val MAX_THUMBNAIL_BYTES = 4L * 1024 * 1024
 
         val CLOUD_SOURCES = setOf(
-            VideoSource.GDRIVE, VideoSource.DROPBOX, VideoSource.ONEDRIVE, VideoSource.BOX, VideoSource.NEXTCLOUD
+            VideoSource.GDRIVE, VideoSource.DROPBOX, VideoSource.BOX, VideoSource.NEXTCLOUD
         )
 
-        private val ONEDRIVE_SEARCH_EXTENSIONS = listOf("mp4", "mkv", "mov", "avi", "webm", "m4v")
         private val VIDEO_EXTENSIONS = setOf(
             "mp4", "mkv", "webm", "mov", "avi", "m4v", "3gp", "ts", "m2ts", "wmv", "flv", "mpg", "mpeg"
         )
@@ -745,7 +692,6 @@ class CloudVideoRepository(private val context: Context) {
             val prefix = when (source) {
                 VideoSource.GDRIVE -> "gd"
                 VideoSource.DROPBOX -> "db"
-                VideoSource.ONEDRIVE -> "od"
                 VideoSource.BOX -> "bx"
                 VideoSource.NEXTCLOUD -> "nc"
                 else -> source.name.lowercase()

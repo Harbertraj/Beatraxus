@@ -170,7 +170,7 @@ fun LazyListScope.videoHomeItems(
     // Only offer the full connect panel while nothing is connected; afterwards the library's source chips take over.
     if (libMode != com.beatraxus.app.model.LibraryMode.LOCAL) {
         val anyConnected = uiState.telegramChannels.isNotEmpty() || uiState.driveAccounts.isNotEmpty() ||
-            uiState.onedriveAccounts.isNotEmpty() || uiState.dropboxAccounts.isNotEmpty() ||
+            uiState.dropboxAccounts.isNotEmpty() ||
             uiState.boxAccounts.isNotEmpty() || uiState.nextcloudAccounts.isNotEmpty()
         if (!anyConnected) {
             item(key = "VIDEO_CLOUD_CONNECT") {
