@@ -235,7 +235,7 @@ androidComponents {
             val abi = output.filters.find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier ?: "universal"
             
             (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.let { impl ->
-                impl.outputFileName.set("${appName}-v${versionName}-${abi}-${variantName}.apk")
+                impl.outputFileName.set("${appName}-${versionName}-${abi}-${variantName}.apk")
             }
         }
     }

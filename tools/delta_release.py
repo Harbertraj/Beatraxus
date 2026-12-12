@@ -113,9 +113,20 @@ def prepare(args):
         notes = notes or f"Beatraxus {version_name} (versionCode {version_code})."
 
     entries, checksums = [], []
+    # Universal APK (all ABIs in one file). Published as a plain asset next to the per-ABI APKs;
+    # it gets no delta patches and is not listed in the update manifest ABI entries.
+    universal_found = sorted(apk_dir.glob("*universal*release*.apk"))
+    if len(universal_found) != 1:
+        raise RuntimeError(f"Expected exactly one universal release APK; found {[p.name for p in universal_found]}")
+    universal_meta = apk_info(universal_found[0], args.aapt, args.apksigner)
+    if universal_meta["packageName"] != PACKAGE or (universal_meta["versionCode"], universal_meta["versionName"]) != (version_code, version_name):
+        raise RuntimeError("Universal APK package/version metadata differs from the ABI APKs")
+    universal_name = f"Beatraxus-{version_name}-universal-release.apk"
+    (out / universal_name).write_bytes(universal_found[0].read_bytes())
+    checksums.append(f"{universal_meta['sha256']}  {universal_name}")
     for abi, target in targets.items():
         meta = target_meta[abi]
-        full_name = f"Beatraxus-{version_name}-{abi}.apk"
+        full_name = f"Beatraxus-{version_name}-{abi}-release.apk"
         full = out / full_name
         full.write_bytes(target.read_bytes())
         checksums.append(f"{meta['sha256']}  {full_name}")
@@ -175,14 +186,14 @@ def prepare(args):
         "versionName": version_name, "tag": args.tag,
         "minimumSupportedVersion": oldest_source["sourceVersion"] if oldest_source else version_name,
         "minimumSupportedVersionCode": oldest_source["sourceVersionCode"] if oldest_source else version_code,
-        "supportedAbis": list(ABIS), "releaseNotes": notes, "assets": entries,
+        "supportedAbis": list(ABIS), "universalApkFile": universal_name, "releaseNotes": notes, "assets": entries,
         "generatedBy": "Beatraxus GitHub Actions"}
     manifest_path = out / "update-manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     checksums.append(f"{digest(manifest_path)}  update-manifest.json")
     (out / "SHA256SUMS.txt").write_text("\n".join(checksums) + "\n", encoding="utf-8")
     write_release_body(out / ".release-notes.md", args, version_name, notes, entries)
-    print(f"Validated both ABI APKs. {sum(len(e['patches']) for e in entries)} delta patch(es) passed reconstruction.")
+    print(f"Validated both ABI APKs and the universal APK. {sum(len(e['patches']) for e in entries)} delta patch(es) passed reconstruction.")
 
 def main():
     parser = argparse.ArgumentParser()

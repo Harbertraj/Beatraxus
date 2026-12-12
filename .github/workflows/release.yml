@@ -145,6 +145,13 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleRelease --no-daemon --stacktrace --build-cache --max-workers=4
+      - name: Verify APK set (arm64-v8a, armeabi-v7a, universal)
+        run: |
+          ls -l app/build/outputs/apk/release/*.apk
+          for abi in arm64-v8a armeabi-v7a universal; do
+            f=$(ls app/build/outputs/apk/release/Beatraxus-*-"$abi"-release.apk 2>/dev/null | wc -l)
+            [ "$f" = 1 ] || { echo "::error::Expected exactly one $abi release APK, found $f"; exit 1; }
+          done
       - name: Checkout APK patch engine
         uses: actions/checkout@v4
         with:

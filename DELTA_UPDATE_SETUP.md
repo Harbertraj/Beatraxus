@@ -64,8 +64,9 @@ This repository automation does not itself add an in-app patch downloader/instal
 ## Release assets and manifest
 
 Each release contains:
-- `Beatraxus-<versionName>-arm64-v8a.apk`
-- `Beatraxus-<versionName>-armeabi-v7a.apk`
+- `Beatraxus-<versionName>-arm64-v8a-release.apk`
+- `Beatraxus-<versionName>-armeabi-v7a-release.apk`
+- `Beatraxus-<versionName>-universal-release.apk`
 - zero or more `<source>-to-<target>-<abi>.patch` files
 - `update-manifest.json`
 - `SHA256SUMS.txt`
