@@ -52,7 +52,7 @@ object UpdateChecker {
     private const val KEY_DISMISSED = "dismissed_version"
     private const val KEY_OPENS_SINCE_DISMISS = "opens_since_dismiss"
     /** After "Later", the card for the same release returns on this app open. */
-    private const val REMIND_AFTER_OPENS = 10
+    private const val REMIND_AFTER_OPENS = 5
 
     suspend fun check(context: Context): AppUpdate? = withContext(Dispatchers.IO) {
         try {
