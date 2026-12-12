@@ -264,7 +264,7 @@ fun SubtitleSettingsSection(
                         disabledContentColor = Color.Black
                     )
                 ) {
-                    Text("Sign In", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Sign In", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

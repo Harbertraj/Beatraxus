@@ -117,7 +117,7 @@ fun OpenSubtitlesAuthDialog(
                     disabledContentColor = Color.Black
                 )
             ) {
-                Text("Sign In", fontWeight = FontWeight.Bold)
+                Text("Sign In", color = Color.Black, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
