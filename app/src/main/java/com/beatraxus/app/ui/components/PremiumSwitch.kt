@@ -45,7 +45,7 @@ import kotlinx.coroutines.delay
 
 
 /** The toggle look chosen in Settings > Settings Interface. Provided once at the app root. */
-val LocalToggleStyle = compositionLocalOf { ToggleStyle.ONYX }
+val LocalToggleStyle = compositionLocalOf { ToggleStyle.ROCKER }
 
 private val ToggleW = 64.dp
 private val ToggleH = 36.dp

@@ -59,11 +59,11 @@ class AppearancePreferences(context: Context) {
                 SeekbarStyle.valueOf(preferences[SEEKBAR_STYLE] ?: SeekbarStyle.BEATRAXUS_MATRIX.name)
             }.getOrDefault(SeekbarStyle.BEATRAXUS_MATRIX),
             toggleStyle = runCatching {
-                ToggleStyle.valueOf(preferences[TOGGLE_STYLE] ?: ToggleStyle.ONYX.name)
-            }.getOrDefault(ToggleStyle.ONYX),
+                ToggleStyle.valueOf(preferences[TOGGLE_STYLE] ?: ToggleStyle.ROCKER.name)
+            }.getOrDefault(ToggleStyle.ROCKER),
             sliderStyle = runCatching {
-                SliderStyle.valueOf(preferences[SLIDER_STYLE] ?: SliderStyle.CLASSIC.name)
-            }.getOrDefault(SliderStyle.CLASSIC),
+                SliderStyle.valueOf(preferences[SLIDER_STYLE] ?: SliderStyle.RULER.name)
+            }.getOrDefault(SliderStyle.RULER),
 
             // Home Screen Sections
             showGreetingHeader = preferences[SHOW_GREETING_HEADER] ?: true,

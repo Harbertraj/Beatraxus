@@ -59,7 +59,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The slider look chosen in Settings > Settings Interface. Provided once at the app root. */
-val LocalSliderStyle = compositionLocalOf { SliderStyle.CLASSIC }
+val LocalSliderStyle = compositionLocalOf { SliderStyle.RULER }
 
 /** Space kept at both ends of the track so the thumb never leaves the control. */
 private val SliderPad = 12.dp

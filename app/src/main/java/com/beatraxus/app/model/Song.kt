@@ -245,10 +245,10 @@ data class AppearanceConfig(
     val seekbarStyle: SeekbarStyle = SeekbarStyle.BEATRAXUS_MATRIX,
 
     /** Look of every on/off toggle in the app (chosen in Settings Interface). */
-    val toggleStyle: ToggleStyle = ToggleStyle.ONYX,
+    val toggleStyle: ToggleStyle = ToggleStyle.ROCKER,
 
     /** Look of every slider on the settings screens (chosen in Settings Interface). */
-    val sliderStyle: SliderStyle = SliderStyle.CLASSIC,
+    val sliderStyle: SliderStyle = SliderStyle.RULER,
 
     // Main Screen Background
     val mainBackgroundMode: NowPlayingBackgroundMode = if (DeviceUtils.isClassicDevice()) NowPlayingBackgroundMode.BLACK else NowPlayingBackgroundMode.BLUR,

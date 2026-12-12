@@ -1439,12 +1439,31 @@ private fun MiniPlayerLayoutSection(
                 checked = appearance.miniPlayerTintFromArt,
                 onCheckedChange = { playerViewModel.setMiniPlayerTintFromArt(it) }
             )
-            TextButton(
-                onClick = { playerViewModel.resetMiniPlayerLayout() },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-                colors = ButtonDefaults.textButtonColors(contentColor = PremiumAccent)
-            ) { Text("Reset layout", fontWeight = FontWeight.Bold) }
+            DefaultLookButton(
+                text = "Default layout",
+                onClick = { playerViewModel.resetMiniPlayerLayout() }
+            )
         }
+    }
+}
+
+/**
+ * Full-width "back to default" button. Same look as the Surround page's reset button:
+ * soft white fill, thin white outline, rounded 16dp, bold 13sp text.
+ */
+@Composable
+private fun DefaultLookButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(0.05f))
+            .border(1.dp, Color.White.copy(0.12f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 13.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = Color.White.copy(0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -7609,14 +7628,13 @@ fun LyricsDatabaseContent(uiState: PlayerUiState, playerViewModel: PlayerViewMod
                     }
                 }
             }
-        }
-        
-        TextButton(
-            onClick = { playerViewModel.resetLyricsProviderOrder() },
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-            colors = ButtonDefaults.textButtonColors(contentColor = PremiumAccent)
-        ) {
-            Text("Reset order", fontWeight = FontWeight.Bold)
+            // Last row of the list (scrolls with the providers, not pinned to the screen bottom).
+            item(key = "default_order_button") {
+                DefaultLookButton(
+                    text = "Default order",
+                    onClick = { playerViewModel.resetLyricsProviderOrder() }
+                )
+            }
         }
     }
 }
