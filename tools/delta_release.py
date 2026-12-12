@@ -99,8 +99,14 @@ def prepare(args):
         releases = []
     releases = [r for r in releases if not r.get("draft") and not r.get("prerelease") and r.get("tag_name") != args.tag]
     releases.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
+    file_notes = ""
+    if args.notes_file and Path(args.notes_file).is_file():
+        file_notes = Path(args.notes_file).read_text(encoding="utf-8")
+        file_notes = re.sub(r"<!--.*?-->", "", file_notes, flags=re.S).strip()
     if args.release_notes:
         notes = args.release_notes
+    elif file_notes:
+        notes = file_notes
     else:
         previous_tag = next((r.get("tag_name") for r in releases if r.get("tag_name")), None)
         if previous_tag:
@@ -202,6 +208,7 @@ def main():
     for name in ("apk-dir", "output-dir", "patcher", "aapt", "apksigner", "repository", "tag"):
         p.add_argument("--" + name, required=True)
     p.add_argument("--release-notes", default="")
+    p.add_argument("--notes-file", default="")
     args = parser.parse_args()
     prepare(args)
 

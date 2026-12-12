@@ -14,7 +14,7 @@ on:
         default: false
         type: boolean
       release_notes:
-        description: Optional release notes
+        description: Optional release notes (overrides RELEASE_NOTES.md; leave empty to use that file)
         required: false
         type: string
 permissions:
@@ -211,7 +211,8 @@ jobs:
             --apk-dir app/build/outputs/apk/release --output-dir dist \
             --patcher "$PATCHER_JAR" --aapt "$BUILD_TOOLS/aapt" \
             --apksigner "$BUILD_TOOLS/apksigner" --repository "$GITHUB_REPOSITORY" \
-            --tag "$RELEASE_TAG" --release-notes "$RELEASE_NOTES_INPUT"
+            --tag "$RELEASE_TAG" --release-notes "$RELEASE_NOTES_INPUT" \
+            --notes-file RELEASE_NOTES.md
       - name: Publish immutable GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
