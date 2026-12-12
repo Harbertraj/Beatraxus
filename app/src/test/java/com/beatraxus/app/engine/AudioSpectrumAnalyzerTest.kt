@@ -199,4 +199,19 @@ class AudioSpectrumAnalyzerTest {
             assertTrue("tone $f Hz in bucket $b ($lo..$hi)", f >= lo - 1 && f <= hi + 1)
         }
     }
+
+    @Test
+    fun testIsDeclaredLossless_AlacAndAmbiguousM4a() {
+        val minute = 60_000L
+        val mb = 1024L * 1024L
+        // Explicit codec names
+        assertTrue(AudioSpectrumAnalyzer.isDeclaredLossless("alac", 4 * minute, 20 * mb, 0))
+        assertTrue(AudioSpectrumAnalyzer.isDeclaredLossless("FLAC", 4 * minute, 20 * mb, 0))
+        assertFalse(AudioSpectrumAnalyzer.isDeclaredLossless("aac", 4 * minute, 20 * mb, 0))
+        assertFalse(AudioSpectrumAnalyzer.isDeclaredLossless("mp3", 4 * minute, 40 * mb, 320000))
+        // Bare m4a: ALAC-sized (about 5 MB/min) is lossless, a 256 kbps AAC (about 1.9 MB/min) is not
+        assertTrue(AudioSpectrumAnalyzer.isDeclaredLossless("m4a", 4 * minute, 20 * mb, 0))
+        assertFalse(AudioSpectrumAnalyzer.isDeclaredLossless("m4a", 4 * minute, 8 * mb, 256000))
+        assertFalse(AudioSpectrumAnalyzer.isDeclaredLossless("m4a", 4 * minute, 20 * mb, 256000))
+    }
 }

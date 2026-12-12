@@ -385,7 +385,7 @@ internal class AudioSpectrumAnalyzer(
 
             val nyquist = sampleRate / 2
             val bitDepthPadded = detectBitDepthPaddingGrid(gridHits, gridSamples, declaredBitDepth)
-            val declaredLosslessCodec = LOSSLESS_CODECS.any { song.format.uppercase().contains(it) }
+            val declaredLosslessCodec = isDeclaredLossless(song.format, song.durationMs, song.fileSizeBytes, song.bitrate)
 
             val avgPower = DoubleArray(SPECTRUM_BINS) { binPower[it] / kotlin.math.max(1, activeFrames) }
             val edge = findSpectralEdge(avgPower, nyquist)
@@ -477,6 +477,20 @@ internal class AudioSpectrumAnalyzer(
         private const val GRID_MIN_SAMPLES = 2000L
 
         private val LOSSLESS_CODECS = setOf("FLAC", "ALAC", "WAV", "AIFF", "APE", "WV", "DSD", "DSF", "PCM")
+
+        /**
+         * True when the song's codec is lossless. A bare "m4a"/"mp4" format is ambiguous (ALAC or AAC), so it is
+         * judged by size per minute and bitrate, the same guess playback routing and the library badges use.
+         */
+        internal fun isDeclaredLossless(songFormat: String, durationMs: Long, fileSizeBytes: Long, bitrate: Int): Boolean {
+            val format = songFormat.uppercase()
+            if (LOSSLESS_CODECS.any { format.contains(it) }) return true
+            if (format != "M4A" && format != "MP4") return false
+            val durationMin = durationMs / 60000.0
+            val sizeMb = fileSizeBytes / (1024.0 * 1024.0)
+            val likelyLossy = (durationMin > 0 && sizeMb / durationMin < 2.3) || bitrate in 1 until 400000
+            return !likelyLossy
+        }
 
         private const val WEIGHT_CUTOFF = 0.40
         private const val WEIGHT_SLOPE = 0.25
@@ -857,7 +871,7 @@ internal class AudioSpectrumAnalyzer(
     private fun cacheFile(context: Context, song: Song): File {
         val dir = File(context.filesDir, "spectrum_analysis_cache").apply { mkdirs() }
         // Task 3: key on both ID and size for extra safety against file swaps/updates.
-        return File(dir, "${song.id}_${song.fileSizeBytes}_v3.json")
+        return File(dir, "${song.id}_${song.fileSizeBytes}_v4.json")
     }
 
     private fun readCache(file: File): SpectrumAnalysisResult? = try {

@@ -3048,6 +3048,41 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
 
+            // The file extension alone cannot tell ALAC from AAC (both are .m4a), and the Inspector treats an
+            // "m4a" song as lossy. Read the real codec from the container, like the library scan does.
+            var tempCodecMime = ""
+            withContext(Dispatchers.IO) {
+                val extractor = android.media.MediaExtractor()
+                try {
+                    extractor.setDataSource(context, uri, null)
+                    for (i in 0 until extractor.trackCount) {
+                        val mime = extractor.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME)?.lowercase() ?: ""
+                        if (mime.startsWith("audio/")) { tempCodecMime = mime; break }
+                    }
+                } catch (e: Exception) {
+                    Log.w("PlayerViewModel", "Could not read external codec", e)
+                } finally {
+                    try { extractor.release() } catch (_: Exception) {}
+                }
+            }
+            val fileExt = (fileName?.substringAfterLast('.', "") ?: "").lowercase()
+            val externalFormat = run {
+                val mbPerMin = if (tempDurationMs > 0 && sizeBytes > 0)
+                    (sizeBytes / (1024.0 * 1024.0)) / (tempDurationMs / 60000.0) else 0.0
+                val likelyLossyM4A = (fileExt == "m4a" || fileExt == "mp4") &&
+                    ((mbPerMin > 0 && mbPerMin < 2.1) || (tempBitrate in 1 until 400000))
+                when {
+                    tempCodecMime.contains("alac") || fileExt == "alac" || fileExt == "caf" -> "alac"
+                    // M4A/MP4 holding a codec that is not AAC/MP3 and big enough to be lossless
+                    (fileExt == "m4a" || fileExt == "mp4") && !tempCodecMime.contains("mp4a") &&
+                        !tempCodecMime.contains("aac") && tempCodecMime.isNotEmpty() && !likelyLossyM4A -> "alac"
+                    // Codec could not be read: fall back to the same size/bitrate guess as the library scan
+                    (fileExt == "m4a" || fileExt == "mp4") && tempCodecMime.isEmpty() && !likelyLossyM4A &&
+                        (mbPerMin >= 2.1 || tempBitrate >= 400000) -> "alac"
+                    else -> fileExt.ifBlank { "mp3" }
+                }
+            }
+
             // Not in the library: a temporary song. The id is stable per address so caches and the
             // Inspector's analysis results are reused when the same file is opened again.
             val tempSong = Song(
@@ -3057,7 +3092,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 artist = tempArtist,
                 album = tempAlbum,
                 durationMs = tempDurationMs,
-                format = (fileName?.substringAfterLast('.', "") ?: "").ifBlank { "mp3" }.lowercase(),
+                format = externalFormat,
                 sampleRateHz = tempSampleRate,
                 bitrate = tempBitrate,
                 fileSizeBytes = sizeBytes,
