@@ -62,6 +62,14 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun displayVersionShowsBetaAndStable() {
+        assertEquals("3.4.1.2 Beta", UpdateChecker.displayVersion("3.4.1.2-beta"))
+        assertEquals("3.4.1.1 Beta", UpdateChecker.displayVersion("v3.4.1.1-beta"))
+        assertEquals("3.4.0 Stable", UpdateChecker.displayVersion("v3.4.0-stable"))
+        assertEquals("3.5.0", UpdateChecker.displayVersion("v3.5.0"))
+    }
+
+    @Test
     fun versionsWithFourNumbersCompareCorrectly() {
         val a = UpdateChecker.parseVersion("v3.4.1.1-beta")!!
         val b = UpdateChecker.parseVersion("v3.4.1-beta")!!

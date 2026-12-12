@@ -245,6 +245,21 @@ object UpdateChecker {
         return if (m.groupValues[4].isEmpty()) parts.take(3) else parts
     }
 
+    /**
+     * Version text for the update card: the numbers plus the release type, so "3.4.1.2-beta" shows as
+     * "3.4.1.2 Beta" and "v3.4.0-stable" as "3.4.0 Stable". Text with no beta / stable mark shows just the numbers.
+     */
+    internal fun displayVersion(text: String): String {
+        val numbers = parseVersion(text)?.joinToString(".") ?: return text.trimStart('v', 'V', '.')
+        val lower = text.lowercase()
+        val channel = when {
+            "beta" in lower -> "Beta"
+            "stable" in lower -> "Stable"
+            else -> null
+        }
+        return if (channel != null) "$numbers $channel" else numbers
+    }
+
     internal fun compare(a: List<Int>, b: List<Int>): Int {
         for (i in 0 until maxOf(a.size, b.size)) {
             val d = a.getOrElse(i) { 0 }.compareTo(b.getOrElse(i) { 0 })

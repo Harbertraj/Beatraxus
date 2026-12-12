@@ -137,8 +137,10 @@ def prepare(args):
         full.write_bytes(target.read_bytes())
         checksums.append(f"{meta['sha256']}  {full_name}")
         patches, accepted = [], 0
+        # Only the previous published version gets a patch (for example 3.4.1.1-beta -> 3.4.1.2-beta). Older
+        # versions update with the full APK, so the release does not carry a patch for every earlier version.
         for release in releases:
-            if accepted == 3: break
+            if accepted == 1: break
             source_tag = release.get("tag_name", "")
             assets = release.get("assets", [])
             asset = next((a for a in assets if abi in a.get("name", "") and a.get("name", "").lower().endswith(".apk")

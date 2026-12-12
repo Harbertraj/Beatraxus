@@ -194,12 +194,9 @@ private fun UpdateCard(
     onLater: () -> Unit,
     onViewOnGithub: () -> Unit,
 ) {
-    val currentVersion = remember {
-        UpdateChecker.parseVersion(BuildConfig.VERSION_NAME)?.joinToString(".") ?: BuildConfig.VERSION_NAME
-    }
-    val newVersion = remember(update.versionName) {
-        UpdateChecker.parseVersion(update.versionName)?.joinToString(".") ?: update.versionName
-    }
+    // Version and release type, for example "3.4.1.1 Beta" -> "3.4.1.2 Beta".
+    val currentVersion = remember { UpdateChecker.displayVersion(BuildConfig.VERSION_NAME) }
+    val newVersion = remember(update.versionName) { UpdateChecker.displayVersion(update.versionName) }
     val notes = remember(update.notes) { parseReleaseNotes(update.notes) }
     val showVersionLabels = notes.size > 1
 
@@ -277,7 +274,7 @@ private fun UpdateCard(
                 ) {
                     notes.forEach { group ->
                         if (showVersionLabels && group.label != null) {
-                            Text(group.label, color = NewPillText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(UpdateChecker.displayVersion(group.label), color = NewPillText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                         group.lines.forEach { line ->
                             Row(verticalAlignment = Alignment.Top) {
