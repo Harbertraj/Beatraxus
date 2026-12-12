@@ -1365,16 +1365,36 @@ private fun MiniPlayerLayoutSection(
 
         MiniPlayerToggleRow(
             title = "Auto-hide in audio mode",
-            subtitle = "Tuck the bar to the left edge; tap the arrow to show it",
+            subtitle = "Tuck the bar to the screen edge; tap the arrow to show it",
             checked = appearance.miniPlayerAutoHideAudio,
             onCheckedChange = { playerViewModel.setMiniPlayerAutoHideAudio(it) }
         )
         MiniPlayerToggleRow(
             title = "Auto-hide in video mode",
-            subtitle = "Tuck the bar to the left edge; tap the arrow to show it",
+            subtitle = "Tuck the bar to the screen edge; tap the arrow to show it",
             checked = appearance.miniPlayerAutoHideVideo,
             onCheckedChange = { playerViewModel.setMiniPlayerAutoHideVideo(it) }
         )
+
+        if (appearance.miniPlayerAutoHideAudio || appearance.miniPlayerAutoHideVideo) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Arrow location", color = Color.White.copy(0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("Screen edge where the bar hides", color = Color.White.copy(0.5f), fontSize = 11.sp)
+                }
+                listOf(false to "Left", true to "Right").forEach { (onRight, label) ->
+                    FilterChip(
+                        selected = appearance.miniPlayerArrowOnRight == onRight,
+                        onClick = { playerViewModel.setMiniPlayerArrowOnRight(onRight) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
 
         if (isPill) {
             AppearanceSliderRow(

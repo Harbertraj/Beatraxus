@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,17 +44,19 @@ import com.beatraxus.app.ui.theme.Icon
 import kotlin.math.roundToInt
 
 /**
- * Shrinks the whole Now Playing bar (background included) and moves it off the left edge as [progress]
+ * Shrinks the whole Now Playing bar (background included) and moves it off the left edge (or the right
+ * one, with [toRight]) as [progress]
  * goes 0 -> 1. Done at placement, so child bounds used by the Now Playing transition stay up to date.
  */
-internal fun Modifier.miniPlayerTuck(progress: () -> Float): Modifier = layout { measurable, constraints ->
+internal fun Modifier.miniPlayerTuck(toRight: Boolean, progress: () -> Float): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) {
         val p = progress().coerceIn(0f, 1f)
         // Ends fully off-screen, so the hidden bar cannot be touched.
-        val x = -(p * (placeable.width * 0.35f + 12.dp.toPx())).roundToInt()
+        val distance = (p * (placeable.width * 0.35f + 12.dp.toPx())).roundToInt()
+        val x = if (toRight) distance else -distance
         placeable.placeWithLayer(x, 0) {
-            transformOrigin = TransformOrigin(0f, 0.5f)
+            transformOrigin = TransformOrigin(if (toRight) 1f else 0f, 0.5f)
             scaleX = 1f - 0.7f * p
             scaleY = 1f - 0.7f * p
             alpha = 1f - p * p
@@ -91,19 +94,27 @@ internal fun MiniPlayerRevealTab(
     visible: Boolean,
     height: Dp,
     color: Color,
+    onRight: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
+    // A full half-pill on the side facing into the screen, so the tab also looks right on curved-edge phones.
+    val shape = if (onRight) {
+        RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50)
+    } else {
+        RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+    }
+    // +1 slides off the right edge, -1 off the left one.
+    val direction = if (onRight) 1 else -1
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = slideInHorizontally(tween(220, delayMillis = 200)) { -it } + fadeIn(tween(220, delayMillis = 200)),
-        exit = slideOutHorizontally(tween(160)) { -it } + fadeOut(tween(160))
+        enter = slideInHorizontally(tween(220, delayMillis = 200)) { it * direction } + fadeIn(tween(220, delayMillis = 200)),
+        exit = slideOutHorizontally(tween(160)) { it * direction } + fadeOut(tween(160))
     ) {
         Box(
             modifier = Modifier
-                .width(30.dp)
+                .width(34.dp)
                 .height(height)
                 .shadow(12.dp, shape)
                 .clip(shape)
@@ -113,7 +124,7 @@ internal fun MiniPlayerRevealTab(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Rounded.ChevronRight,
+                if (onRight) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
                 contentDescription = "Show now playing bar",
                 tint = Color.White,
                 modifier = Modifier.size(24.dp)

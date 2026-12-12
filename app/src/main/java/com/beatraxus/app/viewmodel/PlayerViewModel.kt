@@ -6905,6 +6905,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { appearancePreferences.setMiniPlayerAutoHideAudio(enabled) }
     }
 
+    fun setMiniPlayerArrowOnRight(onRight: Boolean) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerArrowOnRight(onRight) }
+    }
+
     fun setMiniPlayerAutoHideVideo(enabled: Boolean) {
         viewModelScope.launch { appearancePreferences.setMiniPlayerAutoHideVideo(enabled) }
     }

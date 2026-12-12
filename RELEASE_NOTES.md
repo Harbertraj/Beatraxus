@@ -8,5 +8,8 @@
 -->
 ### What's new in 3.4.1.3-beta
 
-- Fixed: the album art on Now Playing could blink when the HD cover replaced the first cover. The HD cover now fades in smoothly, so the change is not noticeable.
+- New: choose which side the hidden Mini Bar uses, left (default) or right, in Settings > Appearance > Mini Player > Arrow location.
+- Improved: the arrow tab of the hidden Mini Bar now has a fully rounded edge, so it looks better on curved-screen phones.
+- Fixed: "Add Folder" under Video Folders (Settings > Library) did nothing when tapped. It now opens the folder picker.
+- Fixed: the album art on Now Playing could blink when the HD cover replaced the first cover. The HD cover now fades in smoothly.
 - Fixed: the app-open animation is now shown when a song or video is opened from another app, like a normal app launch.

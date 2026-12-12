@@ -247,10 +247,12 @@ data class AppearanceConfig(
     val miniPlayerShowProgressRing: Boolean = true,
     val miniPlayerShowTime: Boolean = true,
     val miniPlayerTintFromArt: Boolean = true,
-    /** Tuck the Now Playing bar into an arrow tab at the left edge while in audio mode. */
+    /** Tuck the Now Playing bar into an arrow tab at the screen edge while in audio mode. */
     val miniPlayerAutoHideAudio: Boolean = false,
     /** Same as [miniPlayerAutoHideAudio], for video mode. */
     val miniPlayerAutoHideVideo: Boolean = true,
+    /** Which screen edge the hidden bar's arrow tab sits on: false = left (default), true = right. */
+    val miniPlayerArrowOnRight: Boolean = false,
 
     // Home Screen Sections
     val showGreetingHeader: Boolean = true,
@@ -686,6 +688,9 @@ data class PlayerUiState(
                 musicFolders == other.musicFolders &&
                 blockedFolders == other.blockedFolders &&
                 triggerFolderPicker == other.triggerFolderPicker &&
+                // Without these two, StateFlow treats the new state as unchanged and drops the update.
+                triggerVideoFolderPicker == other.triggerVideoFolderPicker &&
+                musicFolderStats == other.musicFolderStats &&
                 showScanOptions == other.showScanOptions &&
                 selectedCloudEmail == other.selectedCloudEmail &&
                 selectedTelegramChannelUrl == other.selectedTelegramChannelUrl &&
@@ -841,6 +846,8 @@ data class PlayerUiState(
         result = 31 * result + musicFolders.hashCode()
         result = 31 * result + blockedFolders.hashCode()
         result = 31 * result + triggerFolderPicker.hashCode()
+        result = 31 * result + triggerVideoFolderPicker.hashCode()
+        result = 31 * result + musicFolderStats.hashCode()
         result = 31 * result + showScanOptions.hashCode()
         result = 31 * result + (selectedCloudEmail?.hashCode() ?: 0)
         result = 31 * result + (selectedTelegramChannelUrl?.hashCode() ?: 0)
