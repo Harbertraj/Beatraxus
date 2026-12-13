@@ -15,3 +15,4 @@
 - Improved: in Lyrics Database the "Default order" button now sits at the end of the provider list instead of being fixed at the bottom of the screen.
 - Improved: Surround Screen room themes. The room theme now really changes the walls, ceiling, floor and seats, and there are 9 new presets (Red Cinema, Midnight, Forest, Ocean, Sunset, Concert Hall, Neon Club, Graphite and Arctic) next to Dark, Studio and Living Room, in Settings > Appearance > Surround Screen.
 - Fixed: Google Drive songs that have album art inside the file but showed no art. The app now reads the real cover from the file (also when it is stored at the end of the file or in a large tag), and keeps Drive's own thumbnail only as a fallback. Other song details are not changed.
+- Fixed: the Inspector screen stuttered while scrolling past the Spectrogram section. The spectrogram is now drawn as one image, so scrolling is as smooth as the other sections.

@@ -6,12 +6,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -936,15 +939,17 @@ internal class AudioSpectrumAnalyzer(
 
 /** Thermal palette — identical stops to the existing Inspector screen so the
  *  heatmap look doesn't change, only the corner badge is new. */
+private val thermalStops = listOf(
+    0.00f to Color(0xFF07060B),
+    0.20f to Color(0xFF2A2A8C),
+    0.40f to Color(0xFF1E9BD7),
+    0.60f to Color(0xFF29E17A),
+    0.80f to Color(0xFFF6E24C),
+    1.00f to Color(0xFFFF3B3B)
+)
+
 private fun thermalColor(mag: Float): Color {
-    val stops = listOf(
-        0.00f to Color(0xFF07060B),
-        0.20f to Color(0xFF2A2A8C),
-        0.40f to Color(0xFF1E9BD7),
-        0.60f to Color(0xFF29E17A),
-        0.80f to Color(0xFFF6E24C),
-        1.00f to Color(0xFFFF3B3B)
-    )
+    val stops = thermalStops
     val m = mag.coerceIn(0f, 1f)
     for (i in 0 until stops.size - 1) {
         val (p0, c0) = stops[i]
@@ -961,21 +966,32 @@ private fun thermalColor(mag: Float): Color {
     return stops.last().second
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSpectrogram(frames: Array<FloatArray>) {
+/** 256 ready-made thermal colours (as ARGB ints), so painting a cell is one array lookup. */
+private val thermalLut: IntArray by lazy {
+    IntArray(256) { i -> thermalColor(i / 255f).toArgb() }
+}
+
+/**
+ * The whole heatmap as one small bitmap (one pixel per time/frequency cell, lowest frequency at the bottom).
+ * It is drawn as a single image. Drawing a rectangle per cell made the Inspector screen stutter while scrolling
+ * past this card, because thousands of draw operations were replayed on every frame.
+ */
+private fun buildSpectrogramBitmap(frames: Array<FloatArray>): androidx.compose.ui.graphics.ImageBitmap? {
     val cols = frames.size
-    val rows = frames.firstOrNull()?.size ?: return
-    val cellW = size.width / cols
-    val cellH = size.height / rows
+    val rows = frames.firstOrNull()?.size ?: return null
+    if (cols == 0 || rows == 0) return null
+    val lut = thermalLut
+    val pixels = IntArray(cols * rows)
     for (c in 0 until cols) {
         val frame = frames[c]
         for (r in 0 until rows) {
-            drawRect(
-                color = thermalColor(frame[r].coerceIn(0f, 1f)),
-                topLeft = Offset(c * cellW, size.height - (r + 1) * cellH),
-                size = Size(cellW + 0.5f, cellH + 0.5f)
-            )
+            val mag = if (r < frame.size) frame[r] else 0f
+            val idx = (mag.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+            pixels[(rows - 1 - r) * cols + c] = lut[idx]
         }
     }
+    return android.graphics.Bitmap.createBitmap(pixels, cols, rows, android.graphics.Bitmap.Config.ARGB_8888)
+        .asImageBitmap()
 }
 
 /** Top-right corner badge: "ORIGINAL LOSSLESS" in green when the spectrum/bit-depth
@@ -1031,8 +1047,19 @@ internal fun SpectrogramAnalysisView(
             if (result != null && frames != null && frames.isNotEmpty()) {
                 val cutoffFraction = if (result.hasBrickWall && result.nyquistHz > 0)
                     (result.spectralCutoffHz.toFloat() / result.nyquistHz).coerceIn(0f, 1f) else null
+                // Built once per result, off the draw path: scrolling only replays one image.
+                val heatmap = remember(frames) { buildSpectrogramBitmap(frames) }
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawSpectrogram(frames)
+                    if (heatmap != null) {
+                        drawImage(
+                            image = heatmap,
+                            dstSize = androidx.compose.ui.unit.IntSize(
+                                size.width.roundToInt().coerceAtLeast(1),
+                                size.height.roundToInt().coerceAtLeast(1)
+                            ),
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+                        )
+                    }
                     // Dashed line at the detected low-pass edge so the verdict can be checked by eye.
                     if (cutoffFraction != null) {
                         val y = size.height * (1f - cutoffFraction)
