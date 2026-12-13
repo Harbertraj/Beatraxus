@@ -171,8 +171,11 @@ fun SurroundAppearanceContent(uiState: PlayerUiState, vm: PlayerViewModel) {
         SectionLabel("STAGE")
         SettingsCard {
             Text("Room theme", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            ChoiceRow(
-                options = listOf("dark" to "Dark", "studio" to "Studio", "living" to "Living Room"),
+            Text(
+                "Colours of the walls, ceiling, floor and seats. The preview above changes at once.",
+                color = SettingSubtitleColor, fontSize = 11.sp, lineHeight = 15.sp
+            )
+            RoomThemeGrid(
                 selected = appearance.surroundRoomTheme,
                 accent = accent,
                 onSelect = vm::setSurroundRoomTheme
@@ -306,6 +309,64 @@ private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, acc
                 contentAlignment = Alignment.Center
             ) {
                 Text(name, color = Color.White.copy(if (isSel) 1f else 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Room theme presets, three per row. Each chip is a tiny room: wall on top, floor below, a rib line between. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoomThemeGrid(selected: String, accent: Color, onSelect: (String) -> Unit) {
+    // An unknown saved id is drawn as the Dark room, so mark that one as chosen.
+    val chosenId = com.beatraxus.app.theme.SurroundRoomTheme.resolve(selected).id
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        maxItemsInEachRow = 3,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        com.beatraxus.app.theme.SurroundRoomTheme.all.forEach { room ->
+            val isSel = room.id == chosenId
+            val shape = RoundedCornerShape(14.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(if (isSel) accent.copy(0.16f) else Color.White.copy(0.05f))
+                    .border(if (isSel) 1.5.dp else 1.dp, if (isSel) accent else Color.White.copy(0.12f), shape)
+                    .clickable { onSelect(room.id) }
+                    .padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(0.55f)
+                            .background(Brush.verticalGradient(listOf(room.wallTop, room.wallBottom)))
+                    )
+                    Box(Modifier.fillMaxWidth().height(1.5.dp).background(room.rib.copy(0.85f)))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(0.45f)
+                            .background(Brush.verticalGradient(listOf(room.floorMid, room.floorNear)))
+                    )
+                }
+                Text(
+                    room.name,
+                    color = Color.White.copy(if (isSel) 1f else 0.7f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
             }
         }
     }

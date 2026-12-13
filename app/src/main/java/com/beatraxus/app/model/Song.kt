@@ -327,7 +327,7 @@ data class AppearanceConfig(
     val dspCustomSecondary: Int = 0xFFFF7A00.toInt(),
 
     // Studio DSP > Surround screen (Settings > Appearance > Surround Screen). A colour of 0 means "follow the dual palette".
-    val surroundRoomTheme: String = "dark",          // dark | studio | living
+    val surroundRoomTheme: String = "dark",          // a SurroundRoomTheme id (dark, studio, living, cinema, ...)
     val surroundVisualizerEnabled: Boolean = true,
     val surroundVisualizerStyle: String = "wave",    // wave | spectrum | circle
     val surroundShowSpeakerIcons: Boolean = true,

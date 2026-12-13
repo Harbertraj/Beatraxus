@@ -13,3 +13,4 @@
 - Changed: Power Rocker is now the default toggle style, and Ruler is the default slider style. Your own choice is kept if you already picked one.
 - Improved: "Reset layout" is now "Default layout" and "Reset order" is now "Default order". Both buttons use the same look as the Surround reset button.
 - Improved: in Lyrics Database the "Default order" button now sits at the end of the provider list instead of being fixed at the bottom of the screen.
+- Improved: Surround Screen room themes. The room theme now really changes the walls, ceiling, floor and seats, and there are 9 new presets (Red Cinema, Midnight, Forest, Ocean, Sunset, Concert Hall, Neon Club, Graphite and Arctic) next to Dark, Studio and Living Room, in Settings > Appearance > Surround Screen.

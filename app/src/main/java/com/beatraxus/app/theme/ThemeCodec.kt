@@ -84,7 +84,7 @@ object ThemeCodec {
     private val FILE_REGEX = Regex("^themes/[a-z0-9][a-z0-9_-]{0,47}\\.json$")
     private val COLOR_REGEX = Regex("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
     private val ICON_FILE_REGEX = Regex("^[a-z0-9][a-z0-9_-]{0,39}\\.(png|webp)$")
-    private val SURROUND_ROOMS = setOf("dark", "studio", "living")
+    private val SURROUND_ROOMS = SurroundRoomTheme.ids
     private val SURROUND_VISUALIZERS = setOf("wave", "spectrum", "circle")
 
     fun isValidId(id: String): Boolean = ID_REGEX.matches(id)

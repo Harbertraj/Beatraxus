@@ -788,13 +788,7 @@ private fun SurroundStageView(
     val glow = surroundAccent(look)
     val latestMove by rememberUpdatedState(move)
 
-    val bgInner: Color
-    val bgOuter: Color
-    when (look.surroundRoomTheme) {
-        "studio" -> { bgInner = Color(0xFF2B3340); bgOuter = bgTone(0xFF10141B) }
-        "living" -> { bgInner = Color(0xFF4A3322); bgOuter = bgTone(0xFF170E08) }
-        else -> { bgInner = lerp(Color.Black, pal.secondary, 0.20f); bgOuter = lerp(Color.Black, pal.primary, 0.04f) }
-    }
+    val room = com.beatraxus.app.theme.SurroundRoomTheme.resolve(look.surroundRoomTheme)
 
     // Frame clock: only the draw phase reads it, so the page does not recompose every frame.
     var frame by remember { mutableLongStateOf(0L) }
@@ -916,7 +910,7 @@ private fun SurroundStageView(
 
             // Cinema room: walls, ceiling coves, glossy floor, curved screen
             drawCinemaRoom(
-                ::floorPoint, wPx, hPx, cx, cy, rx, k, glow, bgInner, level, isPlaying, look.surroundShowScreen
+                ::floorPoint, wPx, hPx, cx, cy, rx, k, glow, room, level, isPlaying, look.surroundShowScreen
             )
 
             // Visualizer (decorative, driven by the live loudness)
@@ -955,7 +949,7 @@ private fun SurroundStageView(
             }
 
             // Cinema seats with the listener in the middle one
-            drawCinemaSeating(cx, cy, k, glow)
+            drawCinemaSeating(cx, cy, k, glow, room)
 
             // Speakers: free-standing 3D cabinets, drawn far to near so closer ones overlap the distant ones
             SPEAKER_SPOTS.withIndex().sortedByDescending { spotPos(it.value).y }.forEach { (i, spot) ->
@@ -1421,7 +1415,7 @@ private fun Path.curveTo(p0: Offset, c: Offset, p1: Offset) {
 private fun DrawScope.drawCinemaRoom(
     floorPoint: (Float, Float) -> Offset,
     w: Float, h: Float, cx: Float, cy: Float, rx: Float, k: Float,
-    glow: Color, bgInner: Color, level: Float, playing: Boolean, showScreen: Boolean
+    glow: Color, room: com.beatraxus.app.theme.SurroundRoomTheme, level: Float, playing: Boolean, showScreen: Boolean
 ) {
     val fl = floorPoint(-ROOM_HALF_WIDTH, ROOM_FAR)
     val fr = floorPoint(ROOM_HALF_WIDTH, ROOM_FAR)
@@ -1436,9 +1430,9 @@ private fun DrawScope.drawCinemaRoom(
     val wr = Offset(fr.x, wallTop)
     val lightLevel = if (playing) level else 0.2f
 
-    drawRect(Color(0xFF05070B))
+    drawRect(room.base)
     // Ceiling with glowing cove strips that get smaller towards the screen
-    drawPath(cinemaPoly(tlO, trO, wr, wl), Brush.verticalGradient(listOf(Color(0xFF06080C), Color(0xFF121A26)), 0f, wallTop.coerceAtLeast(1f)))
+    drawPath(cinemaPoly(tlO, trO, wr, wl), Brush.verticalGradient(listOf(room.ceilingTop, room.ceilingBottom), 0f, wallTop.coerceAtLeast(1f)))
     for (i in 0 until 4) {
         val u = i / 3f
         val y = ceilN + (wallTop - ceilN) * (0.18f + 0.2f * u * u + 0.05f * u)
@@ -1447,7 +1441,7 @@ private fun DrawScope.drawCinemaRoom(
         drawLine(glow.copy(0.18f + 0.22f * (1f - u) + 0.1f * lightLevel), Offset(cx - half, y), Offset(cx + half, y), (3.2f - u * 1.8f) * k)
     }
     // Far wall with acoustic panel seams
-    drawPath(cinemaPoly(wl, wr, Offset(fr.x, hz), Offset(fl.x, hz)), Brush.verticalGradient(listOf(Color(0xFF121926), Color(0xFF1B2535)), wallTop, hz))
+    drawPath(cinemaPoly(wl, wr, Offset(fr.x, hz), Offset(fl.x, hz)), Brush.verticalGradient(listOf(room.wallTop, room.wallBottom), wallTop, hz))
     for (i in 0 until 14) {
         val x = wl.x + (wr.x - wl.x) * i / 14f
         drawLine(Color.White.copy(0.045f), Offset(x, wallTop), Offset(x, hz), 1f)
@@ -1457,8 +1451,8 @@ private fun DrawScope.drawCinemaRoom(
         val f = if (sign < 0) fl else fr
         val n = if (sign < 0) nl else nr
         val o = if (sign < 0) tlO else trO
-        val brush = if (sign < 0) Brush.horizontalGradient(listOf(Color(0xFF07090D), Color(0xFF141C2A)), 0f, w * 0.3f)
-        else Brush.horizontalGradient(listOf(Color(0xFF141C2A), Color(0xFF07090D)), w * 0.7f, w)
+        val brush = if (sign < 0) Brush.horizontalGradient(listOf(room.sideEdge, room.sideLit), 0f, w * 0.3f)
+        else Brush.horizontalGradient(listOf(room.sideLit, room.sideEdge), w * 0.7f, w)
         drawPath(cinemaPoly(Offset(f.x, wallTop), f, n, o), brush)
         for (i in 1 until 10) {
             val u = i / 10f
@@ -1466,7 +1460,7 @@ private fun DrawScope.drawCinemaRoom(
             val p0 = floorPoint(sign * ROOM_HALF_WIDTH, fz)
             val yTop = wallTop + (ceilN - wallTop) * minOf(1f, u * u * 1.15f)
             drawLine(
-                Color(0xFF78AADC).copy(0.05f + 0.05f * (1f - u)), p0,
+                room.rib.copy(0.05f + 0.05f * (1f - u)), p0,
                 Offset(p0.x + (o.x - f.x) * u * u * 0.9f, yTop), 1f
             )
         }
@@ -1477,7 +1471,7 @@ private fun DrawScope.drawCinemaRoom(
     }
     // Glossy floor
     val floor = cinemaPoly(fl, fr, nr, nl)
-    drawPath(floor, Brush.verticalGradient(listOf(Color(0xFF0D141E), Color(0xFF162233), Color(0xFF0A0F17)), hz, h))
+    drawPath(floor, Brush.verticalGradient(listOf(room.floorFar, room.floorMid, room.floorNear), hz, h))
     clipPath(floor) {
         drawRect(
             Brush.verticalGradient(listOf(glow.copy(0.20f + 0.10f * lightLevel), Color.Transparent), hz, hz + h * 0.25f),
@@ -1573,18 +1567,18 @@ private fun DrawScope.drawCinemaRoom(
 }
 
 /** Three cinema seats at the listening spot; the listener sits in the middle one. */
-private fun DrawScope.drawCinemaSeating(cx: Float, cy: Float, k: Float, glow: Color) {
+private fun DrawScope.drawCinemaSeating(cx: Float, cy: Float, k: Float, glow: Color, room: com.beatraxus.app.theme.SurroundRoomTheme) {
     fun seat(x: Float, y: Float, s: Float, highlight: Boolean) {
         val w = 34f * k * s
         val h = 30f * k * s
         drawOval(Color.Black.copy(0.5f), Offset(x - w * 0.7f, y - 3f * k * s), Size(w * 1.4f, 12f * k * s))
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xFF2B3650), Color(0xFF141B2A)), y - h, y),
+            Brush.verticalGradient(listOf(room.seatBackTop, room.seatBackBottom), y - h, y),
             Offset(x - w / 2f, y - h), Size(w, h * 0.78f), CornerRadius(9f * k * s)
         )
         drawRoundRect(glow.copy(if (highlight) 0.9f else 0.35f), Offset(x - w / 2f, y - h), Size(w, h * 0.78f), CornerRadius(9f * k * s), style = Stroke(1.4f * k * s))
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xFF202A3F), Color(0xFF10151F)), y - h * 0.3f, y),
+            Brush.verticalGradient(listOf(room.seatCushionTop, room.seatCushionBottom), y - h * 0.3f, y),
             Offset(x - w / 2f - 4f * k * s, y - h * 0.42f), Size(w + 8f * k * s, h * 0.42f), CornerRadius(7f * k * s)
         )
         drawRoundRect(glow.copy(if (highlight) 0.9f else 0.30f), Offset(x - w / 2f - 4f * k * s, y - h * 0.42f), Size(w + 8f * k * s, h * 0.42f), CornerRadius(7f * k * s), style = Stroke(1.4f * k * s))
@@ -1595,9 +1589,9 @@ private fun DrawScope.drawCinemaSeating(cx: Float, cy: Float, k: Float, glow: Co
     seat(cx, sy, 1.12f, true)
     // listener: body and head, with a soft glow
     drawCircle(Brush.radialGradient(listOf(glow.copy(0.35f), Color.Transparent), Offset(cx, cy - 30f * k), 26f * k), 26f * k, Offset(cx, cy - 30f * k))
-    drawRoundRect(Color(0xFF161D2B), Offset(cx - 11f * k, cy - 24f * k), Size(22f * k, 18f * k), CornerRadius(8f * k))
+    drawRoundRect(room.body, Offset(cx - 11f * k, cy - 24f * k), Size(22f * k, 18f * k), CornerRadius(8f * k))
     drawRoundRect(glow.copy(0.95f), Offset(cx - 11f * k, cy - 24f * k), Size(22f * k, 18f * k), CornerRadius(8f * k), style = Stroke(1.8f * k))
-    drawCircle(Color(0xFF161D2B), 8f * k, Offset(cx, cy - 30f * k))
+    drawCircle(room.body, 8f * k, Offset(cx, cy - 30f * k))
     drawCircle(glow.copy(0.95f), 8f * k, Offset(cx, cy - 30f * k), style = Stroke(1.8f * k))
 }
 
