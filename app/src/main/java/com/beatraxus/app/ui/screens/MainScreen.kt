@@ -5771,7 +5771,8 @@ fun HomeScreen(
     val albums by viewModel.albums.collectAsStateWithLifecycle()
     val artists by viewModel.artists.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
-    val allSongs by viewModel.allSongs.collectAsStateWithLifecycle()
+    // Home follows the Local / Cloud / Combined selector, so every section below uses only the songs of that mode.
+    val allSongs by viewModel.homeSongs.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val aiAnalysis by viewModel.aiAnalysis.collectAsStateWithLifecycle()
     val songProfiles by viewModel.songProfiles.collectAsStateWithLifecycle()

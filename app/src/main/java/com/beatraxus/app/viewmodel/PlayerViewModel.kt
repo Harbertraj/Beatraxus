@@ -720,11 +720,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val homeRecentlyPlayed: StateFlow<List<Song>> = combine(allSongs, _recentlyPlayed) { all, ids ->
+    /**
+     * The songs the Home screen builds every section from, following the Local / Cloud / Combined selector:
+     * Local = on-device songs only, Cloud = streamed songs only, Combined = both.
+     */
+    val homeSongs: StateFlow<List<Song>> = combine(
+        allSongs,
+        _uiState.map { it.libraryMode }.distinctUntilChanged()
+    ) { all, mode ->
+        when (mode) {
+            LibraryMode.LOCAL -> all.filter { it.source == SongSource.LOCAL }
+            LibraryMode.CLOUD -> all.filter { it.source != SongSource.LOCAL }
+            LibraryMode.COMBINED, LibraryMode.ADDONS -> all
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val homeRecentlyPlayed: StateFlow<List<Song>> = combine(homeSongs, _recentlyPlayed) { all, ids ->
         ids.mapNotNull { id -> all.find { it.id == id } }.take(10)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val homeQuickPicks: StateFlow<List<Song>> = allSongs.map { all ->
+    val homeQuickPicks: StateFlow<List<Song>> = homeSongs.map { all ->
         if (all.isEmpty()) emptyList() else all.shuffled().take(12)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
