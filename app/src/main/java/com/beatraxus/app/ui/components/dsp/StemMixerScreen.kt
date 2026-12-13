@@ -474,14 +474,14 @@ private fun StemRow(
             .clip(RoundedCornerShape(16.dp))
             .background(Brush.verticalGradient(listOf(color.copy(0.07f), Color.White.copy(0.025f))))
             .border(1.dp, Brush.horizontalGradient(listOf(color.copy(if (silent) 0.15f else 0.45f), Color.White.copy(0.06f))), RoundedCornerShape(16.dp))
-            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp)
+            .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 3.dp)
             .alpha(if (!enabled) 0.35f else 1f),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.weight(1f).alpha(dim),
@@ -490,16 +490,16 @@ private fun StemRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .background(color.copy(0.16f))
-                        .border(1.dp, color.copy(0.65f), RoundedCornerShape(12.dp)),
+                        .border(1.dp, color.copy(0.65f), RoundedCornerShape(9.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
+                    Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
                 }
                 Text(
-                    label.uppercase(), color = Color.White, fontSize = 13.sp,
+                    label.uppercase(), color = Color.White, fontSize = 12.sp,
                     fontWeight = FontWeight.Black, letterSpacing = 0.8.sp, maxLines = 1,
                     modifier = Modifier.weight(1f)
                 )
@@ -509,14 +509,14 @@ private fun StemRow(
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(0.35f))
                         .border(1.dp, color.copy(if (!enabled || silent || abs(gainDb) < 0.05f) 0.15f else 0.5f), RoundedCornerShape(50))
-                        .widthIn(min = 64.dp)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .widthIn(min = 58.dp)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         valueText,
                         color = if (!enabled || silent || abs(gainDb) < 0.05f) Color.White.copy(0.65f) else color,
-                        fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false
+                        fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false
                     )
                 }
             }
@@ -525,15 +525,9 @@ private fun StemRow(
         }
         StemFader(
             gainDb, active = enabled && !silent, color,
-            Modifier.fillMaxWidth().height(44.dp).alpha(dim),
+            Modifier.fillMaxWidth().height(30.dp).alpha(dim),
             onChange = if (enabled) onGain else { _ -> }
         )
-        // Scale under the fader: left end, 0 dB in the middle, right end.
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).alpha(0.4f), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("-12", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-            Text("0 dB", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-            Text("+12", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-        }
     }
 }
 
@@ -574,42 +568,42 @@ private fun StemFader(valueDb: Float, active: Boolean, color: Color, modifier: M
         val tint = if (active) color else Color.White.copy(0.25f)
 
         // Recessed capsule track with scale ticks
-        val capH = 14.dp.toPx()
+        val capH = 10.dp.toPx()
         drawRoundRect(BgGradTop, Offset(0f, cy - capH / 2), Size(size.width, capH), CornerRadius(capH / 2))
         drawRoundRect(Color.White.copy(0.08f), Offset(0f, cy - capH / 2), Size(size.width, capH), CornerRadius(capH / 2), style = Stroke(1.dp.toPx()))
         for (i in 0..4) {
             val tx = left + (right - left) * i / 4f
-            val th = if (i == 2) 5.dp.toPx() else 3.dp.toPx()
+            val th = if (i == 2) 3.5.dp.toPx() else 2.dp.toPx()
             drawLine(Color.White.copy(if (i == 2) 0.35f else 0.14f), Offset(tx, cy - th), Offset(tx, cy + th), 1.dp.toPx())
         }
         // Fill from the 0 dB mark to the thumb
         val fillLeft = minOf(thumbX, zeroX)
         val fillRight = maxOf(thumbX, zeroX)
-        val trackH = 5.dp.toPx()
+        val trackH = 4.dp.toPx()
         drawRoundRect(
             Brush.horizontalGradient(listOf(tint.copy(0.55f), tint), fillLeft, fillRight.coerceAtLeast(fillLeft + 1f)),
             Offset(fillLeft, cy - trackH / 2), Size(fillRight - fillLeft, trackH), CornerRadius(trackH)
         )
         if (active) {
-            drawCircle(Brush.radialGradient(listOf(tint.copy(0.35f), Color.Transparent), Offset(thumbX, cy), 20.dp.toPx()), 20.dp.toPx(), Offset(thumbX, cy))
+            drawCircle(Brush.radialGradient(listOf(tint.copy(0.35f), Color.Transparent), Offset(thumbX, cy), 15.dp.toPx()), 15.dp.toPx(), Offset(thumbX, cy))
         }
         // Metal fader cap with a neon centre line
-        val knobW = 16.dp.toPx()
-        val knobH = 28.dp.toPx()
+        val knobW = 14.dp.toPx()
+        val knobH = 22.dp.toPx()
         drawRoundRect(
             Brush.horizontalGradient(listOf(Color(0xFF6B7380), Color(0xFF3A404B), bgTone(0xFF1E222A)), thumbX - knobW / 2, thumbX + knobW / 2),
-            Offset(thumbX - knobW / 2, cy - knobH / 2), Size(knobW, knobH), CornerRadius(7.dp.toPx())
+            Offset(thumbX - knobW / 2, cy - knobH / 2), Size(knobW, knobH), CornerRadius(6.dp.toPx())
         )
-        drawLine(tint, Offset(thumbX, cy - knobH / 2 + 4.dp.toPx()), Offset(thumbX, cy + knobH / 2 - 4.dp.toPx()), 2.dp.toPx())
+        drawLine(tint, Offset(thumbX, cy - knobH / 2 + 3.dp.toPx()), Offset(thumbX, cy + knobH / 2 - 3.dp.toPx()), 2.dp.toPx())
     }
 }
 
 @Composable
 private fun StemToggle(label: String, description: String, on: Boolean, color: Color, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
-            .size(width = 40.dp, height = 36.dp)
+            .size(width = 34.dp, height = 28.dp)
             .clip(shape)
             .background(if (on) color else BgPanel.copy(0.9f))
             .border(1.dp, if (on) color else Color.White.copy(0.12f), shape)
@@ -617,7 +611,7 @@ private fun StemToggle(label: String, description: String, on: Boolean, color: C
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (on) BgInk else Color.White.copy(0.8f), fontSize = 13.sp, fontWeight = FontWeight.Black)
+        Text(label, color = if (on) BgInk else Color.White.copy(0.8f), fontSize = 12.sp, fontWeight = FontWeight.Black)
     }
 }
 
