@@ -868,7 +868,8 @@ fun BeatraxusApp(
                     }
                 }
             ) {
-                MainScreen(
+                com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.mainIconStyle) {
+                    MainScreen(
                     viewModel            = viewModel,
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                     onNavigateToDsp      = { navController.navigate(Screen.Dsp.route) },
@@ -876,6 +877,7 @@ fun BeatraxusApp(
                     onNavigateToInspector = { songId -> navController.navigate("inspector/$songId") },
                     onRequestPermissions = onRequestPermissions
                 )
+                }
             }
             composable(
                 Screen.PlayTogether.route,
@@ -938,7 +940,8 @@ fun BeatraxusApp(
                     ) + fadeOut(tween(400))
                 }
             ) {
-                SettingsScreen(
+                com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.settingsIconStyle) {
+                    SettingsScreen(
                     playerViewModel = viewModel,
                     onBack    = { navController.safePopBack() },
                     onNavigateToDsp = { navController.navigate(Screen.Dsp.route) },
@@ -954,6 +957,7 @@ fun BeatraxusApp(
                         }
                     }
                 )
+                }
             }
             composable(
                 Screen.Dsp.route,
@@ -982,12 +986,14 @@ fun BeatraxusApp(
                     ) + fadeOut(tween(400))
                 }
             ) {
-                DspScreen(
+                com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.dspIconStyle) {
+                    DspScreen(
                     viewModel = viewModel,
                     onBack = {
                         navController.safePopBack()
                     }
                 )
+                }
             }
             composable(
                 Screen.StreamingAddons.route,

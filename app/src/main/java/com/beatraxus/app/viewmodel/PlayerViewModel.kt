@@ -7021,6 +7021,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setIconStyle(scope: com.beatraxus.app.model.IconScope, style: com.beatraxus.app.model.IconStyle) {
+        viewModelScope.launch {
+            appearancePreferences.setIconStyle(scope, style)
+        }
+    }
+
     fun setToggleStyle(style: com.beatraxus.app.model.ToggleStyle) {
         viewModelScope.launch {
             appearancePreferences.setToggleStyle(style)

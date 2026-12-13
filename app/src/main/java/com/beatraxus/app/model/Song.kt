@@ -217,6 +217,21 @@ enum class ToggleStyle(val label: String) {
     FILL_BAR("Fill Bar")
 }
 
+/** Which screen's interface settings an [IconStyle] belongs to. */
+enum class IconScope(val label: String) {
+    MAIN("Main"), NOW_PLAYING("Now Playing"), HOME("Home"), SETTINGS("Settings"), DSP("Studio DSP")
+}
+
+/** Look of the icons on one screen (chosen per screen in Settings > Appearance). DEFAULT leaves icons exactly as they are. */
+enum class IconStyle(val label: String) {
+    DEFAULT("Default"),
+    SOFT_TILE("Soft Tile"),
+    ROUND_BADGE("Round Badge"),
+    RING("Ring"),
+    NEON_GLOW("Neon Glow"),
+    GRADIENT("Gradient")
+}
+
 enum class SeekbarStyle {
     // Animated frosted-glass wave seekbar
     WAVY_GLASS,
@@ -258,6 +273,13 @@ data class AppearanceConfig(
 
     /** Look of every slider on the settings screens (chosen in Settings Interface). */
     val sliderStyle: SliderStyle = SliderStyle.RULER,
+
+    /** Icon look per screen (chosen in each screen's interface settings). */
+    val mainIconStyle: IconStyle = IconStyle.DEFAULT,
+    val nowPlayingIconStyle: IconStyle = IconStyle.DEFAULT,
+    val homeIconStyle: IconStyle = IconStyle.DEFAULT,
+    val settingsIconStyle: IconStyle = IconStyle.DEFAULT,
+    val dspIconStyle: IconStyle = IconStyle.DEFAULT,
 
     // Main Screen Background
     val mainBackgroundMode: NowPlayingBackgroundMode = if (DeviceUtils.isClassicDevice()) NowPlayingBackgroundMode.BLACK else NowPlayingBackgroundMode.BLUR,

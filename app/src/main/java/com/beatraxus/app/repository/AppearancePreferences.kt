@@ -11,6 +11,8 @@ import com.beatraxus.app.model.AlbumArtTransform
 import com.beatraxus.app.model.QualityBadgeStyle
 import com.beatraxus.app.model.SeekbarStyle
 import com.beatraxus.app.model.ToggleStyle
+import com.beatraxus.app.model.IconStyle
+import com.beatraxus.app.model.IconScope
 import com.beatraxus.app.model.SliderStyle
 import com.beatraxus.app.repository.lyrics.LyricsProviderRegistry
 import com.beatraxus.app.theme.ThemeCodec
@@ -64,6 +66,11 @@ class AppearancePreferences(context: Context) {
             sliderStyle = runCatching {
                 SliderStyle.valueOf(preferences[SLIDER_STYLE] ?: SliderStyle.RULER.name)
             }.getOrDefault(SliderStyle.RULER),
+            mainIconStyle = readIconStyle(preferences, IconScope.MAIN),
+            nowPlayingIconStyle = readIconStyle(preferences, IconScope.NOW_PLAYING),
+            homeIconStyle = readIconStyle(preferences, IconScope.HOME),
+            settingsIconStyle = readIconStyle(preferences, IconScope.SETTINGS),
+            dspIconStyle = readIconStyle(preferences, IconScope.DSP),
 
             // Home Screen Sections
             showGreetingHeader = preferences[SHOW_GREETING_HEADER] ?: true,
@@ -285,6 +292,7 @@ class AppearancePreferences(context: Context) {
             p.remove(SEEKBAR_STYLE)
             p.remove(TOGGLE_STYLE)
             p.remove(SLIDER_STYLE)
+            IconScope.entries.forEach { p.remove(iconStyleKey(it)) }
             p.remove(SELECTED_FONT_ID)
 
             p.remove(DSP_PALETTE_ID)
@@ -435,6 +443,10 @@ class AppearancePreferences(context: Context) {
 
     suspend fun setSliderStyle(style: SliderStyle) {
         dataStore.edit { it[SLIDER_STYLE] = style.name }
+    }
+
+    suspend fun setIconStyle(scope: IconScope, style: IconStyle) {
+        dataStore.edit { it[iconStyleKey(scope)] = style.name }
     }
 
     suspend fun setToggleStyle(style: ToggleStyle) {
@@ -747,6 +759,10 @@ class AppearancePreferences(context: Context) {
         private val SEEKBAR_STYLE = stringPreferencesKey("seekbar_style")
         private val TOGGLE_STYLE = stringPreferencesKey("toggle_style")
         private val SLIDER_STYLE = stringPreferencesKey("slider_style")
+
+        private fun iconStyleKey(scope: IconScope) = stringPreferencesKey("icon_style_" + scope.name.lowercase())
+        private fun readIconStyle(p: androidx.datastore.preferences.core.Preferences, scope: IconScope): IconStyle =
+            runCatching { IconStyle.valueOf(p[iconStyleKey(scope)] ?: IconStyle.DEFAULT.name) }.getOrDefault(IconStyle.DEFAULT)
 
         // Home Screen Sections
         private val SHOW_GREETING_HEADER = booleanPreferencesKey("show_greeting_header")

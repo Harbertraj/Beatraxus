@@ -135,6 +135,13 @@ fun DspPaletteContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) 
             )
         }
 
+        androidx.compose.material3.HorizontalDivider(color = Color.White.copy(0.05f))
+
+        com.beatraxus.app.ui.components.IconStyleSection(
+            screenName = "Studio DSP (including Surround)",
+            selected = appearance.dspIconStyle,
+            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.DSP, it) }
+        )
     }
 }
 

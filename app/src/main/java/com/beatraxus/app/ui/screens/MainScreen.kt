@@ -2074,7 +2074,9 @@ fun MainScreen(
                                             when (targetView) {
                                                 LibraryView.HOME -> {
                                                     CompositionLocalProvider(LocalVideoMinimal provides uiState.appearance.isMinimal) {
-                                                        HomeScreen(viewModel, uiState, homeListState, onNavigateToSettings, onOpenDrawer = { showDrawer = true })
+                                                        com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.homeIconStyle) {
+                                                            HomeScreen(viewModel, uiState, homeListState, onNavigateToSettings, onOpenDrawer = { showDrawer = true })
+                                                        }
                                                     }
                                                 }
                                                 LibraryView.CLOUD -> {
@@ -4958,7 +4960,8 @@ items(artistSongs, key = { it.id }) { song ->
                     )
                     return@ProvideLiveAudioLevel
                 }
-                NowPlayingScreen(
+                com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.nowPlayingIconStyle) {
+                    NowPlayingScreen(
                     song = uiState.currentSong,
                     isPlaying = uiState.isPlaying,
                     progressMs = { progressMs },
@@ -5041,6 +5044,7 @@ items(artistSongs, key = { it.id }) { song ->
                         showFullPlayer = false
                     }
                 )
+                }
             }
         } // end content graphicsLayer Box
 

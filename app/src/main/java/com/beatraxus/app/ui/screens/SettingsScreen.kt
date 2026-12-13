@@ -1307,6 +1307,14 @@ fun MainScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
+        com.beatraxus.app.ui.components.IconStyleSection(
+            screenName = "Main",
+            selected = appearance.mainIconStyle,
+            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.MAIN, it) }
+        )
+
+        HorizontalDivider(color = Color.White.copy(0.05f))
+
         val isMiniDefault = when (appearance.miniPlayerBackgroundMode) {
             NowPlayingBackgroundMode.BLACK -> true
             NowPlayingBackgroundMode.SOLID -> appearance.miniPlayerSolidColorIntensity == 0.6f && appearance.miniPlayerSolidColorDarkness == 0.4f
@@ -1631,6 +1639,14 @@ fun NowPlayingAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
+        com.beatraxus.app.ui.components.IconStyleSection(
+            screenName = "Now Playing",
+            selected = appearance.nowPlayingIconStyle,
+            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.NOW_PLAYING, it) }
+        )
+
+        HorizontalDivider(color = Color.White.copy(0.05f))
+
         val isNowPlayingDefault = when (appearance.nowPlayingBackgroundMode) {
             NowPlayingBackgroundMode.BLACK -> true
             NowPlayingBackgroundMode.SOLID -> appearance.nowPlayingSolidColorIntensity == 0.6f && appearance.nowPlayingSolidColorDarkness == 0.4f
@@ -1781,6 +1797,14 @@ fun HomeScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
             icon = Icons.Rounded.Layers,
             iconColor = PrimaryCyan,
             onClick = { sectionStack.add("Appearance: Home Screen Layout") }
+        )
+
+        HorizontalDivider(color = Color.White.copy(0.05f))
+
+        com.beatraxus.app.ui.components.IconStyleSection(
+            screenName = "Home",
+            selected = appearance.homeIconStyle,
+            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.HOME, it) }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
@@ -1938,6 +1962,14 @@ fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: Pla
         SliderStyleSection(
             selected = appearance.sliderStyle,
             onSelect = { playerViewModel.setSliderStyle(it) }
+        )
+
+        HorizontalDivider(color = Color.White.copy(0.05f))
+
+        com.beatraxus.app.ui.components.IconStyleSection(
+            screenName = "Settings",
+            selected = appearance.settingsIconStyle,
+            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.SETTINGS, it) }
         )
     }
 }
