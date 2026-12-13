@@ -346,6 +346,11 @@ class AudioEngine(
     private var currentSong: Song? = null
     private var nextSong: Song? = null
 
+    // A preload request that arrived while the just-selected song was still waiting in nextSession for
+    // play()/resume() to promote it. It is started right after that promotion instead of replacing the
+    // waiting session (which threw the prepared song away and forced a cold start on every song change).
+    private var pendingPreloadSong: Song? = null
+
     private var currentSessionId = AtomicLong(0)
     @Volatile
     private var activeSession: PlaybackSession? = null
@@ -559,6 +564,7 @@ class AudioEngine(
 
                     // Stop old session after promotion to avoid gap
                     oldSession?.stop()
+                    applyPendingPreloadLocked()
                     return@withLock
                 }
 
@@ -582,6 +588,7 @@ class AudioEngine(
                 _playbackStateFlow.update { it.copy(currentSong = song, isPlaying = true) }
 
                 startSessionInternal(song, startPositionMs = 0L)
+                applyPendingPreloadLocked()
             }
         }
     }
@@ -594,20 +601,44 @@ class AudioEngine(
 
     private suspend fun preloadNextInternal(song: Song) {
         controlMutex.withLock {
-            if (nextSong?.id == song.id && nextSession != null) return@withLock
-
-            // Log.d(TAG, "Preloading next song: ${song.title}")
-            nextSong = song
-            nextSession?.stop()
-
-            val sessionId = currentSessionId.incrementAndGet()
-            val session = PlaybackSession(sessionId, song, 0L)
-            nextSession = session
-
-            engineScope.launch(Dispatchers.IO) {
-                session.run()
-            }
+            startPreloadLocked(song)
         }
+    }
+
+    /** Must be called with [controlMutex] held. */
+    private fun startPreloadLocked(song: Song) {
+        // Never "preload" the song that is already the current one.
+        if (currentSong?.id == song.id) return
+        if (nextSong?.id == song.id && nextSession != null) return
+
+        // The current song was prepared (loaded) but not promoted yet: it sits in nextSession.
+        // Replacing it here would destroy the song the user just picked; remember the request and
+        // start it once the prepared session has become the active one.
+        if (activeSession == null && nextSession != null && nextSong?.id == currentSong?.id) {
+            pendingPreloadSong = song
+            return
+        }
+
+        // Log.d(TAG, "Preloading next song: ${song.title}")
+        pendingPreloadSong = null
+        nextSong = song
+        nextSession?.stop()
+
+        val sessionId = currentSessionId.incrementAndGet()
+        val session = PlaybackSession(sessionId, song, 0L)
+        nextSession = session
+
+        engineScope.launch(Dispatchers.IO) {
+            session.run()
+        }
+    }
+
+    /** Starts a preload that had to wait for the prepared song to be promoted. Call with [controlMutex] held. */
+    private fun applyPendingPreloadLocked() {
+        val pending = pendingPreloadSong ?: return
+        pendingPreloadSong = null
+        if (activeSession == null) return
+        startPreloadLocked(pending)
     }
 
     fun prepare(song: Song, startPositionMs: Long = 0L) {
@@ -705,6 +736,7 @@ class AudioEngine(
                     }
 
                     oldSession?.stop()
+                    applyPendingPreloadLocked()
                     return@withLock
                 }
 
@@ -714,6 +746,7 @@ class AudioEngine(
 
                 if (activeSession == null) {
                     startSessionInternal(song, startPositionMs = currentPositionMs())
+                    applyPendingPreloadLocked()
                 } else {
                     output.start()
                 }

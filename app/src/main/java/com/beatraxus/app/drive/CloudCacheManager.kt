@@ -66,6 +66,8 @@ class CloudCacheManager private constructor(
     }
 
     private val TAG = "CloudCacheManager"
+    private val WINDOW_EXTEND_BYTES = 2L * 1024 * 1024
+    private val MAX_FORWARD_GAP_BYTES = 1L * 1024 * 1024
     private val cacheDir = File(context.cacheDir, "cloud_cache").apply { mkdirs() }
     private val downloadScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val playbackLruCache = PlaybackLruCache.getInstance(context)
@@ -135,6 +137,22 @@ class CloudCacheManager private constructor(
         val lock = ReentrantLock()
         val condition = lock.newCondition()
         var prefetchJob: Job? = null
+
+        // Bumped every time the window is re-targeted (seek / re-prime). A fetch remembers the
+        // generation it was started for and must stop writing as soon as it no longer matches,
+        // otherwise a cancelled fetch can still drop one stale chunk into the new window and shift
+        // every following byte (decoder then stalls or plays garbage after a seek).
+        @Volatile var generation: Long = 0L
+        @Volatile var activeCall: okhttp3.Call? = null
+
+        /** Invalidates and aborts any fetch in flight. Call with [lock] held. */
+        fun cancelFetchLocked() {
+            generation++
+            prefetchJob?.cancel()
+            prefetchJob = null
+            activeCall?.cancel()
+            activeCall = null
+        }
 
         fun contains(pos: Long, size: Int): Boolean {
             return startPos != -1L && pos >= startPos && (pos + size) <= endPos
@@ -462,51 +480,98 @@ class CloudCacheManager private constructor(
 
     /**
      * Primes the window for a song (initial 2MB fetch).
+     * Also re-primes a window whose first attempt failed (network error, expired token) so that the
+     * "next 5 songs" preload does not stay empty forever after one bad request.
      */
     private fun primeWindow(song: Song) {
         val window = activeWindows.getOrPut(song.id) { WindowBuffer(song) }
         window.lock.withLock {
-            if (window.startPos == -1L) {
+            val neverPrimed = window.startPos == -1L
+            val primeFailed = !neverPrimed && !window.isFetching &&
+                window.startPos == 0L && window.endPos == 0L && window.headBuffer == null
+            if (neverPrimed || primeFailed) {
+                window.cancelFetchLocked()
                 window.startPos = 0
                 window.endPos = 0
                 window.isFetching = true
+                val gen = window.generation
                 window.prefetchJob = downloadScope.launch {
                     if (needsFullContainerDownload(song)) {
                         // 1. Fetch Head (2MB)
-                        fetchWindowRange(song, window, 0, 2 * 1024 * 1024, isHead = true)
-                        
+                        fetchWindowRange(song, window, 0, 2 * 1024 * 1024, isHead = true, gen = gen)
+
                         // 2. Fetch Tail (1MB) - fetchWindowRange will update totalSize from Content-Range
                         val total = window.totalSize
-                        if (total > 0) {
+                        if (total > 0 && window.generation == gen) {
                             val tailPos = (total - 1024 * 1024).coerceAtLeast(0L)
-                            fetchWindowRange(song, window, tailPos, 1024 * 1024, isTail = true)
+                            fetchWindowRange(song, window, tailPos, 1024 * 1024, isTail = true, gen = gen)
                         }
                     } else {
-                        fetchWindowRange(song, window, 0, 2 * 1024 * 1024)
+                        fetchWindowRange(song, window, 0, 2 * 1024 * 1024, gen = gen)
                     }
                 }
             }
         }
     }
 
+    /** Appends the next [length] bytes after the buffered region. Call with [WindowBuffer.lock] held. */
+    private fun extendWindow(song: Song, window: WindowBuffer, length: Long) {
+        if (window.isFetching) return
+        window.isFetching = true
+        val gen = window.generation
+        val from = window.endPos
+        window.prefetchJob = downloadScope.launch {
+            fetchWindowRange(song, window, from, length, gen = gen)
+        }
+    }
+
     /**
      * Fetches a specific range from the network into the WindowBuffer.
+     * [gen] is the window generation this fetch belongs to; once the window has been re-targeted
+     * (seek) the fetch silently stops and never touches the buffer again.
      */
-    private suspend fun fetchWindowRange(song: Song, window: WindowBuffer, start: Long, length: Long, isHead: Boolean = false, isTail: Boolean = false) {
+    private suspend fun fetchWindowRange(
+        song: Song,
+        window: WindowBuffer,
+        start: Long,
+        length: Long,
+        isHead: Boolean = false,
+        isTail: Boolean = false,
+        gen: Long = window.generation
+    ) {
+        fun stale() = window.generation != gen
         try {
+            if (stale()) return
             val url = resolveDownloadUrl(song) ?: return
             val end = start + length - 1
             val requestBuilder = Request.Builder()
                 .url(url)
                 .header("Range", "bytes=$start-$end")
-            
+
             val h = getCloudHeaders(song)
             h.forEach { (k, v) -> requestBuilder.header(k, v) }
+            if (stale()) return
 
-            okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (!response.isSuccessful) return
+            val call = okHttpClient.newCall(requestBuilder.build())
+            window.activeCall = call
+            // A seek may have invalidated this fetch between the check above and publishing the call.
+            if (stale()) { call.cancel(); return }
+
+            call.execute().use { response ->
+                if (stale()) return
+                if (!response.isSuccessful) {
+                    // 416: we asked for bytes past the end of the file, so what is buffered is everything.
+                    if (response.code == 416 && !isHead && !isTail) {
+                        window.lock.withLock {
+                            if (!stale() && window.endPos > 0) window.totalSize = window.endPos
+                        }
+                    } else {
+                        Log.w(TAG, "Window fetch HTTP ${response.code} for ${song.title} (start=$start)")
+                    }
+                    return
+                }
                 val body = response.body ?: return
-                
+
                 // Update totalSize from Content-Range if possible
                 val contentRange = response.header("Content-Range")
                 if (contentRange != null) {
@@ -516,14 +581,25 @@ class CloudCacheManager private constructor(
                     }
                 }
 
+                // Server ignored the Range header and sent the whole file: skip to the wanted offset,
+                // otherwise bytes from offset 0 would be stored as if they were at [start].
+                if (response.code != 206 && start > 0) {
+                    val skipped = try { body.source().skip(start); true } catch (e: Exception) { false }
+                    if (!skipped) return
+                }
+
                 if (isHead) {
-                    window.headBuffer = body.bytes()
+                    val bytes = body.byteStream().readNBytesCompat(length.toInt())
+                    if (stale()) return
+                    window.headBuffer = bytes
                     window.lock.withLock { window.condition.signalAll() }
                     return
                 }
-                
+
                 if (isTail) {
-                    window.tailBuffer = body.bytes()
+                    val bytes = body.byteStream().readNBytesCompat(length.toInt())
+                    if (stale()) return
+                    window.tailBuffer = bytes
                     window.tailStartPos = start
                     window.lock.withLock { window.condition.signalAll() }
                     return
@@ -531,31 +607,59 @@ class CloudCacheManager private constructor(
 
                 val input = body.byteStream()
                 val tempBuffer = ByteArray(65536)
-                var bytesRead = 0
-                while (currentCoroutineContext().isActive && input.read(tempBuffer).also { bytesRead = it } != -1) {
+                var fetched = 0L
+                while (fetched < length && currentCoroutineContext().isActive && !stale()) {
+                    val toRead = minOf(tempBuffer.size.toLong(), length - fetched).toInt()
+                    val bytesRead = input.read(tempBuffer, 0, toRead)
+                    if (bytesRead == -1) break
+                    var aborted = false
                     window.lock.withLock {
-                        val writePos = window.endPos
-                        window.write(writePos, tempBuffer, bytesRead)
-                        window.endPos += bytesRead
-                        
-                        // Maintain 8MB bounded size: shift startPos forward if we exceed capacity
-                        if (window.endPos - window.startPos > window.BUFFER_SIZE) {
-                            window.startPos = window.endPos - window.BUFFER_SIZE
+                        if (stale()) {
+                            aborted = true
+                        } else {
+                            val writePos = window.endPos
+                            window.write(writePos, tempBuffer, bytesRead)
+                            window.endPos += bytesRead
+
+                            // Maintain 8MB bounded size: shift startPos forward if we exceed capacity
+                            if (window.endPos - window.startPos > window.BUFFER_SIZE) {
+                                window.startPos = window.endPos - window.BUFFER_SIZE
+                            }
+                            window.condition.signalAll()
                         }
-                        window.condition.signalAll()
                     }
+                    if (aborted) break
+                    fetched += bytesRead
                 }
             }
         } catch (e: Exception) {
-            if (e !is CancellationException) {
+            if (e !is CancellationException && !stale()) {
                 Log.e(TAG, "Window fetch failed for ${song.title}: ${e.message}")
             }
         } finally {
             window.lock.withLock {
-                window.isFetching = false
+                // Only the fetch that currently owns the window may clear the flag; an old, cancelled
+                // fetch finishing late must not tell readers that the NEW fetch is over.
+                if (!stale()) {
+                    window.isFetching = false
+                    window.activeCall = null
+                }
                 window.condition.signalAll()
             }
         }
+    }
+
+    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(minOf(max, 64 * 1024).coerceAtLeast(1024))
+        val buf = ByteArray(32 * 1024)
+        var total = 0
+        while (total < max) {
+            val n = read(buf, 0, minOf(buf.size, max - total))
+            if (n == -1) break
+            out.write(buf, 0, n)
+            total += n
+        }
+        return out.toByteArray()
     }
 
     private fun startTelegramFullDownload(song: Song, tdLib: TdLibManager) {
@@ -810,7 +914,9 @@ class CloudCacheManager private constructor(
         when (song.source) {
             SongSource.GDRIVE -> {
                 val email = song.driveAccountEmail ?: return headers
-                val token = tokenCache[email] ?: driveAccountRepository.getAccessToken(email)
+                // The repository caches with an expiry; a copy kept here never expired and made every
+                // request fail with 401 after ~1h of app uptime.
+                val token = driveAccountRepository.getAccessToken(email)
                 if (token != null) {
                     headers["Authorization"] = "Bearer $token"
                     tokenCache[email] = token
@@ -884,6 +990,7 @@ class CloudCacheManager private constructor(
         private val lock = ReentrantLock()
         private var headers: Map<String, String>? = null
         private val needsFullDownload = needsFullContainerDownload(song)
+        @Volatile private var closed = false
 
         // Get or create the shared window buffer for this song
         private val window = activeWindows.getOrPut(song.id) { WindowBuffer(song) }
@@ -960,18 +1067,35 @@ class CloudCacheManager private constructor(
                 }
                 // -----------------------------------------------------
 
-                // If seek is outside current window or window is empty
-                if (window.startPos == -1L || position < window.startPos || position >= window.endPos) {
-                    // DISCARD: Discard old window and fetch fresh window starting at position
+                // A fetch that is already running just ahead of the requested position will reach it
+                // soon, so do not throw it away (that made small forward skips re-download everything).
+                val hasWindow = window.startPos != -1L
+                val inside = hasWindow && position >= window.startPos && position < window.endPos
+                val inflightReaches = hasWindow && window.isFetching &&
+                    position >= window.endPos && position - window.endPos <= MAX_FORWARD_GAP_BYTES
+                if (!inside && !inflightReaches) {
+                    // DISCARD: drop the old window and fetch a fresh one starting at position
                     refreshWindow(position)
                 }
 
-                // Wait if current request exceeds available buffered data but fetch is in progress
+                // Wait until the whole request is buffered (extractors treat short reads as truncated
+                // data). Up to 20 seconds so a slow network seek is not mistaken for end-of-file.
                 var attempts = 0
-                // Increase timeout to 20 seconds (1000 * 20ms) to prevent auto-skipping 
-                // on slow network seeks. Returning -1 too early signals EOF to MediaExtractor.
-                while (position + size > window.endPos && window.isFetching && attempts < 1000) {
+                var extendTries = 0
+                while (!closed && attempts < 1000) {
                     if (isSeekPending()) return -1
+                    val total = window.totalSize
+                    val need = if (total > 0) minOf(position + size, total) else position + size
+                    if (window.endPos >= need) break
+                    if (!window.isFetching) {
+                        val eof = total > 0 && window.endPos >= total
+                        val contiguous = position >= window.startPos && position <= window.endPos
+                        if (eof || !contiguous || extendTries >= 3) break
+                        extendTries++
+                        // Previous fetch finished (range end reached) but the reader needs more: extend now
+                        // instead of returning a short read.
+                        extendWindow(song, window, WINDOW_EXTEND_BYTES)
+                    }
                     try {
                         window.condition.await(20, TimeUnit.MILLISECONDS)
                     } catch (e: InterruptedException) {
@@ -984,30 +1108,33 @@ class CloudCacheManager private constructor(
                 if (position >= window.startPos && position < window.endPos) {
                     val available = (window.endPos - position).toInt()
                     val toRead = minOf(size, available)
-                    
+
                     // Copy from circular ring buffer
                     window.read(position, outBuffer, offset, toRead)
-                    
+
                     // Background-extend: Trigger prefetch if consumed more than half of forward region
                     checkPrefetch(position)
-                    
+
                     return toRead
                 }
             }
-            
+
             // Fallback to direct network read only if window mechanism fails completely
             return readFromNetwork(position, outBuffer, offset, size)
         }
 
         private fun refreshWindow(position: Long) {
-            window.prefetchJob?.cancel()
+            // Invalidate the old fetch first (generation bump + HTTP call cancel) so it can no longer
+            // write into, or reset flags of, the window we are about to re-target.
+            window.cancelFetchLocked()
             window.startPos = position
             window.endPos = position
             window.isFetching = true
-            
+            val gen = window.generation
+
             // Fetch a fresh window starting at position, sized to the full BUFFER_SIZE (8MB)
             window.prefetchJob = downloadScope.launch {
-                fetchWindowRange(song, window, position, window.BUFFER_SIZE.toLong())
+                fetchWindowRange(song, window, position, window.BUFFER_SIZE.toLong(), gen = gen)
             }
         }
 
@@ -1015,14 +1142,10 @@ class CloudCacheManager private constructor(
             // forwardBuffered is distance from current read to end of window
             val forwardBuffered = window.endPos - currentPos
             val totalSize = window.totalSize
-            
+
             // If less than half the window (4MB) is left, prefetch next 2MB chunk
             if (forwardBuffered < 4 * 1024 * 1024 && !window.isFetching && (totalSize == -1L || window.endPos < totalSize)) {
-                window.isFetching = true
-                window.prefetchJob = downloadScope.launch {
-                    // Background-extend the window forward by 2MB
-                    fetchWindowRange(song, window, window.endPos, 2 * 1024 * 1024)
-                }
+                extendWindow(song, window, WINDOW_EXTEND_BYTES)
             }
         }
 
@@ -1081,10 +1204,13 @@ class CloudCacheManager private constructor(
             return -1
         }
 
-        override fun close() = lock.withLock {
-            try { raf?.close() } catch (e: Exception) {}
-            raf = null
-            currentRafPath = null
+        override fun close() {
+            closed = true // lets a reader that is waiting for network data return promptly
+            lock.withLock {
+                try { raf?.close() } catch (e: Exception) {}
+                raf = null
+                currentRafPath = null
+            }
         }
     }
 

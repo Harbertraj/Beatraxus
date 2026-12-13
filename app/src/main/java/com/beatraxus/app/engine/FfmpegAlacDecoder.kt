@@ -138,6 +138,10 @@ internal class FfmpegAlacDecoder(
                 // Use only options known to be widely supported by FFmpeg for streaming
                 addAll(listOf("-reconnect_at_eof", "1"))
                 addAll(listOf("-reconnect_delay_max", "2"))
+                // Keep one HTTP connection alive across the many small ranged requests FFmpeg issues when it
+                // seeks (-ss) in a file without a seek table. Without it every probe is a fresh TLS
+                // handshake to Google Drive, which made seeking to e.g. 2:00 look frozen for many seconds.
+                addAll(listOf("-multiple_requests", "1"))
             }
 
             if (demuxerHint != null) {
