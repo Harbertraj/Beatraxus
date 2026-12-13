@@ -12,12 +12,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SurroundSound
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,7 +79,7 @@ fun IconStyleSection(
         scope.styles.chunked(2).forEach { rowStyles ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 rowStyles.forEach { style ->
-                    IconStyleCard(style, style == selected, { onSelect(style) }, Modifier.weight(1f))
+                    IconStyleCard(style, scope, style == selected, { onSelect(style) }, Modifier.weight(1f))
                 }
                 if (rowStyles.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -67,7 +88,7 @@ fun IconStyleSection(
 }
 
 @Composable
-private fun IconStyleCard(style: IconStyle, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun IconStyleCard(style: IconStyle, scope: IconScope, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val accent = PremiumTeal
     val shape = RoundedCornerShape(14.dp)
     Column(
@@ -78,18 +99,15 @@ private fun IconStyleCard(style: IconStyle, isSelected: Boolean, onClick: () -> 
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // The icons this screen really uses, so the card shows what the style will look like there.
+        val tints = listOf(accent, Color(0xFFFF5C8A), Color.White, Color.White, Color(0xFFFFC857), accent)
         CompositionLocalProvider(LocalIconStyle provides style) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp), tint = accent)
-                Icon(Icons.Rounded.Favorite, null, Modifier.size(20.dp), tint = Color(0xFFFF5C8A))
-                Icon(Icons.Rounded.MusicNote, null, Modifier.size(20.dp), tint = Color.White)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Home, null, Modifier.size(20.dp), tint = Color.White)
-                Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp), tint = Color(0xFFFFC857))
-                Icon(Icons.Rounded.Settings, null, Modifier.size(20.dp), tint = accent)
+            previewIcons(scope).chunked(3).forEachIndexed { row, icons ->
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    icons.forEachIndexed { i, icon -> Icon(icon, null, Modifier.size(20.dp), tint = tints[row * 3 + i]) }
+                }
             }
         }
         Text(
@@ -100,4 +118,13 @@ private fun IconStyleCard(style: IconStyle, isSelected: Boolean, onClick: () -> 
             textAlign = TextAlign.Center
         )
     }
+}
+
+/** Six icons that screen really shows, in the order the preview draws them (two rows of three). */
+private fun previewIcons(scope: IconScope): List<ImageVector> = when (scope) {
+    IconScope.MAIN -> listOf(Icons.Rounded.MusicNote, Icons.Rounded.Album, Icons.Rounded.Person, Icons.Rounded.Folder, Icons.Rounded.GridView, Icons.Rounded.Cloud)
+    IconScope.NOW_PLAYING -> listOf(Icons.Rounded.SkipPrevious, Icons.Rounded.PlayArrow, Icons.Rounded.SkipNext, Icons.Rounded.Shuffle, Icons.Rounded.Favorite, Icons.Rounded.Lyrics)
+    IconScope.HOME -> listOf(Icons.Rounded.Shuffle, Icons.Rounded.Favorite, Icons.Rounded.Album, Icons.Rounded.Person, Icons.Rounded.CalendarToday, Icons.Rounded.NewReleases)
+    IconScope.SETTINGS -> listOf(Icons.Rounded.Settings, Icons.Rounded.Palette, Icons.Rounded.Storage, Icons.Rounded.Sync, Icons.Rounded.Info, Icons.Rounded.VolumeUp)
+    IconScope.DSP -> listOf(Icons.Rounded.GraphicEq, Icons.Rounded.Equalizer, Icons.Rounded.Tune, Icons.Rounded.SurroundSound, Icons.Rounded.Headphones, Icons.Rounded.Speaker)
 }
