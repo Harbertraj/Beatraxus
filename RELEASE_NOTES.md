@@ -6,7 +6,7 @@
   the heading "What's new" is added automatically.
   Comments like this one are removed. Leave the file empty to use the commit list instead.
 -->
-### What's new in 3.4.1.10-beta
+### What's new in 3.4.2-stable
 
 - Improved: smoother screen transitions. Settings, Studio DSP and the other screens now slide over the screen behind them instead of fading through it.
 - Improved: moving between sections inside Settings uses the same smooth motion.
