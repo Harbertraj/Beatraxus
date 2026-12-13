@@ -18,3 +18,4 @@
 - Fixed: seeking in a Google Drive song no longer pauses for 2 seconds or more, and no longer gets stuck. The song being played is now downloaded to a temporary cache in the background, so seeks are read from the phone; a position that has not arrived yet is fetched first. The cache is deleted when playback moves on.
 - Fixed: preloading the next song on song change. Picking a song used to throw away the already prepared version of it and start from scratch; the next song is now preloaded right after the picked one starts, and a failed preload of the next 5 cloud songs is retried.
 - Changed: when playback moves to the next song, the cache of the songs before it is deleted automatically. Telegram no longer keeps the previous song, so pressing Back downloads it again.
+- Fixed: the side menu (the three-line button on the main screen) no longer stutters when opening or closing.

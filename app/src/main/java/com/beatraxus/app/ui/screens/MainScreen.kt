@@ -336,8 +336,29 @@ enum class MainSheetType {
     SORT, CAST, CLOUD, DENSITY
 }
 
-/** The side menu has been pre-composed once in this process (see the warm-up in MainScreen). */
-private var drawerWarmedUp = false
+/**
+ * A state read inside [content] recomposes only [content], not the caller. MainScreen is huge and Box is inline, so
+ * without this every drawer flag flip recomposed the whole screen while the drawer was animating.
+ */
+@Composable
+private fun RecomposeScope(content: @Composable () -> Unit) = content()
+
+@Composable
+private fun BoxScope.RecomposeScopeBox(content: @Composable BoxScope.() -> Unit) = content()
+
+/**
+ * Like animateFloatAsState for the drawer, but [open] is never read during composition, so tapping the menu button
+ * starts the animation without recomposing MainScreen first.
+ */
+@Composable
+private fun animateDrawerFloat(open: () -> Boolean, spec: (Boolean) -> AnimationSpec<Float>): State<Float> {
+    val value = remember { Animatable(if (androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation(open)) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        // A new launch per change (not collectLatest) lets a reversed animation keep its velocity.
+        snapshotFlow(open).collect { isOpen -> launch { value.animateTo(if (isOpen) 1f else 0f, spec(isOpen)) } }
+    }
+    return value.asState()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -848,50 +869,52 @@ fun MainScreen(
         LibraryView.PLAYLIST_DETAIL
     )
 
-    BackHandler(enabled = showFullPlayer || uiState.isSearchActive || isDetailView || uiState.currentView != LibraryView.HOME || showDrawer || (activeMainSheet == MainSheetType.SORT) || showPipelineOverlay || uiState.isMultiSelectMode) {
-        if (showDrawer) {
-            showDrawer = false
-        } else if (uiState.isMultiSelectMode) {
-            viewModel.setMultiSelectMode(false)
-        } else if (showPipelineOverlay) {
-            showPipelineOverlay = false
-        } else if (activeMainSheet == MainSheetType.SORT) {
-            activeMainSheet = null
-        } else if (showFullPlayer) {
-            if (uiState.showQueue) {
-                viewModel.toggleQueue()
-            } else {
-                showFullPlayer = false
-            }
-        } else if (uiState.isSearchActive) {
-            viewModel.setSearchActive(false)
-        } else if (isDetailView) {
-            // Artist opened from an album's artist link: back returns to that album
-            val returnedToAlbum = uiState.currentView == LibraryView.ARTIST_DETAIL && viewModel.consumeAlbumReturn()
-            if (!returnedToAlbum) {
-            val backView = uiState.previousView ?: when(uiState.currentView) {
-                LibraryView.ALBUM_DETAIL -> LibraryView.ALBUMS
-                LibraryView.ARTIST_DETAIL -> LibraryView.ARTISTS
-                LibraryView.FOLDER_DETAIL -> LibraryView.FOLDERS
-                LibraryView.YEAR_DETAIL -> LibraryView.YEARS
-                LibraryView.GENRE_DETAIL -> LibraryView.GENRES
-                LibraryView.PLAYLIST_DETAIL -> LibraryView.PLAYLISTS
-                LibraryView.VIDEO_FOLDER_DETAIL -> LibraryView.VIDEO_FOLDERS
-                else -> LibraryView.HOME
-            }
-            if (uiState.cameFromNowPlaying) {
-                viewModel.setCameFromNowPlaying(false)
-                showFullPlayer = true
-                viewModel.setLibraryView(backView)
-            } else {
-                viewModel.setLibraryView(backView)
-                if (uiState.wasSearchingBeforeDetail) {
-                    viewModel.setSearchActive(true)
+    RecomposeScope {
+        BackHandler(enabled = showFullPlayer || uiState.isSearchActive || isDetailView || uiState.currentView != LibraryView.HOME || showDrawer || (activeMainSheet == MainSheetType.SORT) || showPipelineOverlay || uiState.isMultiSelectMode) {
+            if (showDrawer) {
+                showDrawer = false
+            } else if (uiState.isMultiSelectMode) {
+                viewModel.setMultiSelectMode(false)
+            } else if (showPipelineOverlay) {
+                showPipelineOverlay = false
+            } else if (activeMainSheet == MainSheetType.SORT) {
+                activeMainSheet = null
+            } else if (showFullPlayer) {
+                if (uiState.showQueue) {
+                    viewModel.toggleQueue()
+                } else {
+                    showFullPlayer = false
                 }
+            } else if (uiState.isSearchActive) {
+                viewModel.setSearchActive(false)
+            } else if (isDetailView) {
+                // Artist opened from an album's artist link: back returns to that album
+                val returnedToAlbum = uiState.currentView == LibraryView.ARTIST_DETAIL && viewModel.consumeAlbumReturn()
+                if (!returnedToAlbum) {
+                val backView = uiState.previousView ?: when(uiState.currentView) {
+                    LibraryView.ALBUM_DETAIL -> LibraryView.ALBUMS
+                    LibraryView.ARTIST_DETAIL -> LibraryView.ARTISTS
+                    LibraryView.FOLDER_DETAIL -> LibraryView.FOLDERS
+                    LibraryView.YEAR_DETAIL -> LibraryView.YEARS
+                    LibraryView.GENRE_DETAIL -> LibraryView.GENRES
+                    LibraryView.PLAYLIST_DETAIL -> LibraryView.PLAYLISTS
+                    LibraryView.VIDEO_FOLDER_DETAIL -> LibraryView.VIDEO_FOLDERS
+                    else -> LibraryView.HOME
+                }
+                if (uiState.cameFromNowPlaying) {
+                    viewModel.setCameFromNowPlaying(false)
+                    showFullPlayer = true
+                    viewModel.setLibraryView(backView)
+                } else {
+                    viewModel.setLibraryView(backView)
+                    if (uiState.wasSearchingBeforeDetail) {
+                        viewModel.setSearchActive(true)
+                    }
+                }
+                }
+            } else if (uiState.currentView != LibraryView.HOME) {
+                viewModel.setLibraryView(LibraryView.HOME)
             }
-            }
-        } else if (uiState.currentView != LibraryView.HOME) {
-            viewModel.setLibraryView(LibraryView.HOME)
         }
     }
 
@@ -899,16 +922,18 @@ fun MainScreen(
     // the bar with the finger; releasing commits the close (the same settle spring finishes it), cancelling springs
     // the screen back open. Only when nothing else (queue, drawer, sheets...) would handle back first; otherwise the
     // BackHandler above keeps doing exactly what it did.
-    androidx.activity.compose.PredictiveBackHandler(
-        enabled = playerOpen && !uiState.showQueue && !showDrawer && !uiState.isMultiSelectMode &&
-            !showPipelineOverlay && activeMainSheet != MainSheetType.SORT
-    ) { progress ->
-        try {
-            progress.collect { event -> playerExpand.snapTo(1f - 0.35f * event.progress) }
-            showPipelineOverlay = false
-            showFullPlayer = false // the LaunchedEffect(playerOpen) above springs it the rest of the way
-        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            playerScope.launch { playerExpand.animateTo(1f, playerSettleSpec) }
+    RecomposeScope {
+        androidx.activity.compose.PredictiveBackHandler(
+            enabled = playerOpen && !uiState.showQueue && !showDrawer && !uiState.isMultiSelectMode &&
+                !showPipelineOverlay && activeMainSheet != MainSheetType.SORT
+        ) { progress ->
+            try {
+                progress.collect { event -> playerExpand.snapTo(1f - 0.35f * event.progress) }
+                showPipelineOverlay = false
+                showFullPlayer = false // the LaunchedEffect(playerOpen) above springs it the rest of the way
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                playerScope.launch { playerExpand.animateTo(1f, playerSettleSpec) }
+            }
         }
     }
 
@@ -919,37 +944,21 @@ fun MainScreen(
     // These are State objects, NOT `by` delegates: reading `.value` in the composable body would recompose this whole
     // screen on every animation frame (the drawer lag). They are read only inside graphicsLayer / draw lambdas, which
     // run in the layer and draw phases and never trigger a recomposition.
-    val drawerProgressState = animateFloatAsState(
-        targetValue = if (showDrawer) 1f else 0f,
-        // A touch of give at the end makes the card settle instead of stopping dead.
-        animationSpec = spring(
-            dampingRatio = 0.92f,
-            stiffness = 340f
-        ),
-        label = "drawerProgress"
-    )
+    val drawerOpenTarget: () -> Boolean = remember { { showDrawer } }
+    // A touch of give at the end makes the card settle instead of stopping dead.
+    val drawerProgressState = animateDrawerFloat(drawerOpenTarget) { spring(dampingRatio = 0.92f, stiffness = 340f) }
     // The glass layers behind the page trail it with softer springs, so the stack fans out
     // with parallax instead of moving as one rigid block.
-    val deckProgress1State = animateFloatAsState(
-        targetValue = if (showDrawer) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 240f),
-        label = "deckProgress1"
-    )
-    val deckProgress2State = animateFloatAsState(
-        targetValue = if (showDrawer) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 180f),
-        label = "deckProgress2"
-    )
+    val deckProgress1State = animateDrawerFloat(drawerOpenTarget) { spring(dampingRatio = 0.88f, stiffness = 240f) }
+    val deckProgress2State = animateDrawerFloat(drawerOpenTarget) { spring(dampingRatio = 0.88f, stiffness = 180f) }
     // Menu items appear a beat after the page starts sliding and leave first on close.
-    val menuProgressState = animateFloatAsState(
-        targetValue = if (showDrawer) 1f else 0f,
-        animationSpec = if (showDrawer) {
+    val menuProgressState = animateDrawerFloat(drawerOpenTarget) { opening ->
+        if (opening) {
             tween(durationMillis = 340, delayMillis = 60, easing = FastOutSlowInEasing)
         } else {
             tween(durationMillis = 160, easing = FastOutLinearInEasing)
-        },
-        label = "menuProgress"
-    )
+        }
+    }
 
     val contentRotation = 0f // Removed rotation for uniform spacing
 
@@ -957,21 +966,13 @@ fun MainScreen(
     // composition costs two recompositions in total instead of one per frame.
     val drawerMenuVisible by remember { derivedStateOf { drawerProgressState.value > 0f || menuProgressState.value > 0.001f } }
 
-    // First-open hitch: the drawer is only composed while it is open, so the very first tap built the whole menu
-    // (16+ icons, gradients, blurs, infinite transitions) with cold, not-yet-compiled code WHILE the open animation was
-    // running. Build it once, off-screen, a moment after the first screen is up; from then on the first real open
-    // finds the classes loaded and the icon vectors cached. Once per process.
-    var drawerWarmup by remember { mutableStateOf(false) }
+    // Building the menu (16+ rows, gradients, blurs) takes several frames. It used to happen on every open, while the
+    // open animation was running. Now it is built once, a moment after the first screen is up, and then stays composed,
+    // parked off-screen with its animations off while the drawer is closed.
+    var drawerKept by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (!drawerWarmedUp) {
-            delay(1500)
-            if (!drawerMenuVisible) {
-                drawerWarmup = true
-                delay(500) // a few frames: composition, measure and layout all run
-                drawerWarmup = false
-            }
-            drawerWarmedUp = true
-        }
+        delay(1500)
+        drawerKept = true
     }
     val drawerDeckVisible by remember {
         derivedStateOf { drawerProgressState.value > 0f || deckProgress1State.value > 0.001f || deckProgress2State.value > 0.001f }
@@ -1012,15 +1013,15 @@ fun MainScreen(
         )
 
         // Slide drawer (Reveals the background behind it)
-        if (drawerMenuVisible || drawerWarmup) {
+        RecomposeScopeBox { if (drawerMenuVisible || drawerKept) {
             Box(
                 Modifier
                     .width(180.dp)
                     .fillMaxHeight(1.0f)
                     .align(Alignment.TopStart)
                     .zIndex(10f)
-                    // Warm-up only: parked far off-screen so it is never drawn or touched.
-                    .offset { androidx.compose.ui.unit.IntOffset(if (drawerWarmup && !drawerMenuVisible) -100_000 else 0, 0) }
+                    // While closed it is parked far off-screen so it is never seen or touched.
+                    .offset { androidx.compose.ui.unit.IntOffset(if (drawerMenuVisible) 0 else -100_000, 0) }
                     .graphicsLayer {
                         val open = drawerProgressState.value
                         translationX = -with(density) { 60.dp.toPx() } * (1f - open)
@@ -1062,6 +1063,7 @@ fun MainScreen(
                     accentColor = drawerAccent,
                     drawerProgress = menuProgressProvider,
                     isPlaying = uiState.isPlaying,
+                    visible = drawerMenuVisible,
                     onSelectView = { view ->
                         viewModel.setLibraryView(view)
                     },
@@ -1089,81 +1091,83 @@ fun MainScreen(
                     onClose = { showDrawer = false }
                 )
             }
-        }
+        } }
 
         val headerTopPaddingPx = with(LocalDensity.current) {
             WindowInsets.statusBars.getTop(this) + 16.dp.toPx()
         }
 
         // Two translucent black cards peek out behind the page without library tint.
-        if (drawerDeckVisible && !minimalDrawerStyle) {
-            val deckShape = drawerCornerShape
-            for (depth in 1..2) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .zIndex(1f)
-                        .graphicsLayer {
-                            val p = (if (depth == 1) deckProgress1State.value else deckProgress2State.value).coerceAtLeast(0f)
-                            translationX = p * with(density) { (200 - 11 * depth).dp.toPx() }
-                            val targetScale = if (size.height > 0f) {
-                                (1f - (2f * headerTopPaddingPx / size.height)).coerceIn(0.5f, 1f)
-                            } else 0.88f
-                            // Recents-style stack: each layer is SHORTER than the one in front of it
-                            // (page > layer 1 > layer 2) and WIDER than the one in front of it
-                            // (page < layer 1 < layer 2). The left hinge stays fixed, so the extra
-                            // width extends to the right and the stack keeps its parallel edges.
-                            val shrink = if (depth == 1) 0.05f else 0.10f
-                            val grow = if (depth == 1) 0.05f else 0.10f
-                            val pageScale = 1f - ((1f - targetScale) * p)
-                            scaleX = pageScale * (1f + grow * p)
-                            scaleY = pageScale * (1f - shrink * p)
-                            // exactly the page's own tilt and left hinge, so the edges stay parallel
-                            rotationY = -12f * p
-                            cameraDistance = 16f * density.density
-                            transformOrigin = TransformOrigin(0f, 0.5f)
-                            alpha = p.coerceIn(0f, 1f)
-                        }
-                        .clip(deckShape)
-                        // Frosted glass sheets: the library accent glows at the top of each sheet
-                        // and melts into near-black at the bottom, so the stack reads as layered
-                        // glass instead of flat grey cards.
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    drawerAccent.copy(alpha = if (depth == 1) 0.34f else 0.20f),
-                                    bgTone(0xFF0B0B12).copy(alpha = if (depth == 1) 0.74f else 0.86f),
-                                    themeOr(Color.Black, BgDeep).copy(alpha = if (depth == 1) 0.90f else 0.95f)
+        RecomposeScopeBox {
+            if (drawerDeckVisible && !minimalDrawerStyle) {
+                val deckShape = drawerCornerShape
+                for (depth in 1..2) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(1f)
+                            .graphicsLayer {
+                                val p = (if (depth == 1) deckProgress1State.value else deckProgress2State.value).coerceAtLeast(0f)
+                                translationX = p * with(density) { (200 - 11 * depth).dp.toPx() }
+                                val targetScale = if (size.height > 0f) {
+                                    (1f - (2f * headerTopPaddingPx / size.height)).coerceIn(0.5f, 1f)
+                                } else 0.88f
+                                // Recents-style stack: each layer is SHORTER than the one in front of it
+                                // (page > layer 1 > layer 2) and WIDER than the one in front of it
+                                // (page < layer 1 < layer 2). The left hinge stays fixed, so the extra
+                                // width extends to the right and the stack keeps its parallel edges.
+                                val shrink = if (depth == 1) 0.05f else 0.10f
+                                val grow = if (depth == 1) 0.05f else 0.10f
+                                val pageScale = 1f - ((1f - targetScale) * p)
+                                scaleX = pageScale * (1f + grow * p)
+                                scaleY = pageScale * (1f - shrink * p)
+                                // exactly the page's own tilt and left hinge, so the edges stay parallel
+                                rotationY = -12f * p
+                                cameraDistance = 16f * density.density
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                alpha = p.coerceIn(0f, 1f)
+                            }
+                            .clip(deckShape)
+                            // Frosted glass sheets: the library accent glows at the top of each sheet
+                            // and melts into near-black at the bottom, so the stack reads as layered
+                            // glass instead of flat grey cards.
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        drawerAccent.copy(alpha = if (depth == 1) 0.34f else 0.20f),
+                                        bgTone(0xFF0B0B12).copy(alpha = if (depth == 1) 0.74f else 0.86f),
+                                        themeOr(Color.Black, BgDeep).copy(alpha = if (depth == 1) 0.90f else 0.95f)
+                                    )
                                 )
                             )
-                        )
-                        .drawWithContent {
-                            drawContent()
-                            // diagonal glass sheen sweeping across the sheet
-                            drawRect(
-                                brush = Brush.linearGradient(
-                                    colorStops = arrayOf(
-                                        0.0f to Color.White.copy(alpha = if (depth == 1) 0.12f else 0.07f),
-                                        0.38f to Color.Transparent,
-                                        1.0f to Color.Transparent
-                                    ),
-                                    start = Offset.Zero,
-                                    end = Offset(size.width, size.height)
+                            .drawWithContent {
+                                drawContent()
+                                // diagonal glass sheen sweeping across the sheet
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color.White.copy(alpha = if (depth == 1) 0.12f else 0.07f),
+                                            0.38f to Color.Transparent,
+                                            1.0f to Color.Transparent
+                                        ),
+                                        start = Offset.Zero,
+                                        end = Offset(size.width, size.height)
+                                    )
                                 )
+                            }
+                            // luminous rim: bright accent at the top edge fading to a faint white line
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(
+                                    listOf(
+                                        drawerAccent.copy(alpha = if (depth == 1) 0.85f else 0.50f),
+                                        Color.White.copy(alpha = if (depth == 1) 0.10f else 0.05f)
+                                    )
+                                ),
+                                deckShape
                             )
-                        }
-                        // luminous rim: bright accent at the top edge fading to a faint white line
-                        .border(
-                            1.dp,
-                            Brush.verticalGradient(
-                                listOf(
-                                    drawerAccent.copy(alpha = if (depth == 1) 0.85f else 0.50f),
-                                    Color.White.copy(alpha = if (depth == 1) 0.10f else 0.05f)
-                                )
-                            ),
-                            deckShape
-                        )
-                )
+                    )
+                }
             }
         }
 
@@ -1232,6 +1236,8 @@ fun MainScreen(
                         )
                     }
                 }
+                // The page gets its own layer: redrawing the rim above then reuses it instead of redrawing it all.
+                .graphicsLayer { }
         ) {
             // Main Content Area Background
             // When drawer is closed (progress 0), it's transparent to show the Album Art behind
@@ -1240,6 +1246,7 @@ fun MainScreen(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .graphicsLayer { }
                     .drawBehind { drawRect(BgDeep.copy(alpha = (drawerProgressState.value * 4f).coerceIn(0f, 1f))) }
             )
 
@@ -4524,51 +4531,54 @@ items(artistSongs, key = { it.id }) { song ->
 
             // Depth shading when side menu is open: the page stays vivid next to the menu and
             // falls into shadow toward the far edge, with an accent glow bleeding in from the right.
-            if (drawerOpenAny) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            val p = drawerProgressState.value.coerceIn(0f, 1f)
-                            drawRect(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color.Black.copy(alpha = 0.04f * p),
-                                        Color.Black.copy(alpha = 0.42f * p)
+            RecomposeScopeBox {
+                if (drawerOpenAny) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { }
+                            .drawBehind {
+                                val p = drawerProgressState.value.coerceIn(0f, 1f)
+                                drawRect(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            Color.Black.copy(alpha = 0.04f * p),
+                                            Color.Black.copy(alpha = 0.42f * p)
+                                        )
                                     )
                                 )
-                            )
-                            drawRect(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        drawerAccent.copy(alpha = 0.22f * p),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(size.width, size.height * 0.5f),
-                                    radius = size.height * 0.55f
+                                drawRect(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            drawerAccent.copy(alpha = 0.22f * p),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width, size.height * 0.5f),
+                                        radius = size.height * 0.55f
+                                    )
+                                )
+                            }
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null
+                            ) { showDrawer = false }
+                    )
+                    // slim accent grip on the right edge: a visual cue that the page can be tapped shut
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 10.dp)
+                            .width(4.dp)
+                            .height(56.dp)
+                            .graphicsLayer { alpha = drawerProgressState.value.coerceIn(0f, 1f) * 0.9f }
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(drawerAccent, Color.White.copy(alpha = 0.55f))
                                 )
                             )
-                        }
-                        .clickable(
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                            indication = null
-                        ) { showDrawer = false }
-                )
-                // slim accent grip on the right edge: a visual cue that the page can be tapped shut
-                Box(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 10.dp)
-                        .width(4.dp)
-                        .height(56.dp)
-                        .graphicsLayer { alpha = drawerProgressState.value.coerceIn(0f, 1f) * 0.9f }
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(drawerAccent, Color.White.copy(alpha = 0.55f))
-                            )
-                        )
-                )
+                    )
+                }
             }
         }
 
@@ -4836,31 +4846,33 @@ items(artistSongs, key = { it.id }) { song ->
         }
 
         // Floating Add button on Playlists view to create new playlists
-        if (uiState.currentView == LibraryView.PLAYLISTS && drawerFullyClosed && !showFullPlayer) {
-            val isMiniPlayerVisible = uiState.currentSong != null
-            val bottomPadding by animateDpAsState(
-                targetValue = if (isMiniPlayerVisible) 80.dp else 16.dp,
-                label = "fab_bottom_padding"
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = bottomPadding, end = 16.dp),
-                contentAlignment = Alignment.BottomEnd
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = AccentBlue,
-                    tonalElevation = 6.dp,
+        RecomposeScopeBox {
+            if (uiState.currentView == LibraryView.PLAYLISTS && drawerFullyClosed && !showFullPlayer) {
+                val isMiniPlayerVisible = uiState.currentSong != null
+                val bottomPadding by animateDpAsState(
+                    targetValue = if (isMiniPlayerVisible) 80.dp else 16.dp,
+                    label = "fab_bottom_padding"
+                )
+                Box(
                     modifier = Modifier
-                        .size(56.dp)
-                        .clickable {
-                            playlistDialogSong = null
-                            showPlaylistDialog = true
-                        }
+                        .fillMaxSize()
+                        .padding(bottom = bottomPadding, end = 16.dp),
+                    contentAlignment = Alignment.BottomEnd
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, null, tint = Color.Black, modifier = Modifier.size(28.dp))
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = AccentBlue,
+                        tonalElevation = 6.dp,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clickable {
+                                playlistDialogSong = null
+                                showPlaylistDialog = true
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Add, null, tint = Color.Black, modifier = Modifier.size(28.dp))
+                        }
                     }
                 }
             }
@@ -7696,6 +7708,7 @@ fun SlideDrawerMenu(
     accentColor: Color,
     drawerProgress: () -> Float = { 1f },
     isPlaying: Boolean = false,
+    visible: Boolean = true,
     onSelectView: (LibraryView) -> Unit,
     onSetLibraryMode: (LibraryMode) -> Unit,
     onSetPlaybackMode: (com.beatraxus.app.model.PlaybackMode) -> Unit,
@@ -7704,19 +7717,20 @@ fun SlideDrawerMenu(
     onNavigateToPlayTogether: () -> Unit = {},
     onClose: () -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "menuBackground")
     // Kept as a State and only read while DRAWING (drawBehind below). Reading it with `by` in the body made the
     // whole drawer recompose on every frame for as long as it was open, which stole frame time from scrolling
-    // the library list.
-    val gradientOffset = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(15000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "gradientOffset"
-    )
+    // the library list. Not running while the drawer is closed.
+    val gradientOffset: State<Float>? = if (visible) {
+        rememberInfiniteTransition(label = "menuBackground").animateFloat(
+            initialValue = 0f,
+            targetValue = 1000f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(15000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "gradientOffset"
+        )
+    } else null
 
     val baseMenuItems = remember(libraryMode, playbackMode, PremiumTeal) {
         if (playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
@@ -7792,7 +7806,7 @@ fun SlideDrawerMenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .drawBehind {
-                            val o = gradientOffset.value
+                            val o = gradientOffset?.value ?: 0f
                             drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
@@ -7820,7 +7834,7 @@ fun SlideDrawerMenu(
                                 },
                             tint = themeTextOr(Color.White)
                         )
-                        if (isPlaying) {
+                        if (isPlaying && visible) {
                             val notesTransition = rememberInfiniteTransition(label = "notes")
 
                             val note1X = notesTransition.animateFloat(
