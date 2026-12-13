@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.beatraxus.app.model.IconScope
 import com.beatraxus.app.model.IconStyle
 import com.beatraxus.app.ui.theme.Icon
 import com.beatraxus.app.ui.theme.LocalIconStyle
@@ -42,6 +43,7 @@ import com.beatraxus.app.ui.theme.PremiumTeal
 @Composable
 fun IconStyleSection(
     screenName: String,
+    scope: IconScope,
     selected: IconStyle,
     onSelect: (IconStyle) -> Unit
 ) {
@@ -53,7 +55,7 @@ fun IconStyleSection(
                 color = Color.White.copy(0.6f), fontSize = 12.sp
             )
         }
-        IconStyle.entries.chunked(2).forEach { rowStyles ->
+        scope.styles.chunked(2).forEach { rowStyles ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 rowStyles.forEach { style ->
                     IconStyleCard(style, style == selected, { onSelect(style) }, Modifier.weight(1f))

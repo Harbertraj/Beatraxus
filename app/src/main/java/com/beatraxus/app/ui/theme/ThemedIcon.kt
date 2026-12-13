@@ -92,18 +92,88 @@ private fun Modifier.iconStyleEffect(style: IconStyle, tint: Color): Modifier {
         else -> this.drawBehind {
             val m = size.minDimension
             if (m <= 0f || m > 44.dp.toPx()) return@drawBehind
-            val c = Offset(size.width / 2f, size.height / 2f)
+            val w = size.width
+            val h = size.height
+            val c = Offset(w / 2f, h / 2f)
             val r = m / 2f
+            val a = tint.alpha
+            val hair = 1.2.dp.toPx()
             when (style) {
+                // ── Main ──
                 IconStyle.SOFT_TILE -> {
                     val pad = m * 0.28f
-                    drawRoundRect(tint.copy(alpha = tint.alpha * 0.16f), Offset(-pad, -pad), Size(size.width + 2 * pad, size.height + 2 * pad), CornerRadius(m * 0.5f))
+                    drawRoundRect(tint.copy(alpha = a * 0.16f), Offset(-pad, -pad), Size(w + 2 * pad, h + 2 * pad), CornerRadius(m * 0.5f))
                 }
-                IconStyle.ROUND_BADGE -> drawCircle(tint.copy(alpha = tint.alpha * 0.16f), r * 1.45f, c)
-                IconStyle.RING -> drawCircle(tint.copy(alpha = tint.alpha * 0.55f), r * 1.4f, c, style = Stroke(1.2.dp.toPx()))
+                IconStyle.SQUIRCLE -> {
+                    val pad = m * 0.26f
+                    drawRoundRect(tint.copy(alpha = a * 0.6f), Offset(-pad, -pad), Size(w + 2 * pad, h + 2 * pad), CornerRadius(m * 0.3f), style = Stroke(hair))
+                }
+                IconStyle.LIFTED -> {
+                    val pad = m * 0.24f
+                    val shape = Size(w + 2 * pad, h + 2 * pad)
+                    drawRoundRect(tint.copy(alpha = a * 0.18f), Offset(-pad, -pad + m * 0.14f), shape, CornerRadius(m * 0.35f))
+                    drawRoundRect(tint.copy(alpha = a * 0.10f), Offset(-pad, -pad), shape, CornerRadius(m * 0.35f))
+                }
+                // ── Now Playing ──
                 IconStyle.NEON_GLOW -> drawCircle(
-                    Brush.radialGradient(listOf(tint.copy(alpha = tint.alpha * 0.5f), Color.Transparent), c, r * 2.1f), r * 2.1f, c
+                    Brush.radialGradient(listOf(tint.copy(alpha = a * 0.5f), Color.Transparent), c, r * 2.1f), r * 2.1f, c
                 )
+                IconStyle.GLASS_DISC -> {
+                    drawCircle(Color.White.copy(alpha = a * 0.10f), r * 1.5f, c)
+                    drawCircle(Color.White.copy(alpha = a * 0.28f), r * 1.5f, c, style = Stroke(1.dp.toPx()))
+                }
+                IconStyle.CAPSULE -> {
+                    val padX = m * 0.5f
+                    val padY = m * 0.2f
+                    drawRoundRect(
+                        Brush.horizontalGradient(listOf(tint.copy(alpha = a * 0.28f), tint.copy(alpha = a * 0.05f)), -padX, w + padX),
+                        Offset(-padX, -padY), Size(w + 2 * padX, h + 2 * padY), CornerRadius((h + 2 * padY) / 2f)
+                    )
+                }
+                // ── Home ──
+                IconStyle.ROUND_BADGE -> drawCircle(tint.copy(alpha = a * 0.16f), r * 1.45f, c)
+                IconStyle.CORNER_DOT -> {
+                    val dot = m * 0.12f
+                    drawCircle(tint.copy(alpha = a * 0.25f), dot * 1.9f, Offset(w + m * 0.06f, -m * 0.06f))
+                    drawCircle(tint, dot, Offset(w + m * 0.06f, -m * 0.06f))
+                }
+                IconStyle.ACCENT_BAR -> {
+                    val bar = 2.dp.toPx()
+                    drawRoundRect(tint.copy(alpha = a * 0.85f), Offset(-m * 0.34f, h * 0.12f), Size(bar, h * 0.76f), CornerRadius(bar / 2f))
+                }
+                // ── Settings ──
+                IconStyle.RING -> drawCircle(tint.copy(alpha = a * 0.55f), r * 1.4f, c, style = Stroke(hair))
+                IconStyle.UNDERLINE -> {
+                    val bar = 2.dp.toPx()
+                    drawRoundRect(tint.copy(alpha = a * 0.8f), Offset(w * 0.2f, h + m * 0.14f), Size(w * 0.6f, bar), CornerRadius(bar / 2f))
+                }
+                IconStyle.ORBIT -> {
+                    val orbit = r * 1.5f
+                    drawCircle(tint.copy(alpha = a * 0.35f), orbit, c, style = Stroke(1.dp.toPx()))
+                    drawCircle(tint, 2.dp.toPx(), Offset(c.x + orbit * 0.7071f, c.y - orbit * 0.7071f))
+                }
+                // ── Studio DSP ──
+                IconStyle.BRACKETS -> {
+                    val pad = m * 0.22f
+                    val len = m * 0.3f
+                    val col = tint.copy(alpha = a * 0.7f)
+                    val sw = 1.4.dp.toPx()
+                    val l = -pad; val t = -pad; val rt = w + pad; val bt = h + pad
+                    drawLine(col, Offset(l, t), Offset(l + len, t), sw); drawLine(col, Offset(l, t), Offset(l, t + len), sw)
+                    drawLine(col, Offset(rt, t), Offset(rt - len, t), sw); drawLine(col, Offset(rt, t), Offset(rt, t + len), sw)
+                    drawLine(col, Offset(l, bt), Offset(l + len, bt), sw); drawLine(col, Offset(l, bt), Offset(l, bt - len), sw)
+                    drawLine(col, Offset(rt, bt), Offset(rt - len, bt), sw); drawLine(col, Offset(rt, bt), Offset(rt, bt - len), sw)
+                }
+                IconStyle.SPECTRUM -> {
+                    val barW = 2.dp.toPx()
+                    val gap = 2.dp.toPx()
+                    val base = h + m * 0.22f
+                    val x0 = c.x - (3 * barW + 2 * gap) / 2f
+                    floatArrayOf(0.5f, 1f, 0.7f).forEachIndexed { i, k ->
+                        val bh = m * 0.2f * k
+                        drawRoundRect(tint.copy(alpha = a * 0.8f), Offset(x0 + i * (barW + gap), base - bh), Size(barW, bh), CornerRadius(barW / 2f))
+                    }
+                }
                 else -> Unit
             }
         }

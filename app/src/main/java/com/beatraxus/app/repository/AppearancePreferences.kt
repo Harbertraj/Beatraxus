@@ -446,6 +446,7 @@ class AppearancePreferences(context: Context) {
     }
 
     suspend fun setIconStyle(scope: IconScope, style: IconStyle) {
+        if (style !in scope.styles) return
         dataStore.edit { it[iconStyleKey(scope)] = style.name }
     }
 
@@ -762,7 +763,9 @@ class AppearancePreferences(context: Context) {
 
         private fun iconStyleKey(scope: IconScope) = stringPreferencesKey("icon_style_" + scope.name.lowercase())
         private fun readIconStyle(p: androidx.datastore.preferences.core.Preferences, scope: IconScope): IconStyle =
+            // A style saved from an older version that this screen no longer offers falls back to the default icons.
             runCatching { IconStyle.valueOf(p[iconStyleKey(scope)] ?: IconStyle.DEFAULT.name) }.getOrDefault(IconStyle.DEFAULT)
+                .takeIf { it in scope.styles } ?: IconStyle.DEFAULT
 
         // Home Screen Sections
         private val SHOW_GREETING_HEADER = booleanPreferencesKey("show_greeting_header")

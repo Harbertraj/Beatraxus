@@ -1309,6 +1309,7 @@ fun MainScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         com.beatraxus.app.ui.components.IconStyleSection(
             screenName = "Main",
+            scope = com.beatraxus.app.model.IconScope.MAIN,
             selected = appearance.mainIconStyle,
             onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.MAIN, it) }
         )
@@ -1641,6 +1642,7 @@ fun NowPlayingAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         com.beatraxus.app.ui.components.IconStyleSection(
             screenName = "Now Playing",
+            scope = com.beatraxus.app.model.IconScope.NOW_PLAYING,
             selected = appearance.nowPlayingIconStyle,
             onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.NOW_PLAYING, it) }
         )
@@ -1803,6 +1805,7 @@ fun HomeScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         com.beatraxus.app.ui.components.IconStyleSection(
             screenName = "Home",
+            scope = com.beatraxus.app.model.IconScope.HOME,
             selected = appearance.homeIconStyle,
             onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.HOME, it) }
         )
@@ -1968,6 +1971,7 @@ fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: Pla
 
         com.beatraxus.app.ui.components.IconStyleSection(
             screenName = "Settings",
+            scope = com.beatraxus.app.model.IconScope.SETTINGS,
             selected = appearance.settingsIconStyle,
             onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.SETTINGS, it) }
         )

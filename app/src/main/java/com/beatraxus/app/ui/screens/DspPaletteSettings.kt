@@ -139,6 +139,7 @@ fun DspPaletteContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) 
 
         com.beatraxus.app.ui.components.IconStyleSection(
             screenName = "Studio DSP (including Surround)",
+            scope = com.beatraxus.app.model.IconScope.DSP,
             selected = appearance.dspIconStyle,
             onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.DSP, it) }
         )

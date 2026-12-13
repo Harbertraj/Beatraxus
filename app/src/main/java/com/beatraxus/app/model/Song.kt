@@ -217,19 +217,52 @@ enum class ToggleStyle(val label: String) {
     FILL_BAR("Fill Bar")
 }
 
-/** Which screen's interface settings an [IconStyle] belongs to. */
+/**
+ * Which screen's interface settings an [IconStyle] belongs to. Every screen offers its OWN set of styles ([styles]):
+ * no style appears on two screens, and none of them is the plain default icon (DEFAULT is only the "off" choice),
+ * so choosing a look on one screen never looks the same as on another.
+ */
 enum class IconScope(val label: String) {
-    MAIN("Main"), NOW_PLAYING("Now Playing"), HOME("Home"), SETTINGS("Settings"), DSP("Studio DSP")
+    MAIN("Main"), NOW_PLAYING("Now Playing"), HOME("Home"), SETTINGS("Settings"), DSP("Studio DSP");
+
+    /** The choices shown in this screen's Icon Style section, DEFAULT first. */
+    val styles: List<IconStyle>
+        get() = listOf(IconStyle.DEFAULT) + when (this) {
+            MAIN -> listOf(IconStyle.SOFT_TILE, IconStyle.SQUIRCLE, IconStyle.LIFTED)
+            NOW_PLAYING -> listOf(IconStyle.NEON_GLOW, IconStyle.GLASS_DISC, IconStyle.CAPSULE)
+            HOME -> listOf(IconStyle.ROUND_BADGE, IconStyle.CORNER_DOT, IconStyle.ACCENT_BAR)
+            SETTINGS -> listOf(IconStyle.RING, IconStyle.UNDERLINE, IconStyle.ORBIT)
+            DSP -> listOf(IconStyle.GRADIENT, IconStyle.BRACKETS, IconStyle.SPECTRUM)
+        }
 }
 
-/** Look of the icons on one screen (chosen per screen in Settings > Appearance). DEFAULT leaves icons exactly as they are. */
+/**
+ * Look of the icons on one screen (chosen per screen in Settings > Appearance). DEFAULT leaves icons exactly as they are.
+ * Which styles a screen offers is decided by [IconScope.styles]; every non-default style belongs to exactly one screen.
+ * Each style is drawn from the icon's own colour, so it adapts to whatever tint the icon has on that screen.
+ */
 enum class IconStyle(val label: String) {
     DEFAULT("Default"),
+    // Main
     SOFT_TILE("Soft Tile"),
-    ROUND_BADGE("Round Badge"),
-    RING("Ring"),
+    SQUIRCLE("Squircle Outline"),
+    LIFTED("Lifted Tile"),
+    // Now Playing
     NEON_GLOW("Neon Glow"),
-    GRADIENT("Gradient")
+    GLASS_DISC("Glass Disc"),
+    CAPSULE("Glow Capsule"),
+    // Home
+    ROUND_BADGE("Round Badge"),
+    CORNER_DOT("Corner Dot"),
+    ACCENT_BAR("Accent Bar"),
+    // Settings
+    RING("Ring"),
+    UNDERLINE("Underline"),
+    ORBIT("Orbit"),
+    // Studio DSP
+    GRADIENT("Gradient"),
+    BRACKETS("Brackets"),
+    SPECTRUM("Spectrum Bars")
 }
 
 enum class SeekbarStyle {
