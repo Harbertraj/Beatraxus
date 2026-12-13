@@ -8,8 +8,8 @@
 -->
 ### What's new in 3.4.1.5-beta
 
-- New: Album Art Animation now shows a live preview card for every style, in Settings > Appearance > Settings Interface. Tap a card to select it and play the animation.
-- New: Quality Badge Style now shows a live preview of each badge style in Settings > Appearance > Settings Interface.
+- New: Album Art Animation now shows a live preview card for every style, in Settings > Appearance > Now Playing Interface. Tap a card to select it and play the animation.
+- New: Quality Badge Style now shows a live preview of each badge style in Settings > Appearance > Now Playing Interface.
 - Changed: Power Rocker is now the default toggle style, and Ruler is the default slider style. Your own choice is kept if you already picked one.
 - Improved: "Reset layout" is now "Default layout" and "Reset order" is now "Default order". Both buttons use the same look as the Surround reset button.
 - Improved: in Lyrics Database the "Default order" button now sits at the end of the provider list instead of being fixed at the bottom of the screen.

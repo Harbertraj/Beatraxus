@@ -1617,99 +1617,17 @@ fun NowPlayingAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
-        var expandedTransform by remember { mutableStateOf(false) }
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Album Art Animation", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Transition style when switching songs", color = Color.White.copy(0.6f), fontSize = 12.sp)
-                }
-                Box {
-                    TextButton(
-                        onClick = { expandedTransform = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = PremiumAccent)
-                    ) {
-                        Text(
-                            albumArtTransformLabel(uiState.appearance.albumArtTransform),
-                            fontWeight = FontWeight.Bold
-                        )
-                        Icon(Icons.Rounded.ArrowDropDown, null)
-                    }
-                    DropdownMenu(
-                        expanded = expandedTransform,
-                        onDismissRequest = { expandedTransform = false },
-                        modifier = Modifier.background(CardSurface)
-                    ) {
-                        AlbumArtTransform.entries.forEach { transform ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        albumArtTransformLabel(transform),
-                                        color = if (uiState.appearance.albumArtTransform == transform) PremiumAccent else Color.White
-                                    )
-                                },
-                                onClick = {
-                                    playerViewModel.setAlbumArtTransform(transform)
-                                    expandedTransform = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        AlbumArtAnimationSection(
+            selected = appearance.albumArtTransform,
+            onSelect = { playerViewModel.setAlbumArtTransform(it) }
+        )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
-        var expandedBadgeStyle by remember { mutableStateOf(false) }
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Quality Badge Style", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Visual style of the Hi-Res / Lossless badge", color = Color.White.copy(0.6f), fontSize = 12.sp)
-                }
-                Box {
-                    TextButton(
-                        onClick = { expandedBadgeStyle = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = PremiumAccent)
-                    ) {
-                        Text(
-                            qualityBadgeStyleLabel(uiState.appearance.qualityBadgeStyle),
-                            fontWeight = FontWeight.Bold
-                        )
-                        Icon(Icons.Rounded.ArrowDropDown, null)
-                    }
-                    DropdownMenu(
-                        expanded = expandedBadgeStyle,
-                        onDismissRequest = { expandedBadgeStyle = false },
-                        modifier = Modifier.background(CardSurface)
-                    ) {
-                        com.beatraxus.app.model.QualityBadgeStyle.entries.forEach { style ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        qualityBadgeStyleLabel(style),
-                                        color = if (uiState.appearance.qualityBadgeStyle == style) PremiumAccent else Color.White
-                                    )
-                                },
-                                onClick = {
-                                    playerViewModel.setQualityBadgeStyle(style)
-                                    expandedBadgeStyle = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        QualityBadgeStyleSection(
+            selected = appearance.qualityBadgeStyle,
+            onSelect = { playerViewModel.setQualityBadgeStyle(it) }
+        )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
@@ -2020,20 +1938,6 @@ fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: Pla
         SliderStyleSection(
             selected = appearance.sliderStyle,
             onSelect = { playerViewModel.setSliderStyle(it) }
-        )
-
-        HorizontalDivider(color = Color.White.copy(0.05f))
-
-        AlbumArtAnimationSection(
-            selected = appearance.albumArtTransform,
-            onSelect = { playerViewModel.setAlbumArtTransform(it) }
-        )
-
-        HorizontalDivider(color = Color.White.copy(0.05f))
-
-        QualityBadgeStyleSection(
-            selected = appearance.qualityBadgeStyle,
-            onSelect = { playerViewModel.setQualityBadgeStyle(it) }
         )
     }
 }
