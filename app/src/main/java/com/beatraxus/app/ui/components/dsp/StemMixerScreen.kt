@@ -1,5 +1,8 @@
 package com.beatraxus.app.ui.components.dsp
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.ui.theme.BgGradBottom
 import com.beatraxus.app.ui.theme.BgGradTop
@@ -108,9 +111,11 @@ fun PremiumStemMixerCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
 
     val song = uiState.currentSong
     val songId = song?.id
-    val currentSepStatus = remember(sepState, songId, quality, context) {
-        StemSeparatorManager.getStatusForSong(context, songId, quality)
+    // Checks the stem cache on disk, so it runs off the UI thread.
+    val sepStatus = produceState<StemSeparationState>(StemSeparationState.Idle, sepState, songId, quality, context) {
+        value = withContext(Dispatchers.IO) { StemSeparatorManager.getStatusForSong(context, songId, quality) }
     }
+    val currentSepStatus = sepStatus.value
     val strips = remember(quality, config.stemCombineOther) { StemSpecs.strips(quality, config.stemCombineOther) }
     val stemTotal = StemSpecs.forQuality(quality).size
 

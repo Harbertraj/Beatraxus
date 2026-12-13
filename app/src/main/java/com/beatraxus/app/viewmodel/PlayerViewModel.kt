@@ -153,6 +153,16 @@ import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
+/** While a library or cloud scan is running, the screen lists refresh at most this often. */
+private const val SCAN_LIST_REFRESH_MS = 700L
+
+/** Stem requests are started here, one at a time and in order, so their disk checks never block the UI. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val stemRequestDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+/** Scan progress in whole percents: the screen only redraws when the number it shows changes. */
+private fun wholePercent(progress: Float): Float = (progress * 100).toInt() / 100f
+
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     private val TAG = "PlayerViewModel"
 
@@ -394,12 +404,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
 
+    // What the screen lists are built from. A scan publishes songs one by one; rebuilding every list for each of
+    // them makes the UI stutter, so while scanning only the newest library is taken every SCAN_LIST_REFRESH_MS.
+    // Only the display is coalesced: the scan itself writes to _songs at full speed.
+    private val songsForUi: Flow<List<Song>> = _songs.transform { songs ->
+        emit(songs)
+        if (songs.isNotEmpty() && _uiState.value.let { it.isScanning || it.isCloudScanning }) delay(SCAN_LIST_REFRESH_MS)
+    }
+
     /**
      * The library as the listener wants to see it (audio feature 13): without hidden songs and without songs shorter
      * than the chosen minimum. Every list, the home screen and smart playlists build on this, so they all agree.
      */
     val allSongs: StateFlow<List<Song>> = combine(
-        _songs,
+        songsForUi,
         _uiState.map { it.hiddenSongIds }.distinctUntilChanged(),
         _uiState.map { it.minSongDurationSec }.distinctUntilChanged()
     ) { songs, hidden, minSec ->
@@ -428,7 +446,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val profileCache = HashMap<String, Pair<com.beatraxus.app.engine.smart.ProfileInput, SongProfile>>()
 
     /** songId -> AI profile. Feeds the Genres library, the genre detail lists and the mood tiles. */
-    val songProfiles: StateFlow<Map<String, SongProfile>> = combine(_songs, aiAnalysis) { songs, analysis ->
+    val songProfiles: StateFlow<Map<String, SongProfile>> = combine(songsForUi, aiAnalysis) { songs, analysis ->
         val out = HashMap<String, SongProfile>(songs.size * 2)
         for (song in songs) {
             val input = song.toProfileInput(analysis[song.id])
@@ -553,7 +571,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             filtered = filtered.filter { it.title.contains(query, ignoreCase = true) }
         }
         filtered
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val videos: StateFlow<List<com.beatraxus.app.model.Video>> = filteredVideos
 
@@ -587,7 +605,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 latestDateAdded = folderVideos.maxOfOrNull { it.dateAdded } ?: 0L
             )
         }.filter { it.videoCount > 0 }
-    }
+    }.flowOn(Dispatchers.Default)
 
     val videoFolders: StateFlow<List<com.beatraxus.app.model.VideoFolder>> = combine(
         unsortedVideoFolders,
@@ -595,7 +613,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.map { it.videoSortAscending }.distinctUntilChanged()
     ) { folders, sortType, ascending ->
         com.beatraxus.app.model.VideoSort.sortFolders(folders, sortType, ascending)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val allSongsWithFavorites: StateFlow<List<Song>> = combine(
         allSongs,
@@ -675,8 +693,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             .sortedBy { it.first.lowercase() }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val folders = combine(filteredSongsByMode, _uiState) { songs, state ->
-        val parentPath = state.currentFolderPath
+    val folders = combine(
+        filteredSongsByMode,
+        _uiState.map { it.currentFolderPath }.distinctUntilChanged()
+    ) { songs, parentPath ->
         if (parentPath == null) {
             songs.groupBy { it.folder }
                 .map { (path, list) ->
@@ -810,7 +830,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         list
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Pairs the song list with the quality map so the library filter (Phase 4) can
     // join on qualityTier without a 6-argument combine().
@@ -824,7 +844,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    val songs: StateFlow<List<Song>> = combine(allSongsWithQuality, _uiState, debouncedSearchQuery, _recentlyPlayed, playlists) { (allSongsList, qualityMap), state, debouncedQuery, recentIds, pls ->
+    // Only the parts of the UI state the song list depends on. Progress ticks must not re-sort the library.
+    private val songListState = combine(
+        _uiState.distinctUntilChanged { a, b ->
+            a.libraryMode == b.libraryMode && a.currentView == b.currentView &&
+                a.currentSong?.id == b.currentSong?.id && a.selectedItemName == b.selectedItemName &&
+                a.selectedTelegramChannelUrl == b.selectedTelegramChannelUrl &&
+                a.currentFolderPath == b.currentFolderPath && a.qualityTierFilter == b.qualityTierFilter &&
+                a.sortType == b.sortType && a.isAscending == b.isAscending &&
+                a.recentSortType == b.recentSortType && a.recentSortAscending == b.recentSortAscending
+        },
+        songProfiles // genre lists change when profiles do
+    ) { state, _ -> state }
+
+    val songs: StateFlow<List<Song>> = combine(allSongsWithQuality, songListState, debouncedSearchQuery, _recentlyPlayed, playlists) { (allSongsList, qualityMap), state, debouncedQuery, recentIds, pls ->
         val mode = state.libraryMode
         val all = when (mode) {
             LibraryMode.LOCAL -> allSongsList.filter { it.source == SongSource.LOCAL }
@@ -1388,7 +1421,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             libraryScanner.isScanning.collect { value -> _uiState.update { it.copy(isScanning = value) } }
         }
         viewModelScope.launch {
-            libraryScanner.scanProgress.collect { value -> _uiState.update { it.copy(scanProgress = value) } }
+            libraryScanner.scanProgress.collect { value -> _uiState.update { it.copy(scanProgress = wholePercent(value)) } }
         }
         viewModelScope.launch {
             libraryScanner.scanCount.collect { value -> _uiState.update { it.copy(scanCount = value) } }
@@ -2258,7 +2291,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             email = email,
             allowedFormats = _uiState.value.gdriveAllowedFormats,
             onProgress = { progress ->
-                _uiState.update { it.copy(scanProgress = progress) }
+                _uiState.update { it.copy(scanProgress = wholePercent(progress)) }
             },
             onDiscoveryComplete = { discoveredSongs ->
                 _songs.update { current ->
@@ -2384,7 +2417,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         svc.runDropboxScan(
             account = account,
             allowedFormats = _uiState.value.gdriveAllowedFormats, // Reuse GDrive formats for now
-            onProgress = { progress -> _uiState.update { it.copy(scanProgress = progress) } },
+            onProgress = { progress -> _uiState.update { it.copy(scanProgress = wholePercent(progress)) } },
             onDiscoveryComplete = { discovered ->
                 _songs.update { current ->
                     val discoveredIds = discovered.map { it.id }.toSet()
@@ -2472,7 +2505,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         svc.runBoxScan(
             account = account,
             allowedFormats = _uiState.value.gdriveAllowedFormats,
-            onProgress = { progress -> _uiState.update { it.copy(scanProgress = progress) } },
+            onProgress = { progress -> _uiState.update { it.copy(scanProgress = wholePercent(progress)) } },
             onDiscoveryComplete = { discovered ->
                 _songs.update { current ->
                     val discoveredIds = discovered.map { it.id }.toSet()
@@ -2533,7 +2566,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         svc.runNextcloudScan(
             account = account,
             allowedFormats = _uiState.value.gdriveAllowedFormats,
-            onProgress = { progress -> _uiState.update { it.copy(scanProgress = progress) } },
+            onProgress = { progress -> _uiState.update { it.copy(scanProgress = wholePercent(progress)) } },
             onDiscoveryComplete = { discovered ->
                 _songs.update { current ->
                     val discoveredIds = discovered.map { it.id }.toSet()
@@ -4271,17 +4304,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (config.stemMixerEnabled && !config.bypassAll && !config.bitPerfectEnabled) {
             if (StemEngines.isModelInstalled(getApplication(), config.stemQuality)) {
                 val q = config.stemQuality
-                StemSeparatorManager.requestSeparation(
-                    getApplication(), s, q,
-                    // A queued song may start while another one plays: then it is separated from the beginning.
-                    positionProvider = {
-                        if (_uiState.value.currentSong?.id == s.id) service?.currentPositionMs ?: _progressMs.value else 0L
-                    },
-                    stillWanted = {
-                        val c = _uiState.value.dsp.config
-                        c.stemMixerEnabled && !c.bypassAll && !c.bitPerfectEnabled && c.stemQuality == q
-                    }
-                )
+                val stillWanted: () -> Boolean = {
+                    val c = _uiState.value.dsp.config
+                    c.stemMixerEnabled && !c.bypassAll && !c.bitPerfectEnabled && c.stemQuality == q
+                }
+                viewModelScope.launch(stemRequestDispatcher) {
+                    // The mixer may have been switched off before this ran.
+                    if (!stillWanted()) return@launch
+                    StemSeparatorManager.requestSeparation(
+                        getApplication(), s, q,
+                        // A queued song may start while another one plays: then it is separated from the beginning.
+                        positionProvider = {
+                            if (_uiState.value.currentSong?.id == s.id) service?.currentPositionMs ?: _progressMs.value else 0L
+                        },
+                        stillWanted = stillWanted
+                    )
+                }
             }
         }
     }
@@ -6672,7 +6710,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             url = normalizedUrl,
             allowedFormats = _uiState.value.telegramAllowedFormats,
             onProgress = { progress ->
-                _uiState.update { it.copy(scanProgress = progress) }
+                _uiState.update { it.copy(scanProgress = wholePercent(progress)) }
             },
             onDiscoveryComplete = { discoveredSongs ->
                 _songs.update { current ->
