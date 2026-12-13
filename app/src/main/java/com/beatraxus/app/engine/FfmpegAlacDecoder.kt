@@ -42,6 +42,23 @@ internal class FfmpegAlacDecoder(
         request: PlaybackRequest,
         sink: DecoderSink,
         control: DecoderControl
+    ): DecodeResult {
+        val first = decodeInternal(request, sink, control, outputSeek = false)
+        if (first is DecodeResult.Failed && first.reason == SLOW_INPUT_SEEK && control.isActive()) {
+            // Seeking inside the remote file (-ss before -i) did not produce audio in time. This happens
+            // for FLAC without a seek table: FFmpeg then bisects the file with many separate HTTP requests.
+            // Read it sequentially instead and let FFmpeg skip to the position while decoding.
+            Log.w(TAG, "Input seek too slow for ${request.song.title}, retrying with sequential seek")
+            return decodeInternal(request, sink, control, outputSeek = true)
+        }
+        return first
+    }
+
+    private suspend fun decodeInternal(
+        request: PlaybackRequest,
+        sink: DecoderSink,
+        control: DecoderControl,
+        outputSeek: Boolean
     ): DecodeResult = withContext(Dispatchers.IO) {
         val headers = resolveHeaders(request.song)
         val format = probeFormat(request, headers) ?: return@withContext DecodeResult.Failed("Format probe failed (ALAC/WAV)")
@@ -138,10 +155,6 @@ internal class FfmpegAlacDecoder(
                 // Use only options known to be widely supported by FFmpeg for streaming
                 addAll(listOf("-reconnect_at_eof", "1"))
                 addAll(listOf("-reconnect_delay_max", "2"))
-                // Keep one HTTP connection alive across the many small ranged requests FFmpeg issues when it
-                // seeks (-ss) in a file without a seek table. Without it every probe is a fresh TLS
-                // handshake to Google Drive, which made seeking to e.g. 2:00 look frozen for many seconds.
-                addAll(listOf("-multiple_requests", "1"))
             }
 
             if (demuxerHint != null) {
@@ -151,11 +164,15 @@ internal class FfmpegAlacDecoder(
             addAll(listOf("-analyzeduration", "2000000"))
             addAll(listOf("-probesize", "2000000"))
 
-            if (request.startPositionMs > 0) {
+            if (request.startPositionMs > 0 && !outputSeek) {
                 addAll(listOf("-ss", formatSeekSeconds(request.startPositionMs)))
             }
-            
+
             addAll(listOf("-i", inputSource))
+            if (request.startPositionMs > 0 && outputSeek) {
+                // Output-side seek: decode from the start and drop everything before the position.
+                addAll(listOf("-ss", formatSeekSeconds(request.startPositionMs)))
+            }
             val audioMap = "0:a:${request.preferredAudioTrackIndex ?: 0}"
             addAll(
                 listOf(
@@ -198,11 +215,14 @@ internal class FfmpegAlacDecoder(
         var outputPipeStream: FileInputStream? = null
         try {
             // Increased timeout for slow cloud connections
-            outputPipeStream = waitForPipeOpen(outputPipePath, timeoutMs = 15000) ?: run {
-                Log.e(TAG, "FFmpeg output pipe failed to open after 15s")
+            val remoteInputSeek = !outputSeek && request.startPositionMs > 0 && inputSource.startsWith("http")
+            outputPipeStream = waitForPipeOpen(outputPipePath, timeoutMs = if (remoteInputSeek) INPUT_SEEK_TIMEOUT_MS else 15000) ?: run {
+                Log.e(TAG, "FFmpeg output pipe failed to open (seek timeout=$remoteInputSeek)")
                 session.cancel()
                 pumperJob?.cancel()
-                return@withContext DecodeResult.Failed("Unable to open ffmpeg output pipe (timeout)")
+                // A pending user seek wins over any failure: restart at that position.
+                control.consumePendingSeekMs()?.let { return@withContext DecodeResult.Seek(it) }
+                return@withContext DecodeResult.Failed(if (remoteInputSeek) SLOW_INPUT_SEEK else "Unable to open ffmpeg output pipe (timeout)")
             }
 
             Log.d(TAG, "FFmpeg output pipe opened successfully, starting read loop")
@@ -232,6 +252,14 @@ internal class FfmpegAlacDecoder(
                 
                 if (bytesRead < 0) {
                     Log.d(TAG, "FFmpeg output pipe reached EOF or was closed")
+                    // The seek listener cancels FFmpeg, which closes the pipe: that EOF is the seek, not an
+                    // error. Without this the seek was reported as a failure and the Drive retry restarted
+                    // the song from its old start position before finally honouring the seek.
+                    control.consumePendingSeekMs()?.let {
+                        session.cancel()
+                        pumperJob?.cancel()
+                        return@withContext DecodeResult.Seek(it)
+                    }
                     break
                 }
                 
@@ -541,15 +569,29 @@ internal class FfmpegAlacDecoder(
     }
 
     private suspend fun waitForPipeOpen(pipePath: String, timeoutMs: Long = 2000): FileInputStream? = withContext(Dispatchers.IO) {
-        val start = System.currentTimeMillis()
-        while (System.currentTimeMillis() - start < timeoutMs) {
-            try {
-                return@withContext FileInputStream(pipePath)
-            } catch (_: Exception) {
-                kotlinx.coroutines.delay(25)
+        // Opening a FIFO for reading blocks inside the kernel until FFmpeg opens the write end, and a
+        // stalled FFmpeg (slow remote seek) never does. Open on a helper coroutine so the timeout works.
+        kotlinx.coroutines.coroutineScope {
+            val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+            val opener = async(Dispatchers.IO) {
+                var stream: FileInputStream? = null
+                while (stream == null && !stop.get()) {
+                    try {
+                        stream = FileInputStream(pipePath)
+                    } catch (_: Exception) {
+                        kotlinx.coroutines.delay(25)
+                    }
+                }
+                stream
             }
+            val opened = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { opener.await() }
+            if (opened != null) return@coroutineScope opened
+            stop.set(true)
+            // Release a reader that is still blocked in open() by briefly opening the write end ourselves.
+            try { java.io.FileOutputStream(pipePath).close() } catch (_: Exception) {}
+            try { opener.await()?.close() } catch (_: Exception) {}
+            null
         }
-        null
     }
 
     private fun formatSeekSeconds(positionMs: Long): String =
@@ -564,6 +606,8 @@ internal class FfmpegAlacDecoder(
 
     companion object {
         private const val TAG = "FfmpegAlacDecoder"
+        private const val SLOW_INPUT_SEEK = "SLOW_INPUT_SEEK"
+        private const val INPUT_SEEK_TIMEOUT_MS = 7000L
         private const val FLOAT_SIZE_BYTES = 4
         private const val FLOATS_PER_BATCH = 4096
         private const val BYTES_PER_BATCH = FLOATS_PER_BATCH * FLOAT_SIZE_BYTES
