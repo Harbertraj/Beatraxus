@@ -20,3 +20,4 @@
 - Changed: when playback moves to the next song, the cache of the songs before it is deleted automatically. Telegram no longer keeps the previous song, so pressing Back downloads it again.
 - Fixed: the side menu (the three-line button on the main screen) no longer stutters when opening or closing.
 - Changed: every screen's Icon Style now has its own styles that no other screen has (Main: Soft Tile, Squircle Outline, Lifted Tile; Now Playing: Neon Glow, Glass Disc, Glow Capsule; Home: Round Badge, Corner Dot, Accent Bar; Settings: Ring, Underline, Orbit; Studio DSP: Gradient, Brackets, Spectrum Bars). Default is still the plain icon. A style that a screen no longer offers goes back to Default.
+- Fixed: the audio / video switch keeps its normal icons whatever Icon Style a screen uses.
