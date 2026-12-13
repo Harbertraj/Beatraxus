@@ -348,13 +348,9 @@ class CloudCacheManager private constructor(
         currentSong?.let { if (it.isCloud()) keepIds.add(it.id) }
         currentlyPlayingId?.let { keepIds.add(it) }
 
-        // Logic for keeping previous songs to prevent re-download on "Back"
-        // We keep the immediate previous song to make navigation snappy.
-        if (currentSong?.source == SongSource.TELEGRAM || currentlyPlayingId?.startsWith("tg_") == true) {
-            previousSongs.lastOrNull()?.let { if (it.isCloud()) keepIds.add(it.id) }
-        }
+        // Songs before the current one are NOT kept: their cache is deleted as soon as playback moves on.
 
-        // GDrive keeps next 5, others (Telegram) keep next 2 (total 4 with prev+curr)
+        // GDrive keeps next 5, others (Telegram) keep next 2
         val perSourceKept = mutableMapOf<SongSource, Int>()
         upcomingSongs.forEach { song ->
             if (song.isCloud()) {
@@ -391,20 +387,18 @@ class CloudCacheManager private constructor(
         }
 
         // --- Specific Telegram 4-song cache logic ---
-        // Current slot + Previous slot + Next 2 slots = 4 slots total.
+        // Current slot + Next 2 slots; everything before the current song is deleted.
         val telegramKeepIds = mutableSetOf<String>()
-        val prevTg = previousSongs.lastOrNull()?.takeIf { it.source == SongSource.TELEGRAM }
         val currTg = currentSong?.takeIf { it.source == SongSource.TELEGRAM }
         val nextTg = upcomingSongs.filter { it.source == SongSource.TELEGRAM }.take(2)
         
-        prevTg?.let { telegramKeepIds.add(it.id) }
         currTg?.let { telegramKeepIds.add(it.id) }
         nextTg.forEach { telegramKeepIds.add(it.id) }
 
         // Start full downloads for these 4 Telegram slots if not already cached.
         // Once cached, TelegramFileDataSource will use the local file for instant seeking.
         if (tdLib != null) {
-            (listOfNotNull(currTg, prevTg) + nextTg).forEach { song ->
+            (listOfNotNull(currTg) + nextTg).forEach { song ->
                 val cached = getCachedFile(song)
                 if (cached != null) {
                     // Update LRU recency
@@ -442,8 +436,15 @@ class CloudCacheManager private constructor(
         // 2. Prune rolling window buffers no longer in keepIds
         val windowsToRemove = activeWindows.keys - keepIds
         windowsToRemove.forEach { id ->
-            activeWindows[id]?.lock?.withLock {
-                activeWindows[id]?.prefetchJob?.cancel()
+            activeWindows[id]?.let { w ->
+                w.lock.withLock {
+                    w.cancelFetchLocked()
+                    // Free the buffered data of songs that are no longer current/upcoming.
+                    w.headBuffer = null
+                    w.tailBuffer = null
+                    w.startPos = -1L
+                    w.endPos = -1L
+                }
             }
             activeWindows.remove(id)
         }
