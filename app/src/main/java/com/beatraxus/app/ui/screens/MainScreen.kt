@@ -833,6 +833,14 @@ fun MainScreen(
         }
     }
 
+    // Opening the side menu closes the keyboard (the search text and results stay as they are).
+    LaunchedEffect(showDrawer) {
+        if (showDrawer) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
+    }
+
     // ---- Album / artist detail: online info, backdrop colour, artist link -------------------------
     val isRichDetailView = uiState.currentView == LibraryView.ALBUM_DETAIL ||
         uiState.currentView == LibraryView.ARTIST_DETAIL
