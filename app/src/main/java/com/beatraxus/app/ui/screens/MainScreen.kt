@@ -7906,12 +7906,17 @@ fun SlideDrawerMenu(
                                     .border(1.dp, accentColor.copy(0.45f), RoundedCornerShape(themeCorner(18.dp))),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    if (playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) Icons.Rounded.Movie else Icons.Rounded.Headphones,
-                                    null,
-                                    modifier = Modifier.size(28.dp),
-                                    tint = accentColor
-                                )
+                                // Shows the audio / video mode, so like the switch it keeps plain icons.
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    com.beatraxus.app.ui.theme.LocalIconStyle provides com.beatraxus.app.model.IconStyle.DEFAULT
+                                ) {
+                                    Icon(
+                                        if (playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) Icons.Rounded.Movie else Icons.Rounded.Headphones,
+                                        null,
+                                        modifier = Modifier.size(28.dp),
+                                        tint = accentColor
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(12.dp))
 
