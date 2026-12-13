@@ -163,6 +163,7 @@ import com.beatraxus.app.subtitles.ui.SubtitleSettingsSection
 import com.beatraxus.app.subtitles.viewmodel.SubtitleViewModel
 import com.beatraxus.app.subtitles.viewmodel.SubtitleViewModelFactory
 import com.beatraxus.app.ui.theme.BgDeep
+import com.beatraxus.app.ui.transitions.ScreenTransitions
 import com.beatraxus.app.viewmodel.PlayerViewModel
 import com.beatraxus.app.ui.theme.appFontFamily
 import com.beatraxus.app.features.LosslessCheckRunner
@@ -530,14 +531,19 @@ fun SettingsScreen(
                 targetState = currentSection to sectionStack.size,
                 modifier = Modifier.padding(padding),
                 transitionSpec = {
+                    // Same curve as the screen transitions. The sections are see-through, so they still fade; the old
+                    // one leaves quickly so the two lists of text do not sit on top of each other.
+                    val slide = tween<androidx.compose.ui.unit.IntOffset>(350, easing = ScreenTransitions.Easing)
+                    val appear = fadeIn(tween(250))
+                    val vanish = fadeOut(tween(150))
                     if (targetState.second > initialState.second) {
                         // Navigating deeper
-                        (slideInHorizontally { it } + fadeIn()).togetherWith(
-                            slideOutHorizontally { -it / 2 } + fadeOut())
+                        (slideInHorizontally(slide) { it } + appear).togetherWith(
+                            slideOutHorizontally(slide) { -it / 2 } + vanish)
                     } else {
                         // Navigating back
-                        (slideInHorizontally { -it / 2 } + fadeIn()).togetherWith(
-                            slideOutHorizontally { it } + fadeOut())
+                        (slideInHorizontally(slide) { -it / 2 } + appear).togetherWith(
+                            slideOutHorizontally(slide) { it } + vanish)
                     }.using(
                         SizeTransform(clip = false)
                     )

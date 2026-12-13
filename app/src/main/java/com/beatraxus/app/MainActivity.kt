@@ -60,6 +60,8 @@ import com.google.android.gms.common.api.Scope
 import com.google.api.services.drive.DriveScopes
 
 import com.beatraxus.app.R
+import com.beatraxus.app.ui.transitions.OpaqueScreen
+import com.beatraxus.app.ui.transitions.ScreenTransitions
 import com.beatraxus.app.theme.themeAccent
 import com.beatraxus.app.theme.themeAccentSecondary
 import com.beatraxus.app.repository.DriveAccount
@@ -804,7 +806,31 @@ fun BeatraxusApp(
     Box(Modifier.fillMaxSize()) {
         if (contentReady) NavHost(
             navController = navController,
-            startDestination = if (uiState.isFirstRun) "welcome" else Screen.Main.route
+            startDestination = if (uiState.isFirstRun) "welcome" else Screen.Main.route,
+            enterTransition = {
+                if (initialState.destination.route == "welcome") {
+                    fadeIn(tween(800, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 1.1f, animationSpec = tween(800, easing = FastOutSlowInEasing))
+                } else {
+                    ScreenTransitions.pushEnter()
+                }
+            },
+            exitTransition = {
+                // The video player rises over the current screen, which stays where it is.
+                if (targetState.destination.route?.startsWith("video_player") == true) {
+                    ScreenTransitions.stay()
+                } else {
+                    ScreenTransitions.pushExit()
+                }
+            },
+            popEnterTransition = {
+                if (initialState.destination.route?.startsWith("video_player") == true) {
+                    EnterTransition.None
+                } else {
+                    ScreenTransitions.popEnter()
+                }
+            },
+            popExitTransition = { ScreenTransitions.popExit() }
         ) {
             composable(
                 "welcome",
@@ -827,319 +853,138 @@ fun BeatraxusApp(
             }
             composable(
                 Screen.Main.route,
-                enterTransition = {
-                    if (initialState.destination.route == "welcome") {
-                        fadeIn(tween(800, easing = FastOutSlowInEasing)) +
-                                scaleIn(initialScale = 1.1f, animationSpec = tween(800, easing = FastOutSlowInEasing))
-                    } else {
-                        fadeIn(tween(400, easing = FastOutSlowInEasing)) +
-                                slideIntoContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = tween(400, easing = FastOutSlowInEasing)
-                                )
-                    }
-                },
-                exitTransition = {
-                    val toSettings = targetState.destination.route == Screen.Settings.route
-                    val toDsp = targetState.destination.route == Screen.Dsp.route
-                    if (toSettings || toDsp) {
-                        // Settings and Dsp slide over Main, so Main stays still and fades slightly
-                        fadeOut(tween(400))
-                    } else {
-                        fadeOut(tween(400, easing = FastOutSlowInEasing)) +
-                                slideOutOfContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(400, easing = FastOutSlowInEasing)
-                                )
-                    }
-                },
-                popEnterTransition = {
-                    val fromSettings = initialState.destination.route == Screen.Settings.route
-                    val fromDsp = initialState.destination.route == Screen.Dsp.route
-                    if (fromSettings || fromDsp) {
-                        // Main just fades back in, sitting still
-                        fadeIn(tween(400))
-                    } else {
-                        fadeIn(tween(400, easing = FastOutSlowInEasing)) +
-                                slideIntoContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = tween(400, easing = FastOutSlowInEasing)
-                                )
-                    }
-                }
             ) {
-                com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.mainIconStyle) {
-                    MainScreen(
-                    viewModel            = viewModel,
-                    onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                    onNavigateToDsp      = { navController.navigate(Screen.Dsp.route) },
-                    onNavigateToPlayTogether = { navController.navigate(Screen.PlayTogether.route) },
-                    onNavigateToInspector = { songId -> navController.navigate("inspector/$songId") },
-                    onRequestPermissions = onRequestPermissions
-                )
+                OpaqueScreen {
+                    com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.mainIconStyle) {
+                        MainScreen(
+                        viewModel            = viewModel,
+                        onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                        onNavigateToDsp      = { navController.navigate(Screen.Dsp.route) },
+                        onNavigateToPlayTogether = { navController.navigate(Screen.PlayTogether.route) },
+                        onNavigateToInspector = { songId -> navController.navigate("inspector/$songId") },
+                        onRequestPermissions = onRequestPermissions
+                    )
+                    }
                 }
             }
             composable(
                 Screen.PlayTogether.route,
-                enterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                exitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                },
-                popEnterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                popExitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                }
             ) {
-                com.beatraxus.app.ui.screens.PlayTogetherScreen(
-                    viewModel = viewModel,
-                    onBack = { navController.safePopBack() }
-                )
+                OpaqueScreen {
+                    com.beatraxus.app.ui.screens.PlayTogetherScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.safePopBack() }
+                    )
+                }
             }
             composable(
                 Screen.Settings.route,
-                enterTransition = {
-                    // Opens from the RIGHT edge
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                exitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                },
-                popEnterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                popExitTransition = {
-                    // Closes back out through the RIGHT edge
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                }
             ) {
-                com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.settingsIconStyle) {
-                    SettingsScreen(
-                    playerViewModel = viewModel,
-                    onBack    = { navController.safePopBack() },
-                    onNavigateToDsp = { navController.navigate(Screen.Dsp.route) },
-                    onNavigateToStreamingAddons = { navController.navigate(Screen.StreamingAddons.route) },
-                    onRequestGDriveAccount = {
-                        googleSignInClient.signOut().addOnCompleteListener {
-                            try {
-                                driveAccountLauncher.launch(googleSignInClient.signInIntent)
-                            } catch (e: Exception) {
-                                Log.e("MainActivity", "Failed to launch sign-in intent", e)
-                                viewModel.setErrorMessage("Could not start Google Sign-In")
+                OpaqueScreen {
+                    com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.settingsIconStyle) {
+                        SettingsScreen(
+                        playerViewModel = viewModel,
+                        onBack    = { navController.safePopBack() },
+                        onNavigateToDsp = { navController.navigate(Screen.Dsp.route) },
+                        onNavigateToStreamingAddons = { navController.navigate(Screen.StreamingAddons.route) },
+                        onRequestGDriveAccount = {
+                            googleSignInClient.signOut().addOnCompleteListener {
+                                try {
+                                    driveAccountLauncher.launch(googleSignInClient.signInIntent)
+                                } catch (e: Exception) {
+                                    Log.e("MainActivity", "Failed to launch sign-in intent", e)
+                                    viewModel.setErrorMessage("Could not start Google Sign-In")
+                                }
                             }
                         }
+                    )
                     }
-                )
                 }
             }
             composable(
                 Screen.Dsp.route,
-                enterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                exitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                },
-                popEnterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                popExitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                }
             ) {
-                com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.dspIconStyle) {
-                    DspScreen(
-                    viewModel = viewModel,
-                    onBack = {
-                        navController.safePopBack()
+                OpaqueScreen {
+                    com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.dspIconStyle) {
+                        DspScreen(
+                        viewModel = viewModel,
+                        onBack = {
+                            navController.safePopBack()
+                        }
+                    )
                     }
-                )
                 }
             }
             composable(
                 Screen.StreamingAddons.route,
-                enterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                exitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                },
-                popEnterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                popExitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                }
             ) {
-                com.beatraxus.app.ui.screens.StreamingAddonsScreen(
-                    playerViewModel = viewModel,
-                    onBack = { navController.safePopBack() },
-                    onNavigateToBrowse = { addonId -> navController.navigate("addon_browse/$addonId") }
-                )
+                OpaqueScreen {
+                    com.beatraxus.app.ui.screens.StreamingAddonsScreen(
+                        playerViewModel = viewModel,
+                        onBack = { navController.safePopBack() },
+                        onNavigateToBrowse = { addonId -> navController.navigate("addon_browse/$addonId") }
+                    )
+                }
             }
             composable(
                 "addon_browse/{addonId}",
                 arguments = listOf(navArgument("addonId") { type = NavType.StringType }),
-                enterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                exitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                },
-                popEnterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                popExitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                }
             ) { backStackEntry ->
-                val addonId = backStackEntry.arguments?.getString("addonId") ?: return@composable
-                val addedAddons by AddonManager.addedAddons.collectAsStateWithLifecycle()
-                val found = addedAddons.find { it.id == addonId }
-                val addon = found as? MediaServerAddon
-                if (found is com.beatraxus.app.addons.StremioAddon) {
-                    com.beatraxus.app.ui.screens.OttHomeScreen(
-                        addon = found,
-                        playerViewModel = viewModel,
-                        onBack = { navController.safePopBack() }
-                    )
-                } else if (addon != null) {
-                    com.beatraxus.app.ui.screens.AddonBrowseScreen(
-                        addon = addon,
-                        playerViewModel = viewModel,
-                        onBack = { navController.safePopBack() }
-                    )
-                } else {
-                    navController.safePopBack()
+                OpaqueScreen {
+                    val addonId = backStackEntry.arguments?.getString("addonId") ?: return@OpaqueScreen
+                    val addedAddons by AddonManager.addedAddons.collectAsStateWithLifecycle()
+                    val found = addedAddons.find { it.id == addonId }
+                    val addon = found as? MediaServerAddon
+                    if (found is com.beatraxus.app.addons.StremioAddon) {
+                        com.beatraxus.app.ui.screens.OttHomeScreen(
+                            addon = found,
+                            playerViewModel = viewModel,
+                            onBack = { navController.safePopBack() }
+                        )
+                    } else if (addon != null) {
+                        com.beatraxus.app.ui.screens.AddonBrowseScreen(
+                            addon = addon,
+                            playerViewModel = viewModel,
+                            onBack = { navController.safePopBack() }
+                        )
+                    } else {
+                        navController.safePopBack()
+                    }
                 }
             }
             composable(
                 "inspector/{songId}",
                 arguments = listOf(navArgument("songId") { type = NavType.StringType }),
-                enterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                exitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                },
-                popEnterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                popExitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                }
             ) { backStackEntry ->
-                val songId = backStackEntry.arguments?.getString("songId") ?: return@composable
-                com.beatraxus.app.ui.screens.MusicDetailInspectorScreen(
-                    songId = songId,
-                    viewModel = viewModel,
-                    onBack = {
-                        val uiState = viewModel.uiState.value
-                        if (uiState.pendingInspectorReturnSong == null) {
-                            // Opened from the Now Playing screen's own info icon: return there.
-                            // We set showFullPlayer to ensure we land on the player screen,
-                            // but we no longer call setShowSongInfo(true) so the dialog
-                            // doesn't immediately reopen and cover the player.
-                            viewModel.setShowFullPlayer(true)
-                        } else {
-                            // Opened from a song's options sheet: keep the pending song so MainScreen
-                            // restores that sheet (already open, no re-animation) when it is re-entered;
-                            // MainScreen clears it after consuming.
+                OpaqueScreen {
+                    val songId = backStackEntry.arguments?.getString("songId") ?: return@OpaqueScreen
+                    com.beatraxus.app.ui.screens.MusicDetailInspectorScreen(
+                        songId = songId,
+                        viewModel = viewModel,
+                        onBack = {
+                            val uiState = viewModel.uiState.value
+                            if (uiState.pendingInspectorReturnSong == null) {
+                                // Opened from the Now Playing screen's own info icon: return there.
+                                // We set showFullPlayer to ensure we land on the player screen,
+                                // but we no longer call setShowSongInfo(true) so the dialog
+                                // doesn't immediately reopen and cover the player.
+                                viewModel.setShowFullPlayer(true)
+                            } else {
+                                // Opened from a song's options sheet: keep the pending song so MainScreen
+                                // restores that sheet (already open, no re-animation) when it is re-entered;
+                                // MainScreen clears it after consuming.
+                            }
+                            navController.safePopBack()
                         }
-                        navController.safePopBack()
-                    }
-                )
+                    )
+                }
             }
             composable(
                 "video_player/{videoId}",
                 arguments = listOf(navArgument("videoId") { type = NavType.StringType }),
-                enterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Up,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(400))
-                },
-                exitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Down,
-                        animationSpec = tween(400, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(400))
-                }
+                enterTransition = { ScreenTransitions.riseEnter() },
+                exitTransition = { ScreenTransitions.sinkExit() },
+                popExitTransition = { ScreenTransitions.sinkExit() }
             ) { backStackEntry ->
                 val videoId = backStackEntry.arguments?.getString("videoId") ?: return@composable
                 val videoQueue = uiState.activeVideoQueue

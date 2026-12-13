@@ -670,7 +670,7 @@ fun DspScreen(
                             presetName = activePresetName,
                             aiProfile = currentAiProfile,
                             aiGains = appliedAiGains,
-                            fftBars = liveFftBars
+                            fftBars = { liveFftBars }
                         )
 
                         UnifiedPresetSection(
@@ -2195,7 +2195,7 @@ private fun PremiumGraphicCard(
     presetName: String,
     aiProfile: com.beatraxus.app.engine.aieq.AiEqProfile?,
     aiGains: FloatArray,
-    fftBars: FloatArray = FloatArray(0)
+    fftBars: () -> FloatArray = { FloatArray(0) }
 ) {
     val config = uiState.dsp.config
     // While AI EQ is on it replaces the manual EQ, so the response shown is the AI curve alone.
@@ -2915,27 +2915,29 @@ private fun PremiumVerticalBand(
 }
 
 @Composable
-private fun EqPreviewGraph(bands: List<ParametricEqBand>, enabled: Boolean, showDots: Boolean = true, fftBars: FloatArray = FloatArray(0)) {
+private fun EqPreviewGraph(bands: List<ParametricEqBand>, enabled: Boolean, showDots: Boolean = true, fftBars: () -> FloatArray = { FloatArray(0) }) {
     Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp)) {
         val w = size.width
         val h = size.height
         val midY = h / 2f
         val dbScale = h / 28f // Scale for +/- 12dB plus margin
 
-        // Draw FFT "Premium Spectral Beam" Spectrum behind the curve
-        if (fftBars.isNotEmpty()) {
+        // Draw FFT "Premium Spectral Beam" Spectrum behind the curve. Read here, in the draw phase, so a new
+        // spectrum every frame only redraws this canvas instead of recomposing the whole EQ page.
+        val spectrum = fftBars()
+        if (spectrum.isNotEmpty()) {
             val barGap = 4f
-            val barW = (w / fftBars.size) - barGap
+            val barW = (w / spectrum.size) - barGap
             val cornerRadius = CornerRadius(barW / 2f, barW / 2f)
 
-            fftBars.forEachIndexed { i, rawMag ->
+            spectrum.forEachIndexed { i, rawMag ->
                 // Brush.verticalGradient throws IllegalArgumentException on NaN / Infinity coordinates.
                 val mag = if (rawMag - rawMag != 0f) 0f else rawMag.coerceIn(0f, 1f)
                 val x = i * (barW + barGap)
                 val barH = (mag * h * 0.45f).coerceAtLeast(2f)
 
                 // Frequency-dependent color selection (Deep Gray -> Medium Gray -> Dim White)
-                val colorFraction = i.toFloat() / fftBars.size
+                val colorFraction = i.toFloat() / spectrum.size
                 val baseColor = when {
                     colorFraction < 0.5f -> lerp(PremiumAccent, DspViolet, colorFraction / 0.5f)
                     else -> lerp(DspViolet, DspPink, (colorFraction - 0.5f) / 0.5f)
