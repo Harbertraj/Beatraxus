@@ -254,11 +254,15 @@ fun StreamingAddonsScreen(
                 scrimColor = Color.Black.copy(alpha = 0.6f),
                 dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.1f)) }
             ) {
+                // Scrollable, so the last add-ons (Jamendo, Install from ZIP, ...) can be reached on short screens.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
-                        .padding(bottom = 40.dp, top = 10.dp),
+                        .padding(top = 10.dp)
+                        .navigationBarsPadding()
+                        .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(

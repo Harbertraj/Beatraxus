@@ -9,3 +9,4 @@
 ### What's new in 3.4.1.8-beta
 
 - Fixed: the Home screen now follows the Local / Cloud / Combined selector. Local shows only songs on your phone, Cloud shows only cloud songs, and Combined shows both. Before, Home sections such as Recently Played, Quick Picks, moods and favorites also showed cloud songs in Local mode.
+- Fixed: the Add-ons "Add an add-on" list was cut off at the bottom (Jamendo Music and the items below it could not be reached). The list now scrolls all the way down.
