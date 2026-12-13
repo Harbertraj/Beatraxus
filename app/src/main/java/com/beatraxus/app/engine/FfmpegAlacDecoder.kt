@@ -38,13 +38,22 @@ internal class FfmpegAlacDecoder(
 
     private val ffprobeCache = ConcurrentHashMap<Pair<String, Int>, ProbedAlacFormat>()
 
+    private val slowInputSeekSongs: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
+
     override suspend fun decode(
         request: PlaybackRequest,
         sink: DecoderSink,
         control: DecoderControl
     ): DecodeResult {
+        // Songs whose remote seek already proved slow go straight to the sequential seek, so only the
+        // first seek in such a song pays for the timeout.
+        val songKey = request.song.id
+        if (request.startPositionMs > 0 && songKey in slowInputSeekSongs) {
+            return decodeInternal(request, sink, control, outputSeek = true)
+        }
         val first = decodeInternal(request, sink, control, outputSeek = false)
         if (first is DecodeResult.Failed && first.reason == SLOW_INPUT_SEEK && control.isActive()) {
+            slowInputSeekSongs.add(songKey)
             // Seeking inside the remote file (-ss before -i) did not produce audio in time. This happens
             // for FLAC without a seek table: FFmpeg then bisects the file with many separate HTTP requests.
             // Read it sequentially instead and let FFmpeg skip to the position while decoding.
@@ -607,7 +616,7 @@ internal class FfmpegAlacDecoder(
     companion object {
         private const val TAG = "FfmpegAlacDecoder"
         private const val SLOW_INPUT_SEEK = "SLOW_INPUT_SEEK"
-        private const val INPUT_SEEK_TIMEOUT_MS = 7000L
+        private const val INPUT_SEEK_TIMEOUT_MS = 2500L
         private const val FLOAT_SIZE_BYTES = 4
         private const val FLOATS_PER_BATCH = 4096
         private const val BYTES_PER_BATCH = FLOATS_PER_BATCH * FLOAT_SIZE_BYTES
