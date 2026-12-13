@@ -154,13 +154,13 @@ internal class FfmpegAlacDecoder(
             add("-nostdin")
             addAll(listOf("-v", "warning")) 
 
-            if (headers.isNotEmpty() && inputSource.startsWith("http")) {
+            if (headers.isNotEmpty() && isRemote(inputSource)) {
                 val headerStr = headers.map { "${it.key}: ${it.value}" }.joinToString("\r\n") + "\r\n"
                 add("-headers")
                 add(headerStr)
             }
 
-            if (inputSource.startsWith("http")) {
+            if (isRemote(inputSource)) {
                 // Use only options known to be widely supported by FFmpeg for streaming
                 addAll(listOf("-reconnect_at_eof", "1"))
                 addAll(listOf("-reconnect_delay_max", "2"))
@@ -224,8 +224,9 @@ internal class FfmpegAlacDecoder(
         var outputPipeStream: FileInputStream? = null
         try {
             // Increased timeout for slow cloud connections
-            val remoteInputSeek = !outputSeek && request.startPositionMs > 0 && inputSource.startsWith("http")
-            outputPipeStream = waitForPipeOpen(outputPipePath, timeoutMs = if (remoteInputSeek) INPUT_SEEK_TIMEOUT_MS else 15000) ?: run {
+            val remoteInputSeek = !outputSeek && request.startPositionMs > 0 && isRemote(inputSource)
+            val pipeTimeoutMs = if (remoteInputSeek) INPUT_SEEK_TIMEOUT_MS else 15000L
+            outputPipeStream = waitForPipeOpen(outputPipePath, pipeTimeoutMs, control::isSeekPending) ?: run {
                 Log.e(TAG, "FFmpeg output pipe failed to open (seek timeout=$remoteInputSeek)")
                 session.cancel()
                 pumperJob?.cancel()
@@ -340,7 +341,8 @@ internal class FfmpegAlacDecoder(
 
     private suspend fun resolveInputSource(song: Song): String {
         return when (song.source) {
-            SongSource.GDRIVE -> "https://www.googleapis.com/drive/v3/files/${song.driveFileId}?alt=media"
+            SongSource.GDRIVE -> cloudCacheManager.getDriveStreamInput(song)
+                ?: "https://www.googleapis.com/drive/v3/files/${song.driveFileId}?alt=media"
             SongSource.DROPBOX -> "https://content.dropboxapi.com/2/files/download"
             SongSource.BOX -> "https://api.box.com/2.0/files/${song.boxFileId}/content"
             SongSource.NEXTCLOUD -> song.uri.toString()
@@ -368,9 +370,8 @@ internal class FfmpegAlacDecoder(
         val trackIndex = request.preferredAudioTrackIndex ?: 0
         val cacheKey = Pair(song.uri.toString(), trackIndex)
 
-        if (isVideoRoute) {
-            ffprobeCache[cacheKey]?.let { return@withContext it }
-        }
+        // Every seek restarts the decoder; probing again costs a round trip for cloud songs.
+        ffprobeCache[cacheKey]?.let { return@withContext it }
 
         // MediaExtractor cannot open APE/WV/TTA/MPC/MKA, so probe those with FFprobe directly.
         val isFfmpegOnly = FfmpegOnlyFormats.isFfmpegOnly(ext, song.format) &&
@@ -383,7 +384,7 @@ internal class FfmpegAlacDecoder(
             if (inputSource.isNotBlank()) {
                 val ffprobed = probeFormatWithFfprobe(inputSource, headers, trackIndex)
                 if (ffprobed != null) {
-                    if (isVideoRoute) ffprobeCache[cacheKey] = ffprobed
+                    ffprobeCache[cacheKey] = ffprobed
                     return@withContext ffprobed
                 }
             }
@@ -395,7 +396,7 @@ internal class FfmpegAlacDecoder(
         if (song.source != SongSource.TELEGRAM) {
             val extracted = probeFormatWithExtractor(request, headers)
             if (extracted != null) {
-                if (isVideoRoute) ffprobeCache[cacheKey] = extracted
+                ffprobeCache[cacheKey] = extracted
                 return@withContext extracted
             }
         }
@@ -408,7 +409,7 @@ internal class FfmpegAlacDecoder(
                 channels = if (song.format.equals("eac3", true) || song.format.equals("ac3", true) || song.format.equals("dts", true) || song.format.equals("truehd", true)) 6 else 2,
                 bitDepth = if (song.bitDepth > 0) song.bitDepth else 16
             )
-            if (isVideoRoute) ffprobeCache[cacheKey] = formatFromMeta
+            ffprobeCache[cacheKey] = formatFromMeta
             return@withContext formatFromMeta
         }
 
@@ -419,7 +420,7 @@ internal class FfmpegAlacDecoder(
             return@withContext null
         }
         val probed = probeFormatWithFfprobe(inputSource, headers, trackIndex)
-        if (probed != null && isVideoRoute) {
+        if (probed != null) {
             ffprobeCache[cacheKey] = probed
         }
         return@withContext probed
@@ -428,7 +429,7 @@ internal class FfmpegAlacDecoder(
     private fun probeFormatWithFfprobe(path: String, headers: Map<String, String>, trackIndex: Int): ProbedAlacFormat? {
         if (path.isBlank()) return null
         return try {
-            val mediaInfo = if (headers.isEmpty()) {
+            val mediaInfo = if (headers.isEmpty() || !isRemote(path)) {
                 val session = FFprobeKit.getMediaInformation(path)
                 session.mediaInformation
             } else {
@@ -577,7 +578,11 @@ internal class FfmpegAlacDecoder(
         }
     }
 
-    private suspend fun waitForPipeOpen(pipePath: String, timeoutMs: Long = 2000): FileInputStream? = withContext(Dispatchers.IO) {
+    private suspend fun waitForPipeOpen(
+        pipePath: String,
+        timeoutMs: Long,
+        abort: () -> Boolean
+    ): FileInputStream? = withContext(Dispatchers.IO) {
         // Opening a FIFO for reading blocks inside the kernel until FFmpeg opens the write end, and a
         // stalled FFmpeg (slow remote seek) never does. Open on a helper coroutine so the timeout works.
         kotlinx.coroutines.coroutineScope {
@@ -593,7 +598,10 @@ internal class FfmpegAlacDecoder(
                 }
                 stream
             }
-            val opened = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { opener.await() }
+            val opened = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                while (!opener.isCompleted && !abort()) kotlinx.coroutines.delay(10)
+                if (opener.isCompleted) opener.await() else null
+            }
             if (opened != null) return@coroutineScope opened
             stop.set(true)
             // Release a reader that is still blocked in open() by briefly opening the write end ourselves.
@@ -602,6 +610,10 @@ internal class FfmpegAlacDecoder(
             null
         }
     }
+
+    /** An internet address, as opposed to a local file or the Drive cache's loopback address. */
+    private fun isRemote(input: String): Boolean =
+        input.startsWith("http") && !input.startsWith("http://127.0.0.1:")
 
     private fun formatSeekSeconds(positionMs: Long): String =
         String.format(Locale.US, "%.3f", positionMs / 1000.0)

@@ -193,6 +193,26 @@ class CloudCacheManager private constructor(
         })
         .build()
 
+    /** Disk cache of the Drive songs being played: seeks are served from the phone, not from Drive. */
+    private val driveCache = DriveStreamCache(
+        dir = File(context.cacheDir, "drive_stream"),
+        client = okHttpClient,
+        log = { Log.w(TAG, it) }
+    )
+
+    private fun driveEntry(song: Song): DriveStreamCache.Entry? {
+        if (song.source != SongSource.GDRIVE) return null
+        val fileId = song.driveFileId ?: return null
+        val url = resolveDownloadUrl(song) ?: return null
+        return driveCache.entry(fileId, song.id, url, song.fileSizeBytes) { getCloudHeaders(song) }
+    }
+
+    /**
+     * What FFmpeg should open for a Drive song: the cached file, or a loopback address while it is still
+     * downloading. Null when the song cannot be cached (stream it from Drive directly then).
+     */
+    fun getDriveStreamInput(song: Song): String? = driveEntry(song)?.let { driveCache.inputFor(it) }
+
     fun getCachedFile(song: Song): File? {
         if (!song.isCloud()) return null
         return playbackLruCache.getCachedFile(song)
@@ -210,6 +230,7 @@ class CloudCacheManager private constructor(
             return NetworkFolderDataSource(song, isSeekPending)
         }
         if (!song.isCloud()) return null
+        driveEntry(song)?.let { return DriveDataSource(it, isSeekPending) }
         return StreamingCacheDataSource(song, isSeekPending)
     }
 
@@ -432,6 +453,7 @@ class CloudCacheManager private constructor(
         activeDownloads.keys.forEach { masterKeepIds.add(it) }
 
         playbackLruCache.aggressivePhysicalCleanup(masterKeepIds)
+        driveCache.retain { it in keepIds || it.startsWith("video_route:") }
 
         // 2. Prune rolling window buffers no longer in keepIds
         val windowsToRemove = activeWindows.keys - keepIds
@@ -471,8 +493,12 @@ class CloudCacheManager private constructor(
                     // Handled by 4-slot cache logic above
                 } else if (song.source == SongSource.SMB || song.source == SongSource.FTP) {
                     if (!activeDownloads.containsKey(song.id)) startDownload(song)
+                } else if (song.source == SongSource.GDRIVE) {
+                    // Upcoming songs get their first 2 MB; the one being played is downloaded in full.
+                    driveEntry(song)?.let { if (song.id == currentlyPlayingId) it.startFill() else it.prime() }
+                        ?: primeWindow(song)
                 } else {
-                    // Windowed priming for GDrive/Dropbox/etc.
+                    // Windowed priming for Dropbox/Box/etc.
                     primeWindow(song)
                 }
             }
@@ -703,6 +729,7 @@ class CloudCacheManager private constructor(
 
 
     fun clearAllPlaybackCaches(excludeId: String? = null) {
+        driveCache.retain { it == excludeId }
         playbackLruCache.clearCache(excludeId)
         // Also clear any lingering .tmp files from cloud_cache/
         cacheDir.listFiles { _, name -> 
@@ -711,6 +738,7 @@ class CloudCacheManager private constructor(
     }
 
     fun clearFullCache(excludeId: String? = null) {
+        driveCache.retain { it == excludeId }
         playbackLruCache.clearCache(excludeId)
         
         // Also clear any lingering .tmp files from cloud_cache/
@@ -733,6 +761,7 @@ class CloudCacheManager private constructor(
     }
 
     fun release() {
+        driveCache.retain { false }
         downloadScope.cancel()
         activeDownloads.values.forEach { it.cancel() }
         activeDownloads.clear()
@@ -979,6 +1008,27 @@ class CloudCacheManager private constructor(
             SongSource.NEXTCLOUD, SongSource.SMB, SongSource.FTP -> song.uri.toString()
             else -> song.uri.toString()
         }
+    }
+
+    private inner class DriveDataSource(
+        private val entry: DriveStreamCache.Entry,
+        private val isSeekPending: () -> Boolean
+    ) : MediaDataSource() {
+        override fun getSize(): Long = if (isSeekPending()) -1 else entry.awaitSize(isSeekPending)
+
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            // Extractors treat short reads as truncated data, so fill the whole request.
+            var total = 0
+            while (total < size) {
+                val count = entry.read(position + total, buffer, offset + total, size - total, isSeekPending)
+                if (count <= 0) break
+                total += count
+            }
+            return if (total == 0 && size > 0) -1 else total
+        }
+
+        // The cache outlives the reader; it is deleted when playback moves on.
+        override fun close() {}
     }
 
     private inner class StreamingCacheDataSource(
