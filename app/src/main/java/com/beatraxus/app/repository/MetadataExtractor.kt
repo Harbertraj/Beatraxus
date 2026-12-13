@@ -355,10 +355,19 @@ class MetadataExtractor(private val context: Context) {
             return@withContext alacResult
         }
 
+        // WAV covers are read straight from the file's own tag chunks, BEFORE (and independent of) MediaMetadataRetriever.
+        // A partly downloaded cloud WAV makes the retriever throw, which used to skip the WAV cover step completely,
+        // so cloud WAVs showed no art while local WAVs (full file) did.
+        if (isWav && fetchArt && artworkEnabled && updatedSong.albumArtUri == null) {
+            WavArtHelper.extractArt(localFile.absolutePath)?.let { artBytes ->
+                updatedSong = updatedSong.copy(albumArtUri = cacheEmbeddedAlbumArt(song.id, artBytes))
+            }
+        }
+
         val retriever = android.media.MediaMetadataRetriever()
         try {
             retriever.setDataSource(localFile.absolutePath)
-            if (fetchArt && artworkEnabled) {
+            if (fetchArt && artworkEnabled && updatedSong.albumArtUri == null) {
                 val artBytes = retriever.embeddedPicture
                 if (artBytes != null && artBytes.isNotEmpty()) {
                     updatedSong = updatedSong.copy(albumArtUri = cacheEmbeddedAlbumArt(song.id, artBytes))
