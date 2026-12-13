@@ -6,7 +6,7 @@
   the heading "What's new" is added automatically.
   Comments like this one are removed. Leave the file empty to use the commit list instead.
 -->
-### What's new in 3.4.1.5-beta
+### What's new in 3.4.1.6-beta
 
 - New: Album Art Animation now shows a live preview card for every style, in Settings > Appearance > Now Playing Interface. Tap a card to select it and play the animation.
 - New: Quality Badge Style now shows a live preview of each badge style in Settings > Appearance > Now Playing Interface.
