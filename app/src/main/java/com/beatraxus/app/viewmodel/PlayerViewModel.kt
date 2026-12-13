@@ -896,14 +896,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             filtered = filtered.filter { qualityMap[it.id]?.qualityTier == state.qualityTierFilter }
         }
 
-        val comparator = when (state.sortType) {
+        val isRecentlyPlayed = state.currentView == LibraryView.RECENTLY_PLAYED
+        val sortType = if (isRecentlyPlayed) state.recentSortType else state.sortType
+        val ascending = if (isRecentlyPlayed) state.recentSortAscending else state.isAscending
+        // No sort chosen on Recently Played: keep the play history order (the arrow flips it).
+        if (sortType == null) {
+            return@combine if (ascending) filtered.reversed() else filtered
+        }
+
+        val comparator = when (sortType) {
             com.beatraxus.app.model.SortType.NAME -> compareBy<Song> { it.title.lowercase() }
             com.beatraxus.app.model.SortType.DATE_ADDED -> compareBy { it.dateAdded }
             com.beatraxus.app.model.SortType.FILE_SIZE -> compareBy { it.fileSizeBytes }
             com.beatraxus.app.model.SortType.DURATION -> compareBy { it.durationMs }
         }
 
-        if (state.isAscending) filtered.sortedWith(comparator)
+        if (ascending) filtered.sortedWith(comparator)
         else filtered.sortedWith(comparator).reversed()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -3216,6 +3224,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 previousView = it.currentView,
                 currentView = view,
                 selectedItemName = itemName,
+                // Opening Recently Played always starts in play history order.
+                recentSortType = if (view == LibraryView.RECENTLY_PLAYED) null else it.recentSortType,
+                recentSortAscending = view != LibraryView.RECENTLY_PLAYED && it.recentSortAscending,
                 isSearchActive = false,
                 isMultiSelectMode = false,
                 selectedIds = emptySet(),
@@ -5635,7 +5646,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setSortType(sortType: SortType) {
-        _uiState.update { it.copy(sortType = sortType) }
+        _uiState.update {
+            if (it.currentView == LibraryView.RECENTLY_PLAYED) {
+                it.copy(recentSortType = sortType, recentSortAscending = true)
+            } else {
+                it.copy(sortType = sortType)
+            }
+        }
+    }
+
+    /** Puts Recently Played back in play history order. */
+    fun resetRecentSort() {
+        _uiState.update { it.copy(recentSortType = null, recentSortAscending = false) }
     }
 
     /** Video library feature 21: the video sort is separate from the music sort and remembered for the next launch. */
@@ -5812,7 +5834,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleSortOrder() {
-        _uiState.update { it.copy(isAscending = !it.isAscending) }
+        _uiState.update {
+            if (it.currentView == LibraryView.RECENTLY_PLAYED) {
+                it.copy(recentSortAscending = !it.recentSortAscending)
+            } else {
+                it.copy(isAscending = !it.isAscending)
+            }
+        }
     }
 
     fun setViewMode(viewMode: ViewMode) {

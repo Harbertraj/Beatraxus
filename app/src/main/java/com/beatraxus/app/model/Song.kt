@@ -552,6 +552,9 @@ data class PlayerUiState(
     val selectedIds: Set<String> = emptySet(),
     val sortType: SortType = SortType.NAME,
     val isAscending: Boolean = true,
+    // Recently Played keeps its own sort, reset on every open. null = play history, newest first.
+    val recentSortType: SortType? = null,
+    val recentSortAscending: Boolean = false,
     // Video library sort (video library feature 21): kept apart from the music sort above and remembered between sessions
     val videoSortType: SortType = SortType.NAME,
     val videoSortAscending: Boolean = true,
@@ -735,6 +738,8 @@ data class PlayerUiState(
                 selectedIds == other.selectedIds &&
                 sortType == other.sortType &&
                 isAscending == other.isAscending &&
+                recentSortType == other.recentSortType &&
+                recentSortAscending == other.recentSortAscending &&
                 videoSortType == other.videoSortType &&
                 videoSortAscending == other.videoSortAscending &&
                 hiddenSongIds == other.hiddenSongIds &&
@@ -891,6 +896,8 @@ data class PlayerUiState(
         result = 31 * result + selectedIds.hashCode()
         result = 31 * result + sortType.hashCode()
         result = 31 * result + isAscending.hashCode()
+        result = 31 * result + (recentSortType?.hashCode() ?: 0)
+        result = 31 * result + recentSortAscending.hashCode()
         result = 31 * result + videoSortType.hashCode()
         result = 31 * result + videoSortAscending.hashCode()
         result = 31 * result + hiddenSongIds.hashCode()

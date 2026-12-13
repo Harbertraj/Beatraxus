@@ -3614,6 +3614,7 @@ items(artistSongs, key = { it.id }) { song ->
                                                                     LibraryView.FOLDER_DETAIL,
                                                                     LibraryView.PLAYLIST_DETAIL,
                                                                     LibraryView.RECENTLY_ADDED,
+                                                                    LibraryView.RECENTLY_PLAYED,
                                                                     LibraryView.FAVORITES,
                                                                     LibraryView.CLOUD
                                                                 )
@@ -4459,14 +4460,18 @@ items(artistSongs, key = { it.id }) { song ->
                         ) {
                             // Smart Playlists use the very same Sort / Filter dropdown as All Songs
                             val inSmart = uiState.currentView == LibraryView.SMART_PLAYLISTS
+                            val inRecent = uiState.currentView == LibraryView.RECENTLY_PLAYED
                             SortDropdownContent(
                                 viewModel, uiState,
                                 onDismiss = { activeMainSheet = null },
-                                sortActive = !inSmart || smartSortActive,
+                                sortActive = if (inRecent) uiState.recentSortType != null else !inSmart || smartSortActive,
                                 onSortChanged = { if (inSmart) smartSortActive = true },
                                 onResetOrder = if (inSmart) {
                                     { smartSortActive = false; activeMainSheet = null }
+                                } else if (inRecent) {
+                                    { viewModel.resetRecentSort(); activeMainSheet = null }
                                 } else null,
+                                resetOrderLabel = if (inRecent) "Recently Played" else "Default order",
                                 isVideo = uiState.currentView in listOf(
                                     LibraryView.VIDEO_ALL, LibraryView.VIDEO_FOLDERS, LibraryView.VIDEO_FOLDER_DETAIL
                                 )
@@ -8220,11 +8225,21 @@ fun SortDropdownContent(
     onSortChanged: () -> Unit = {},
     // ... and offer a way back to the playlist's natural order (null = no such row)
     onResetOrder: (() -> Unit)? = null,
+    resetOrderLabel: String = "Default order",
     // Video library feature 21: the video views have their own remembered sort, separate from the music one
     isVideo: Boolean = false
 ) {
-    val currentSortType = if (isVideo) uiState.videoSortType else uiState.sortType
-    val currentAscending = if (isVideo) uiState.videoSortAscending else uiState.isAscending
+    val inRecent = uiState.currentView == LibraryView.RECENTLY_PLAYED
+    val currentSortType = when {
+        isVideo -> uiState.videoSortType
+        inRecent -> uiState.recentSortType
+        else -> uiState.sortType
+    }
+    val currentAscending = when {
+        isVideo -> uiState.videoSortAscending
+        inRecent -> uiState.recentSortAscending
+        else -> uiState.isAscending
+    }
     DropdownHeader(
         title = if (uiState.currentView == LibraryView.CLOUD) "SORT & FILTER" else "SORT BY",
         trailing = {
@@ -8275,7 +8290,7 @@ fun SortDropdownContent(
     if (onResetOrder != null) {
         DropdownRow(
             icon = Icons.Rounded.AutoAwesome,
-            label = "Default order",
+            label = resetOrderLabel,
             selected = !sortActive,
             onClick = onResetOrder
         )
