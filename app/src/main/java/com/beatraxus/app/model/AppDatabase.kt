@@ -118,7 +118,7 @@ interface VideoRecentlyPlayedDao {
         LoudnessEntity::class, VideoRecentlyPlayedEntity::class, IntroOutroRange::class, VideoChapterEntity::class,
         VideoPlaylistEntity::class
     ],
-    version = 33,
+    version = 34,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -145,6 +145,16 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         /** The old AI EQ "learning" table is gone: AI EQ now keeps its profiles in a JSON cache (engine/aieq). */
         /** Video playlists get their own table (they used to be mixed into the audio playlists). */
+        // Google Drive songs that have no cover, or only Drive's expiring thumbnail link, read their embedded cover
+        // once more (the cloud art pass was improved), so songs that do have a cover in the file now show it.
+        val MIGRATION_33_34 = object : Migration(33, 34) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "UPDATE songs SET albumArtFetchAttempted = 0 " +
+                    "WHERE source = 'GDRIVE' AND (albumArtUriString IS NULL OR albumArtUriString LIKE 'http%')"
+                )
+            }
+        }
         val MIGRATION_32_33 = object : Migration(32, 33) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(

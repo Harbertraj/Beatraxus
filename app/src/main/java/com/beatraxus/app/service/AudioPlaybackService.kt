@@ -44,6 +44,7 @@ import com.beatraxus.app.engine.RepeatMode
 import com.beatraxus.app.model.DspConfig
 import com.beatraxus.app.model.Song
 import com.beatraxus.app.model.toEntity
+import com.beatraxus.app.model.artNeedsEmbeddedFetch
 import com.beatraxus.app.model.toSong
 import com.beatraxus.app.widget.MusicWidgetKeys
 import com.beatraxus.app.widget.MusicWidgetLarge
@@ -1185,7 +1186,7 @@ class AudioPlaybackService : Service() {
                         onDiscoveryComplete(updatedNewSongs)
 
                         val toEnrich = updatedNewSongs.filter {
-                            !it.isEnriched || (it.albumArtUri == null && !it.albumArtFetchAttempted)
+                            !it.isEnriched || (it.artNeedsEmbeddedFetch() && !it.albumArtFetchAttempted)
                         }
                         if (toEnrich.isNotEmpty()) {
                             val extractor = com.beatraxus.app.repository.MetadataExtractor(application)
@@ -1655,7 +1656,7 @@ class AudioPlaybackService : Service() {
 
                         // 2. Deep Enrichment
                         val toEnrich = discoveredSongs.filter {
-                            !it.isEnriched || (it.albumArtUri == null && !it.albumArtFetchAttempted)
+                            !it.isEnriched || (it.artNeedsEmbeddedFetch() && !it.albumArtFetchAttempted)
                         }
 
                         if (toEnrich.isNotEmpty()) {

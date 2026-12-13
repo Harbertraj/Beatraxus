@@ -62,6 +62,15 @@ data class Song(
     )
 }
 
+/**
+ * True when the song has no cover, or only a remote link (for example Google Drive's thumbnail, which can expire).
+ * Cloud enrichment then reads the real embedded cover from the file and keeps the remote link only as a fallback.
+ */
+fun Song.artNeedsEmbeddedFetch(): Boolean {
+    val art = albumArtUri ?: return true
+    return art.scheme == "http" || art.scheme == "https"
+}
+
 fun Song.toEntity() = SongEntity(
     id = id,
     uriString = uri.toString(),

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import com.beatraxus.app.model.Song
 import com.beatraxus.app.model.SongSource
 import com.beatraxus.app.model.SyncQuality
+import com.beatraxus.app.model.artNeedsEmbeddedFetch
 import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -88,12 +89,12 @@ class MetadataExtractor(private val context: Context) {
         if (!song.isCloud()) return@withContext song
         
         // Skip enrichment if already done and no artwork missing
-        val artworkStillMissing = artworkEnabled && song.albumArtUri == null && !song.albumArtFetchAttempted
+        val artworkStillMissing = artworkEnabled && song.artNeedsEmbeddedFetch() && !song.albumArtFetchAttempted
         if (song.isEnriched && !dataSaver && song.durationMs > 0 && !artworkStillMissing) {
              return@withContext song
         }
 
-        return@withContext fetchSongSpecificMetadata(song, credential, true, artworkEnabled, quality)
+        return@withContext fetchSongSpecificMetadata(song, credential, true, artworkEnabled, quality, allowExtraArtDownload = !dataSaver)
     }
 
     private suspend fun fetchSongSpecificMetadata(
@@ -101,12 +102,18 @@ class MetadataExtractor(private val context: Context) {
         credential: GoogleAccountCredential?,
         fetchArt: Boolean = true,
         artworkEnabled: Boolean = true,
-        quality: SyncQuality = SyncQuality.MEDIUM
+        quality: SyncQuality = SyncQuality.MEDIUM,
+        allowExtraArtDownload: Boolean = true
     ): Song = withContext(Dispatchers.IO) {
         val format = song.format.lowercase()
         val isWav = format.contains("wav")
         val extension = if (format == "audio") "" else ".$format"
         val tempFile = File(context.cacheDir, "metadata_temp_${song.id}$extension")
+
+        // A remote cover link (Google Drive's thumbnail) must not stop the real embedded cover from being read:
+        // the link can expire and then the song shows no art at all. It stays as the fallback if the file has none.
+        val remoteArt = if (song.artNeedsEmbeddedFetch()) song.albumArtUri else null
+        val working = if (remoteArt != null) song.copy(albumArtUri = null) else song
         
         try {
             val headerSize = when(quality) {
@@ -123,11 +130,29 @@ class MetadataExtractor(private val context: Context) {
                 downloadCloudPart(song, tempFile, credential, start, song.fileSizeBytes - 1)
             }
 
-            var updatedSong = extractMetadataFromLocalFile(song, tempFile, fetchArt, artworkEnabled)
+            var updatedSong = extractMetadataFromLocalFile(working, tempFile, fetchArt, artworkEnabled)
 
             if (isWav && fetchArt && artworkEnabled && updatedSong.albumArtUri == null && song.fileSizeBytes > (headerSize + 8_388_608L)) {
                 downloadCloudPart(song, tempFile, credential, 0L, song.fileSizeBytes - 1)
-                updatedSong = extractMetadataFromLocalFile(song, tempFile, fetchArt, artworkEnabled)
+                updatedSong = extractMetadataFromLocalFile(working, tempFile, fetchArt, artworkEnabled)
+            }
+
+            // The cover was not inside the part that was downloaded (tag area bigger than the part, or an M4A whose
+            // tags are at the end of the file). Fetch the missing part and read the cover only: every other
+            // detail above is kept as it is.
+            if (fetchArt && artworkEnabled && allowExtraArtDownload && !isWav &&
+                updatedSong.albumArtUri == null && song.fileSizeBytes > tempFile.length()
+            ) {
+                try {
+                    fetchMissingCover(song, tempFile, credential)?.let { updatedSong = updatedSong.copy(albumArtUri = it) }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.d(TAG, "Extra cover pass failed for ${song.title}: ${e.message}")
+                }
+            }
+
+            if (remoteArt != null && updatedSong.albumArtUri == null) {
+                updatedSong = updatedSong.copy(albumArtUri = remoteArt)
             }
 
             return@withContext updatedSong
@@ -138,6 +163,103 @@ class MetadataExtractor(private val context: Context) {
         } finally {
             if (tempFile.exists()) tempFile.delete()
         }
+    }
+
+    /** Upper limit for the extra download that is made to reach a cover (tag area or tail of the file). */
+    private val maxCoverDownloadBytes = 32L * 1024 * 1024
+
+    /**
+     * Second, cover-only pass for a cloud song whose cover was not in the first downloaded part. Returns the cached
+     * cover, or null when the file has none (or it is too far into the file to be worth downloading).
+     */
+    private suspend fun fetchMissingCover(song: Song, file: File, credential: GoogleAccountCredential?): Uri? {
+        val format = song.format.lowercase()
+        val mp4Family = format == "m4a" || format == "mp4" || format == "m4b" || format == "alac" || format == "audio"
+
+        var downloadedMore = false
+        // ID3v2 tag or FLAC metadata blocks that are longer than the downloaded part: download the rest of them.
+        repeat(4) {
+            val end = leadingTagEnd(file) ?: return@repeat
+            val have = file.length()
+            if (end <= have || end > maxCoverDownloadBytes) return@repeat
+            val last = minOf(end, song.fileSizeBytes) - 1
+            if (last < have) return@repeat
+            downloadCloudPart(song, file, credential, have, last)
+            if (file.length() <= have) return@repeat
+            downloadedMore = true
+        }
+
+        // M4A / MP4 / ALAC keep their tags (and cover) in the moov atom, which is often at the end of the file.
+        if (!downloadedMore && mp4Family) {
+            val tail = minOf(8L * 1024 * 1024, song.fileSizeBytes)
+            val start = song.fileSizeBytes - tail
+            if (start > file.length()) {
+                downloadCloudPart(song, file, credential, start, song.fileSizeBytes - 1)
+                downloadedMore = true
+            }
+        }
+
+        if (!downloadedMore) return null
+        return extractArtOnly(song, file)
+    }
+
+    /**
+     * End offset of the tag area at the start of the file when it is an ID3v2 tag or FLAC metadata blocks.
+     * For FLAC the result can be only the start of the next block header when that is not downloaded yet,
+     * so the caller asks again after downloading. Null for any other file.
+     */
+    private fun leadingTagEnd(file: File): Long? {
+        val have = file.length()
+        if (have < 10) return null
+        RandomAccessFile(file, "r").use { raf ->
+            val hdr = ByteArray(10)
+            raf.seek(0)
+            raf.readFully(hdr)
+            if (hdr[0] == 'I'.code.toByte() && hdr[1] == 'D'.code.toByte() && hdr[2] == '3'.code.toByte()) {
+                val size = ((hdr[6].toInt() and 0x7F) shl 21) or ((hdr[7].toInt() and 0x7F) shl 14) or
+                    ((hdr[8].toInt() and 0x7F) shl 7) or (hdr[9].toInt() and 0x7F)
+                val footer = if ((hdr[5].toInt() and 0x10) != 0) 10 else 0
+                return 10L + size + footer
+            }
+            if (hdr[0] == 'f'.code.toByte() && hdr[1] == 'L'.code.toByte() && hdr[2] == 'a'.code.toByte() && hdr[3] == 'C'.code.toByte()) {
+                var pos = 4L
+                repeat(64) {
+                    if (pos + 4 > have) return pos + 4
+                    val b = ByteArray(4)
+                    raf.seek(pos)
+                    raf.readFully(b)
+                    val isLast = (b[0].toInt() and 0x80) != 0
+                    val len = ((b[1].toInt() and 0xFF) shl 16) or ((b[2].toInt() and 0xFF) shl 8) or (b[3].toInt() and 0xFF)
+                    pos += 4L + len
+                    if (isLast) return pos
+                }
+            }
+        }
+        return null
+    }
+
+    /** Reads only the embedded cover of [file] and caches it; no other metadata is read or changed. */
+    private suspend fun extractArtOnly(song: Song, file: File): Uri? {
+        val format = song.format.lowercase()
+        val mp4Family = format == "alac" || format == "m4a" || format == "mp4" || format == "m4b" || format == "audio"
+        // ALAC crashes MediaMetadataRetriever on some devices (see extractMetadataFromLocalFile): FFmpeg only.
+        if (mp4Family && isAlacFile(file)) return extractEmbeddedArtWithFfmpeg(song.id, file)
+
+        val retriever = android.media.MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            retriever.embeddedPicture?.takeIf { it.isNotEmpty() }?.let { return cacheEmbeddedAlbumArt(song.id, it) }
+        } catch (e: Exception) {
+            Log.d(TAG, "Cover-only retriever pass failed for ${song.title}")
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
+        }
+        try {
+            AudioFileIO.read(file).tag?.firstArtwork?.binaryData?.takeIf { it.isNotEmpty() }?.let {
+                return cacheEmbeddedAlbumArt(song.id, it)
+            }
+        } catch (_: Exception) { }
+        return extractEmbeddedArtWithFfmpeg(song.id, file)
     }
 
     private suspend fun downloadCloudPart(
