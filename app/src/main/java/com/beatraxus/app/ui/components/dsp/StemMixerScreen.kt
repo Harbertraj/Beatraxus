@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -465,45 +466,74 @@ private fun StemRow(
         abs(gainDb) < 0.05f -> "0.0 dB"
         else -> String.format(java.util.Locale.US, "%+.1f dB", gainDb)
     }
-    Row(
+    // Two lines: who the stem is (icon, name, level, Mute, Solo) on top, then a fader that uses the whole width.
+    val dim = if (silent && enabled) 0.45f else 1f
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(0.03f))
-            .border(1.dp, Color.White.copy(0.06f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.verticalGradient(listOf(color.copy(0.07f), Color.White.copy(0.025f))))
+            .border(1.dp, Brush.horizontalGradient(listOf(color.copy(if (silent) 0.15f else 0.45f), Color.White.copy(0.06f))), RoundedCornerShape(16.dp))
+            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp)
             .alpha(if (!enabled) 0.35f else 1f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(
-            modifier = Modifier.weight(1f).alpha(if (silent && enabled) 0.45f else 1f),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(color.copy(0.14f))
-                    .border(1.dp, color.copy(0.6f), RoundedCornerShape(11.dp)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.weight(1f).alpha(dim),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(icon, null, tint = color, modifier = Modifier.size(19.dp))
-            }
-            Column(modifier = Modifier.width(54.dp)) {
-                Text(label.uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp, maxLines = 1)
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(color.copy(0.16f))
+                        .border(1.dp, color.copy(0.65f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
+                }
                 Text(
-                    valueText,
-                    color = if (!enabled || silent || abs(gainDb) < 0.05f) Color.White.copy(0.6f) else color,
-                    fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false
+                    label.uppercase(), color = Color.White, fontSize = 13.sp,
+                    fontWeight = FontWeight.Black, letterSpacing = 0.8.sp, maxLines = 1,
+                    modifier = Modifier.weight(1f)
                 )
+                // Level readout as a small pill so it never jumps around while dragging.
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(0.35f))
+                        .border(1.dp, color.copy(if (!enabled || silent || abs(gainDb) < 0.05f) 0.15f else 0.5f), RoundedCornerShape(50))
+                        .widthIn(min = 64.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        valueText,
+                        color = if (!enabled || silent || abs(gainDb) < 0.05f) Color.White.copy(0.65f) else color,
+                        fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false
+                    )
+                }
             }
-            StemFader(gainDb, active = enabled && !silent, color, Modifier.weight(1f).height(40.dp), onChange = if (enabled) onGain else { _ -> })
+            StemToggle("M", "Mute $label", muted, Color(0xFFFF7043), onClick = if (enabled) onMute else { -> })
+            StemToggle("S", "Solo $label", solo, Color(0xFFFFD54F), onClick = if (enabled) onSolo else { -> })
         }
-        StemToggle("M", "Mute $label", muted, Color(0xFFFF7043), onClick = if (enabled) onMute else { -> })
-        StemToggle("S", "Solo $label", solo, Color(0xFFFFD54F), onClick = if (enabled) onSolo else { -> })
+        StemFader(
+            gainDb, active = enabled && !silent, color,
+            Modifier.fillMaxWidth().height(44.dp).alpha(dim),
+            onChange = if (enabled) onGain else { _ -> }
+        )
+        // Scale under the fader: left end, 0 dB in the middle, right end.
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).alpha(0.4f), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("-12", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Text("0 dB", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Text("+12", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -579,7 +609,7 @@ private fun StemToggle(label: String, description: String, on: Boolean, color: C
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
-            .size(width = 44.dp, height = 40.dp)
+            .size(width = 40.dp, height = 36.dp)
             .clip(shape)
             .background(if (on) color else BgPanel.copy(0.9f))
             .border(1.dp, if (on) color else Color.White.copy(0.12f), shape)
