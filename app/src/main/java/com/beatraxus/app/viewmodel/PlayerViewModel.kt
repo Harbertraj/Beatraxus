@@ -5015,17 +5015,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setStemMixerEnabled(enabled: Boolean) = applyDspConfig { it.withStemMixer(enabled) }
 
+    // Mixing (levels, mute, solo, quick mixes) never starts a separation: it is already running or done once the
+    // mixer is on, and re-checking it on every fader step only cost time while dragging.
     /** One stem's level in dB (index = [com.beatraxus.app.model.StemChannel] ordinal). */
-    fun setStemGain(index: Int, db: Float) = applyDspConfig { it.withStemGain(index, db) }
+    fun setStemGain(index: Int, db: Float) = applyDspConfig(triggerStems = false) { it.withStemGain(index, db) }
 
-    fun toggleStemMute(index: Int) = applyDspConfig { it.withStemMuteToggled(index) }
+    fun toggleStemMute(index: Int) = applyDspConfig(triggerStems = false) { it.withStemMuteToggled(index) }
 
-    fun toggleStemSolo(index: Int) = applyDspConfig { it.withStemSoloToggled(index) }
+    fun toggleStemSolo(index: Int) = applyDspConfig(triggerStems = false) { it.withStemSoloToggled(index) }
 
     /** One tap on a quick mix such as "Karaoke". */
-    fun applyStemMix(name: String) = applyDspConfig { it.withStemMixPreset(name) }
+    fun applyStemMix(name: String) = applyDspConfig(triggerStems = false) { it.withStemMixPreset(name) }
 
-    fun resetStemMix() = applyDspConfig { it.withStemMixReset() }
+    fun resetStemMix() = applyDspConfig(triggerStems = false) { it.withStemMixReset() }
 
     /** Fast (SCNet, 4 stems) or Max (HTDemucs, 6 stems). Each keeps its own cache, so switching never deletes stems. */
     fun setStemQuality(quality: com.beatraxus.app.model.StemQuality) = applyDspConfig { it.copy(stemQuality = quality) }

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class StemLoadProfileTest {
     @Test fun firstLevelIsNormal() {
-        assertEquals(4, StemLoadProfile.threads(0))
+        assertEquals(3, StemLoadProfile.threads(0))
         assertFalse(StemLoadProfile.noGraphOptimisation(0))
         assertFalse(StemLoadProfile.isMaxBlocked(0))
     }

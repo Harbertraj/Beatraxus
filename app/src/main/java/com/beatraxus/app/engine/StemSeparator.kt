@@ -166,7 +166,7 @@ class StemSeparator(private val context: Context) : StemEngine {
             if (session == null) {
                 try {
                     val opts = OrtSession.SessionOptions()
-                    opts.addXnnpack(mapOf("intra_op_num_threads" to "4"))
+                    opts.addXnnpack(mapOf("intra_op_num_threads" to "3"))
                     opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     session = ortEnv?.createSession(modelFile.absolutePath, opts)
                     Log.i(TAG, "ONNX Runtime session created with XNNPACK")
@@ -180,7 +180,7 @@ class StemSeparator(private val context: Context) : StemEngine {
                 try {
                     val opts = OrtSession.SessionOptions()
                     opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    opts.setIntraOpNumThreads(4)
+                    opts.setIntraOpNumThreads(3)
                     session = ortEnv?.createSession(modelFile.absolutePath, opts)
                     Log.i(TAG, "ONNX Runtime session created with CPU fallback")
                 } catch (e: Throwable) {

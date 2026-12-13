@@ -2081,8 +2081,11 @@ fun MainScreen(
                                         androidx.compose.animation.AnimatedContent(
                                             targetState = uiState.currentView to uiState.playbackMode,
                                             transitionSpec = {
-                                                (fadeIn(animationSpec = tween(200)) + scaleIn(initialScale = 0.98f, animationSpec = tween(200)))
-                                                    .togetherWith(fadeOut(animationSpec = tween(150)))
+                                                // Both screens stay composed while switching, so keep it cheap: a short fade, no
+                                                // scaling of the whole page and no animated size (that re-measured it every frame).
+                                                fadeIn(animationSpec = tween(180))
+                                                    .togetherWith(fadeOut(animationSpec = tween(90)))
+                                                    .using(SizeTransform(clip = false) { _, _ -> snap() })
                                             },
                                             label = "viewTransition"
                                         ) { (targetView, _) ->

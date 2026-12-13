@@ -7,7 +7,7 @@ import android.content.Context
  * evidence of a native out-of-memory kill is the unfinished-run marker ([StemRunMarker]). Every kill moves the
  * device one level down: a lighter, slower load. After the last level Max is not offered any more.
  *
- *  - level 0: BASIC graph optimisation, 4 threads.
+ *  - level 0: BASIC graph optimisation, 3 threads (one core stays free for the UI and the audio).
  *  - level 1: no graph optimisation (nothing is constant-folded or copied at load), 2 threads.
  *  - level 2 and up: [isMaxBlocked], Max stays off on this device; Fast still works.
  */
@@ -17,7 +17,7 @@ object StemLoadProfile {
     private const val PREFS = "stem_prefs"
     private const val KEY_LEVEL = "max_load_level"
 
-    fun threads(level: Int): Int = if (level <= 0) 4 else 2
+    fun threads(level: Int): Int = if (level <= 0) 3 else 2
 
     /** True when graph optimisation must be off for this level. */
     fun noGraphOptimisation(level: Int): Boolean = level >= 1
