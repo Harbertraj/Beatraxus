@@ -276,14 +276,15 @@ fun NowPlayingScreen(
         val next2Song = upcomingSongs.getOrNull(1)
         val prevSong = previousSongs.lastOrNull()
         val blurIntensity = uiState.appearance.nowPlayingBlurIntensity
-        LaunchedEffect(song.albumArtUri, nextSong?.albumArtUri, next2Song?.albumArtUri, prevSong?.albumArtUri, blurIntensity) {
+        val warmPx = framedArtDecodePx(context, uiState.appearance.nowPlayingHdCover)
+        LaunchedEffect(song.albumArtUri, nextSong?.albumArtUri, next2Song?.albumArtUri, prevSong?.albumArtUri, blurIntensity, warmPx) {
             val loader = context.imageLoader
             val hdOn = uiState.appearance.nowPlayingHdCover
             for (s in listOfNotNull(song, nextSong, prevSong, next2Song)) {
                 val art = (if (hdOn) cachedHdCover(context, s.id.toString()) else null) ?: s.albumArtUri ?: continue
                 loader.enqueue(
                     ImageRequest.Builder(context).data(art)
-                        .size(600, 600).precision(Precision.INEXACT).build()
+                        .size(warmPx, warmPx).precision(Precision.INEXACT).build()
                 )
                 loader.enqueue(
                     ImageRequest.Builder(context).data(art)
@@ -886,6 +887,7 @@ fun NowPlayingScreen(
                                 // The next cover is shown only once its picture is loaded, so an empty card never moves in.
                                 val artContext = LocalContext.current
                                 val artHdOn = uiState.appearance.nowPlayingHdCover
+                                val artPx = framedArtDecodePx(artContext, artHdOn)
                                 var shownArt by remember { mutableStateOf(FramedArt(song.id, song.albumArtUri, 0, null)) }
                                 LaunchedEffect(song.id, song.albumArtUri, artHdOn) {
                                     if (shownArt.songId == song.id && shownArt.uri == song.albumArtUri) return@LaunchedEffect
@@ -896,7 +898,7 @@ fun NowPlayingScreen(
                                                 .data(data)
                                                 .diskCachePolicy(CachePolicy.ENABLED)
                                                 .memoryCachePolicy(CachePolicy.ENABLED)
-                                                .size(600, 600)
+                                                .size(artPx, artPx)
                                                 .precision(Precision.INEXACT)
                                                 .build()
                                         )
@@ -945,7 +947,7 @@ fun NowPlayingScreen(
                                                 .data(hdModel ?: targetArtUri)
                                                 .diskCachePolicy(CachePolicy.ENABLED)
                                                 .memoryCachePolicy(CachePolicy.ENABLED)
-                                                .size(600, 600) // Lower size for foreground too, enough for most screens
+                                                .size(artPx, artPx)
                                                 .precision(Precision.INEXACT)
                                                 .placeholderMemoryCacheKey(shownArtKey)
                                                 .crossfade(if (shownArtKey != null) 320 else 0)
@@ -2659,6 +2661,13 @@ private fun FullCoverArtBackground(
         }
     }
 }
+
+/**
+ * Size the framed cover is decoded at. With HD Cover it follows the screen width: at a fixed 600 px the sharpened
+ * picture was shrunk again and then stretched over the art box, which lost most of the gain.
+ */
+private fun framedArtDecodePx(context: android.content.Context, hd: Boolean): Int =
+    if (hd) context.resources.displayMetrics.widthPixels.coerceIn(600, 1600) else 600
 
 /** The framed cover on screen. [order] counts song changes; [cacheKey] is its already loaded picture. */
 private data class FramedArt(

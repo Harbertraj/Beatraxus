@@ -16,6 +16,7 @@ import com.arthenica.ffmpegkit.FFprobeKit
 import com.arthenica.ffmpegkit.ReturnCode
 import com.beatraxus.app.BeatraxusApplication
 import com.beatraxus.app.model.Song
+import com.beatraxus.app.utils.HdCoverCache
 import com.beatraxus.app.model.toSong
 import com.beatraxus.app.model.SongSource
 import com.beatraxus.app.model.FolderEntity
@@ -558,6 +559,7 @@ class MusicRepository(private val context: Context) {
 
         val prefs = context.getSharedPreferences("beatraxus", android.content.Context.MODE_PRIVATE)
         val useOriginalQuality = prefs.getBoolean("use_original_quality_art", false)
+        val before = HdCoverCache.artBefore(context, mediaStoreId.toString(), f)
 
         return try {
             if (!useOriginalQuality && bytes.size > 100 * 1024) {
@@ -581,11 +583,13 @@ class MusicRepository(private val context: Context) {
                         bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
                     }
                     bitmap.recycle()
+                    HdCoverCache.dropIfChanged(context, mediaStoreId.toString(), before, f)
                     return Uri.fromFile(f)
                 }
             }
             
             FileOutputStream(f).use { it.write(bytes) }
+            HdCoverCache.dropIfChanged(context, mediaStoreId.toString(), before, f)
             Uri.fromFile(f)
         } catch (e: Exception) {
             ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)

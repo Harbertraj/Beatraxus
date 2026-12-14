@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.flow.first
 import com.beatraxus.app.model.Song
+import com.beatraxus.app.utils.HdCoverCache
 import com.beatraxus.app.model.SongSource
 import com.beatraxus.app.model.SyncQuality
 import com.beatraxus.app.model.artNeedsEmbeddedFetch
@@ -494,6 +495,8 @@ class MetadataExtractor(private val context: Context) {
         val prefs = context.getSharedPreferences("beatraxus", Context.MODE_PRIVATE)
         val useOriginalQuality = prefs.getBoolean("use_original_quality_art", false)
 
+        val before = HdCoverCache.artBefore(context, songId, f)
+
         return try {
             if (!useOriginalQuality && bytes.size > 100 * 1024) {
                 val options = android.graphics.BitmapFactory.Options().apply {
@@ -516,11 +519,13 @@ class MetadataExtractor(private val context: Context) {
                         bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
                     }
                     bitmap.recycle()
+                    HdCoverCache.dropIfChanged(context, songId, before, f)
                     return Uri.fromFile(f)
                 }
             }
             
             FileOutputStream(f).use { it.write(bytes) }
+            HdCoverCache.dropIfChanged(context, songId, before, f)
             Uri.fromFile(f)
         } catch (e: Exception) {
             null

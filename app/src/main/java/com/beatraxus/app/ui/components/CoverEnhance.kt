@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.PointF
 import android.graphics.drawable.BitmapDrawable
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.FaceDetector
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -57,6 +59,7 @@ import coil.size.Precision
 import coil.size.Size
 import coil.transform.Transformation
 import com.beatraxus.app.ui.utils.FastBlurTransformation
+import com.beatraxus.app.utils.HdCoverCache
 import com.beatraxus.app.utils.ImageUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -187,11 +190,7 @@ private fun detectFaces(src: Bitmap): Pair<Float?, Float?> {
 
 private const val HD_MAX_EDGE = 2048
 
-private fun hdCoverFile(context: Context, songId: String): File {
-    val dir = File(context.cacheDir, "hd_cover").apply { mkdirs() }
-    // ".v2": file already contains the HD enhancement (older files had none and are ignored).
-    return File(dir, songId.replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".v2.jpg")
-}
+private fun hdCoverFile(context: Context, songId: String): File = HdCoverCache.file(context, songId)
 
 /** The ready HD cover of [songId] if it was prepared before (cheap file check, safe on the main thread). */
 internal fun cachedHdCover(context: Context, songId: String): Uri? {
@@ -201,8 +200,8 @@ internal fun cachedHdCover(context: Context, songId: String): Uri? {
 
 /**
  * The HD cover of [audioUri] (cached in cacheDir/hd_cover, already upscaled + sharpened, so showing it
- * needs no extra work), or [fallback] when the file has no embedded picture / is not a local file /
- * anything fails.
+ * needs no extra work). Built from the embedded picture, or from the library art ([fallback]) when that
+ * can't be read. Returns [fallback] unchanged when neither is a local picture or anything fails.
  */
 internal suspend fun resolveHdCover(context: Context, songId: String, audioUri: Uri?, fallback: Any?): Any? {
     withContext(Dispatchers.IO) { cachedHdCover(context, songId) }?.let { return it }
@@ -212,7 +211,7 @@ internal suspend fun resolveHdCover(context: Context, songId: String, audioUri: 
     val job = hdJobs.computeIfAbsent(songId) {
         hdScope.async(start = CoroutineStart.LAZY) {
             try {
-                hdCoverBlocking(appContext, songId, audioUri)
+                hdCoverBlocking(appContext, songId, audioUri, fallback as? Uri)
             } finally {
                 hdJobs.remove(songId)
             }
@@ -230,18 +229,47 @@ internal suspend fun prefetchCoverAnalysis(context: Context, artUri: Any?) {
     if (analysisCache.get(key) == null) analysisCache.put(key, analyzeCover(context, artUri))
 }
 
-private fun hdCoverBlocking(context: Context, songId: String, audioUri: Uri?): Uri? {
-    if (audioUri == null) return null
-    val scheme = audioUri.scheme ?: return null
-    if (scheme != "content" && scheme != "file") return null // never probe network streams here
+private fun Uri.isLocal(): Boolean = scheme == "content" || scheme == "file"
 
-    cachedHdCover(context, songId)?.let { return it }
-    val file = hdCoverFile(context, songId)
+/** MediaMetadataRetriever can crash natively on ALAC on some devices, so those files are not handed to it. */
+private fun isAlac(context: Context, uri: Uri): Boolean {
+    val extractor = MediaExtractor()
+    return try {
+        extractor.setDataSource(context, uri, null)
+        (0 until extractor.trackCount).any {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.contains("alac", ignoreCase = true) == true
+        }
+    } catch (e: Exception) {
+        false
+    } finally {
+        runCatching { extractor.release() }
+    }
+}
 
+private fun embeddedPicture(context: Context, audioUri: Uri?): ByteArray? {
+    if (audioUri == null || !audioUri.isLocal()) return null // never probe network streams here
+    if (isAlac(context, audioUri)) return null
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(context, audioUri)
-        val bytes = retriever.embeddedPicture ?: return null
+        retriever.embeddedPicture
+    } catch (e: Throwable) {
+        null
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+private fun hdCoverBlocking(context: Context, songId: String, audioUri: Uri?, libraryArt: Uri?): Uri? {
+    cachedHdCover(context, songId)?.let { return it }
+    val file = hdCoverFile(context, songId)
+
+    return try {
+        // WAV, ALAC, DSD... often give no picture here although the library scan found one, so use that then.
+        val bytes = embeddedPicture(context, audioUri)
+            ?: libraryArt?.takeIf { it.isLocal() }
+                ?.let { art -> runCatching { context.contentResolver.openInputStream(art)?.use { it.readBytes() } }.getOrNull() }
+            ?: return null
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -272,8 +300,6 @@ private fun hdCoverBlocking(context: Context, songId: String, audioUri: Uri?): U
     } catch (e: Throwable) {
         runCatching { file.delete() }
         null
-    } finally {
-        runCatching { retriever.release() }
     }
 }
 
