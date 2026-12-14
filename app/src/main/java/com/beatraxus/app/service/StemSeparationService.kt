@@ -72,6 +72,15 @@ class StemSeparationService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Android 15+: dataSync services get a time limit; the system calls this and crashes the app if the service
+     *  does not stop. Cancel the separation (the user can start it again) and stop cleanly. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "Foreground service timeout for type $fgsType; stopping stem separation")
+        StemSeparatorManager.cancelSeparation()
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        stopSelf()
+    }
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
