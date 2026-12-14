@@ -6,7 +6,7 @@
   the heading "What's new" is added automatically.
   Comments like this one are removed. Leave the file empty to use the commit list instead.
 -->
-### What's new in 3.4.3-stable
+### What's new in 3.4.2.1-beta
 
 - Fixed: the album art in Now Playing no longer turns blank or arrives late after changing songs. With HD Cover on, the normal cover shows at once and sharpens when the HD one is ready.
 - Improved: the Soft fade album art animation no longer lets the background show through in the middle of the change.
