@@ -117,7 +117,7 @@ import com.beatraxus.app.ui.components.albumArtContentTransform
 import com.beatraxus.app.ui.components.albumArtMotion
 import com.beatraxus.app.ui.components.cachedHdCover
 import com.beatraxus.app.ui.components.resolveHdCover
-import com.beatraxus.app.ui.components.prefetchCover
+import com.beatraxus.app.ui.components.prefetchCoverAnalysis
 import com.beatraxus.app.ui.components.KaraokeLyricsView
 import com.beatraxus.app.ui.components.PremiumSwitch
 import com.beatraxus.app.ui.components.rememberCoverPalette
@@ -306,9 +306,10 @@ fun NowPlayingScreen(
         val next2Song = upcomingSongs.getOrNull(1)
         val prevSong = previousSongs.lastOrNull()
         LaunchedEffect(song.id, nextSong?.id, next2Song?.id, prevSong?.id, hdCover) {
-            for (s in listOfNotNull(song, nextSong, prevSong, next2Song)) {
-                prefetchCover(context, s.id, s.uri, s.albumArtUri, hdCover)
-            }
+            val songs = listOfNotNull(song, nextSong, prevSong, next2Song)
+            // The quick part for every song first, so a skip never waits behind another song's HD build.
+            for (s in songs) prefetchCoverAnalysis(context, s.albumArtUri)
+            if (hdCover) for (s in songs) resolveHdCover(context, s.id, s.uri, s.albumArtUri)
         }
     }
 
@@ -2665,7 +2666,7 @@ private data class FramedArt(
 private const val FRAMED_COVER_READY_TIMEOUT_MS = 600L
 
 /** Longest the previous cover stays on screen while the next one prepares. */
-private const val FULL_COVER_READY_TIMEOUT_MS = 100L
+private const val FULL_COVER_READY_TIMEOUT_MS = 600L
 
 @Composable
 internal fun UtilityItem(

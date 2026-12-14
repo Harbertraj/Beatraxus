@@ -15,3 +15,5 @@
 - Improved: the app stays more responsive during cloud scans and stem separation. Processing speed is unchanged.
 - Changed: Recently Played now opens in play-history order, newest first, and no longer takes the sort used by other lists. You can still sort it, and choose "Recently Played" in the sort menu to go back.
 - Added: an A-Z bar in Recently Played.
+- Fixed: the album art in Now Playing no longer turns blank or arrives late after changing songs. With HD Cover on, the normal cover shows at once and sharpens when the HD one is ready.
+- Improved: the Soft fade album art animation no longer lets the background show through in the middle of the change.

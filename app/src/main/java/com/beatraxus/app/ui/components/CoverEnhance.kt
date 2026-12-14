@@ -59,10 +59,16 @@ import coil.transform.Transformation
 import com.beatraxus.app.ui.utils.FastBlurTransformation
 import com.beatraxus.app.utils.ImageUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -198,12 +204,28 @@ internal fun cachedHdCover(context: Context, songId: String): Uri? {
  * needs no extra work), or [fallback] when the file has no embedded picture / is not a local file /
  * anything fails.
  */
-internal suspend fun resolveHdCover(context: Context, songId: String, audioUri: Uri?, fallback: Any?): Any? =
-    withContext(Dispatchers.IO) { hdCoverBlocking(context, songId, audioUri) ?: fallback }
+internal suspend fun resolveHdCover(context: Context, songId: String, audioUri: Uri?, fallback: Any?): Any? {
+    withContext(Dispatchers.IO) { cachedHdCover(context, songId) }?.let { return it }
+    val appContext = context.applicationContext
+    // Built once per song, however many places ask at the same moment (the cover, its hidden "preparing" copy and
+    // the prefetch). Each used to decode and sharpen its own copy, all writing to the same temporary file.
+    val job = hdJobs.computeIfAbsent(songId) {
+        hdScope.async(start = CoroutineStart.LAZY) {
+            try {
+                hdCoverBlocking(appContext, songId, audioUri)
+            } finally {
+                hdJobs.remove(songId)
+            }
+        }
+    }
+    return job.await() ?: fallback
+}
 
-/** Warms everything the cover of another song needs (HD file + aspect ratio) so it shows instantly later. */
-internal suspend fun prefetchCover(context: Context, songId: String, audioUri: Uri?, artUri: Any?, hd: Boolean) {
-    if (hd) resolveHdCover(context, songId, audioUri, artUri)
+private val hdScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+private val hdJobs = ConcurrentHashMap<String, Deferred<Uri?>>()
+
+/** Reads the aspect ratio (and faces) of another song's cover ahead of time, so it can be laid out at once. */
+internal suspend fun prefetchCoverAnalysis(context: Context, artUri: Any?) {
     val key = artUri?.toString() ?: return
     if (analysisCache.get(key) == null) analysisCache.put(key, analyzeCover(context, artUri))
 }
@@ -375,8 +397,8 @@ internal fun FullCoverLayer(
     /** Unused (kept so existing callers still compile). */
     reachBottom: Boolean = false,
     /**
-     * Called once everything needed to show this cover without a blank moment is in place: aspect ratio known, HD source
-     * resolved and the picture decoded (an image error also counts, so a broken cover never blocks). The song-change
+     * Called once everything needed to show this cover without a blank moment is in place: aspect ratio known and the
+     * picture decoded (an image error also counts, so a broken cover never blocks). The song-change
      * animation uses it to wait for the next cover instead of fading in an empty box.
      */
     onReady: (() -> Unit)? = null
@@ -413,8 +435,7 @@ internal fun FullCoverLayer(
 
         // Source: original embedded picture when HD is on (falls back to the library cache art).
         // The HD file is prepared ahead of time (prefetch) and already enhanced, so when it exists it is
-        // used from the very first frame: no "plain cover first, HD a moment later" swap.
-        var hdDone by remember(uri, songId, audioUri, hdEnabled) { mutableStateOf(!hdEnabled) }
+        // used from the very first frame. When it is not built yet, the library art shows first and HD fades in.
         val hdSource by produceState<Any?>(
             if (hdEnabled) cachedHdCover(context, songId.toString()) else null,
             uri, songId, audioUri, hdEnabled
@@ -424,10 +445,10 @@ internal fun FullCoverLayer(
             } else if (value == null) {
                 value = resolveHdCover(context, songId.toString(), audioUri, uri)
             }
-            hdDone = true
         }
         val displayUri = hdSource ?: uri
-        val ready = analysis != null && hdDone && imageLoadedFor == displayUri
+        // A not-yet-built HD file does not count: the library art is shown meanwhile and the HD one fades in over it.
+        val ready = analysis != null && imageLoadedFor == displayUri
         LaunchedEffect(ready) { if (ready) onReady?.invoke() }
 
         // ---- layout decision --------------------------------------------------------------

@@ -38,11 +38,12 @@ import kotlin.math.abs
  */
 internal fun albumArtContentTransform(transform: AlbumArtTransform, order: Int): ContentTransform {
     val content = when (transform) {
-        // Soft cross-fade; the new art settles in from a hair larger.
+        // Soft cross-fade; the new art settles in from a hair larger. The old art starts leaving only when the new
+        // one is mostly in, so the two are never both faint with the background showing through.
         AlbumArtTransform.SOFT_FADE ->
             (fadeIn(tween(220, easing = LinearOutSlowInEasing)) +
                 scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 1.04f))
-                .togetherWith(fadeOut(tween(160)))
+                .togetherWith(fadeOut(tween(140, delayMillis = 120)))
         // Depth: old art sinks back, new art rises up from behind.
         AlbumArtTransform.DEPTH ->
             (scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.9f) +
