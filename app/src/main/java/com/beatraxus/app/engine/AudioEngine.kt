@@ -922,6 +922,11 @@ class AudioEngine(
         engineScope.cancel()
     }
 
+    /** A different output device may accept the 5.1/7.1 layout the previous one refused. */
+    fun onOutputDeviceChanged() {
+        surroundRejectedChannels = 0
+    }
+
     fun reconfigureOutput() {
         reconfigChannel.tryEmit(Unit)
     }
@@ -1331,6 +1336,12 @@ class AudioEngine(
                         ) {
                             lastStallRebuildMs = nowMs
                             Log.w(TAG, "Output accepted no audio for ${nowMs - lastWriteProgressMs} ms; rebuilding the output")
+                            // A 5.1/7.1 upmix track can open fine and then die on every write (dead AudioTrack).
+                            // Rebuilding at the same width would stay silent forever, so fall back to the source layout.
+                            if (outChannels > format.channels) {
+                                Log.w(TAG, "$outChannels-channel output is not playing, falling back to ${format.channels} channels")
+                                surroundRejectedChannels = outChannels
+                            }
                             reconfigureOutput()
                             break // never keep retrying the same batch
                         }

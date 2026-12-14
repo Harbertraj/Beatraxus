@@ -134,10 +134,12 @@ class AudioPlaybackService : Service() {
 
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            engine.onOutputDeviceChanged()
             refreshOutputRoute(reconfigure = true)
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            engine.onOutputDeviceChanged()
             refreshOutputRoute(reconfigure = true)
         }
     }

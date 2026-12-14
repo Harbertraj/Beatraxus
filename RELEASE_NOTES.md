@@ -14,3 +14,4 @@
 - Fixed: HD Cover on the normal Now Playing art now shows at full screen sharpness. It was being shrunk to 600 px before display.
 - Fixed: HD Cover now also works for songs whose embedded picture could not be read directly (such as some WAV and ALAC files), using the library cover.
 - Fixed: the HD cover is rebuilt when a rescan finds that a song's album art has changed.
+- Fixed: silent playback with the 5.1/7.1 Surround Simulator when the output accepts the surround stream but never plays it. After a few seconds the sound now falls back to stereo.
