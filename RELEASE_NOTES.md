@@ -10,3 +10,4 @@
 
 - Fixed: the album art in Now Playing no longer turns blank or arrives late after changing songs. With HD Cover on, the normal cover shows at once and sharpens when the HD one is ready.
 - Improved: the Soft fade album art animation no longer lets the background show through in the middle of the change.
+- Fixed: songs without album art now show the default cover in the queue instead of an empty space.

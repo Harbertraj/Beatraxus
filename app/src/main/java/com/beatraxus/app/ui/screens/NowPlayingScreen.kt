@@ -2233,6 +2233,8 @@ fun QueueView(
                                 AsyncImage(
                                     model = ImageRequest.Builder(LocalContext.current)
                                         .data(currentSong.albumArtUri)
+                                        .error(ImageUtils.getDefaultAlbumArtRes())
+                                        .fallback(ImageUtils.getDefaultAlbumArtRes())
                                         .diskCachePolicy(CachePolicy.ENABLED)
                                         .memoryCachePolicy(CachePolicy.ENABLED)
                                         .build(),
@@ -2325,6 +2327,8 @@ fun QueueView(
                                     AsyncImage(
                                         model = ImageRequest.Builder(LocalContext.current)
                                             .data(song.albumArtUri)
+                                            .error(ImageUtils.getDefaultAlbumArtRes())
+                                            .fallback(ImageUtils.getDefaultAlbumArtRes())
                                             .diskCachePolicy(CachePolicy.ENABLED)
                                             .memoryCachePolicy(CachePolicy.ENABLED)
                                             .build(),
@@ -2468,6 +2472,8 @@ private fun SongQueueItem(
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(song.albumArtUri)
+                        .error(ImageUtils.getDefaultAlbumArtRes())
+                        .fallback(ImageUtils.getDefaultAlbumArtRes())
                         .diskCachePolicy(CachePolicy.ENABLED)
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .build(),
