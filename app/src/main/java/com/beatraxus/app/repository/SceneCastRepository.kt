@@ -11,7 +11,7 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 data class SceneCastCredit(val characterName: String, val actorName: String, val profileUrl: String?)
-data class SceneCastMatch(val title: String, val year: String?, val credits: List<SceneCastCredit>)
+data class SceneCastMatch(val title: String, val year: String?, val credits: List<SceneCastCredit>, val tmdbId: Long = 0L)
 
 /** Retrieves title-level TMDB credits; these are not per-scene appearance timestamps. */
 class SceneCastRepository(context: Context) {
@@ -27,7 +27,7 @@ class SceneCastRepository(context: Context) {
         val year = parsed.second
         val series = parsed.third
         if (title.isBlank()) return@withContext null
-        val cacheKey = ("cast|" + title + "|" + (year ?: "") + "|" + series).lowercase().replace(Regex("[^a-z0-9|]"), "")
+        val cacheKey = ("cast_v2|" + title + "|" + (year ?: "") + "|" + series).lowercase().replace(Regex("[^a-z0-9|]"), "")
         cache.getString(cacheKey, null)?.let { raw ->
             runCatching { decode(JSONObject(raw)) }.getOrNull()?.let { return@withContext it }
         }
@@ -62,7 +62,7 @@ class SceneCastRepository(context: Context) {
             if (credits.isEmpty()) return@withContext null
             val resultTitle = match.optString(if (series) "name" else "title", title)
             val resultYear = match.optString(if (series) "first_air_date" else "release_date").take(4).takeIf { it.length == 4 } ?: year
-            val result = SceneCastMatch(resultTitle, resultYear, credits)
+            val result = SceneCastMatch(resultTitle, resultYear, credits, id)
             cache.edit().putString(cacheKey, encode(result).toString()).apply()
             result
         } catch (_: Exception) { null }
@@ -101,7 +101,7 @@ class SceneCastRepository(context: Context) {
         }
     }
     private fun encode(m: SceneCastMatch) = JSONObject().apply {
-        put("title", m.title); put("year", m.year)
+        put("title", m.title); put("year", m.year); put("tmdbId", m.tmdbId)
         put("credits", JSONArray().apply { m.credits.forEach { c -> put(JSONObject().put("character", c.characterName).put("actor", c.actorName).put("profile", c.profileUrl)) } })
     }
     private fun decode(o: JSONObject): SceneCastMatch {
@@ -112,6 +112,6 @@ class SceneCastRepository(context: Context) {
                 add(SceneCastCredit(c.optString("character"), c.optString("actor"), c.optString("profile").takeIf { it.isNotBlank() && it != "null" }))
             }
         }
-        return SceneCastMatch(o.optString("title"), o.optString("year").takeIf { it.isNotBlank() && it != "null" }, list)
+        return SceneCastMatch(o.optString("title"), o.optString("year").takeIf { it.isNotBlank() && it != "null" }, list, o.optLong("tmdbId"))
     }
 }

@@ -206,6 +206,9 @@ data class VideoPlayerUiState(
     val sceneCastTitle: String? = null,
     val isSceneCastLoading: Boolean = false,
     val sceneCastMessage: String? = null,
+    val onlineScenes: List<com.beatraxus.app.repository.OnlineScene> = emptyList(),
+    val isOnlineScenesLoading: Boolean = false,
+    val onlineScenesMessage: String? = null,
     val colorBrightness: Float = 0f,
     val colorContrast: Float = 1f,
     val colorSaturation: Float = 1f,
@@ -344,6 +347,7 @@ class VideoPlayerViewModel(
     private val videoRecentlyPlayedDao = database.videoRecentlyPlayedDao()
     private val videoChapterDao = database.videoChapterDao()
     private val sceneCastRepository = com.beatraxus.app.repository.SceneCastRepository(application)
+    private val xRaySceneRepository = com.beatraxus.app.repository.XRaySceneRepository(application)
     private val sceneCastRequestedForVideoIds = mutableSetOf<String>()
     private val introOutroDao = database.introOutroDao()
     private val dspPreferences = com.beatraxus.app.repository.DspPreferences(application)
@@ -1213,16 +1217,38 @@ class VideoPlayerViewModel(
 
     private fun loadSceneCast(video: Video) {
         if (!sceneCastRequestedForVideoIds.add(video.id)) return
-        _uiState.update { it.copy(sceneCastCredits = emptyList(), sceneCastTitle = null, isSceneCastLoading = true, sceneCastMessage = null) }
+        _uiState.update {
+            it.copy(
+                sceneCastCredits = emptyList(), sceneCastTitle = null,
+                isSceneCastLoading = true, sceneCastMessage = null,
+                onlineScenes = emptyList(), isOnlineScenesLoading = true,
+                onlineScenesMessage = null
+            )
+        }
         viewModelScope.launch {
             val match = withContext(Dispatchers.IO) { sceneCastRepository.findCast(video.title) }
             if (_uiState.value.currentVideo?.id != video.id) return@launch
+
+            val playerDuration = exoPlayer?.duration?.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
+            val duration = playerDuration.takeIf { it > 0 } ?: video.durationMs
+            val sceneMatch = if (match?.tmdbId ?: 0L > 0L) {
+                withContext(Dispatchers.IO) { xRaySceneRepository.findScenes(match!!.tmdbId, duration) }
+            } else null
+            if (_uiState.value.currentVideo?.id != video.id) return@launch
+
             _uiState.update {
                 it.copy(
                     sceneCastCredits = match?.credits.orEmpty(),
                     sceneCastTitle = match?.let { m -> m.title + (m.year?.let { y -> " ($y)" } ?: "") },
                     isSceneCastLoading = false,
-                    sceneCastMessage = if (match == null) "No verified TMDB cast match found for this title." else null
+                    sceneCastMessage = if (match == null) "No verified TMDB cast match found for this title." else null,
+                    onlineScenes = sceneMatch?.scenes.orEmpty(),
+                    isOnlineScenesLoading = false,
+                    onlineScenesMessage = when {
+                        match == null -> "Match a title first to look for online scene data."
+                        sceneMatch == null -> "No reliable scene timeline found for this title or video cut. Local scene detection will be used when available."
+                        else -> "Matched online scene timeline."
+                    }
                 )
             }
         }

@@ -1,0 +1,99 @@
+name: Refresh online X-Ray scene database
+on:
+  pull_request:
+    paths:
+      - 'app/src/main/java/com/beatraxus/app/repository/**'
+      - 'app/src/main/java/com/beatraxus/app/viewmodel/VideoPlayerViewModel.kt'
+      - 'app/src/main/java/com/beatraxus/app/ui/screens/VideoPlayerScreen.kt'
+      - 'tools/xray/**'
+      - '.github/workflows/refresh-xray-scene-database.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 1 * *"
+permissions:
+  contents: write
+concurrency:
+  group: xray-scene-database
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+      - name: Install Android build components
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile Android app
+        run: |
+          # The app copies this runtime config into assets; compile validation needs no live Firebase project.
+          printf '{}\n' > app/google-services.json
+          chmod +x ./gradlew
+          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace --max-workers=2
+          rm -f app/google-services.json
+      - name: Validate database generator
+        run: |
+          python3 -m py_compile tools/xray/build_scene_database.py tools/xray/test_build_scene_database.py
+          python3 tools/xray/test_build_scene_database.py
+  refresh:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout BeatRaxus
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Download published dataset
+        env:
+          DATASET_URL: https://zenodo.org/records/17659734/files/scene_level_movie_data_XRay_US.zip?download=1
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --retry-delay 3 "$DATASET_URL" -o "$RUNNER_TEMP/xray.zip"
+          echo "Downloaded dataset: $(du -h "$RUNNER_TEMP/xray.zip" | cut -f1)"
+      - name: Generate compact per-movie JSON
+        run: |
+          python3 tools/xray/build_scene_database.py --archive "$RUNNER_TEMP/xray.zip" --output "$RUNNER_TEMP/xray-output"
+          test -s "$RUNNER_TEMP/xray-output/manifest.json"
+          test -d "$RUNNER_TEMP/xray-output/data"
+      - name: Publish database to the scene-data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan scene-data
+          git rm -rf . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/xray-output/." .
+          cat > DATASET_ATTRIBUTION.md <<'EOF'
+          # Online scene database attribution
+
+          Source dataset: “Scene-level movie data from Amazon X-Ray in the US market combined with IMDb”
+          Authors: Safal Shrestha, Yeonie Heo, Alexander T. J. Barron, and Minsu Park.
+          DOI: https://doi.org/10.5281/zenodo.17659734
+          License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+
+          BeatRaxus distributes a transformed, compact JSON index derived from the source dataset.
+          Movie coverage is limited to titles present in the source dataset. Scene timestamps may not
+          align with alternate cuts or editions; the app rejects runtime mismatches rather than guessing.
+          EOF
+          git add -A
+          git commit -m "Refresh generated X-Ray scene index"
+          git push --force origin scene-data
+      - name: Summary
+        if: success()
+        run: |
+          echo "Published online scene data to raw.githubusercontent.com/Harbertraj/Beatraxus/scene-data." >> "$GITHUB_STEP_SUMMARY"
