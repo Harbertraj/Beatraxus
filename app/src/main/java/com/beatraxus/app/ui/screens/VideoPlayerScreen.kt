@@ -159,6 +159,8 @@ fun VideoPlayerScreen(
         activity?.isInPictureInPictureMode ?: false
     } else false
 
+    Depth3DMotionHost(uiState = uiState, onView = { x, y -> viewModel.setDepth3DView(x, y) })
+
     // Auto-pause on background
     DisposableEffect(lifecycleOwner, uiState.isBackgroundPlayEnabled, isInPiP) {
         val observer = LifecycleEventObserver { _, event ->
@@ -3087,7 +3089,11 @@ fun VideoSettingsSheetContent(
         }
 
         if (activeSheetType == PlayerSheetType.AI_3D) {
-            VideoDepth3DSection(quality = uiState.depth3dQuality, onQuality = { viewModel.setDepth3DQuality(it) })
+            VideoDepth3DSection(
+                uiState = uiState,
+                onSettings = { viewModel.setDepth3D(it) },
+                onPauseBooster = { viewModel.suspendBoosterForDepth3D() }
+            )
         }
 
         // Deinterlacing Section
