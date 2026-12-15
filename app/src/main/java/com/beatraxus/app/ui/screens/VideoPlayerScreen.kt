@@ -3101,6 +3101,10 @@ fun VideoSettingsSheetContent(
         if (activeSheetType == PlayerSheetType.SCENES) {
             CinematicSceneNavigatorSection(
                 chapters = uiState.chapters,
+                castCredits = uiState.sceneCastCredits,
+                matchedTitle = uiState.sceneCastTitle,
+                isCastLoading = uiState.isSceneCastLoading,
+                castMessage = uiState.sceneCastMessage,
                 onChapterClick = { viewModel.seekTo(it.timestampMs) }
             )
         }
@@ -3110,9 +3114,51 @@ fun VideoSettingsSheetContent(
 @Composable
 private fun CinematicSceneNavigatorSection(
     chapters: List<com.beatraxus.app.model.VideoChapterEntity>,
+    castCredits: List<com.beatraxus.app.repository.SceneCastCredit>,
+    matchedTitle: String?,
+    isCastLoading: Boolean,
+    castMessage: String?,
     onChapterClick: (com.beatraxus.app.model.VideoChapterEntity) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (matchedTitle != null || isCastLoading || castMessage != null) {
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(0.05f)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("ONLINE CAST MATCH", color = VpAmberSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                matchedTitle?.let { Text(it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                if (isCastLoading) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), color = VpAmberSoft, strokeWidth = 2.dp)
+                        Text("Matching title and cast online…", color = Color.White.copy(0.6f), fontSize = 12.sp)
+                    }
+                }
+                castCredits.forEach { credit ->
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (credit.profileUrl != null) {
+                            androidx.compose.foundation.Image(
+                                painter = coil.compose.rememberAsyncImagePainter(credit.profileUrl),
+                                contentDescription = credit.actorName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(34.dp).clip(CircleShape)
+                            )
+                        } else {
+                            Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(0.1f)), contentAlignment = Alignment.Center) {
+                                Text("•", color = Color.White.copy(0.6f), fontSize = 20.sp)
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(credit.characterName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(credit.actorName, color = Color.White.copy(0.58f), fontSize = 11.sp)
+                        }
+                    }
+                }
+                if (castCredits.isEmpty() && !isCastLoading && castMessage != null) Text(castMessage, color = Color.White.copy(0.55f), fontSize = 12.sp)
+                Text("Title-level cast credits; not live identification of who appears in each scene.", color = Color.White.copy(0.38f), fontSize = 10.sp)
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
