@@ -103,6 +103,7 @@ import com.beatraxus.app.model.VideoRecentlyPlayedEntity
 import com.beatraxus.app.colorgrade.ColorGradeEffect
 import com.beatraxus.app.deinterlace.DeinterlaceEffect
 import com.beatraxus.app.upscale.VideoUpscaleEffect
+import com.beatraxus.app.depth3d.Depth3DQuality
 import com.beatraxus.app.model.VideoUpscaleMode
 import com.beatraxus.app.model.HdrFormat
 import com.beatraxus.app.model.HdrInfo
@@ -158,6 +159,8 @@ data class VideoPlayerUiState(
     /** Video upscaler (mode + sharpening strength 0..1); both are remembered for the next video. */
     val upscaleMode: VideoUpscaleMode = VideoUpscaleMode.OFF,
     val upscaleStrength: Float = VideoUpscaleMode.DEFAULT_STRENGTH,
+    /** AI 3D: size of the depth model's input; remembered for the next video. */
+    val depth3dQuality: Depth3DQuality = Depth3DQuality.BALANCED,
     /** Feature 17: warm night / blue-light veil over the player. Remembered between sessions. */
     val nightFilter: NightFilterSettings = NightFilterSettings(),
     /** Feature 20: codec / bitrate / frame rate facts for the info panel. Refreshed while the panel is open. */
@@ -450,6 +453,7 @@ class VideoPlayerViewModel(
         deinterlaceMode = DeinterlaceMode.fromName(application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE).getString(DeinterlaceMode.PREF_KEY, null)),
         upscaleMode = VideoUpscaleMode.fromName(application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE).getString(VideoUpscaleMode.PREF_KEY, null)),
         upscaleStrength = application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE).getFloat(VideoUpscaleMode.STRENGTH_KEY, VideoUpscaleMode.DEFAULT_STRENGTH),
+        depth3dQuality = Depth3DQuality.fromName(application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE).getString(Depth3DQuality.PREF_KEY, null)),
         playbackSpeed = playerOptions.defaultSpeed,
         fpsBooster = FpsBoosterStore.load(
             application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE),
@@ -3379,6 +3383,11 @@ class VideoPlayerViewModel(
         prefs.edit().putFloat(VideoUpscaleMode.STRENGTH_KEY, v).apply()
         _uiState.update { it.copy(upscaleStrength = v) }
         upscaleEffect.strength = v
+    }
+
+    fun setDepth3DQuality(quality: Depth3DQuality) {
+        prefs.edit().putString(Depth3DQuality.PREF_KEY, quality.name).apply()
+        _uiState.update { it.copy(depth3dQuality = quality) }
     }
 
     /**

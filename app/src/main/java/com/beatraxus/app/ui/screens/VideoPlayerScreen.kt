@@ -138,7 +138,7 @@ enum class GestureType {
 }
 
 enum class PlayerSheetType {
-    NONE, AUDIO, SUBTITLE, SPEED, ALL, EQUALIZER, SLEEP_TIMER, COLOR, AUDIO_DELAY, MOTION_BOOST, SURROUND, ORIENTATION, DEINTERLACE, NIGHT_FILTER, INFO, QUEUE, UPSCALER
+    NONE, AUDIO, SUBTITLE, SPEED, ALL, EQUALIZER, SLEEP_TIMER, COLOR, AUDIO_DELAY, MOTION_BOOST, SURROUND, ORIENTATION, DEINTERLACE, NIGHT_FILTER, INFO, QUEUE, UPSCALER, AI_3D
 }
 
 @UnstableApi
@@ -966,6 +966,7 @@ fun VideoPlayerScreen(
                                 onOrientationClick = { sheetType = PlayerSheetType.ORIENTATION },
                                 onDeinterlaceClick = { sheetType = PlayerSheetType.DEINTERLACE },
                                 onUpscalerClick = { sheetType = PlayerSheetType.UPSCALER },
+                                onDepth3DClick = { sheetType = PlayerSheetType.AI_3D },
                                 onNightFilterClick = { sheetType = PlayerSheetType.NIGHT_FILTER },
                                 onInfoClick = { sheetType = PlayerSheetType.INFO },
                                 isSurroundActive = uiState.surroundSimulatorEnabled,
@@ -1375,6 +1376,7 @@ fun FloatingControls(
     onOrientationClick: () -> Unit,
     onDeinterlaceClick: () -> Unit,
     onUpscalerClick: () -> Unit = {},
+    onDepth3DClick: () -> Unit = {},
     onSnapshotClick: () -> Unit,
     onNightFilterClick: () -> Unit,
     onInfoClick: () -> Unit,
@@ -1536,6 +1538,13 @@ fun FloatingControls(
                                 uiState.upscaleMode.isOn,
                                 onUpscalerClick,
                                 contentDescription = "Video upscaler"
+                            )
+                            // Not lit: nothing changes the picture yet.
+                            VpToolButton(
+                                Icons.Rounded.ViewInAr,
+                                false,
+                                onDepth3DClick,
+                                contentDescription = "AI 3D"
                             )
                             VpToolButton(
                                 Icons.Rounded.Nightlight,
@@ -2400,6 +2409,7 @@ fun VideoSettingsSheetContent(
             PlayerSheetType.INFO -> "Video Info"
             PlayerSheetType.QUEUE -> "Up next"
             PlayerSheetType.UPSCALER -> "Video Upscaler"
+            PlayerSheetType.AI_3D -> "AI 3D"
             else -> "Settings"
         }
         
@@ -3074,6 +3084,10 @@ fun VideoSettingsSheetContent(
         // Upscaler Section
         if (activeSheetType == PlayerSheetType.UPSCALER) {
             VideoUpscalerSection(uiState = uiState, viewModel = viewModel)
+        }
+
+        if (activeSheetType == PlayerSheetType.AI_3D) {
+            VideoDepth3DSection(quality = uiState.depth3dQuality, onQuality = { viewModel.setDepth3DQuality(it) })
         }
 
         // Deinterlacing Section
