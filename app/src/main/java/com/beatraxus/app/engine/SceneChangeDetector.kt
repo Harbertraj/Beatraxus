@@ -69,18 +69,18 @@ class SceneChangeDetector(private val context: Context) {
                     if (bitmap == null) continue
     
                     val currentThumb = getGrayscaleThumb(bitmap)
-                    bitmap.recycle()
-    
                     if (lastThumb != null) {
                         val diff = computeDifference(lastThumb, currentThumb)
                         if (diff > CHANGE_THRESHOLD && (timeMs - lastChapterTime) >= MIN_CHAPTER_GAP_MS) {
-                            val chapter = createChapter(retriever, videoId, timeMs, chapters.size + 1)
+                            // Reuse the already decoded sample instead of decoding the same timestamp again.
+                            val chapter = createChapterFromSample(bitmap, videoId, timeMs, chapters.size + 1)
                             if (chapter != null) {
                                 chapters.add(chapter)
                                 lastChapterTime = timeMs
                             }
                         }
                     }
+                    bitmap.recycle()
                     lastThumb = currentThumb
                 }
             } catch (e: Exception) {
@@ -94,8 +94,8 @@ class SceneChangeDetector(private val context: Context) {
     }
 
     private fun getGrayscaleThumb(scaled: Bitmap): IntArray {
-        val width = 64
-        val height = 36
+        val width = scaled.width
+        val height = scaled.height
         val pixels = IntArray(width * height)
         scaled.getPixels(pixels, 0, width, 0, 0, width, height)
         
@@ -117,6 +117,20 @@ class SceneChangeDetector(private val context: Context) {
         }
         // Average difference per pixel (0-255) as percentage
         return (sumDiff.toDouble() / p1.size.toDouble()) / 2.55
+    }
+
+    private fun createChapterFromSample(sample: Bitmap, videoId: String, timeMs: Long, index: Int): VideoChapterEntity? {
+        val scaled = Bitmap.createScaledBitmap(sample, 320, 180, true)
+        val thumbFile = File(context.cacheDir, "chapters/${videoId}_${timeMs}.jpg").apply { parentFile?.mkdirs() }
+        return try {
+            FileOutputStream(thumbFile).use { out -> scaled.compress(Bitmap.CompressFormat.JPEG, 72, out) }
+            VideoChapterEntity(videoId = videoId, timestampMs = timeMs, label = "Chapter $index", thumbnailPath = thumbFile.absolutePath)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not save scene thumbnail at $timeMs", e)
+            null
+        } finally {
+            if (scaled !== sample && !scaled.isRecycled) scaled.recycle()
+        }
     }
 
     private fun createChapter(
