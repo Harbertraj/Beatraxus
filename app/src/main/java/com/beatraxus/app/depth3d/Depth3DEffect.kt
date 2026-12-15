@@ -24,6 +24,7 @@ class Depth3DEffect(context: Context) : GlEffect {
         set(value) {
             field = value
             processor.quality = value.quality
+            if (value.enabled) processor.warmUp()
         }
 
     /** Where the viewer's eye is, -1..1 on each axis, for Motion Parallax. 0, 0 is straight on. */
@@ -36,6 +37,7 @@ class Depth3DEffect(context: Context) : GlEffect {
 
     init {
         processor.quality = settings.quality
+        if (settings.enabled) processor.warmUp()
     }
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =

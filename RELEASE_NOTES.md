@@ -23,3 +23,8 @@
 - **M3U / M3U8 files open straight in Beatraxus.** Open one from a file manager or browser and it is added automatically. A mostly-audio list becomes an audio playlist; anything else appears in the video Playlists screen.
 - The video Playlists list is titled **All channels** only for live TV. A playlist of stored videos shows **All**, and counts "items" instead of "channels".
 - Fixed the **Paste a playlist or stream link** and search boxes staying active after the keyboard is closed with Back.
+
+#### AI 3D
+- **AI 3D starts sooner.** The AI model now loads as soon as you switch AI 3D on, and the depth work no longer runs at background priority, which made it slow on many phones.
+- The AI 3D button in Picture tools lights up while AI 3D is on.
+- Without a speed test, the Full (fp32) model is now tried first when installed, then Standard, then Compact. Run the speed test under **Advanced settings** to pick the fastest for your phone.

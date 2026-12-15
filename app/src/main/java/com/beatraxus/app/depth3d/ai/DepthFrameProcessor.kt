@@ -47,7 +47,10 @@ class DepthFrameProcessor(context: Context) {
     private val appContext = context.applicationContext
     private val worker = Executors.newSingleThreadExecutor { runnable ->
         Thread({
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            // Not BACKGROUND: Android puts such a thread (and the ONNX worker threads it starts, which inherit it)
+            // on the slow cores with a small CPU share, so one depth map took several times longer. The pace of
+            // new maps is limited by intervalNanos(), so the video itself still gets the CPU it needs.
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
             runnable.run()
         }, "depth3d-inference").apply { isDaemon = true }
     }
@@ -119,6 +122,25 @@ class DepthFrameProcessor(context: Context) {
 
     fun abort() {
         busy.set(false)
+    }
+
+    /**
+     * Loads the model now, in the background, instead of when the first frame arrives. Loading takes a good while
+     * (the file is read and the graph optimised), so doing it as soon as AI 3D is switched on makes the first
+     * depth map come that much sooner. Safe to call often: it does nothing once the model is loaded.
+     */
+    fun warmUp() {
+        if (closed || failed) return
+        try {
+            worker.execute {
+                try {
+                    if (!closed && !failed && engine == null) ensureEngine(quality.inputWidth, quality.inputHeight)
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Warm-up failed", e)
+                }
+            }
+        } catch (e: Exception) { // the executor was shut down
+        }
     }
 
     fun commit(nowNanos: Long) {
@@ -252,7 +274,7 @@ class DepthFrameProcessor(context: Context) {
 
     /**
      * The model and providers to try. A measured result (the speed test in the sheet) decides when there is one;
-     * otherwise the standard model on XNNPACK, then plain CPU. NNAPI is never picked automatically.
+     * otherwise the first installed model of [DEFAULT_MODEL_ORDER] on XNNPACK, then plain CPU. NNAPI is never picked automatically.
      */
     private fun choose(): Pair<DepthModel, List<InferenceProvider>>? {
         val installed = DepthModel.entries.filter { DepthModelManager.isInstalled(appContext, it) }
@@ -299,7 +321,9 @@ class DepthFrameProcessor(context: Context) {
 
     private companion object {
         const val TAG = "DepthFrameProcessor"
-        val DEFAULT_MODEL_ORDER = listOf(DepthModel.FP16, DepthModel.INT8, DepthModel.FP32)
+        // Without a speed test: the full-precision model first. ONNX Runtime's CPU / XNNPACK kernels are made for
+        // fp32, while the fp16 file needs a conversion around almost every layer and runs slower on most phones.
+        val DEFAULT_MODEL_ORDER = listOf(DepthModel.FP32, DepthModel.FP16, DepthModel.INT8)
         const val MEAN_R = 0.485f
         const val MEAN_G = 0.456f
         const val MEAN_B = 0.406f
