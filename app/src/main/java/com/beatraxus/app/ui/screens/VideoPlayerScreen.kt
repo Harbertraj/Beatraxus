@@ -1541,10 +1541,10 @@ fun FloatingControls(
                                 onUpscalerClick,
                                 contentDescription = "Video upscaler"
                             )
-                            // Not lit: nothing changes the picture yet.
+                            // Lit while AI 3D is switched on and not held back (HDR, FPS Booster, replay).
                             VpToolButton(
                                 Icons.Rounded.ViewInAr,
-                                false,
+                                uiState.depth3d.enabled && uiState.depth3dBlock == com.beatraxus.app.depth3d.Depth3DBlock.NONE,
                                 onDepth3DClick,
                                 contentDescription = "AI 3D"
                             )
