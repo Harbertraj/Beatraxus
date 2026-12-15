@@ -1308,7 +1308,7 @@ internal fun UpmixLabPanel(
             PremiumSwitch(checked = config.surroundTuneEnabled, onCheckedChange = onEnabled, accentColor = accent)
         }
         Text(
-            if (config.surroundTuneEnabled) "Your tuning replaces the ${config.surroundMode.displayName} mode. It stays on when you pick a preset; the preset only sets the speaker levels."
+            if (config.surroundTuneEnabled) "Upmix Lab follows the selected preset. You can fine-tune the five controls without turning the Lab off."
             else "Showing the ${config.surroundMode.displayName} mode. Move a slider to make it your own.",
             color = Color.White.copy(0.55f), fontSize = 10.sp, lineHeight = 14.sp
         )

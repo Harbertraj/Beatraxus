@@ -101,15 +101,28 @@ class SurroundLabTest {
     }
 
     @Test
-    fun pickingAPresetKeepsTheLabOn() {
+    fun pickingAPresetUpdatesLabTuningAndKeepsTheLabOn() {
         val lab = DspConfig(surroundMode = SurroundMode.MOVIE).withSurroundKnob(SurroundLabKnob.CENTER, 1f)
         val cinema = lab.withSurroundPreset("Cinema")
         assertTrue(cinema.surroundTuneEnabled)
-        assertEquals(lab.surroundTune, cinema.surroundTune)
+        assertEquals(SurroundMode.MOVIE.tuning(), cinema.surroundTune)
+        assertEquals(SurroundMode.MOVIE.tuning(), cinema.surroundEffectiveTuning())
         assertEquals("Cinema", cinema.surroundActivePreset)
+
         val concert = lab.withSurroundPreset("Concert")
         assertTrue(concert.surroundTuneEnabled)
-        assertEquals(lab.surroundEffectiveTuning(), concert.surroundEffectiveTuning())
+        assertEquals(SurroundMode.MUSIC.tuning(), concert.surroundTune)
+        assertEquals(SurroundMode.MUSIC.tuning(), concert.surroundEffectiveTuning())
+    }
+
+    @Test
+    fun pickingCustomPresetUpdatesLabTuningToItsSavedMode() {
+        val lab = DspConfig(surroundMode = SurroundMode.MOVIE)
+            .withSurroundLab(true)
+            .copy(surroundCustomTrimsDb = DEFAULT_SURROUND_TRIMS_DB, surroundCustomMode = SurroundMode.GAME)
+        val custom = lab.withSurroundPreset(SURROUND_CUSTOM_PRESET_NAME)
+        assertTrue(custom.surroundTuneEnabled)
+        assertEquals(SurroundMode.GAME.tuning(), custom.surroundEffectiveTuning())
     }
 
     @Test
