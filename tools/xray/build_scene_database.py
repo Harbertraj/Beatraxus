@@ -1,100 +1,167 @@
 #!/usr/bin/env python3
-"""Build compact per-TMDb scene JSON from the public X-Ray research dataset."""
+"""Build compact per-TMDb scene JSON from the public Amazon X-Ray dataset.
+
+The archive uses top-level metadata CSVs and per-film folders under xrays/.
+This parser deliberately discovers the layout instead of relying on one exact
+metadata filename or one fixed directory depth.
+"""
 import argparse
 import csv
 import io
 import json
 import pathlib
-import urllib.request
+import re
 import zipfile
 from collections import defaultdict
 
-DATASET_URL = "https://zenodo.org/records/17659734/files/scene_level_movie_data_XRay_US.zip?download=1"
-USER_AGENT = "BeatRaxus-XRay-Scene-Indexer/1.0"
+SOURCE = "https://doi.org/10.5281/zenodo.17659734"
+METADATA_NAMES = {
+    "metadata_with_subtitles_tmdb.csv",
+    "metadata_with_screenplay_subtitles_tmdb.csv",
+}
+
+
+def norm(value):
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").strip().lower())
 
 
 def read_csv(zf, member):
     with zf.open(member) as raw:
-        return list(csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")))
+        text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
+        reader = csv.DictReader(text)
+        if not reader.fieldnames:
+            raise RuntimeError(f"{member}: CSV has no header row")
+        # Strip BOM/whitespace and normalize column names while preserving values.
+        reader.fieldnames = [str(name or "").strip().lstrip("\ufeff") for name in reader.fieldnames]
+        return [
+            {str(k or "").strip().lstrip("\ufeff"): (v or "").strip()
+             for k, v in row.items() if k is not None}
+            for row in reader
+        ]
+
+
+def field(row, *names):
+    lookup = {norm(k): v for k, v in row.items()}
+    for name in names:
+        value = lookup.get(norm(name), "")
+        if value:
+            return str(value).strip()
+    return ""
 
 
 def find_metadata(zf):
-    candidates = [n for n in zf.namelist() if n.lower().endswith("metadata_with_subtitles_tmdb.csv")]
-    if not candidates:
-        raise RuntimeError("Dataset archive is missing metadata_with_subtitles_tmdb.csv")
-    return candidates[0]
+    files = [n for n in zf.namelist() if pathlib.PurePosixPath(n).name.lower() in METADATA_NAMES]
+    if not files:
+        available = [pathlib.PurePosixPath(n).name for n in zf.namelist()
+                     if "metadata" in pathlib.PurePosixPath(n).name.lower() and n.lower().endswith(".csv")]
+        raise RuntimeError("Metadata CSV not found. Metadata-like files in archive: " +
+                           (", ".join(sorted(set(available))) or "<none>"))
+    # Prefer the published canonical filename when both variants exist.
+    files.sort(key=lambda p: pathlib.PurePosixPath(p).name.lower() != "metadata_with_subtitles_tmdb.csv")
+    return files[0]
 
 
-def clean(value):
-    return (value or "").strip()
+def parse_ms(value):
+    value = str(value or "").strip()
+    if not value:
+        raise ValueError("empty timestamp")
+    # Published X-Ray scene timestamps are milliseconds; accept numeric strings.
+    number = float(value)
+    if number < 0:
+        raise ValueError("negative timestamp")
+    return int(number)
 
 
 def build(archive, output):
     output.mkdir(parents=True, exist_ok=True)
+    stats = defaultdict(int)
     with zipfile.ZipFile(archive) as zf:
-        metadata = read_csv(zf, find_metadata(zf))
         names = zf.namelist()
-        scene_paths = [n for n in names if n.lower().endswith("/scenes.csv") or n.lower() == "scenes.csv"]
-        scene_by_file = {}
-        for path in scene_paths:
-            parent = pathlib.PurePosixPath(path).parent.name
-            scene_by_file[parent] = path
+        metadata_path = find_metadata(zf)
+        metadata = read_csv(zf, metadata_path)
+        stats["metadata_rows"] = len(metadata)
+
+        # Index scene folders by every path component, not only the immediate
+        # parent. This supports optional batch/root directory levels.
+        scene_files = [p for p in names if pathlib.PurePosixPath(p).name.lower() == "scenes.csv"]
+        folder_by_key = defaultdict(list)
+        for scene_path in scene_files:
+            parts = pathlib.PurePosixPath(scene_path).parts
+            folder = str(pathlib.PurePosixPath(scene_path).parent)
+            for part in parts[:-1]:
+                if norm(part) not in {"xray", "xrays"}:
+                    folder_by_key[norm(part)].append(folder)
+        stats["scene_files_found"] = len(scene_files)
+        if not scene_files:
+            raise RuntimeError("No scenes.csv files found. ZIP entries: " +
+                               ", ".join(names[:30]))
+
+        # Build folder sibling lookup once.
+        sibling_files = defaultdict(dict)
+        for path in names:
+            parent = str(pathlib.PurePosixPath(path).parent)
+            sibling_files[parent][pathlib.PurePosixPath(path).name.lower()] = path
 
         manifest = {}
-        count = 0
+        data_dir = output / "data"
         for movie in metadata:
-            tmdb_id = clean(movie.get("tmdb_id"))
-            file_id = clean(movie.get("file"))
-            title = clean(movie.get("title"))
+            tmdb_id = field(movie, "tmdb_id")
+            file_id = field(movie, "file")
+            title = field(movie, "title")
             if not tmdb_id.isdigit() or not file_id or not title:
+                stats["metadata_missing_required_fields"] += 1
                 continue
-            scene_path = scene_by_file.get(file_id)
-            if not scene_path:
-                # Some archive versions put an extra directory level between the film id and scenes.csv.
-                matches = [p for p in scene_paths if f"/{file_id}/" in p]
-                scene_path = matches[0] if len(matches) == 1 else None
-            if not scene_path:
+            candidates = folder_by_key.get(norm(file_id), [])
+            # If file is stored as a relative path, also try its basename.
+            if not candidates:
+                candidates = folder_by_key.get(norm(pathlib.PurePosixPath(file_id).name), [])
+            candidates = list(dict.fromkeys(candidates))
+            if len(candidates) != 1:
+                stats["scene_folder_unmatched_or_ambiguous"] += 1
                 continue
 
-            folder = str(pathlib.PurePosixPath(scene_path).parent)
-            siblings = {pathlib.PurePosixPath(p).name.lower(): p for p in names if str(pathlib.PurePosixPath(p).parent) == folder}
+            folder = candidates[0]
+            siblings = sibling_files[folder]
             people_path = siblings.get("people.csv")
             appearances_path = siblings.get("people_in_scenes.csv")
-            if not people_path or not appearances_path:
+            scene_path = siblings.get("scenes.csv")
+            if not people_path or not appearances_path or not scene_path:
+                stats["scene_folder_missing_companion_csv"] += 1
                 continue
 
             people_rows = read_csv(zf, people_path)
             appearances = read_csv(zf, appearances_path)
+            scene_rows = read_csv(zf, scene_path)
             people = {}
             for row in people_rows:
-                key = clean(row.get("name_id"))
+                key = field(row, "name_id")
                 if key:
                     people[key] = {
-                        "person": clean(row.get("person")),
-                        "character": clean(row.get("character")),
+                        "person": field(row, "person"),
+                        "character": field(row, "character"),
                         "name_id": key,
                     }
 
             by_scene = defaultdict(list)
             for row in appearances:
-                scene_key = clean(row.get("scene"))
-                person = people.get(clean(row.get("name_id")))
+                scene_key = field(row, "scene")
+                person = people.get(field(row, "name_id"))
                 if scene_key and person and person["character"]:
                     by_scene[scene_key].append(person)
 
-            scene_rows = read_csv(zf, scene_path)
             scenes = []
             for row in scene_rows:
-                scene_no = clean(row.get("scene"))
+                scene_no = field(row, "scene")
                 try:
-                    start = int(float(row.get("start", "")))
-                    end = int(float(row.get("end", "")))
+                    start = parse_ms(field(row, "start"))
+                    end = parse_ms(field(row, "end"))
                 except (TypeError, ValueError):
+                    stats["invalid_scene_rows"] += 1
                     continue
-                if start < 0 or end <= start:
+                if end <= start:
+                    stats["invalid_scene_rows"] += 1
                     continue
-                credits = []
-                seen = set()
+                credits, seen = [], set()
                 for person in by_scene.get(scene_no, []):
                     key = (person["character"].casefold(), person["person"].casefold())
                     if key in seen:
@@ -109,29 +176,36 @@ def build(archive, output):
                 })
             scenes.sort(key=lambda item: item["startMs"])
             if not scenes:
+                stats["movies_without_valid_scenes"] += 1
                 continue
+
             payload = {
                 "tmdbId": int(tmdb_id),
                 "title": title,
-                "year": clean(movie.get("year")),
+                "year": field(movie, "year"),
                 "durationMs": max(scene["endMs"] for scene in scenes),
                 "scenes": scenes,
             }
-            target = output / "data" / f"{tmdb_id}.json"
+            target = data_dir / f"{tmdb_id}.json"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             manifest[tmdb_id] = {"title": title, "year": payload["year"], "scenes": len(scenes)}
-            count += 1
+            stats["movies_generated"] += 1
 
     (output / "manifest.json").write_text(json.dumps({
         "schemaVersion": 1,
-        "source": "https://doi.org/10.5281/zenodo.17659734",
+        "source": SOURCE,
+        "count": len(manifest),
         "movies": manifest,
-        "count": count,
+        "diagnostics": dict(stats),
     }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    if count == 0:
-        raise RuntimeError("No movie scene files were generated; archive layout may have changed.")
-    print(f"Generated scene timelines for {count} TMDb titles.")
+    print("X-Ray archive diagnostics:")
+    for key in sorted(stats):
+        print(f"  {key}: {stats[key]}")
+    if not manifest:
+        raise RuntimeError("No movie scene files were generated. See diagnostics above; "
+                           "check metadata file IDs against xrays/{file}/ folders.")
+    print(f"Generated scene timelines for {len(manifest)} TMDb titles.")
 
 
 def main():
