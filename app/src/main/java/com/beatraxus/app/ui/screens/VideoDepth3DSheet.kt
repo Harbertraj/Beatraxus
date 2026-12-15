@@ -147,7 +147,7 @@ internal fun VideoDepth3DSection(
                     Depth3DBlock.FPS_BOOSTER ->
                         "The FPS Booster is on. It and AI 3D both draw the video, and cannot do it together yet."
                     Depth3DBlock.REPLAY ->
-                        "Open the video again to start AI 3D. This player was set up for the FPS Booster."
+                        "Starting AI 3D: switching the player over from the FPS Booster. The video carries on from the same spot."
                 }
                 if (message != null) {
                     DepthNotice(message, accent)
@@ -156,7 +156,7 @@ internal fun VideoDepth3DSection(
                             Text("Pause FPS Booster for AI 3D", color = accent, fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            "It comes back when you switch AI 3D off. Open the video again afterwards.",
+                            "AI 3D starts right away, no need to open the video again. The booster comes back when you switch AI 3D off.",
                             color = Color.White.copy(0.55f), fontSize = 12.sp
                         )
                     }

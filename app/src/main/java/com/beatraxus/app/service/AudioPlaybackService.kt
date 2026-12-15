@@ -736,6 +736,25 @@ class AudioPlaybackService : Service() {
         }
     }
 
+    /**
+     * The video player is opening. Unlike [togglePlayPause] this can only stop music: a pending start is cancelled and
+     * the audio focus is given up, so the music can never start (or resume after focus) and pause the new video.
+     */
+    fun pauseForVideo() {
+        playbackJob?.cancel()
+        resumeOnFocusGain = false
+        if (com.beatraxus.app.cast.CastManager.isConnected) {
+            if (_playbackStateFlow.value.isPlaying) com.beatraxus.app.cast.CastManager.pause()
+            return
+        }
+        if (engine.playbackStateFlow.value.isPlaying) {
+            engine.pause()
+            releaseWakeLocks()
+            saveState()
+        }
+        abandonAudioFocus()
+    }
+
     /** True when a song is loaded and the user has it paused (not playing, not stopped with an empty engine). */
     private fun isUserPaused(): Boolean {
         val st = engine.playbackStateFlow.value

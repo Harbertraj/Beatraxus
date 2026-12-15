@@ -3370,9 +3370,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playVideo(video: com.beatraxus.app.model.Video, queue: List<com.beatraxus.app.model.Video>? = null) {
-        if (_uiState.value.isPlaying) {
-            service?.togglePlayPause()
-        }
+        // Never a toggle here: a paused or still-loading song would start and take the audio focus from the video.
+        service?.pauseForVideo()
 
         val list = queue ?: _uiState.value.videos
         var index = list.indexOfFirst { it.id == video.id }
@@ -3406,9 +3405,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun playLiveChannels(channels: List<com.beatraxus.app.livetv.LiveChannel>, startIndex: Int) {
         val queue = com.beatraxus.app.livetv.LiveTvPlayback.queue(channels, startIndex) ?: return
 
-        if (_uiState.value.isPlaying) {
-            service?.togglePlayPause()
-        }
+        service?.pauseForVideo()
 
         _uiState.update { it.copy(
             activeVideoQueue = queue.videos,
@@ -3430,9 +3427,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun playNetworkStream(url: String) {
         val video = com.beatraxus.app.util.NetworkStreamLink.toVideo(url)
 
-        if (_uiState.value.isPlaying) {
-            service?.togglePlayPause()
-        }
+        service?.pauseForVideo()
 
         _uiState.update { it.copy(
             activeVideoQueue = listOf(video),

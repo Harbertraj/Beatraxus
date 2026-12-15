@@ -739,6 +739,39 @@ class VideoPlayerViewModel(
     private var pendingResumeMs: Long? = null
     private var pendingResumePlay: Boolean = true
 
+    // A video opened to play must actually start: while it opens, a pause the viewer did not ask for (another app or
+    // the music player taking the audio focus, a refused focus request) is undone. See [scheduleAutoStart].
+    private var autoStartUntilMs = 0L
+    private var autoStartRetries = 0
+    private var userPausedSinceOpen = false
+    private var autoStartJob: Job? = null
+
+    private fun autoStartWanted(): Boolean {
+        val s = _uiState.value
+        return !userPausedSinceOpen && autoStartRetries < MAX_AUTO_START_RETRIES &&
+            android.os.SystemClock.elapsedRealtime() < autoStartUntilMs &&
+            s.castDeviceName == null && !s.routeAudioToEngine && !s.isConnectingEngineRoute &&
+            benchmarkJob?.isActive != true
+    }
+
+    private fun scheduleAutoStart(player: ExoPlayer, reason: Int?) {
+        if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
+            reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
+        ) {
+            autoStartUntilMs = 0L
+            return
+        }
+        if (!autoStartWanted() || autoStartJob?.isActive == true) return
+        autoStartJob = viewModelScope.launch {
+            delay(AUTO_START_RETRY_DELAY_MS)
+            if (exoPlayer !== player || player.playWhenReady || !autoStartWanted()) return@launch
+            if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) return@launch
+            autoStartRetries++
+            Log.i(TAG, "Video was paused while opening (reason=$reason); starting playback")
+            player.play()
+        }
+    }
+
     /**
      * The FPS Booster and the player's video effects (AI 3D, deinterlacing, upscaler, sharpness) cannot share one player.
      * Instead of asking the viewer to replay the video, the player is rebuilt here at the same spot, with the same
@@ -758,6 +791,21 @@ class VideoPlayerViewModel(
         exoPlayer = null
         setupPlayer(index)
         _uiState.update { it.copy(playerGeneration = it.playerGeneration + 1) }
+    }
+
+    private var reopenForEffectsScheduled = false
+
+    /**
+     * Posted (not run inline) because it is reached from player callbacks and from [updateVideoEffects], which the
+     * rebuild itself calls again; the check is redone when it runs, so it only rebuilds while still needed.
+     */
+    private fun scheduleReopenForEffects() {
+        if (reopenForEffectsScheduled) return
+        reopenForEffectsScheduled = true
+        viewModelScope.launch {
+            reopenForEffectsScheduled = false
+            reopenPlayerIfSetupNoLongerFits()
+        }
     }
 
     /** Rebuilds the player when the booster and the video effects were switched in a way this player cannot do. */
@@ -881,6 +929,9 @@ class VideoPlayerViewModel(
                         
                         seekTo(startIndex, lastPos)
                         prepare()
+                        userPausedSinceOpen = false
+                        autoStartRetries = 0
+                        autoStartUntilMs = if (resumePlay) android.os.SystemClock.elapsedRealtime() + AUTO_START_WINDOW_MS else 0L
                         playWhenReady = resumePlay
                     }
                 }
@@ -914,6 +965,10 @@ class VideoPlayerViewModel(
         })
 
         player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) scheduleAutoStart(player, reason)
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _uiState.update { it.copy(isPlaying = isPlaying) }
                 PlaybackGlobalState.setPlaybackActive(isPlaying)
@@ -953,6 +1008,7 @@ class VideoPlayerViewModel(
                     setupLoudnessEnhancer(player.audioSessionId)
                     finishEngineReroute(player)
                     restoreSavedAudioRoute()
+                    if (!player.playWhenReady) scheduleAutoStart(player, null)
                 } else if (playbackState == Player.STATE_ENDED) {
                     if (_uiState.value.sleepTimerMode == SleepTimerMode.END_OF_VIDEO) {
                         player.pause()
@@ -1428,6 +1484,10 @@ class VideoPlayerViewModel(
             return@let
         }
         val nextPlaying = !p.isPlaying
+        if (!nextPlaying) {
+            userPausedSinceOpen = true
+            autoStartJob?.cancel()
+        }
         if (_uiState.value.routeAudioToEngine) {
             val engine = VideoAudioBridge.getAudioEngine()
             if (nextPlaying) {
@@ -1543,6 +1603,7 @@ class VideoPlayerViewModel(
         val delta = if (forward) frameDurationMs else -frameDurationMs
         val newPos = (currentPos + delta).toLong().coerceIn(0L, duration)
 
+        userPausedSinceOpen = true
         player.seekTo(newPos)
         player.playWhenReady = false
         positionFlow.value = newPos
@@ -3469,7 +3530,7 @@ class VideoPlayerViewModel(
     /**
      * AI 3D and the FPS Booster both draw the video themselves and cannot run together yet. This turns the booster
      * off (remembering that it was on) when the person asks for it; it comes back when AI 3D is switched off. The
-     * player was built for the booster, so the video must be opened again before AI 3D can draw.
+     * player was built for the booster, so it is rebuilt at the same spot (see [reopenPlayerInPlace]) for AI 3D.
      */
     fun suspendBoosterForDepth3D() {
         val booster = _uiState.value.fpsBooster
@@ -3523,6 +3584,9 @@ class VideoPlayerViewModel(
         upscaleEffect.strength = state.upscaleStrength
         val block = depth3dBlockFor(state)
         if (block != state.depth3dBlock) _uiState.update { it.copy(depth3dBlock = block) }
+        // This player was built for the FPS Booster, which no longer runs (paused for AI 3D, or it fell back):
+        // rebuild it at the same spot so AI 3D starts without the viewer opening the video again.
+        if (block == Depth3DBlock.REPLAY) scheduleReopenForEffects()
         if (!effectsPipelineAllowed || state.fpsBoosterPlan.active) return
         // HDR / Dolby Vision goes straight from the decoder to the screen. media3's effect pipeline would tone-map it to
         // SDR (or show black for Dolby Vision), so it is never installed for an HDR video. (Once installed it cannot be
@@ -3603,6 +3667,9 @@ class VideoPlayerViewModel(
 
 private const val PREF_VIDEO_DECODER_MODE = "video_decoder_mode"
 private const val MAX_DECODER_RETRIES = 2
+private const val AUTO_START_WINDOW_MS = 6000L
+private const val AUTO_START_RETRY_DELAY_MS = 300L
+private const val MAX_AUTO_START_RETRIES = 3
 
 /** How long a ready, playing video may go without drawing any frame before its decoder is blocked (see armFirstFrameWatchdog). */
 private const val FIRST_FRAME_TIMEOUT_MS = 4500L
