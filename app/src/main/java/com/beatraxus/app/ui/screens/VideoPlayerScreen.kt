@@ -138,7 +138,7 @@ enum class GestureType {
 }
 
 enum class PlayerSheetType {
-    NONE, AUDIO, SUBTITLE, SPEED, ALL, EQUALIZER, SLEEP_TIMER, COLOR, AUDIO_DELAY, MOTION_BOOST, SURROUND, ORIENTATION, DEINTERLACE, NIGHT_FILTER, INFO, QUEUE, UPSCALER, AI_3D
+    NONE, AUDIO, SUBTITLE, SPEED, ALL, EQUALIZER, SLEEP_TIMER, COLOR, AUDIO_DELAY, MOTION_BOOST, SURROUND, ORIENTATION, DEINTERLACE, NIGHT_FILTER, INFO, QUEUE, UPSCALER
 }
 
 @UnstableApi
@@ -158,8 +158,6 @@ fun VideoPlayerScreen(
     val isInPiP = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         activity?.isInPictureInPictureMode ?: false
     } else false
-
-    Depth3DMotionHost(uiState = uiState, onView = { x, y -> viewModel.setDepth3DView(x, y) })
 
     // Auto-pause on background
     DisposableEffect(lifecycleOwner, uiState.isBackgroundPlayEnabled, isInPiP) {
@@ -967,7 +965,6 @@ fun VideoPlayerScreen(
                                 onOrientationClick = { sheetType = PlayerSheetType.ORIENTATION },
                                 onDeinterlaceClick = { sheetType = PlayerSheetType.DEINTERLACE },
                                 onUpscalerClick = { sheetType = PlayerSheetType.UPSCALER },
-                                onDepth3DClick = { sheetType = PlayerSheetType.AI_3D },
                                 onNightFilterClick = { sheetType = PlayerSheetType.NIGHT_FILTER },
                                 onInfoClick = { sheetType = PlayerSheetType.INFO },
                                 isSurroundActive = uiState.surroundSimulatorEnabled,
@@ -1377,7 +1374,6 @@ fun FloatingControls(
     onOrientationClick: () -> Unit,
     onDeinterlaceClick: () -> Unit,
     onUpscalerClick: () -> Unit = {},
-    onDepth3DClick: () -> Unit = {},
     onSnapshotClick: () -> Unit,
     onNightFilterClick: () -> Unit,
     onInfoClick: () -> Unit,
@@ -1399,8 +1395,6 @@ fun FloatingControls(
     val colorChanged = uiState.colorBrightness != 0f || uiState.colorContrast != 1f || uiState.colorSaturation != 1f ||
         uiState.colorGamma != 1f || uiState.colorHue != 0f || uiState.colorTemperature != 0f || uiState.colorSharpness != 0f
 
-    val depth3dOn = uiState.depth3d.enabled && uiState.depth3dBlock == com.beatraxus.app.depth3d.Depth3DBlock.NONE
-
     // A category lights up when any tool inside it is switched on, so nothing is hidden silently.
     fun categoryActive(category: VpToolCategory): Boolean = when (category) {
         VpToolCategory.PLAYBACK ->
@@ -1409,7 +1403,7 @@ fun FloatingControls(
             uiState.audioDelayMs != 0 || uiState.isEqEnabled || uiState.isVolumeBoost || uiState.isBackgroundPlayEnabled
         VpToolCategory.PICTURE ->
             !uiState.videoOrientation.isIdentity || uiState.deinterlaceMode.isOn || uiState.upscaleMode.isOn ||
-                nightFilterOn || colorChanged || depth3dOn
+                nightFilterOn || colorChanged
     }
 
     @Composable
@@ -1541,13 +1535,6 @@ fun FloatingControls(
                                 uiState.upscaleMode.isOn,
                                 onUpscalerClick,
                                 contentDescription = "Video upscaler"
-                            )
-                            // Lit while AI 3D is switched on and not held back (HDR, FPS Booster, replay).
-                            VpToolButton(
-                                Icons.Rounded.ViewInAr,
-                                depth3dOn,
-                                onDepth3DClick,
-                                contentDescription = "AI 3D"
                             )
                             VpToolButton(
                                 Icons.Rounded.Nightlight,
@@ -2412,7 +2399,6 @@ fun VideoSettingsSheetContent(
             PlayerSheetType.INFO -> "Video Info"
             PlayerSheetType.QUEUE -> "Up next"
             PlayerSheetType.UPSCALER -> "Video Upscaler"
-            PlayerSheetType.AI_3D -> "AI 3D"
             else -> "Settings"
         }
         
@@ -3087,14 +3073,6 @@ fun VideoSettingsSheetContent(
         // Upscaler Section
         if (activeSheetType == PlayerSheetType.UPSCALER) {
             VideoUpscalerSection(uiState = uiState, viewModel = viewModel)
-        }
-
-        if (activeSheetType == PlayerSheetType.AI_3D) {
-            VideoDepth3DSection(
-                uiState = uiState,
-                onSettings = { viewModel.setDepth3D(it) },
-                onPauseBooster = { viewModel.suspendBoosterForDepth3D() }
-            )
         }
 
         // Deinterlacing Section

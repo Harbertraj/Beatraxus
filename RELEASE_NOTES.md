@@ -9,7 +9,3 @@
 
 ### What's new in 3.4.2.6-beta
 
-#### AI 3D
-- **AI 3D picks the best model for your phone.** With the new **Auto** setting, Beatraxus chooses the depth model that suits your phone's memory and processor. If you have run the speed test under Advanced settings, its fastest model is used instead.
-- **Choose the AI model yourself.** The AI 3D sheet has a new **AI model** section with Auto and every installed model. Your choice is remembered, and it takes effect straight away without reopening the video.
-- **Recommended models are shown.** If you pick a model other than the one Auto would use, the sheet lists the models recommended for your phone, in order, below your choice.

@@ -103,9 +103,6 @@ import com.beatraxus.app.model.VideoRecentlyPlayedEntity
 import com.beatraxus.app.colorgrade.ColorGradeEffect
 import com.beatraxus.app.deinterlace.DeinterlaceEffect
 import com.beatraxus.app.upscale.VideoUpscaleEffect
-import com.beatraxus.app.depth3d.Depth3DBlock
-import com.beatraxus.app.depth3d.Depth3DEffect
-import com.beatraxus.app.depth3d.Depth3DSettings
 import com.beatraxus.app.model.VideoUpscaleMode
 import com.beatraxus.app.model.HdrFormat
 import com.beatraxus.app.model.HdrInfo
@@ -161,12 +158,6 @@ data class VideoPlayerUiState(
     /** Video upscaler (mode + sharpening strength 0..1); both are remembered for the next video. */
     val upscaleMode: VideoUpscaleMode = VideoUpscaleMode.OFF,
     val upscaleStrength: Float = VideoUpscaleMode.DEFAULT_STRENGTH,
-    /** AI 3D settings; remembered for the next video. */
-    val depth3d: Depth3DSettings = Depth3DSettings(),
-    /** Why AI 3D is on but not drawing, or [Depth3DBlock.NONE]. */
-    val depth3dBlock: Depth3DBlock = Depth3DBlock.NONE,
-    /** AI 3D turned the FPS Booster off and gives it back when AI 3D is switched off. */
-    val depth3dSuspendedBooster: Boolean = false,
     /** Goes up each time the player is rebuilt in place (booster / video-effects switch), so the screen binds to the new player. */
     val playerGeneration: Int = 0,
     /** Feature 17: warm night / blue-light veil over the player. Remembered between sessions. */
@@ -370,7 +361,7 @@ class VideoPlayerViewModel(
     private var backgroundTasksTimerJob: Job? = null
     private val processedBackgroundVideos = mutableSetOf<String>()
     private val chapterDetectionStartedForVideoIds = mutableSetOf<String>()
-    /** Which video effects the player currently has: bit 1 = deinterlace, bit 2 = gamma / sharpness, bit 4 = upscaler, bit 8 = AI 3D. */
+    /** Which video effects the player currently has: bit 1 = deinterlace, bit 2 = gamma / sharpness, bit 4 = upscaler. */
     private var appliedEffectsKey = 0
 
     /**
@@ -461,8 +452,6 @@ class VideoPlayerViewModel(
         deinterlaceMode = DeinterlaceMode.fromName(application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE).getString(DeinterlaceMode.PREF_KEY, null)),
         upscaleMode = VideoUpscaleMode.fromName(application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE).getString(VideoUpscaleMode.PREF_KEY, null)),
         upscaleStrength = application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE).getFloat(VideoUpscaleMode.STRENGTH_KEY, VideoUpscaleMode.DEFAULT_STRENGTH),
-        depth3d = Depth3DSettings.load(application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE)),
-        depth3dSuspendedBooster = application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE).contains(KEY_DEPTH3D_BOOSTER_RESTORE),
         playbackSpeed = playerOptions.defaultSpeed,
         fpsBooster = FpsBoosterStore.load(
             application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE),
@@ -535,10 +524,6 @@ class VideoPlayerViewModel(
     private val colorGradeEffect = ColorGradeEffect(0f, 1f, 1f)
     private val deinterlaceEffect = DeinterlaceEffect(DeinterlaceMode.OFF)
     private val upscaleEffect = VideoUpscaleEffect(VideoUpscaleMode.OFF, VideoUpscaleMode.DEFAULT_STRENGTH)
-    /** Made when AI 3D is first switched on, so nobody else pays for it. Released with the view model. */
-    private var depth3dEffectInstance: Depth3DEffect? = null
-    private fun depth3dEffect(): Depth3DEffect = depth3dEffectInstance
-        ?: Depth3DEffect(getApplication<Application>()).also { it.settings = _uiState.value.depth3d; depth3dEffectInstance = it }
 
     // Feature 20: decoder names the device picked, reported by the player.
     private var videoDecoderName: String? = null
@@ -576,6 +561,19 @@ class VideoPlayerViewModel(
     private var surroundSaveJob: Job? = null
 
     init {
+        // Remove AI 3D preferences and downloaded depth models left by older app versions.
+        prefs.edit().apply {
+            listOf(
+                "video_depth3d_enabled", "video_depth3d_mode", "video_depth3d_strength",
+                "video_depth3d_foreground", "video_depth3d_background", "video_depth3d_edge",
+                "video_depth3d_sensitivity", "video_depth3d_tracking", "video_depth3d_model",
+                "video_depth3d_quality", "video_depth3d_booster_restore_mode"
+            ).forEach { key -> remove(key) }
+        }.apply()
+        java.io.File(application.filesDir, "models").listFiles()
+            ?.filter { it.name.startsWith("depth_anything_v2_small_") }
+            ?.forEach { it.delete() }
+
         application.registerReceiver(volumeReceiver, IntentFilter("android.media.VOLUME_CHANGED_ACTION"))
 
         if (videoQueue.isNotEmpty()) {
@@ -773,7 +771,7 @@ class VideoPlayerViewModel(
     }
 
     /**
-     * The FPS Booster and the player's video effects (AI 3D, deinterlacing, upscaler, sharpness) cannot share one player.
+     * The FPS Booster and the player's video effects (deinterlacing, upscaler, sharpness) cannot share one player.
      * Instead of asking the viewer to replay the video, the player is rebuilt here at the same spot, with the same
      * play / pause state, so either toggle takes effect at once.
      */
@@ -784,9 +782,6 @@ class VideoPlayerViewModel(
         pendingResumeMs = old.currentPosition.coerceAtLeast(0L)
         pendingResumePlay = old.playWhenReady
         _uiState.value.currentVideo?.let { recordVideoPlayed(it) }
-        // The AI 3D effect belongs to the old player's pipeline; a fresh one is made when the new player needs it.
-        depth3dEffectInstance?.release()
-        depth3dEffectInstance = null
         old.release()
         exoPlayer = null
         setupPlayer(index)
@@ -814,7 +809,7 @@ class VideoPlayerViewModel(
         val s = _uiState.value
         val hdr = hdrContent || s.isHdr
         val boosterMayRun = s.fpsBooster.isOn && s.fpsBoosterSuspended == null && !hdr && deviceCaps?.glEs3 != false
-        val wantsEffects = s.depth3d.enabled || s.deinterlaceMode.isOn || needsGradeEffect() || s.upscaleMode.isOn
+        val wantsEffects = s.deinterlaceMode.isOn || needsGradeEffect() || s.upscaleMode.isOn
         val boosterBlockedByEffects = boosterMayRun && effectsInstalled
         val effectsBlockedByBooster = !boosterMayRun && !effectsPipelineAllowed && wantsEffects
         if (boosterBlockedByEffects || effectsBlockedByBooster) reopenPlayerInPlace()
@@ -1065,8 +1060,6 @@ class VideoPlayerViewModel(
                 if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
                     updateCurrentVideo()
                 }
-                // The depth of the picture before a jump does not fit the picture after it.
-                depth3dEffectInstance?.resetDepth()
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -1075,7 +1068,6 @@ class VideoPlayerViewModel(
                 if (measuredRateApplied) { measuredRateApplied = false; _uiState.update { withFpsPlan(it.copy(sourceFps = 0f)) } }
                 firstFrameRendered = false
                 firstFrameWatchdog?.cancel()
-                depth3dEffectInstance?.resetDepth()
                 updateCurrentVideo()
                 updateTracks()
             }
@@ -3520,62 +3512,6 @@ class VideoPlayerViewModel(
         upscaleEffect.strength = v
     }
 
-    /** Motion Parallax view position from the phone's tilt, -1..1 each; written straight to the effect, no UI update. */
-    fun setDepth3DView(x: Float, y: Float) {
-        depth3dEffectInstance?.let { it.viewX = x; it.viewY = y }
-    }
-
-    /** Saves new AI 3D settings and applies them to the picture at once. */
-    fun setDepth3D(settings: Depth3DSettings) {
-        val old = _uiState.value.depth3d
-        if (settings == old) return
-        settings.save(prefs)
-        if (settings.enabled || depth3dEffectInstance != null) depth3dEffect().settings = settings
-        _uiState.update { it.copy(depth3d = settings) }
-        if (old.enabled && !settings.enabled) restoreBoosterAfterDepth3D()
-        updateVideoEffects()
-        if (old.enabled && !settings.enabled) {
-            // Off: take the effect out of the player (done just above) and free the model's memory.
-            depth3dEffectInstance?.release()
-            depth3dEffectInstance = null
-        }
-        reopenPlayerIfSetupNoLongerFits()
-    }
-
-    /**
-     * AI 3D and the FPS Booster both draw the video themselves and cannot run together yet. This turns the booster
-     * off (remembering that it was on) when the person asks for it; it comes back when AI 3D is switched off. The
-     * player was built for the booster, so it is rebuilt at the same spot (see [reopenPlayerInPlace]) for AI 3D.
-     */
-    fun suspendBoosterForDepth3D() {
-        val booster = _uiState.value.fpsBooster
-        if (!booster.isOn) return
-        prefs.edit().putString(KEY_DEPTH3D_BOOSTER_RESTORE, booster.mode.name).apply()
-        _uiState.update { it.copy(depth3dSuspendedBooster = true) }
-        setFpsBoosterSettings(booster.copy(mode = com.beatraxus.app.fpsbooster.BoosterMode.OFF))
-    }
-
-    private fun restoreBoosterAfterDepth3D() {
-        val saved = prefs.getString(KEY_DEPTH3D_BOOSTER_RESTORE, null) ?: return
-        prefs.edit().remove(KEY_DEPTH3D_BOOSTER_RESTORE).apply()
-        _uiState.update { it.copy(depth3dSuspendedBooster = false) }
-        val current = _uiState.value.fpsBooster
-        // The person may have turned the booster back on by hand meanwhile; then there is nothing to give back.
-        if (!current.isOn) {
-            setFpsBoosterSettings(current.copy(mode = com.beatraxus.app.fpsbooster.BoosterMode.fromName(saved)))
-        }
-    }
-
-    /** Why AI 3D cannot draw right now, from the state of the player. */
-    private fun depth3dBlockFor(state: VideoPlayerUiState): Depth3DBlock = when {
-        !state.depth3d.enabled -> Depth3DBlock.NONE
-        hdrContent || state.isHdr -> Depth3DBlock.HDR
-        state.fpsBoosterPlan.active -> Depth3DBlock.FPS_BOOSTER
-        !effectsPipelineAllowed ->
-            if (state.fpsBooster.isOn && state.fpsBoosterSuspended == null) Depth3DBlock.FPS_BOOSTER else Depth3DBlock.REPLAY
-        else -> Depth3DBlock.NONE
-    }
-
     /**
      * Colour grading is drawn by the UI (ColorMatrix on the video TextureView, see VideoPlayerScreen), which
      * updates instantly - also while paused - and does not depend on the codec / media3 effect pipeline, so no
@@ -3597,11 +3533,6 @@ class VideoPlayerViewModel(
         colorGradeEffect.sharpness = state.colorSharpness
         upscaleEffect.mode = state.upscaleMode
         upscaleEffect.strength = state.upscaleStrength
-        val block = depth3dBlockFor(state)
-        if (block != state.depth3dBlock) _uiState.update { it.copy(depth3dBlock = block) }
-        // This player was built for the FPS Booster, which no longer runs (paused for AI 3D, or it fell back):
-        // rebuild it at the same spot so AI 3D starts without the viewer opening the video again.
-        if (block == Depth3DBlock.REPLAY) scheduleReopenForEffects()
         if (!effectsPipelineAllowed || state.fpsBoosterPlan.active) return
         // HDR / Dolby Vision goes straight from the decoder to the screen. media3's effect pipeline would tone-map it to
         // SDR (or show black for Dolby Vision), so it is never installed for an HDR video. (Once installed it cannot be
@@ -3610,26 +3541,16 @@ class VideoPlayerViewModel(
         val wantGrade = needsGradeEffect()
         // The FPS Booster draws the video itself at the file's size, so the upscaler stays out of its way.
         val wantUpscale = state.upscaleMode.isOn && !state.fpsBoosterPlan.active
-        // AI 3D never touches HDR / Dolby Vision: those go straight to the screen, as the rule above says.
-        val wantDepth = state.depth3d.enabled && !hdrContent && !state.isHdr
-        val key = (if (mode.isOn) 1 else 0) or (if (wantGrade) 2 else 0) or (if (wantUpscale) 4 else 0) or
-            (if (wantDepth) 8 else 0)
+        val key = (if (mode.isOn) 1 else 0) or (if (wantGrade) 2 else 0) or (if (wantUpscale) 4 else 0)
         // Only touch the player when the set of effects changes; slider moves just update the values above.
         if (key == appliedEffectsKey) return
         effectsInstalled = true
-        val depthChanged = (key xor appliedEffectsKey) and 8 != 0
         player.setVideoEffects(buildList {
             if (mode.isOn) add(deinterlaceEffect)
             if (wantGrade) add(colorGradeEffect)
-            if (wantDepth) add(depth3dEffect()) // before the upscaler, which enlarges the frame
             if (wantUpscale) add(upscaleEffect) // last: it enlarges the frame
         })
         appliedEffectsKey = key
-        // The player only starts drawing through a changed effect pipeline with the next picture it decodes. Without
-        // this nudge AI 3D switched on mid-video (or while paused) stayed off until the video was opened again.
-        if (depthChanged && player.playbackState == androidx.media3.common.Player.STATE_READY) {
-            player.seekTo(player.currentPosition)
-        }
         _uiState.update { withFpsPlan(it) } // a booster that was waiting for "no effects" now knows it cannot start
     }
 
@@ -3657,8 +3578,6 @@ class VideoPlayerViewModel(
         super.onCleared()
         getApplication<Application>().unregisterReceiver(volumeReceiver)
         _uiState.value.currentVideo?.let { recordVideoPlayed(it) }
-        depth3dEffectInstance?.release()
-        depth3dEffectInstance = null
         loudnessEnhancer?.release()
         equalizer?.release()
         extSyncJob?.cancel()
@@ -3698,7 +3617,6 @@ private const val KEY_COLOR_HUE = "video_color_hue"
 private const val KEY_COLOR_TEMPERATURE = "video_color_temperature"
 private const val KEY_COLOR_SHARPNESS = "video_color_sharpness"
 private const val KEY_FORCE_SDR = "video_force_sdr"
-private const val KEY_DEPTH3D_BOOSTER_RESTORE = "video_depth3d_booster_restore_mode"
 private const val KEY_ORIENT_TURNS = "video_orient_turns"
 private const val KEY_ORIENT_FLIP_H = "video_orient_flip_h"
 private const val KEY_ORIENT_FLIP_V = "video_orient_flip_v"
