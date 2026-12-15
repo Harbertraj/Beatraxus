@@ -24,6 +24,7 @@ class Depth3DEffect(context: Context) : GlEffect {
         set(value) {
             field = value
             processor.quality = value.quality
+            processor.preferredModel = value.model
             if (value.enabled) processor.warmUp()
         }
 
@@ -37,6 +38,7 @@ class Depth3DEffect(context: Context) : GlEffect {
 
     init {
         processor.quality = settings.quality
+        processor.preferredModel = settings.model
         if (settings.enabled) processor.warmUp()
     }
 

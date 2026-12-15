@@ -65,6 +65,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import com.beatraxus.app.depth3d.ai.DepthBenchmark
 import com.beatraxus.app.depth3d.ai.DepthModel
 import com.beatraxus.app.depth3d.ai.DepthModelManager
+import com.beatraxus.app.depth3d.ai.DepthModelRecommender
+import com.beatraxus.app.depth3d.ai.DeviceProfile
 import com.beatraxus.app.depth3d.ai.DepthModelState
 import com.beatraxus.app.ui.theme.themeAccentOr
 
@@ -231,6 +233,14 @@ internal fun VideoDepth3DSection(
                 }
             }
 
+            DepthModelPicker(
+                selected = settings.model,
+                states = states,
+                quality = settings.quality,
+                accent = accent,
+                onSelect = { onSettings(settings.copy(model = it)) }
+            )
+
             SettingSectionHeader("Status")
             InfoRow("AI model in use", modelInUse(status, settings.enabled))
             InfoRow("Installed models", installedModelsLabel(states))
@@ -257,6 +267,92 @@ internal fun VideoDepth3DSection(
                 color = Color.White.copy(0.55f), fontSize = 12.sp, modifier = Modifier.weight(1f)
             )
             TextButton(onClick = { onSettings(settings.resetSliders()) }) { Text("Reset", color = accent) }
+        }
+    }
+}
+
+/**
+ * Which AI model AI 3D runs. Auto (the default) uses the best installed model for this phone. Picking a model by hand
+ * overrides that; when the pick differs from what suits the phone, the recommended models are listed below it.
+ */
+@Composable
+private fun DepthModelPicker(
+    selected: DepthModel?,
+    states: Map<DepthModel, DepthModelState>,
+    quality: Depth3DQuality,
+    accent: Color,
+    onSelect: (DepthModel?) -> Unit
+) {
+    val context = LocalContext.current
+    val device = remember { DeviceProfile.from(context) }
+    val benchmark by DepthBenchmark.state.collectAsState()
+    val installed = states.filterValues { it == DepthModelState.Installed }.keys
+    val recommendation = DepthModelRecommender.recommend(device, benchmark.fastest(quality)?.model?.takeIf { it in installed })
+    val autoModel = DepthModelRecommender.resolve(null, installed, recommendation)
+    // A pick that is no longer installed behaves like Auto, so it is shown as Auto.
+    val manual = selected?.takeIf { it in installed }
+
+    SettingSectionHeader("AI model")
+    Text(
+        "${device.tier.label} detected. ${recommendation.reason}.",
+        color = Color.White.copy(0.55f), fontSize = 12.sp
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(
+            selected = manual == null,
+            onClick = { onSelect(null) },
+            colors = RadioButtonDefaults.colors(selectedColor = accent, unselectedColor = Color.White.copy(0.6f))
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Auto", color = Color.White, fontSize = 15.sp)
+            Text(
+                autoModel?.let { "Uses ${it.label}, the best for this phone" } ?: "Uses the best model for this phone",
+                color = Color.White.copy(0.55f), fontSize = 12.sp
+            )
+        }
+    }
+    installed.sortedBy { it.ordinal }.forEach { model ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(
+                selected = manual == model,
+                onClick = { onSelect(model) },
+                colors = RadioButtonDefaults.colors(selectedColor = accent, unselectedColor = Color.White.copy(0.6f))
+            )
+            Text(model.label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(model.sizeLabel, color = Color.White.copy(0.55f), fontSize = 12.sp)
+        }
+    }
+    if (installed.size < DepthModel.entries.size) {
+        Text(
+            "Other models can be downloaded under Advanced settings.",
+            color = Color.White.copy(0.55f), fontSize = 12.sp
+        )
+    }
+
+    // Changed by hand to something other than what suits the phone: show what is recommended.
+    if (manual != null && manual != autoModel) {
+        Spacer(Modifier.height(6.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(0.05f))
+                .padding(12.dp)
+        ) {
+            Text("Recommended for this phone", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            recommendation.ranked.forEachIndexed { index, model ->
+                val note = when {
+                    model == manual -> "in use"
+                    model !in installed -> "not installed"
+                    else -> null
+                }
+                Text(
+                    "${index + 1}. ${model.label}" + (note?.let { " · $it" } ?: ""),
+                    color = if (index == 0) accent else Color.White.copy(0.75f),
+                    fontSize = 13.sp,
+                    fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal
+                )
+            }
         }
     }
 }

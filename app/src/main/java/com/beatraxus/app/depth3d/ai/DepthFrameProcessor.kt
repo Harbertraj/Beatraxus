@@ -61,6 +61,18 @@ class DepthFrameProcessor(context: Context) {
     @Volatile private var closed = false
     @Volatile private var failed = false
     @Volatile var quality: Depth3DQuality = Depth3DQuality.BALANCED
+    /**
+     * The model the user picked by hand, or null for Auto. A change is picked up on the next frame: the running
+     * session is closed and the chosen model is loaded in its place.
+     */
+    @Volatile var preferredModel: DepthModel? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            modelChangeRequested = true
+        }
+    @Volatile private var modelChangeRequested = false
+    private val deviceProfile by lazy { DeviceProfile.from(appContext) }
     @Volatile private var lastCommitNanos = 0L
     @Volatile private var averageMs = 0f
     @Volatile private var resetRequested = true
@@ -248,6 +260,15 @@ class DepthFrameProcessor(context: Context) {
             floatInput = ByteBuffer.allocateDirect(3 * size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
             resetRequested = true
         }
+        if (modelChangeRequested) {
+            modelChangeRequested = false
+            val wanted = choose()?.first
+            if (engine != null && wanted != null && wanted != engineModel) {
+                releaseEngine()
+                failed = false
+                resetRequested = true
+            }
+        }
         engine?.let { return it }
 
         val (model, providers) = choose() ?: run {
@@ -275,15 +296,18 @@ class DepthFrameProcessor(context: Context) {
     }
 
     /**
-     * The model and providers to try. A measured result (the speed test in the sheet) decides when there is one;
-     * otherwise the first installed model of [DEFAULT_MODEL_ORDER] on XNNPACK, then plain CPU. NNAPI is never picked automatically.
+     * The model and providers to try. The model the user picked comes first when it is installed. Otherwise a
+     * measured result (the speed test in the sheet) decides, and without one the model that suits this phone
+     * ([DepthModelRecommender]) is used. Providers: the measured one, then XNNPACK, then plain CPU. NNAPI is never
+     * picked automatically.
      */
     private fun choose(): Pair<DepthModel, List<InferenceProvider>>? {
         val installed = DepthModel.entries.filter { DepthModelManager.isInstalled(appContext, it) }
         if (installed.isEmpty()) return null
         val measured = DepthBenchmark.state.value.fastest(quality)?.takeIf { it.model in installed }
-        val model = measured?.model ?: DEFAULT_MODEL_ORDER.first { it in installed }
-        val first = measured?.provider ?: InferenceProvider.XNNPACK
+        val recommendation = DepthModelRecommender.recommend(deviceProfile, measured?.model)
+        val model = DepthModelRecommender.resolve(preferredModel, installed, recommendation) ?: return null
+        val first = measured?.takeIf { it.model == model }?.provider ?: InferenceProvider.XNNPACK
         val providers = listOf(first, InferenceProvider.XNNPACK, InferenceProvider.CPU).distinct()
         return model to providers
     }
@@ -323,9 +347,6 @@ class DepthFrameProcessor(context: Context) {
 
     private companion object {
         const val TAG = "DepthFrameProcessor"
-        // Without a speed test: the full-precision model first. ONNX Runtime's CPU / XNNPACK kernels are made for
-        // fp32, while the fp16 file needs a conversion around almost every layer and runs slower on most phones.
-        val DEFAULT_MODEL_ORDER = listOf(DepthModel.FP32, DepthModel.FP16, DepthModel.INT8)
         const val MEAN_R = 0.485f
         const val MEAN_G = 0.456f
         const val MEAN_B = 0.406f
