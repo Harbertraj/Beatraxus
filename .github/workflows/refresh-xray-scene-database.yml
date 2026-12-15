@@ -1,5 +1,12 @@
 name: Refresh online X-Ray scene database
 on:
+  pull_request:
+    paths:
+      - 'app/src/main/java/com/beatraxus/app/repository/**'
+      - 'app/src/main/java/com/beatraxus/app/viewmodel/VideoPlayerViewModel.kt'
+      - 'app/src/main/java/com/beatraxus/app/ui/screens/VideoPlayerScreen.kt'
+      - 'tools/xray/**'
+      - '.github/workflows/refresh-xray-scene-database.yml'
   workflow_dispatch:
   schedule:
     - cron: "17 4 1 * *"
@@ -9,7 +16,17 @@ concurrency:
   group: xray-scene-database
   cancel-in-progress: false
 jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate database generator
+        run: |
+          python3 -m py_compile tools/xray/build_scene_database.py tools/xray/test_build_scene_database.py
+          python3 tools/xray/test_build_scene_database.py
   refresh:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

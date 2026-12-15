@@ -1222,7 +1222,7 @@ class VideoPlayerViewModel(
                 sceneCastCredits = emptyList(), sceneCastTitle = null,
                 isSceneCastLoading = true, sceneCastMessage = null,
                 onlineScenes = emptyList(), isOnlineScenesLoading = true,
-                onlineScenesMessage = null
+                onlineScenesMessage = "Searching the online scene database…"
             )
         }
         viewModelScope.launch {
