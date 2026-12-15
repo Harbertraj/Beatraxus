@@ -1266,8 +1266,8 @@ private fun PositionPanel(
 }
 
 /**
- * Upmix Lab: the five numbers behind Movie / Music / Game, as sliders. Moving any slider takes over from the mode
- * (the sliders start where the mode is, so nothing jumps); picking a preset hands control back to the mode.
+ * Upmix Lab: the five numbers behind Movie / Music / Game, as sliders. Moving a slider customizes the selected
+ * mode; picking a preset loads that preset's mode tuning and speaker levels while keeping the Lab enabled.
  * Only a stereo song that is upmixed is affected; a real 5.1 / 7.1 soundtrack keeps its own channels.
  */
 @Composable
