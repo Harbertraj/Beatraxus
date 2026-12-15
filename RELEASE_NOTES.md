@@ -28,3 +28,4 @@
 - **AI 3D starts sooner.** The AI model now loads as soon as you switch AI 3D on, and the depth work no longer runs at background priority, which made it slow on many phones.
 - The AI 3D button in Picture tools lights up while AI 3D is on.
 - Without a speed test, the Full (fp32) model is now tried first when installed, then Standard, then Compact. Run the speed test under **Advanced settings** to pick the fastest for your phone.
+- The AI 3D sheet now shows **which AI model and provider are in use**, and a **Starting AI 3D** message while the model loads before the effect appears.

@@ -134,7 +134,12 @@ internal fun VideoDepth3DSection(
         } else {
             if (settings.enabled) {
                 val message = when (uiState.depth3dBlock) {
-                    Depth3DBlock.NONE -> null
+                    // Switched on but no depth map yet: the model is loading or the first picture is being made.
+                    Depth3DBlock.NONE -> when (val st = status) {
+                        is Depth3DStatus.Loading -> "Starting AI 3D: loading ${st.model.label}. The 3D effect appears in a few seconds."
+                        Depth3DStatus.Idle -> "Starting AI 3D. The 3D effect appears after the first picture is processed. Keep the video playing."
+                        else -> null
+                    }
                     Depth3DBlock.HDR ->
                         "AI 3D is unavailable for HDR and Dolby Vision video. This video plays in its original quality."
                     Depth3DBlock.FPS_BOOSTER ->
@@ -227,8 +232,9 @@ internal fun VideoDepth3DSection(
             }
 
             SettingSectionHeader("Status")
-            InfoRow("AI model", installedModelsLabel(states))
-            InfoRow("Inference provider", (status as? Depth3DStatus.Running)?.provider?.label ?: "Not started")
+            InfoRow("AI model in use", modelInUse(status, settings.enabled))
+            InfoRow("Installed models", installedModelsLabel(states))
+            InfoRow("Inference provider", providerInUse(status))
             InfoRow("Processing", statusLabel(status, settings.enabled))
         }
 
@@ -266,12 +272,25 @@ private fun installedModelsLabel(states: Map<DepthModel, DepthModelState>): Stri
     return if (installed.isEmpty()) "Not installed" else installed.joinToString(", ") { it.label }
 }
 
+private fun modelInUse(status: Depth3DStatus, enabled: Boolean): String = when {
+    !enabled -> "Off"
+    status is Depth3DStatus.Running -> status.model.label
+    status is Depth3DStatus.Loading -> "${status.model.label} (loading)"
+    else -> "Not started"
+}
+
+private fun providerInUse(status: Depth3DStatus): String = when (status) {
+    is Depth3DStatus.Running -> status.provider.label
+    is Depth3DStatus.Loading -> status.provider.label
+    else -> "Not started"
+}
+
 private fun statusLabel(status: Depth3DStatus, enabled: Boolean): String = when {
     !enabled -> "Off"
     else -> when (status) {
         Depth3DStatus.Idle -> "Waiting for the video"
         Depth3DStatus.NoModel -> "No model installed"
-        Depth3DStatus.Loading -> "Loading the model"
+        is Depth3DStatus.Loading -> "Loading the model"
         is Depth3DStatus.Running -> "Running, ${status.millis} ms per depth map"
         is Depth3DStatus.Failed -> "Stopped: ${status.reason}. The video plays normally."
     }

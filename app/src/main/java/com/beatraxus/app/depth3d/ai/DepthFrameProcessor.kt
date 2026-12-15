@@ -19,7 +19,8 @@ sealed interface Depth3DStatus {
     /** AI 3D is off, or no frame has been played with it yet. */
     object Idle : Depth3DStatus
     object NoModel : Depth3DStatus
-    object Loading : Depth3DStatus
+    /** The model is being read and prepared; it is already known which one and on what. */
+    data class Loading(val model: DepthModel, val provider: InferenceProvider) : Depth3DStatus
     data class Running(val model: DepthModel, val provider: InferenceProvider, val millis: Int) : Depth3DStatus
     /** The video plays as normal. */
     data class Failed(val reason: String) : Depth3DStatus
@@ -253,9 +254,9 @@ class DepthFrameProcessor(context: Context) {
             failed = true
             return null
         }
-        Depth3DRuntime.set(Depth3DStatus.Loading)
         var lastError: Throwable? = null
         for (provider in providers) {
+            Depth3DRuntime.set(Depth3DStatus.Loading(model, provider))
             try {
                 val opened = DepthEngine.open(DepthModelManager.file(appContext, model), provider)
                 engine = opened
