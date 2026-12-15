@@ -1,0 +1,62 @@
+name: Refresh online X-Ray scene database
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 1 * *"
+permissions:
+  contents: write
+concurrency:
+  group: xray-scene-database
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout BeatRaxus
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Download published dataset
+        env:
+          DATASET_URL: https://zenodo.org/records/17659734/files/scene_level_movie_data_XRay_US.zip?download=1
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --retry-delay 3 "$DATASET_URL" -o "$RUNNER_TEMP/xray.zip"
+          echo "Downloaded dataset: $(du -h "$RUNNER_TEMP/xray.zip" | cut -f1)"
+      - name: Generate compact per-movie JSON
+        run: |
+          python3 tools/xray/build_scene_database.py --archive "$RUNNER_TEMP/xray.zip" --output "$RUNNER_TEMP/xray-output"
+          test -s "$RUNNER_TEMP/xray-output/manifest.json"
+          test -d "$RUNNER_TEMP/xray-output/data"
+      - name: Publish database to the scene-data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan scene-data
+          git rm -rf . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/xray-output/." .
+          cat > DATASET_ATTRIBUTION.md <<'EOF'
+          # Online scene database attribution
+
+          Source dataset: “Scene-level movie data from Amazon X-Ray in the US market combined with IMDb”
+          Authors: Safal Shrestha, Yeonie Heo, Alexander T. J. Barron, and Minsu Park.
+          DOI: https://doi.org/10.5281/zenodo.17659734
+          License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+
+          BeatRaxus distributes a transformed, compact JSON index derived from the source dataset.
+          Movie coverage is limited to titles present in the source dataset. Scene timestamps may not
+          align with alternate cuts or editions; the app rejects runtime mismatches rather than guessing.
+          EOF
+          git add -A
+          git commit -m "Refresh generated X-Ray scene index"
+          git push --force origin scene-data
+      - name: Summary
+        if: success()
+        run: |
+          echo "Published online scene data to raw.githubusercontent.com/Harbertraj/Beatraxus/scene-data." >> "$GITHUB_STEP_SUMMARY"

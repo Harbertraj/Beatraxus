@@ -3101,11 +3101,14 @@ fun VideoSettingsSheetContent(
         if (activeSheetType == PlayerSheetType.SCENES) {
             CinematicSceneNavigatorSection(
                 chapters = uiState.chapters,
+                onlineScenes = uiState.onlineScenes,
                 castCredits = uiState.sceneCastCredits,
                 matchedTitle = uiState.sceneCastTitle,
                 isCastLoading = uiState.isSceneCastLoading,
                 castMessage = uiState.sceneCastMessage,
-                onChapterClick = { viewModel.seekTo(it.timestampMs) }
+                onlineScenesMessage = uiState.onlineScenesMessage,
+                onChapterClick = { viewModel.seekTo(it.timestampMs) },
+                onOnlineSceneClick = { viewModel.seekTo(it) }
             )
         }
     }
@@ -3114,11 +3117,14 @@ fun VideoSettingsSheetContent(
 @Composable
 private fun CinematicSceneNavigatorSection(
     chapters: List<com.beatraxus.app.model.VideoChapterEntity>,
+    onlineScenes: List<com.beatraxus.app.repository.OnlineScene>,
     castCredits: List<com.beatraxus.app.repository.SceneCastCredit>,
     matchedTitle: String?,
     isCastLoading: Boolean,
     castMessage: String?,
-    onChapterClick: (com.beatraxus.app.model.VideoChapterEntity) -> Unit
+    onlineScenesMessage: String?,
+    onChapterClick: (com.beatraxus.app.model.VideoChapterEntity) -> Unit,
+    onOnlineSceneClick: (Long) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (matchedTitle != null || isCastLoading || castMessage != null) {
@@ -3127,7 +3133,7 @@ private fun CinematicSceneNavigatorSection(
                     .background(Color.White.copy(0.05f)).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("ONLINE CAST MATCH", color = VpAmberSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("ONLINE TITLE MATCH", color = VpAmberSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 matchedTitle?.let { Text(it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                 if (isCastLoading) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3135,7 +3141,7 @@ private fun CinematicSceneNavigatorSection(
                         Text("Matching title and cast online…", color = Color.White.copy(0.6f), fontSize = 12.sp)
                     }
                 }
-                castCredits.forEach { credit ->
+                castCredits.take(8).forEach { credit ->
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (credit.profileUrl != null) {
                             androidx.compose.foundation.Image(
@@ -3156,70 +3162,109 @@ private fun CinematicSceneNavigatorSection(
                     }
                 }
                 if (castCredits.isEmpty() && !isCastLoading && castMessage != null) Text(castMessage, color = Color.White.copy(0.55f), fontSize = 12.sp)
-                Text("Title-level cast credits; not live identification of who appears in each scene.", color = Color.White.copy(0.38f), fontSize = 10.sp)
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("SCENE INDEX", color = Color.White.copy(0.55f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-            Text("${chapters.size} scenes", color = VpAmberSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-        if (chapters.isEmpty()) {
-            Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(0.05f)).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+
+        if (onlineScenes.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Movie, null, tint = VpAmberSoft, modifier = Modifier.size(30.dp))
-                Text("Building your scene map", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "BeatRaxus is scanning scene changes in the background. Thumbnails will appear here when analysis is ready.",
-                    color = Color.White.copy(0.55f), fontSize = 12.sp, textAlign = TextAlign.Center
-                )
+                Text("ONLINE SCENE MATCH", color = Color.White.copy(0.62f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("${onlineScenes.size} scenes", color = VpAmberSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("Scene timestamps and on-screen character appearances from the matched movie edition.", color = Color.White.copy(0.48f), fontSize = 11.sp)
+            onlineScenes.forEach { scene ->
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                        .background(Color.White.copy(0.055f))
+                        .clickable { onOnlineSceneClick(scene.startMs) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Scene ${scene.sceneNumber}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(formatTime(scene.startMs), color = VpAmberSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (scene.characters.isNotEmpty()) {
+                        scene.characters.take(5).forEach { person ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(person.characterName, color = Color.White.copy(0.88f), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                Text(person.actorName, color = Color.White.copy(0.52f), fontSize = 11.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                            }
+                        }
+                    } else {
+                        Text("No character credits for this scene", color = Color.White.copy(0.42f), fontSize = 11.sp)
+                    }
+                }
             }
         } else {
-            chapters.chunked(2).forEach { rowChapters ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    rowChapters.forEach { chapter ->
-                        Column(
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(0.055f))
-                                .clickable { onChapterClick(chapter) }
-                                .padding(7.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                                    .clip(RoundedCornerShape(9.dp)).background(Color.Black)
+            if (!onlineScenesMessage.isNullOrBlank()) {
+                Text(onlineScenesMessage, color = Color.White.copy(0.48f), fontSize = 11.sp)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("LOCAL SCENE INDEX", color = Color.White.copy(0.55f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("${chapters.size} scenes", color = VpAmberSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (chapters.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(0.05f)).padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Movie, null, tint = VpAmberSoft, modifier = Modifier.size(30.dp))
+                    Text("Building your scene map", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "BeatRaxus is scanning scene changes in the background. Online scene data appears when a reliable movie match is available.",
+                        color = Color.White.copy(0.55f), fontSize = 12.sp, textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                chapters.chunked(2).forEach { rowChapters ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowChapters.forEach { chapter ->
+                            Column(
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(0.055f))
+                                    .clickable { onChapterClick(chapter) }
+                                    .padding(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                chapter.thumbnailPath?.let { path ->
-                                    androidx.compose.foundation.Image(
-                                        painter = coil.compose.rememberAsyncImagePainter(java.io.File(path)),
-                                        contentDescription = chapter.label,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                                        .clip(RoundedCornerShape(9.dp)).background(Color.Black)
+                                ) {
+                                    chapter.thumbnailPath?.let { path ->
+                                        androidx.compose.foundation.Image(
+                                            painter = coil.compose.rememberAsyncImagePainter(java.io.File(path)),
+                                            contentDescription = chapter.label,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Text(
+                                        formatTime(chapter.timestampMs),
+                                        color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.align(Alignment.BottomEnd)
+                                            .background(Color.Black.copy(0.72f), RoundedCornerShape(topStart = 7.dp))
+                                            .padding(horizontal = 6.dp, vertical = 3.dp)
                                     )
                                 }
                                 Text(
-                                    formatTime(chapter.timestampMs),
-                                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.align(Alignment.BottomEnd)
-                                        .background(Color.Black.copy(0.72f), RoundedCornerShape(topStart = 7.dp))
-                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    chapter.label,
+                                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                chapter.label,
-                                color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
                         }
+                        if (rowChapters.size == 1) Spacer(Modifier.weight(1f))
                     }
-                    if (rowChapters.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
