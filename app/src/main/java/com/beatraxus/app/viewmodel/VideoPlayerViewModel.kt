@@ -826,6 +826,9 @@ class VideoPlayerViewModel(
         val context = getApplication<Application>()
         val resumeMs = pendingResumeMs
         val resumePlay = pendingResumePlay
+        // A fresh player opened from the video library must autoplay. Only an in-place rebuild
+        // (where resumeMs is populated) should preserve the previous play/pause state.
+        val shouldAutoPlay = resumeMs == null || resumePlay
         pendingResumeMs = null
         pendingResumePlay = true
 
@@ -931,8 +934,11 @@ class VideoPlayerViewModel(
                         prepare()
                         userPausedSinceOpen = false
                         autoStartRetries = 0
-                        autoStartUntilMs = if (resumePlay) android.os.SystemClock.elapsedRealtime() + AUTO_START_WINDOW_MS else 0L
-                        playWhenReady = resumePlay
+                        autoStartUntilMs = if (shouldAutoPlay) android.os.SystemClock.elapsedRealtime() + AUTO_START_WINDOW_MS else 0L
+                        playWhenReady = shouldAutoPlay
+                        // Explicitly request playback after prepare; this covers fresh opens even if the
+                        // initial player state/UI snapshot was created as paused.
+                        if (shouldAutoPlay) play()
                     }
                 }
             }
