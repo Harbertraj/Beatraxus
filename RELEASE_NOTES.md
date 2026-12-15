@@ -17,3 +17,9 @@
 - HDR and Dolby Vision videos are never changed: AI 3D stays off for them and the sheet says why.
 - AI 3D and the FPS Booster cannot draw together yet. The sheet explains this and offers to pause the booster, which returns when you switch AI 3D off. Open the video again after pausing.
 - If the AI cannot run or keep up, the video plays normally. AI 3D can use more battery and warm the phone.
+
+#### Playlists
+- **Remove any playlist with a long press.** Long-press a playlist chip to show a delete icon, then tap it to remove that playlist. Tap the chip to cancel.
+- **M3U / M3U8 files open straight in Beatraxus.** Open one from a file manager or browser and it is added automatically. A mostly-audio list becomes an audio playlist; anything else appears in the video Playlists screen.
+- The video Playlists list is titled **All channels** only for live TV. A playlist of stored videos shows **All**, and counts "items" instead of "channels".
+- Fixed the **Paste a playlist or stream link** and search boxes staying active after the keyboard is closed with Back.
