@@ -7,7 +7,8 @@
   Comments like this one are removed. Leave the file empty to use the commit list instead.
 -->
 
-### What's new in 3.4.2.2-beta
+### What's new in 3.4.2.3-beta
 
-- Fixed: stem separation could crash the app on Android 15 and newer when the system time limit for background data work ran out. The separation now stops cleanly and can be started again.
-- Fixed: silent playback with the 5.1/7.1 Surround Simulator when the output accepts the surround stream but never plays it. After a few seconds the sound now falls back to stereo, and 5.1/7.1 is tried again after the output device changes.
+- New: an **AI 3D** button in the video player (Picture tools, beside the Upscaler). This first step prepares the AI model. **It does not add a 3D picture yet**, and your videos play as before.
+- Download the AI depth model (Depth Anything V2 Small) only if you want it: Standard 50 MB, Compact 27 MB or Full 99 MB. The download is checked before use and can be cancelled or deleted.
+- Choose Performance, Balanced or Quality and run a benchmark to see how fast your phone processes the model. Use **Copy results** to share the numbers.
