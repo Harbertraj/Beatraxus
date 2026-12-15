@@ -1231,7 +1231,7 @@ class VideoPlayerViewModel(
 
             val playerDuration = exoPlayer?.duration?.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
             val duration = playerDuration.takeIf { it > 0 } ?: video.durationMs
-            val sceneMatch = if (match?.tmdbId ?: 0L > 0L) {
+            val sceneMatch = if ((match?.tmdbId ?: 0L) > 0L) {
                 withContext(Dispatchers.IO) { xRaySceneRepository.findScenes(match!!.tmdbId, duration) }
             } else null
             if (_uiState.value.currentVideo?.id != video.id) return@launch
