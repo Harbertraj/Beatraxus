@@ -27,16 +27,22 @@ class SceneCastRepository(context: Context) {
         val year = parsed.second
         val series = parsed.third
         if (title.isBlank()) return@withContext null
-        val cacheKey = ("cast_v2|" + title + "|" + (year ?: "") + "|" + series).lowercase().replace(Regex("[^a-z0-9|]"), "")
+        val cacheKey = ("cast_v3|" + title + "|" + (year ?: "") + "|" + series).lowercase().replace(Regex("[^a-z0-9|]"), "")
         cache.getString(cacheKey, null)?.let { raw ->
             runCatching { decode(JSONObject(raw)) }.getOrNull()?.let { return@withContext it }
         }
         try {
             val media = if (series) "tv" else "movie"
-            val yearParam = year?.let { if (series) "&first_air_date_year=$it" else "&year=$it" } ?: ""
-            val search = getJson("https://api.themoviedb.org/3/search/$media?api_key=$key&include_adult=false&query=${URLEncoder.encode(title, "UTF-8")}$yearParam")
-            val results = search.optJSONArray("results") ?: return@withContext null
-            val match = select(results, title, year, series) ?: return@withContext null
+            val encodedTitle = URLEncoder.encode(title, "UTF-8")
+            val baseUrl = "https://api.themoviedb.org/3/search/$media?api_key=$key&include_adult=false&query=$encodedTitle"
+            var results = getJson(baseUrl + (year?.let { if (series) "&first_air_date_year=$it" else "&year=$it" } ?: "")).optJSONArray("results") ?: JSONArray()
+            var match = select(results, title, year, series)
+            // Retry without a year filter because release filenames can contain an incorrect year.
+            if (match == null && year != null) {
+                results = getJson(baseUrl).optJSONArray("results") ?: JSONArray()
+                match = select(results, title, year, series)
+            }
+            if (match == null) return@withContext null
             val id = match.optLong("id")
             if (id <= 0) return@withContext null
             val episode = Regex("(?i)S(\\d{1,2})E(\\d{1,3})").find(rawTitle)

@@ -1241,7 +1241,10 @@ class VideoPlayerViewModel(
                     sceneCastCredits = match?.credits.orEmpty(),
                     sceneCastTitle = match?.let { m -> m.title + (m.year?.let { y -> " ($y)" } ?: "") },
                     isSceneCastLoading = false,
-                    sceneCastMessage = if (match == null) "No verified TMDB cast match found for this title." else null,
+                    sceneCastMessage = if (match == null) {
+                        if (com.beatraxus.app.BuildConfig.TMDB_API_KEY.isBlank()) "TMDB API key is missing from this APK. Check the TMDB_API_KEY GitHub secret and rebuild the release."
+                        else "TMDB could not verify this title or retrieve usable cast credits. Check the title, release year, and internet connection."
+                    } else null,
                     onlineScenes = sceneMatch?.scenes.orEmpty(),
                     isOnlineScenesLoading = false,
                     onlineScenesMessage = when {
