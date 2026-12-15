@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 data class OnlineSceneCharacter(
@@ -67,10 +68,9 @@ class XRaySceneRepository(context: Context) {
 
     private fun parse(root: JSONObject, actualDurationMs: Long): OnlineSceneMatch? {
         val sourceDuration = root.optLong("durationMs").takeIf { it > 0L } ?: return null
-        if (actualDurationMs <= 0L) return null
-        val ratio = actualDurationMs.toDouble() / sourceDuration
+        val ratio = if (actualDurationMs > 0L) actualDurationMs.toDouble() / sourceDuration else 1.0
         // Reject different cuts instead of silently sending users to the wrong moment.
-        if (ratio !in 0.97..1.03) return null
+        if (ratio !in 0.92..1.08) return null
         val array = root.optJSONArray("scenes") ?: return null
         val scenes = buildList {
             for (i in 0 until array.length()) {
