@@ -7,8 +7,13 @@
   Comments like this one are removed. Leave the file empty to use the commit list instead.
 -->
 
-### What's new in 3.4.2.3-beta
+### What's new in 3.4.2.4-beta
 
-- New: an **AI 3D** button in the video player (Picture tools, beside the Upscaler). This first step prepares the AI model. **It does not add a 3D picture yet**, and your videos play as before.
-- Download the AI depth model (Depth Anything V2 Small) only if you want it: Standard 50 MB, Compact 27 MB or Full 99 MB. The download is checked before use and can be cancelled or deleted.
-- Choose Performance, Balanced or Quality and run a benchmark to see how fast your phone processes the model. Use **Copy results** to share the numbers.
+- **AI 3D now works in the video player.** Open AI 3D (Picture tools, beside the Upscaler), install the AI depth model, and switch it on.
+- Five modes: **Cinema 3D** and **Motion Parallax** are for your normal phone screen. **Side-by-Side**, **Top-and-Bottom** and **Anaglyph** are stereoscopic and need a 3D display or viewer, or red/cyan glasses.
+- **Motion Parallax** follows how you tilt the phone. It has a motion-tracking switch and a Motion Sensitivity slider.
+- Sliders for Depth Strength, Foreground Separation, Background Depth and Edge Protection, plus Performance, Balanced and Quality. Settings are remembered, and **Reset** restores the defaults.
+- The sheet shows the AI model, the provider in use and the processing speed. Model download and the speed test are under **Advanced settings**.
+- HDR and Dolby Vision videos are never changed: AI 3D stays off for them and the sheet says why.
+- AI 3D and the FPS Booster cannot draw together yet. The sheet explains this and offers to pause the booster, which returns when you switch AI 3D off. Open the video again after pausing.
+- If the AI cannot run or keep up, the video plays normally. AI 3D can use more battery and warm the phone.
