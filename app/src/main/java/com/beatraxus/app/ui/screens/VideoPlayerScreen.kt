@@ -648,7 +648,7 @@ fun VideoPlayerScreen(
         val useTextureSurface = !boostActive && !hdrVideo &&
             (gradingActive || sheetType == PlayerSheetType.COLOR || !orientation.isIdentity || nightFilterActive)
 
-        key(useTextureSurface, boostActive, boostEngine) {
+        key(useTextureSurface, boostActive, boostEngine, uiState.playerGeneration) {
         AndroidView(
             factory = { ctx ->
                 val pv = when {

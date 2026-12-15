@@ -167,6 +167,8 @@ data class VideoPlayerUiState(
     val depth3dBlock: Depth3DBlock = Depth3DBlock.NONE,
     /** AI 3D turned the FPS Booster off and gives it back when AI 3D is switched off. */
     val depth3dSuspendedBooster: Boolean = false,
+    /** Goes up each time the player is rebuilt in place (booster / video-effects switch), so the screen binds to the new player. */
+    val playerGeneration: Int = 0,
     /** Feature 17: warm night / blue-light veil over the player. Remembered between sessions. */
     val nightFilter: NightFilterSettings = NightFilterSettings(),
     /** Feature 20: codec / bitrate / frame rate facts for the info panel. Refreshed while the panel is open. */
@@ -733,10 +735,51 @@ class VideoPlayerViewModel(
         _uiState.update { it.copy(availablePresets = allPresets) }
     }
 
+    // Set only by reopenPlayerInPlace(): where the rebuilt player carries on, and whether it was playing.
+    private var pendingResumeMs: Long? = null
+    private var pendingResumePlay: Boolean = true
+
+    /**
+     * The FPS Booster and the player's video effects (AI 3D, deinterlacing, upscaler, sharpness) cannot share one player.
+     * Instead of asking the viewer to replay the video, the player is rebuilt here at the same spot, with the same
+     * play / pause state, so either toggle takes effect at once.
+     */
+    private fun reopenPlayerInPlace() {
+        val old = exoPlayer ?: return
+        if (videoQueue.isEmpty()) return
+        val index = old.currentMediaItemIndex.coerceIn(0, videoQueue.lastIndex)
+        pendingResumeMs = old.currentPosition.coerceAtLeast(0L)
+        pendingResumePlay = old.playWhenReady
+        _uiState.value.currentVideo?.let { recordVideoPlayed(it) }
+        // The AI 3D effect belongs to the old player's pipeline; a fresh one is made when the new player needs it.
+        depth3dEffectInstance?.release()
+        depth3dEffectInstance = null
+        old.release()
+        exoPlayer = null
+        setupPlayer(index)
+        _uiState.update { it.copy(playerGeneration = it.playerGeneration + 1) }
+    }
+
+    /** Rebuilds the player when the booster and the video effects were switched in a way this player cannot do. */
+    private fun reopenPlayerIfSetupNoLongerFits() {
+        if (exoPlayer == null || videoQueue.isEmpty()) return
+        val s = _uiState.value
+        val hdr = hdrContent || s.isHdr
+        val boosterMayRun = s.fpsBooster.isOn && s.fpsBoosterSuspended == null && !hdr && deviceCaps?.glEs3 != false
+        val wantsEffects = s.depth3d.enabled || s.deinterlaceMode.isOn || needsGradeEffect() || s.upscaleMode.isOn
+        val boosterBlockedByEffects = boosterMayRun && effectsInstalled
+        val effectsBlockedByBooster = !boosterMayRun && !effectsPipelineAllowed && wantsEffects
+        if (boosterBlockedByEffects || effectsBlockedByBooster) reopenPlayerInPlace()
+    }
+
     private fun setupPlayer(startIndex: Int) {
         if (videoQueue.isEmpty()) return
         val video = videoQueue[startIndex]
         val context = getApplication<Application>()
+        val resumeMs = pendingResumeMs
+        val resumePlay = pendingResumePlay
+        pendingResumeMs = null
+        pendingResumePlay = true
 
         // A brand-new player has NO video effects yet. Without this reset a stale `true`
         // from a previous player made updateVideoEffects() skip setVideoEffects() forever.
@@ -806,7 +849,8 @@ class VideoPlayerViewModel(
                 
                 viewModelScope.launch(Dispatchers.IO) {
                     val recentlyPlayed = videoRecentlyPlayedDao.getRecentlyPlayedByVideoId(video.id)
-                    val lastPos = if (playerOptions.resumePlayback) (recentlyPlayed?.lastPositionMs ?: 0L) else 0L
+                    val lastPos = resumeMs
+                        ?: if (playerOptions.resumePlayback) (recentlyPlayed?.lastPositionMs ?: 0L) else 0L
                     val lastRatio = recentlyPlayed?.lastAspectRatio?.let { ratioName ->
                         val mappedName = when (ratioName) {
                             "ORIGINAL" -> "FIT"
@@ -837,7 +881,7 @@ class VideoPlayerViewModel(
                         
                         seekTo(startIndex, lastPos)
                         prepare()
-                        playWhenReady = true
+                        playWhenReady = resumePlay
                     }
                 }
             }
@@ -1674,6 +1718,7 @@ class VideoPlayerViewModel(
         FpsBoosterStore.save(prefs, settings)
         _uiState.update { withFpsPlan(it.copy(fpsBooster = settings, fpsBoosterSuspended = null)) }
         updateVideoEffects()
+        reopenPlayerIfSetupNoLongerFits() // no "replay the video" step: the player is rebuilt at the same spot
     }
 
     // Multiple style needs the video's rate to choose a whole multiple. Many files (MKV, variable frame rate) declare none, so the
@@ -3418,6 +3463,7 @@ class VideoPlayerViewModel(
             depth3dEffectInstance?.release()
             depth3dEffectInstance = null
         }
+        reopenPlayerIfSetupNoLongerFits()
     }
 
     /**
