@@ -1,6 +1,7 @@
 package com.beatraxus.app.depth3d.gl
 
 import android.opengl.GLES20
+import android.opengl.GLES30
 import android.util.Log
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
@@ -55,6 +56,14 @@ class Depth3DShaderProgram(
     private var captureH = 0
     private var captureBroken = false
 
+    // Asynchronous read-back (OpenGL ES 3): the picture is requested into a pixel buffer on one frame and collected
+    // on a later one, so the GL thread never waits for the GPU. That wait was a visible hitch every few frames.
+    private var asyncRead: Boolean? = null
+    private var pbo = 0
+    private var pboBytes = 0
+    private var pendingTarget: ByteBuffer? = null
+    private var pendingFrames = 0
+
     private val savedViewport = IntArray(4)
     private val savedFramebuffer = IntArray(1)
 
@@ -99,19 +108,104 @@ class Depth3DShaderProgram(
         if (effect.resetToken != seenResetToken) {
             seenResetToken = effect.resetToken
             depthReady = false
+            // A picture requested before the seek no longer fits the video.
+            if (pendingTarget != null) {
+                pendingTarget = null
+                processor.abort()
+            }
         }
         val packed = processor.pollDepth(stagingDepth)
         if (packed != 0) uploadDepth(packed ushr 16, packed and 0xFFFF)
 
         if (captureBroken) return
+        val waiting = pendingTarget
+        if (waiting != null) {
+            // Collect on a later frame than the one that asked, so the GPU has long finished.
+            if (++pendingFrames >= 2) {
+                pendingTarget = null
+                var committed = false
+                try {
+                    finishAsyncCapture(waiting)
+                    processor.commit(System.nanoTime())
+                    committed = true
+                } finally {
+                    if (!committed) processor.abort()
+                }
+            }
+            return
+        }
         val buffer = processor.acquireInput(System.nanoTime()) ?: return
-        var committed = false
+        var handedOn = false
         try {
-            capture(inputTextureId, buffer, processor.acquiredWidth, processor.acquiredHeight)
-            processor.commit(System.nanoTime())
-            committed = true
+            val w = processor.acquiredWidth
+            val h = processor.acquiredHeight
+            if (useAsyncRead()) {
+                startAsyncCapture(inputTextureId, w, h)
+                pendingTarget = buffer
+                pendingFrames = 0
+                handedOn = true
+            } else {
+                capture(inputTextureId, buffer, w, h)
+                processor.commit(System.nanoTime())
+                handedOn = true
+            }
         } finally {
-            if (!committed) processor.abort()
+            if (!handedOn) processor.abort()
+        }
+    }
+
+    private fun useAsyncRead(): Boolean {
+        asyncRead?.let { return it }
+        val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
+        return version.startsWith("OpenGL ES 3").also { asyncRead = it }
+    }
+
+    /** Draws the small copy and asks for its pixels to be written into a pixel buffer; returns at once. */
+    private fun startAsyncCapture(inputTextureId: Int, w: Int, h: Int) {
+        ensureCaptureBuffer(w, h)
+        val bytes = w * h * 4
+        if (pbo == 0 || pboBytes != bytes) {
+            if (pbo != 0) GLES30.glDeleteBuffers(1, intArrayOf(pbo), 0)
+            val ids = IntArray(1)
+            GLES30.glGenBuffers(1, ids, 0)
+            pbo = ids[0]
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, pbo)
+            GLES30.glBufferData(GLES30.GL_PIXEL_PACK_BUFFER, bytes, null, GLES30.GL_STREAM_READ)
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0)
+            pboBytes = bytes
+        }
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, savedFramebuffer, 0)
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, savedViewport, 0)
+        try {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, captureFramebuffer)
+            GLES20.glViewport(0, 0, w, h)
+            drawCapture(inputTextureId, w, h)
+            GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1)
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, pbo)
+            GLES30.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, 0)
+        } finally {
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, savedFramebuffer[0])
+            GLES20.glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3])
+        }
+    }
+
+    /** Copies the pixels the last [startAsyncCapture] asked for into [target]. */
+    private fun finishAsyncCapture(target: ByteBuffer) {
+        GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, pbo)
+        try {
+            val mapped = GLES30.glMapBufferRange(GLES30.GL_PIXEL_PACK_BUFFER, 0, pboBytes, GLES30.GL_MAP_READ_BIT) as? ByteBuffer
+                ?: throw IllegalStateException("The depth capture buffer could not be read")
+            try {
+                target.clear()
+                mapped.limit(minOf(pboBytes, target.capacity()))
+                target.put(mapped)
+                target.rewind()
+            } finally {
+                GLES30.glUnmapBuffer(GLES30.GL_PIXEL_PACK_BUFFER)
+            }
+        } finally {
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0)
         }
     }
 
@@ -144,13 +238,7 @@ class Depth3DShaderProgram(
         try {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, captureFramebuffer)
             GLES20.glViewport(0, 0, w, h)
-            captureProgram.use()
-            captureProgram.setSamplerTexIdUniform("uTexSampler", inputTextureId, 0)
-            captureProgram.setFloatsUniform("uQuarter", floatArrayOf(0.375f / w, 0.375f / h))
-            captureProgram.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), 4)
-            captureProgram.setBufferAttribute("aTexSamplingCoords", GlUtil.getTextureCoordinateBounds(), 4)
-            captureProgram.bindAttributesAndUniforms()
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            drawCapture(inputTextureId, w, h)
             GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1)
             // Waits for the GPU to finish this small draw; done a few times a second only.
             GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, target)
@@ -158,6 +246,16 @@ class Depth3DShaderProgram(
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, savedFramebuffer[0])
             GLES20.glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3])
         }
+    }
+
+    private fun drawCapture(inputTextureId: Int, w: Int, h: Int) {
+        captureProgram.use()
+        captureProgram.setSamplerTexIdUniform("uTexSampler", inputTextureId, 0)
+        captureProgram.setFloatsUniform("uQuarter", floatArrayOf(0.375f / w, 0.375f / h))
+        captureProgram.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), 4)
+        captureProgram.setBufferAttribute("aTexSamplingCoords", GlUtil.getTextureCoordinateBounds(), 4)
+        captureProgram.bindAttributesAndUniforms()
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
     }
 
     private fun ensureCaptureBuffer(w: Int, h: Int) {
@@ -233,6 +331,12 @@ class Depth3DShaderProgram(
 
     override fun release() {
         super.release()
+        if (pendingTarget != null) {
+            pendingTarget = null
+            processor.abort()
+        }
+        if (pbo != 0) GLES30.glDeleteBuffers(1, intArrayOf(pbo), 0)
+        pbo = 0
         drawProgram.delete()
         captureProgram.delete()
         releaseCaptureBuffer()
@@ -390,8 +494,10 @@ class Depth3DShaderProgram(
                 bool top = uv.y >= 0.5;
                 c = eyeView(vec2(uv.x, top ? (uv.y - 0.5) * 2.0 : uv.y * 2.0), top ? -1.0 : 1.0);
               } else {
-                vec3 l = eyeView(uv, -1.0);
-                vec3 r = eyeView(uv, 1.0);
+                // Both eyes use the same depth at this pixel: work it out once.
+                float shift = disparity(uv) * MAX_SHIFT * uStrength * 2.0;
+                vec3 l = tex(vec2(uv.x - shift, uv.y));
+                vec3 r = tex(vec2(uv.x + shift, uv.y));
                 c = vec3(l.r, r.g, r.b);
               }
               gl_FragColor = vec4(c, 1.0);

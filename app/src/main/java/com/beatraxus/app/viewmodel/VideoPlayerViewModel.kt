@@ -3492,6 +3492,7 @@ class VideoPlayerViewModel(
         // Only touch the player when the set of effects changes; slider moves just update the values above.
         if (key == appliedEffectsKey) return
         effectsInstalled = true
+        val depthChanged = (key xor appliedEffectsKey) and 8 != 0
         player.setVideoEffects(buildList {
             if (mode.isOn) add(deinterlaceEffect)
             if (wantGrade) add(colorGradeEffect)
@@ -3499,6 +3500,11 @@ class VideoPlayerViewModel(
             if (wantUpscale) add(upscaleEffect) // last: it enlarges the frame
         })
         appliedEffectsKey = key
+        // The player only starts drawing through a changed effect pipeline with the next picture it decodes. Without
+        // this nudge AI 3D switched on mid-video (or while paused) stayed off until the video was opened again.
+        if (depthChanged && player.playbackState == androidx.media3.common.Player.STATE_READY) {
+            player.seekTo(player.currentPosition)
+        }
         _uiState.update { withFpsPlan(it) } // a booster that was waiting for "no effects" now knows it cannot start
     }
 

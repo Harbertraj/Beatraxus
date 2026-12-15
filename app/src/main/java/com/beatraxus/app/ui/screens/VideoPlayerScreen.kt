@@ -1400,6 +1400,8 @@ fun FloatingControls(
     val colorChanged = uiState.colorBrightness != 0f || uiState.colorContrast != 1f || uiState.colorSaturation != 1f ||
         uiState.colorGamma != 1f || uiState.colorHue != 0f || uiState.colorTemperature != 0f || uiState.colorSharpness != 0f
 
+    val depth3dOn = uiState.depth3d.enabled && uiState.depth3dBlock == com.beatraxus.app.depth3d.Depth3DBlock.NONE
+
     // A category lights up when any tool inside it is switched on, so nothing is hidden silently.
     fun categoryActive(category: VpToolCategory): Boolean = when (category) {
         VpToolCategory.PLAYBACK ->
@@ -1408,7 +1410,7 @@ fun FloatingControls(
             uiState.audioDelayMs != 0 || uiState.isEqEnabled || uiState.isVolumeBoost || uiState.isBackgroundPlayEnabled
         VpToolCategory.PICTURE ->
             !uiState.videoOrientation.isIdentity || uiState.deinterlaceMode.isOn || uiState.upscaleMode.isOn ||
-                nightFilterOn || colorChanged
+                nightFilterOn || colorChanged || depth3dOn
     }
 
     @Composable
@@ -1544,7 +1546,7 @@ fun FloatingControls(
                             // Lit while AI 3D is switched on and not held back (HDR, FPS Booster, replay).
                             VpToolButton(
                                 Icons.Rounded.ViewInAr,
-                                uiState.depth3d.enabled && uiState.depth3dBlock == com.beatraxus.app.depth3d.Depth3DBlock.NONE,
+                                depth3dOn,
                                 onDepth3DClick,
                                 contentDescription = "AI 3D"
                             )

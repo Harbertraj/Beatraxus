@@ -48,10 +48,11 @@ class DepthFrameProcessor(context: Context) {
     private val appContext = context.applicationContext
     private val worker = Executors.newSingleThreadExecutor { runnable ->
         Thread({
-            // Not BACKGROUND: Android puts such a thread (and the ONNX worker threads it starts, which inherit it)
-            // on the slow cores with a small CPU share, so one depth map took several times longer. The pace of
-            // new maps is limited by intervalNanos(), so the video itself still gets the CPU it needs.
-            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
+            // Just short of BACKGROUND (10): that level puts the thread, and the ONNX threads it starts, in
+            // Android's background group (slow cores, small CPU share), so depth maps came very late. At normal
+            // priority the model competed with the video's own threads and made it stutter. This is in between: the
+            // model gets real CPU time but the video threads always go first.
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND - 1)
             runnable.run()
         }, "depth3d-inference").apply { isDaemon = true }
     }

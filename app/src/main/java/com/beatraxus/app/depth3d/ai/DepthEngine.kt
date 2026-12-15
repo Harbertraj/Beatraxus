@@ -40,7 +40,8 @@ class DepthEngine private constructor(
     override fun close() = session.close()
 
     companion object {
-        private const val THREADS = 4
+        // One core is left for the video decoder, the renderer and the UI.
+        private const val THREADS = 3
 
         /** Throws when [provider] cannot load the model. */
         fun open(model: File, provider: InferenceProvider): DepthEngine {
