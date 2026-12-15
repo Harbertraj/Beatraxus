@@ -123,6 +123,7 @@ import com.beatraxus.app.ui.components.PremiumSwitch
 import com.beatraxus.app.ui.components.rememberCoverPalette
 import com.beatraxus.app.ui.components.SongInfoDialog
 import com.beatraxus.app.ui.components.SongOptionsSheet
+import com.beatraxus.app.ui.components.StereoFieldVisualizerDialog
 import com.beatraxus.app.ui.components.glassIconBackground
 import com.beatraxus.app.ui.utils.FastBlurTransformation
 import com.beatraxus.app.ui.utils.RenderEffectHelper
@@ -203,6 +204,7 @@ fun NowPlayingScreen(
     onLoadLyrics: suspend (Song) -> String? = { null },
     onPlaySongs: (List<Song>, Int) -> Unit = { _, _ -> },
     onPauseLocalPlayback: () -> Unit = {},
+    captureLiveWindow: () -> com.beatraxus.app.engine.AudioOutput.LiveCapture? = { null },
     // Mini bar <-> Now Playing shared album art. The screen reports where its cover sits (null when it is not shown as a
     // normal square cover) and the caller can hide the cover while its own copy of it is flying between bar and screen.
     onArtBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
@@ -237,6 +239,7 @@ fun NowPlayingScreen(
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var showSongOptions by remember { mutableStateOf(false) }
     var showSongInfo by remember { mutableStateOf(false) }
+    var showStereoFieldVisualizer by remember { mutableStateOf(false) }
     var showLyricsSourcesSheet by remember { mutableStateOf(false) }
     var showLyricsTranslateSheet by remember { mutableStateOf(false) }
 
@@ -413,7 +416,7 @@ fun NowPlayingScreen(
     //  - Sleep timer / lyric sources: deeper dim, softer blur (focus on the sheet).
     //  - Song info / signal path: only a LITTLE dim on top of the existing blur.
     val strongOverlay = showSleepTimerSheet || showLyricsSourcesSheet || showLyricsTranslateSheet
-    val lightOverlay = showPipelineOverlay || showSongInfo
+    val lightOverlay = showPipelineOverlay || showSongInfo || showStereoFieldVisualizer
     val overlayBlurActive = strongOverlay || lightOverlay
     val pipelineBlurRadius by animateDpAsState(
         targetValue = when {
@@ -481,7 +484,7 @@ fun NowPlayingScreen(
         // --- NEW DYNAMIC BACKGROUND ---
         val appearance = uiState.appearance
         val fullCoverArt = appearance.nowPlayingFullCoverArt
-        val isFullCoverArtBlurred = showLyrics || showQueue || showSleepTimerSheet || showLyricsSourcesSheet || showLyricsTranslateSheet || showSongInfo || showPipelineOverlay
+        val isFullCoverArtBlurred = showLyrics || showQueue || showSleepTimerSheet || showLyricsSourcesSheet || showLyricsTranslateSheet || showSongInfo || showPipelineOverlay || showStereoFieldVisualizer
         // Full Cover Art: window-Y of the bottom of the audio-quality badge row. The cover is sized to end
         // there, so it touches the badge instead of leaving an empty band above it.
         var badgeBottomWindowPx by remember { mutableStateOf(0f) }
@@ -1477,7 +1480,15 @@ fun NowPlayingScreen(
                 showMark = false,
                 abLoopLabel = abLoop.label,
                 abLoopActive = abLoop.pointA != null,
-                onAbLoop = { abLoop.tap(progressMs()) }
+                onAbLoop = { abLoop.tap(progressMs()) },
+                onStereoFieldVisualizer = { showStereoFieldVisualizer = true }
+            )
+        }
+
+        if (showStereoFieldVisualizer) {
+            StereoFieldVisualizerDialog(
+                captureLiveWindow = captureLiveWindow,
+                onDismiss = { showStereoFieldVisualizer = false }
             )
         }
 

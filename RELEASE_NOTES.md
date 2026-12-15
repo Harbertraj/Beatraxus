@@ -7,5 +7,8 @@
   Comments like this one are removed. Leave the file empty to use the commit list instead.
 -->
 
-### What's new in 3.4.2.6-beta
+### What's new in 3.4.2.7-beta
 
+- Added a live Stereo Field Visualizer to the Now Playing song options.
+- Added Cinematic Scene Navigator with scene thumbnails and tap-to-seek navigation.
+- Removed the AI 2D-to-3D video feature, including its processing code, model downloads and related settings.

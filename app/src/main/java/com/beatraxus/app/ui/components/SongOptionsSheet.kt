@@ -90,7 +90,9 @@ fun SongOptionsSheet(
     // Now Playing passes false: its 3-dot menu never shows the DLNA / UPnP entry.
     showDlnaOption: Boolean = true,
     // Audio feature 13: "Hide" takes the song out of the library lists. Null = no such entry (e.g. on Now Playing).
-    onHide: (() -> Unit)? = null
+    onHide: (() -> Unit)? = null,
+    // Now Playing only: opens the live left/right stereo vectorscope.
+    onStereoFieldVisualizer: (() -> Unit)? = null
 ) {
     var showInfoOverlay by remember { mutableStateOf(initialShowInfoOverlay) }
     var showTagEditor by remember { mutableStateOf(false) }
@@ -205,7 +207,7 @@ fun SongOptionsSheet(
                 Spacer(Modifier.height(8.dp))
 
                 // Options Grid
-                val options = remember(showPlayNext, showMark, song.id, abLoopLabel, abLoopActive, showDlnaOption, onHide != null, AccentBlue) {
+                val options = remember(showPlayNext, showMark, song.id, abLoopLabel, abLoopActive, showDlnaOption, onHide != null, onStereoFieldVisualizer != null, AccentBlue) {
                     buildList {
                         add(OptionItem(Icons.AutoMirrored.Rounded.PlaylistAdd, "Playlist", onAddToPlaylist))
                         if (showPlayNext) {
@@ -217,6 +219,9 @@ fun SongOptionsSheet(
                         add(OptionItem(Icons.AutoMirrored.Rounded.QueueMusic, "Add to Queue", onAddToQueue))
                         add(OptionItem(Icons.Rounded.Info, "Info/Tags", { onInfo(); showInfoOverlay = true }))
                         add(OptionItem(Icons.Rounded.GraphicEq, "Inspect", { onInspect(song) }))
+                        onStereoFieldVisualizer?.let { callback ->
+                            add(OptionItem(Icons.Rounded.SurroundSound, "Stereo Field", callback))
+                        }
                         if (com.beatraxus.app.features.TagEditor.canEdit(song)) {
                             add(OptionItem(Icons.Rounded.Edit, "Edit Tags", { showTagEditor = true }))
                         }

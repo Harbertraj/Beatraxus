@@ -5007,6 +5007,7 @@ items(artistSongs, key = { it.id }) { song ->
                     onLoadLyrics = { s -> viewModel.loadEditableLyrics(s) },
                     onPlaySongs = { list, index -> viewModel.playList(list, index) },
                     onPauseLocalPlayback = { viewModel.pausePlayback() },
+                    captureLiveWindow = { viewModel.captureLiveWindow() },
                     onClose = { showFullPlayer = false },
                     onOpenEqualizer = onNavigateToDsp,
                     onToggleQueue = { viewModel.toggleQueue() },

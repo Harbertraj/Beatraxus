@@ -138,7 +138,7 @@ enum class GestureType {
 }
 
 enum class PlayerSheetType {
-    NONE, AUDIO, SUBTITLE, SPEED, ALL, EQUALIZER, SLEEP_TIMER, COLOR, AUDIO_DELAY, MOTION_BOOST, SURROUND, ORIENTATION, DEINTERLACE, NIGHT_FILTER, INFO, QUEUE, UPSCALER
+    NONE, AUDIO, SUBTITLE, SPEED, ALL, EQUALIZER, SLEEP_TIMER, COLOR, AUDIO_DELAY, MOTION_BOOST, SURROUND, ORIENTATION, DEINTERLACE, NIGHT_FILTER, INFO, QUEUE, UPSCALER, SCENES
 }
 
 @UnstableApi
@@ -967,6 +967,7 @@ fun VideoPlayerScreen(
                                 onUpscalerClick = { sheetType = PlayerSheetType.UPSCALER },
                                 onNightFilterClick = { sheetType = PlayerSheetType.NIGHT_FILTER },
                                 onInfoClick = { sheetType = PlayerSheetType.INFO },
+                                onScenesClick = { sheetType = PlayerSheetType.SCENES },
                                 isSurroundActive = uiState.surroundSimulatorEnabled,
                                 onSurroundClick = { sheetType = PlayerSheetType.SURROUND },
                                 onSnapshotClick = {
@@ -1377,6 +1378,7 @@ fun FloatingControls(
     onSnapshotClick: () -> Unit,
     onNightFilterClick: () -> Unit,
     onInfoClick: () -> Unit,
+    onScenesClick: () -> Unit = {},
     /** The surround simulator switch is ON (lights the icon). The icon itself is always shown. */
     isSurroundActive: Boolean = false,
     onSurroundClick: () -> Unit = {},
@@ -1450,6 +1452,12 @@ fun FloatingControls(
                 isSurroundActive,
                 onSurroundClick,
                 contentDescription = "Surround simulator"
+            )
+            VpToolButton(
+                Icons.Rounded.Movie,
+                uiState.chapters.isNotEmpty(),
+                onScenesClick,
+                contentDescription = "Cinematic scene navigator"
             )
         }
 
@@ -2399,6 +2407,7 @@ fun VideoSettingsSheetContent(
             PlayerSheetType.INFO -> "Video Info"
             PlayerSheetType.QUEUE -> "Up next"
             PlayerSheetType.UPSCALER -> "Video Upscaler"
+            PlayerSheetType.SCENES -> "Cinematic Scene Navigator"
             else -> "Settings"
         }
         
@@ -3086,6 +3095,87 @@ fun VideoSettingsSheetContent(
                 uiState = uiState,
                 viewModel = viewModel
             )
+        }
+
+        // Reuses the existing background scene-cut detector and its saved thumbnails.
+        if (activeSheetType == PlayerSheetType.SCENES) {
+            CinematicSceneNavigatorSection(
+                chapters = uiState.chapters,
+                onChapterClick = { viewModel.seekTo(it.timestampMs) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CinematicSceneNavigatorSection(
+    chapters: List<com.beatraxus.app.model.VideoChapterEntity>,
+    onChapterClick: (com.beatraxus.app.model.VideoChapterEntity) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("SCENE INDEX", color = Color.White.copy(0.55f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text("${chapters.size} scenes", color = VpAmberSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        if (chapters.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(0.05f)).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Movie, null, tint = VpAmberSoft, modifier = Modifier.size(30.dp))
+                Text("Building your scene map", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "BeatRaxus is scanning scene changes in the background. Thumbnails will appear here when analysis is ready.",
+                    color = Color.White.copy(0.55f), fontSize = 12.sp, textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            chapters.chunked(2).forEach { rowChapters ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    rowChapters.forEach { chapter ->
+                        Column(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(0.055f))
+                                .clickable { onChapterClick(chapter) }
+                                .padding(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(9.dp)).background(Color.Black)
+                            ) {
+                                chapter.thumbnailPath?.let { path ->
+                                    androidx.compose.foundation.Image(
+                                        painter = coil.compose.rememberAsyncImagePainter(java.io.File(path)),
+                                        contentDescription = chapter.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Text(
+                                    formatTime(chapter.timestampMs),
+                                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.align(Alignment.BottomEnd)
+                                        .background(Color.Black.copy(0.72f), RoundedCornerShape(topStart = 7.dp))
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
+                            Text(
+                                chapter.label,
+                                color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (rowChapters.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }
