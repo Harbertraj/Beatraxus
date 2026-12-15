@@ -3140,6 +3140,80 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         setShowFullPlayer(true)
     }
 
+    /**
+     * An .m3u / .m3u8 opened from another app (file manager, browser): adds it to the app and opens it. A list that is
+     * mostly audio becomes an audio playlist (audio mode); anything else goes to the video Playlists screen.
+     */
+    fun importExternalPlaylist(uri: Uri) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val repo = com.beatraxus.app.livetv.LiveTvRepository(app)
+            val isWeb = uri.scheme == "http" || uri.scheme == "https"
+            try {
+                val (text, name) = withContext(Dispatchers.IO) {
+                    if (isWeb) {
+                        repo.fetchText(uri.toString()) to com.beatraxus.app.livetv.playlistLabel(uri.toString())
+                    } else {
+                        val displayName = queryOpenable(uri).first ?: uri.lastPathSegment?.substringAfterLast('/') ?: "My playlist"
+                        val input = app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Couldn't open that file")
+                        input.use { repo.readLimited(it) } to displayName.substringBeforeLast('.').ifBlank { "My playlist" }
+                    }
+                }
+                val entries = com.beatraxus.app.livetv.M3uImport.entries(text)
+                if (entries.isEmpty()) throw java.io.IOException("No items found in that playlist")
+                if (com.beatraxus.app.livetv.M3uImport.detectKind(entries) == com.beatraxus.app.livetv.M3uKind.AUDIO) {
+                    importAudioPlaylist(name, entries)
+                } else {
+                    withContext(Dispatchers.IO) {
+                        if (isWeb) repo.addAndSelect(com.beatraxus.app.livetv.SavedPlaylist(uri.toString(), name))
+                        else repo.importText(name, text).also { repo.addAndSelect(it) }
+                    }
+                    setPlaybackMode(PlaybackMode.VIDEO)
+                    setLibraryView(LibraryView.LIVE_TV)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "M3U import failed", e)
+                android.widget.Toast.makeText(app, e.message ?: "Couldn't open that playlist", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private suspend fun importAudioPlaylist(name: String, entries: List<com.beatraxus.app.livetv.M3uEntry>) {
+        val library = _songs.value
+        val newSongs = ArrayList<Song>()
+        val ids = LinkedHashSet<String>()
+        for (e in entries) {
+            val loc = e.location
+            if (loc.startsWith("http://", true) || loc.startsWith("https://", true)) {
+                val id = "m3u_" + Integer.toHexString(loc.hashCode())
+                val title = e.title.ifBlank { com.beatraxus.app.livetv.playlistLabel(loc) }
+                newSongs += Song(
+                    id = id, uri = Uri.parse(loc), title = title, artist = e.attrs["group-title"].orEmpty().ifBlank { "Stream" },
+                    album = name, durationMs = 0L,
+                    format = com.beatraxus.app.livetv.M3uImport.extensionOf(loc).uppercase().ifBlank { "MP3" },
+                    sampleRateHz = 44100, source = SongSource.WEB, dateAdded = System.currentTimeMillis() / 1000
+                )
+                ids += id
+            } else {
+                val file = loc.substringAfterLast('/').substringAfterLast('\\')
+                val match = library.firstOrNull {
+                    val u = it.uri.toString()
+                    u == loc || java.net.URLDecoder.decode(u, "UTF-8").endsWith("/$file", true)
+                } ?: library.firstOrNull { e.title.isNotBlank() && it.title.equals(e.title.substringAfter(" - "), true) }
+                if (match != null) ids += match.id
+            }
+        }
+        if (ids.isEmpty()) throw java.io.IOException("None of the songs in that playlist could be found")
+        withContext(Dispatchers.IO) {
+            if (newSongs.isNotEmpty()) songDao.insertSongs(newSongs.map { it.toEntity() })
+            val existing = playlists.value.firstOrNull { it.name == name }
+            playlistDao.insertPlaylist(PlaylistEntity(existing?.id ?: System.currentTimeMillis().toString(), name, ids.joinToString(",")))
+        }
+        if (newSongs.isNotEmpty()) _songs.update { cur -> cur + newSongs.filter { n -> cur.none { it.id == n.id } } }
+        setPlaybackMode(PlaybackMode.AUDIO)
+        setLibraryView(LibraryView.PLAYLIST_DETAIL, name)
+    }
+
     fun playExternalVideoUri(uri: Uri, type: String?) {
         viewModelScope.launch {
             val context = getApplication<Application>()

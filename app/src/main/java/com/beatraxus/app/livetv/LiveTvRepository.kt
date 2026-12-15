@@ -110,7 +110,11 @@ class LiveTvRepository(context: Context) {
      * Saves an M3U file the user picked into the app's private storage and adds it to the playlists. Throws an
      * [IOException] with a message fit to show when the file isn't a usable playlist.
      */
-    fun importFile(displayName: String, input: java.io.InputStream): SavedPlaylist {
+    fun importFile(displayName: String, input: java.io.InputStream): SavedPlaylist =
+        importText(displayName, readLimited(input))
+
+    /** Reads at most [MAX_PLAYLIST_BYTES] of an M3U file as text. */
+    fun readLimited(input: java.io.InputStream): String {
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)
         var total = 0L
@@ -121,7 +125,22 @@ class LiveTvRepository(context: Context) {
             if (total > MAX_PLAYLIST_BYTES) throw IOException("That file is too large")
             out.write(buffer, 0, n)
         }
-        val text = String(out.toByteArray(), Charsets.UTF_8)
+        return String(out.toByteArray(), Charsets.UTF_8)
+    }
+
+    /** Downloads a playlist link as text (used to tell an opened M3U link apart as audio or video). */
+    suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).header("Accept", "*/*").build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Server answered ${response.code}")
+            val body = response.body ?: throw IOException("Empty answer")
+            if (body.contentLength() > MAX_PLAYLIST_BYTES) throw IOException("Playlist is too large")
+            readLimited(body.byteStream())
+        }
+    }
+
+    /** Saves the text of an M3U file into the app's private storage and adds it to the playlists. */
+    fun importText(displayName: String, text: String): SavedPlaylist {
         if (!text.trimStart('\uFEFF', ' ', '\t', '\r', '\n').startsWith("#EXTM3U")) throw IOException("That file isn't an M3U playlist")
         if (M3uParser.parse(text).isEmpty()) throw IOException("No channels found in that file")
         val dir = File(app.filesDir, "playlists").apply { mkdirs() }
@@ -131,6 +150,13 @@ class LiveTvRepository(context: Context) {
         val playlist = SavedPlaylist(FILE_PREFIX + file.absolutePath, name)
         addPlaylist(playlist)
         return playlist
+    }
+
+    /** Adds a playlist link and makes it the open one. */
+    fun addAndSelect(playlist: SavedPlaylist) {
+        addPlaylist(playlist)
+        setSelectedUrl(playlist.url)
+        LiveTvStore.notifyChanged()
     }
 
     private fun remember(source: LiveSource, list: List<LiveChannel>): List<LiveChannel> {
@@ -233,6 +259,7 @@ class LiveTvRepository(context: Context) {
         put("n247", c.isNot247)
         put("ref", c.referrer ?: JSONObject.NULL)
         put("ua", c.userAgent ?: JSONObject.NULL)
+        put("live", c.isLive)
     }
 
     private fun fromJson(o: JSONObject): LiveChannel? {
@@ -250,7 +277,8 @@ class LiveTvRepository(context: Context) {
             isGeoBlocked = o.optBoolean("geo"),
             isNot247 = o.optBoolean("n247"),
             referrer = o.optString("ref").takeIf { it.isNotBlank() && it != "null" },
-            userAgent = o.optString("ua").takeIf { it.isNotBlank() && it != "null" }
+            userAgent = o.optString("ua").takeIf { it.isNotBlank() && it != "null" },
+            isLive = o.optBoolean("live", true)
         )
     }
 

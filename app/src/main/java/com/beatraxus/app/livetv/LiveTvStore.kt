@@ -25,6 +25,18 @@ object LiveTvStore {
         }
     }
 
+    private val _changes = MutableStateFlow(0)
+
+    /**
+     * Bumped when playlists change from outside the playlists screen (an M3U file opened from another app), so a
+     * screen that is already alive reloads them.
+     */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+
+    internal fun notifyChanged() {
+        _changes.value = _changes.value + 1
+    }
+
     internal fun set(hasPlaylists: Boolean) {
         _hasPlaylists.value = hasPlaylists
     }

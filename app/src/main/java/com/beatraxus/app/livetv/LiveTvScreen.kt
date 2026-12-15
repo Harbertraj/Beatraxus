@@ -34,6 +34,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -50,6 +53,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -82,7 +86,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +106,7 @@ import kotlin.math.sin
 private val LiveRed = Color(0xFFFF3B5C)
 private val LiveCyan = Color(0xFF00E5FF)
 private val CardInk = Color(0xFF14161D)
+private val DeleteRed = Color(0xFFE53935)
 
 /**
  * Playlist browser for video mode: paste the link of an M3U playlist you own or may use, pick it, and tap a channel
@@ -108,7 +115,7 @@ private val CardInk = Color(0xFF14161D)
  *
  * [onPlay] receives the list the channel was tapped in and its index in that list.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun LiveTvScreen(
     onPlay: (channels: List<LiveChannel>, index: Int) -> Unit,
@@ -123,6 +130,19 @@ fun LiveTvScreen(
     val favoriteIds = state.favoriteIds
     val focus = LocalFocusManager.current
     var playlistInput by remember { mutableStateOf("") }
+    // Playlist chip that is showing its delete icon after a long press.
+    var deleteCode by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.filters) {
+        if (deleteCode != null && state.filters.none { it.code == deleteCode }) deleteCode = null
+    }
+    // Closing the keyboard with the back button leaves the text field focused (cursor still blinking, box still
+    // active). Drop the focus as soon as the keyboard goes away.
+    val imeVisible = WindowInsets.isImeVisible
+    var imeWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeWasVisible && !imeVisible) focus.clearFocus()
+        imeWasVisible = imeVisible
+    }
     var showOpenStream by remember { mutableStateOf(false) }
     if (showOpenStream && onPlayNetworkStream != null) {
         com.beatraxus.app.ui.components.OpenNetworkStreamDialog(
@@ -175,7 +195,7 @@ fun LiveTvScreen(
                     subtitle = when {
                         state.filters.isEmpty() -> "Add a link or an M3U file to get started"
                         state.isLoading -> "Opening playlist…"
-                        else -> "${"%,d".format(state.channels.size)} channels"
+                        else -> "${"%,d".format(state.channels.size)} ${if (state.isLivePlaylist) "channels" else "items"}"
                     },
                     accent = accent,
                     pulse = pulse
@@ -213,24 +233,21 @@ fun LiveTvScreen(
 
             if (state.filters.isNotEmpty()) {
                 item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        LiveFilterRow(
-                            filters = state.filters,
-                            selectedCode = state.selectedCode,
-                            accent = accent,
-                            onSelect = viewModel::selectFilter
-                        )
-                        Text(
-                            "Remove this playlist",
-                            color = Color.White.copy(alpha = 0.5f),
-                            fontSize = 12.sp,
-                            modifier = Modifier
-                                .padding(top = 8.dp, start = 4.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { viewModel.removeSelected() }
-                                .padding(horizontal = 4.dp, vertical = 4.dp)
-                        )
-                    }
+                    LiveFilterRow(
+                        filters = state.filters,
+                        selectedCode = state.selectedCode,
+                        accent = accent,
+                        onSelect = { code ->
+                            // While a chip shows its delete icon, a tap on any chip just closes that mode.
+                            if (deleteCode != null) deleteCode = null else viewModel.selectFilter(code)
+                        },
+                        deleteCode = deleteCode,
+                        onLongPress = { code -> focus.clearFocus(); deleteCode = code },
+                        onDelete = { code ->
+                            deleteCode = null
+                            viewModel.removePlaylist(code)
+                        }
+                    )
                 }
             }
 
@@ -284,7 +301,8 @@ fun LiveTvScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        if (state.query.isNotBlank()) "Results" else state.selectedFacet?.label ?: "All channels",
+                        if (state.query.isNotBlank()) "Results"
+                        else state.selectedFacet?.label ?: if (state.isLivePlaylist) "All channels" else "All",
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
@@ -661,9 +679,20 @@ private fun LiveSourceTabs(tabs: List<LiveTvTab>, selected: LiveTvTab?, accent: 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LiveFilterRow(filters: List<LiveFilter>, selectedCode: String, accent: Color, onSelect: (String) -> Unit) {
+private fun LiveFilterRow(
+    filters: List<LiveFilter>,
+    selectedCode: String,
+    accent: Color,
+    onSelect: (String) -> Unit,
+    /** Chip that currently shows a delete icon instead of being selectable (playlist chips only). */
+    deleteCode: String? = null,
+    onLongPress: ((String) -> Unit)? = null,
+    onDelete: ((String) -> Unit)? = null
+) {
     val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
     LaunchedEffect(filters, selectedCode) {
         val index = filters.indexOfFirst { it.code == selectedCode }
         if (index >= 0) listState.animateScrollToItem(index)
@@ -675,8 +704,13 @@ private fun LiveFilterRow(filters: List<LiveFilter>, selectedCode: String, accen
     ) {
         items(filters, key = { it.code }) { filter ->
             val selected = filter.code == selectedCode
+            val deleting = filter.code == deleteCode && onDelete != null
             val bg by animateColorAsState(
-                if (selected) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f),
+                when {
+                    deleting -> DeleteRed.copy(alpha = 0.20f)
+                    selected -> accent.copy(alpha = 0.22f)
+                    else -> Color.White.copy(alpha = 0.07f)
+                },
                 label = "chipBg"
             )
             val shape = RoundedCornerShape(50)
@@ -686,22 +720,50 @@ private fun LiveFilterRow(filters: List<LiveFilter>, selectedCode: String, accen
                     .background(bg)
                     .border(
                         1.dp,
-                        if (selected) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.09f),
+                        when {
+                            deleting -> DeleteRed.copy(alpha = 0.85f)
+                            selected -> accent.copy(alpha = 0.85f)
+                            else -> Color.White.copy(alpha = 0.09f)
+                        },
                         shape
                     )
-                    .clickable { onSelect(filter.code) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .combinedClickable(
+                        onClick = { onSelect(filter.code) },
+                        onLongClick = if (onLongPress != null) ({
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPress(filter.code)
+                        }) else null
+                    )
+                    .padding(start = 14.dp, end = if (deleting) 6.dp else 14.dp, top = if (deleting) 4.dp else 8.dp, bottom = if (deleting) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(filter.emoji, fontSize = 14.sp)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     filter.label,
-                    color = if (selected) Color.White else Color.White.copy(alpha = 0.78f),
+                    color = if (selected || deleting) Color.White else Color.White.copy(alpha = 0.78f),
                     fontSize = 13.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1
                 )
+                if (deleting) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(DeleteRed)
+                            .clickable { onDelete?.invoke(filter.code) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = "Remove ${filter.label}",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
     }

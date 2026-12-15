@@ -355,10 +355,27 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** True when the intent opens an .m3u / .m3u8 playlist (by type, by address or by the file's name). */
+    private fun isPlaylistIntent(intent: Intent?, uri: Uri): Boolean {
+        if (uri.scheme == "beatraxus") return false
+        if (com.beatraxus.app.livetv.M3uImport.isPlaylistMime(intent?.type ?: runCatching { contentResolver.getType(uri) }.getOrNull())) return true
+        if (com.beatraxus.app.livetv.M3uImport.isPlaylistName(uri.toString())) return true
+        if (uri.scheme == "content") {
+            val shown = runCatching {
+                contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull()
+            return com.beatraxus.app.livetv.M3uImport.isPlaylistName(shown)
+        }
+        return false
+    }
+
     /** True when another app asked Beatraxus to play an audio or video file. */
     private fun isExternalMediaIntent(intent: Intent?): Boolean {
         val uri = intentUri(intent) ?: return false
         if (uri.scheme == "beatraxus") return false
+        if (isPlaylistIntent(intent, uri)) return false
         val type = intent?.type ?: contentResolver.getType(uri)
         val text = uri.toString()
         return type?.startsWith("audio/") == true || type?.startsWith("video/") == true ||
@@ -385,6 +402,9 @@ class MainActivity : FragmentActivity() {
                 } else if (uri.scheme == "beatraxus" && uri.host == "theme") {
                     // Shared theme. Never applied silently: the UI shows a preview and asks first.
                     com.beatraxus.app.theme.ThemeInbox.offer(uri.toString())
+                } else if (isPlaylistIntent(intent, uri)) {
+                    // An M3U / M3U8 file: added to the audio or the video playlists by what it contains.
+                    viewModel.importExternalPlaylist(uri)
                 } else {
                     // Check if it's an audio file/content
                     val type = intent.type ?: contentResolver.getType(uri)

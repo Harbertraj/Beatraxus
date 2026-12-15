@@ -19,12 +19,14 @@ internal object M3uParser {
     private val ATTRIBUTE = Regex("([A-Za-z0-9_-]+)=\"([^\"]*)\"")
     private val QUALITY = Regex("""\((\d{3,4})p\)""")
     private val TAG = Regex("""\s*\[[^\]]*]""")
+    private val DURATION = Regex("""#EXTINF:\s*(-?\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
     private val QUALITY_STRIP = Regex("""\s*\(\d{3,4}p\)""")
 
     fun parse(text: String): List<LiveChannel> {
         val found = ArrayList<LiveChannel>()
         var attrs: Map<String, String>? = null
         var title = ""
+        var duration: Double? = null
         var referrer: String? = null
         var userAgent: String? = null
 
@@ -33,6 +35,7 @@ internal object M3uParser {
             if (line.isEmpty()) continue
             when {
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
+                    duration = DURATION.find(line)?.groupValues?.get(1)?.toDoubleOrNull()
                     attrs = ATTRIBUTE.findAll(line).associate { it.groupValues[1].lowercase(Locale.ROOT) to it.groupValues[2] }
                     // The display name is whatever follows the last comma that is outside the quoted attributes.
                     val afterAttributes = line.substring(ATTRIBUTE.findAll(line).lastOrNull()?.range?.last?.plus(1) ?: 0)
@@ -53,10 +56,11 @@ internal object M3uParser {
                 else -> {
                     val a = attrs
                     if (a != null && (line.startsWith("http://") || line.startsWith("https://"))) {
-                        found += channel(a, title, line, referrer, userAgent)
+                        found += channel(a, title, line, referrer, userAgent, duration)
                     }
                     attrs = null
                     title = ""
+                    duration = null
                     referrer = null
                     userAgent = null
                 }
@@ -70,7 +74,8 @@ internal object M3uParser {
         rawTitle: String,
         url: String,
         referrer: String?,
-        userAgent: String?
+        userAgent: String?,
+        durationSec: Double?
     ): LiveChannel {
         val name = rawTitle.ifBlank { attrs["tvg-name"].orEmpty() }
         val tvgId = attrs["tvg-id"].orEmpty().trim()
@@ -90,7 +95,9 @@ internal object M3uParser {
             isGeoBlocked = name.contains("[Geo-blocked]", ignoreCase = true),
             isNot247 = name.contains("[Not 24/7]", ignoreCase = true),
             referrer = referrer,
-            userAgent = userAgent
+            userAgent = userAgent,
+            // Live channels list a length of -1 (or none) and an address that is not a video file.
+            isLive = (durationSec == null || durationSec <= 0.0) && M3uImport.extensionOf(url) !in M3uImport.VOD_EXT
         )
     }
 

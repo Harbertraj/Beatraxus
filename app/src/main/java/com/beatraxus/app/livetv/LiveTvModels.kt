@@ -25,7 +25,9 @@ data class LiveChannel(
     val isGeoBlocked: Boolean = false,
     val isNot247: Boolean = false,
     val referrer: String? = null,
-    val userAgent: String? = null
+    val userAgent: String? = null,
+    /** False for a stored video (a film, an episode: it has a length or a file address), true for a live channel. */
+    val isLive: Boolean = true
 ) {
     /** Id the video player knows this channel by. */
     val videoId: String get() = "live_$id"

@@ -40,6 +40,9 @@ data class LiveTvUiState(
 
     val favoriteIds: Set<String> get() = favorites.mapTo(HashSet()) { it.id }
 
+    /** True for a list of live channels; false when the open playlist holds stored videos (films, episodes). */
+    val isLivePlaylist: Boolean get() = channels.isEmpty() || channels.count { it.isLive } * 2 >= channels.size
+
     /** Channels after the chip and the search box are applied. */
     val visibleChannels: List<LiveChannel>
         get() {
@@ -123,6 +126,27 @@ class LiveTvViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         if (_state.value.selectedCode.isNotEmpty()) load(force = false, keepList = false)
+        // An M3U file opened from another app adds a playlist while this screen may already be alive.
+        val seen = LiveTvStore.changes.value
+        viewModelScope.launch {
+            LiveTvStore.changes.collect { version -> if (version != seen) reloadFromStorage() }
+        }
+    }
+
+    /** Picks up playlists added outside this screen and opens the one that was selected last. */
+    private fun reloadFromStorage() {
+        val playlists = repository.playlists()
+        val saved = repository.selectedUrl()
+        val selected = playlists.firstOrNull { it.url == saved }?.url ?: playlists.firstOrNull()?.url.orEmpty()
+        _state.update {
+            it.withoutChannels().copy(
+                filters = playlists.map { p -> p.toFilter() },
+                selectedCode = selected,
+                query = "",
+                inputError = null
+            )
+        }
+        load(force = true, keepList = false)
     }
 
     private fun initialState(): LiveTvUiState {
@@ -201,10 +225,17 @@ class LiveTvViewModel(application: Application) : AndroidViewModel(application) 
     fun selectFacet(code: String) = _state.update { it.copy(facet = code) }
 
     /** Removes the selected playlist (and its saved copy) and falls back to another one, if any. */
-    fun removeSelected() {
-        val url = _state.value.selectedCode
+    fun removeSelected() = removePlaylist(_state.value.selectedCode)
+
+    /** Removes the playlist behind [url] (and its saved copy). The open playlist only changes if it was that one. */
+    fun removePlaylist(url: String) {
         if (url.isEmpty()) return
+        val wasSelected = _state.value.selectedCode == url
         val playlists = repository.removePlaylist(url)
+        if (!wasSelected) {
+            _state.update { it.copy(filters = playlists.map { p -> p.toFilter() }) }
+            return
+        }
         val next = playlists.firstOrNull()?.url.orEmpty()
         repository.setSelectedUrl(next.ifEmpty { null })
         loadJob?.cancel()
