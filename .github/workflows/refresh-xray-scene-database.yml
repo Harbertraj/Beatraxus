@@ -27,6 +27,8 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v3
         with:
+          cmdline-tools-version: 12266719
+          packages: platform-tools
           accept-android-sdk-licenses: true
       - name: Install Android build components
         run: |
