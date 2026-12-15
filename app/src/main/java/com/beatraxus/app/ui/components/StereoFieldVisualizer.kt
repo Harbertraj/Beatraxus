@@ -53,7 +53,7 @@ fun StereoFieldVisualizerDialog(
 ) {
     var frame by remember { mutableStateOf<StereoFieldFrame?>(null) }
 
-    LaunchedEffect(captureLiveWindow) {
+    LaunchedEffect(Unit) {
         while (isActive) {
             val capture = runCatching { captureLiveWindow() }.getOrNull()
             if (capture != null && capture.samples.isNotEmpty()) {
