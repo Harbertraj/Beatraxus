@@ -202,6 +202,10 @@ data class VideoPlayerUiState(
     val scrubbingThumbnail: android.graphics.Bitmap? = null,
     val scrubbingTimeMs: Long? = null,
     val chapters: List<com.beatraxus.app.model.VideoChapterEntity> = emptyList(),
+    val sceneCastCredits: List<com.beatraxus.app.repository.SceneCastCredit> = emptyList(),
+    val sceneCastTitle: String? = null,
+    val isSceneCastLoading: Boolean = false,
+    val sceneCastMessage: String? = null,
     val colorBrightness: Float = 0f,
     val colorContrast: Float = 1f,
     val colorSaturation: Float = 1f,
@@ -339,6 +343,8 @@ class VideoPlayerViewModel(
     private val database = (application as BeatraxusApplication).database
     private val videoRecentlyPlayedDao = database.videoRecentlyPlayedDao()
     private val videoChapterDao = database.videoChapterDao()
+    private val sceneCastRepository = com.beatraxus.app.repository.SceneCastRepository(application)
+    private val sceneCastRequestedForVideoIds = mutableSetOf<String>()
     private val introOutroDao = database.introOutroDao()
     private val dspPreferences = com.beatraxus.app.repository.DspPreferences(application)
     private val introOutroDetector = com.beatraxus.app.engine.IntroOutroDetector(application)
@@ -1189,25 +1195,36 @@ class VideoPlayerViewModel(
         val player = exoPlayer ?: return
         val currentVideo = _uiState.value.currentVideo ?: return
         val videoId = currentVideo.id
-
-        // Scrub previews and chapter detection decode the file directly, which streamed videos can't offer.
-        if (currentVideo.isCloud) return
-
-        if (processedBackgroundVideos.contains(videoId)) return
-        
+        loadSceneCast(currentVideo)
+        if (currentVideo.isCloud || processedBackgroundVideos.contains(videoId)) return
         if (player.playbackState == Player.STATE_READY && player.isPlaying) {
             if (backgroundTasksTimerJob?.isActive != true) {
+                // Begin immediately instead of waiting ten seconds before scene scanning starts.
                 backgroundTasksTimerJob = viewModelScope.launch {
-                    delay(10000)
-                    if (isActive) {
-                        processedBackgroundVideos.add(videoId)
-                        generateScrubPreviews(currentVideo)
-                        observeAndDetectChapters(currentVideo)
-                    }
+                    processedBackgroundVideos.add(videoId)
+                    observeAndDetectChapters(currentVideo)
+                    generateScrubPreviews(currentVideo)
                 }
             }
         } else {
             backgroundTasksTimerJob?.cancel()
+        }
+    }
+
+    private fun loadSceneCast(video: Video) {
+        if (!sceneCastRequestedForVideoIds.add(video.id)) return
+        _uiState.update { it.copy(sceneCastCredits = emptyList(), sceneCastTitle = null, isSceneCastLoading = true, sceneCastMessage = null) }
+        viewModelScope.launch {
+            val match = withContext(Dispatchers.IO) { sceneCastRepository.findCast(video.title) }
+            if (_uiState.value.currentVideo?.id != video.id) return@launch
+            _uiState.update {
+                it.copy(
+                    sceneCastCredits = match?.credits.orEmpty(),
+                    sceneCastTitle = match?.let { m -> m.title + (m.year?.let { y -> " ($y)" } ?: "") },
+                    isSceneCastLoading = false,
+                    sceneCastMessage = if (match == null) "No verified TMDB cast match found for this title." else null
+                )
+            }
         }
     }
 
