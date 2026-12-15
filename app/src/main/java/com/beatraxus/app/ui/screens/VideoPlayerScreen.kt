@@ -165,16 +165,15 @@ fun VideoPlayerScreen(
     DisposableEffect(lifecycleOwner, uiState.isBackgroundPlayEnabled, isInPiP) {
         val observer = LifecycleEventObserver { _, event ->
             val isReconfiguring = activity?.isChangingConfigurations == true
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                // Don't pause if reconfiguring (e.g. orientation change), in PiP, or if Background Play is enabled
-                // (While casting, the phone is only a remote: turning its screen off must not pause the TV.)
-                if (uiState.isPlaying && !uiState.isBackgroundPlayEnabled && !isInPiP && !isReconfiguring && uiState.castDeviceName == null) {
-                    viewModel.togglePlayPause()
-                }
-            } else if (event == Lifecycle.Event.ON_START) {
+            if (event == Lifecycle.Event.ON_START) {
                 // Coming back to the player (app switch, screen on): bring the viewer's own brightness back.
                 applySavedPlayerBrightness(context, activity?.window)
             } else if (event == Lifecycle.Event.ON_STOP) {
+                // Pause only when the player screen actually leaves the foreground.
+                // ON_PAUSE also fires for transient focus changes and can stop a newly opened video.
+                if (uiState.isPlaying && !uiState.isBackgroundPlayEnabled && !isInPiP && !isReconfiguring && uiState.castDeviceName == null) {
+                    viewModel.pauseForBackground()
+                }
                 if (!isReconfiguring && !isInPiP) {
                     activity?.window?.let { window ->
                         savePlayerBrightness(context, window)

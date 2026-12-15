@@ -1476,6 +1476,15 @@ class VideoPlayerViewModel(
 
     }
 
+    /** Pause only when the player screen truly leaves the foreground; never toggle from a stale UI state. */
+    fun pauseForBackground() {
+        val player = exoPlayer ?: return
+        if (!player.playWhenReady && !player.isPlaying) return
+        userPausedSinceOpen = true
+        autoStartJob?.cancel()
+        player.pause()
+    }
+
     fun togglePlayPause() = exoPlayer?.let { p ->
         if (_uiState.value.castDeviceName != null) {
             // Casting: the phone is the remote control for the TV.
