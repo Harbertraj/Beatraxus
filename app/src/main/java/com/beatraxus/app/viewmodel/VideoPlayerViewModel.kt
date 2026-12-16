@@ -198,7 +198,9 @@ data class VideoPlayerUiState(
     val isLooping: Boolean = false,
     val sleepTimerRemainingMs: Long? = null,
     val sleepTimerMode: SleepTimerMode = SleepTimerMode.OFF,
-    val showSkipIntroButton: Boolean = false,
+    /** Skippable intro parts of the current video (service logo, series opening), and the one playing right now. */
+    val skipSegments: List<com.beatraxus.app.xray.SkipSegment> = emptyList(),
+    val activeSkipSegment: com.beatraxus.app.xray.SkipSegment? = null,
     val scrubbingThumbnail: android.graphics.Bitmap? = null,
     val scrubbingTimeMs: Long? = null,
     val chapters: List<com.beatraxus.app.model.VideoChapterEntity> = emptyList(),
@@ -354,11 +356,11 @@ class VideoPlayerViewModel(
     private val sceneCastRepository = com.beatraxus.app.repository.SceneCastRepository(application)
     private val xRaySceneRepository = com.beatraxus.app.repository.XRaySceneRepository(application)
     private val sceneCastRequestedForVideoIds = mutableSetOf<String>()
-    private val introOutroDao = database.introOutroDao()
     private val dspPreferences = com.beatraxus.app.repository.DspPreferences(application)
-    private val introOutroDetector = com.beatraxus.app.engine.IntroOutroDetector(application)
+    private val skipIntroDetector = com.beatraxus.app.engine.SkipIntroDetector(application)
+    private var skipSegmentsJob: Job? = null
+    private var skipSegmentsVideoId: String? = null
     private val sceneChangeDetector = com.beatraxus.app.engine.SceneChangeDetector(application)
-    private var cachedIntroRange: com.beatraxus.app.model.IntroOutroRange? = null
     private val prefs = application.getSharedPreferences("beatraxus", Application.MODE_PRIVATE)
     // Settings -> Video Settings. Read once per player session, so a change applies from the next video.
     private val playerOptions = com.beatraxus.app.util.VideoPlayerPrefs.read(prefs)
@@ -597,7 +599,6 @@ class VideoPlayerViewModel(
         }
 
         loadCustomPresets()
-        loadIntroRange()
         probeDeviceForFpsBooster()
         observeSurroundSettings()
         observeAudioExtraction()
@@ -696,22 +697,16 @@ class VideoPlayerViewModel(
         return result
     }
 
-    private fun loadIntroRange() {
-        // A queue of channels has no intros to find.
-        if (videoQueue.firstOrNull()?.source == com.beatraxus.app.model.VideoSource.LIVE_TV) return
-        val folder = videoQueue.firstOrNull()?.folderPath ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            val range = introOutroDao.getRangeForFolder(folder)
-            if (range != null) {
-                cachedIntroRange = range
-            } else if (videoQueue.size >= 2) {
-                val detected = introOutroDetector.detectIntro(videoQueue)
-                if (detected != null) {
-                    val newRange = com.beatraxus.app.model.IntroOutroRange(folder, detected.first, detected.second)
-                    introOutroDao.insertRange(newRange)
-                    cachedIntroRange = newRange
-                }
-            }
+    /** Looks for the skippable intro parts of the video that is playing now; re-run for every episode of the queue. */
+    private fun loadSkipSegments(video: Video) {
+        if (skipSegmentsVideoId == video.id) return
+        skipSegmentsVideoId = video.id
+        skipSegmentsJob?.cancel()
+        _uiState.update { it.copy(skipSegments = emptyList(), activeSkipSegment = null) }
+        if (video.isCloud) return
+        skipSegmentsJob = viewModelScope.launch(Dispatchers.IO) {
+            val found = skipIntroDetector.detect(video, videoQueue)
+            _uiState.update { if (it.currentVideo?.id == video.id) it.copy(skipSegments = found) else it }
         }
     }
 
@@ -1408,10 +1403,10 @@ class VideoPlayerViewModel(
 
                     val state = _uiState.value
 
-                    val intro = cachedIntroRange
-                    val showSkip = intro != null && pos in intro.startMs until intro.endMs - 1000
-                    if (showSkip != state.showSkipIntroButton) {
-                        _uiState.update { it.copy(showSkipIntroButton = showSkip) }
+                    state.currentVideo?.let { loadSkipSegments(it) }
+                    val activeSkip = state.skipSegments.firstOrNull { pos in it.startMs until it.endMs - 1000 }
+                    if (activeSkip != state.activeSkipSegment) {
+                        _uiState.update { it.copy(activeSkipSegment = activeSkip) }
                     }
 
                     if (state.bufferedPercentage != player.bufferedPercentage) {
@@ -3268,9 +3263,9 @@ class VideoPlayerViewModel(
     }
 
     fun skipIntro() {
-        cachedIntroRange?.let { range ->
-            seekTo(range.endMs)
-            _uiState.update { it.copy(showSkipIntroButton = false) }
+        _uiState.value.activeSkipSegment?.let { segment ->
+            seekTo(segment.endMs)
+            _uiState.update { it.copy(activeSkipSegment = null) }
         }
     }
 

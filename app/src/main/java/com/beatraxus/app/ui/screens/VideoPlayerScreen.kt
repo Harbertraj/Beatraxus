@@ -1098,41 +1098,6 @@ fun VideoPlayerScreen(
                         }
                     )
 
-                    // Skip Intro Button
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = uiState.showSkipIntroButton,
-                        enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-                        exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(bottom = if (xrayOpen) 72.dp else vpBottomStackClearance(), end = 24.dp)
-                    ) {
-                        Surface(
-                            onClick = { viewModel.skipIntro() },
-                            color = VpAmber,
-                            shape = RoundedCornerShape(50),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Skip Intro",
-                                    color = Color.Black,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Icon(
-                                    Icons.Rounded.ChevronRight,
-                                    null,
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
                 } else {
                     // Lock Icon only
                     Box(
@@ -1150,6 +1115,37 @@ fun VideoPlayerScreen(
                     }
                 }
                 }
+            }
+        }
+    }
+
+    // Skip Intro. Outside the controls layer on purpose: it must show while the controls are hidden.
+    Box(modifier = Modifier.fillMaxSize()) {
+        val segment = uiState.activeSkipSegment
+        AnimatedVisibility(
+            visible = segment != null && !uiState.isLocked && !isInPiP && !xrayOpen && !showChapterStrip &&
+                sheetType == PlayerSheetType.NONE,
+            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(bottom = if (controlsVisible) vpBottomStackClearance() else 36.dp, end = 28.dp)
+        ) {
+            // Keeps the text while the button animates out, after the segment has become null.
+            var label by remember { mutableStateOf("Skip Intro") }
+            if (segment != null) label = segment.label
+            val shape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = Modifier
+                    .clip(shape)
+                    .background(Color(0xE6FFFFFF))
+                    .clickable(role = Role.Button) { viewModel.skipIntro() }
+                    .padding(start = 20.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(label, color = Color(0xFF101014), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.SkipNext, null, tint = Color(0xFF101014), modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -2103,6 +2099,17 @@ fun PlayerBottomBar(
                                 .height(4.dp)
                         ) {
                             val trackWidth = size.width
+
+                            // Intro parts, coloured on the track
+                            uiState.skipSegments.forEach { segment ->
+                                val from = (segment.startMs.toFloat() / uiState.duration).coerceIn(0f, 1f) * trackWidth
+                                val to = (segment.endMs.toFloat() / uiState.duration).coerceIn(0f, 1f) * trackWidth
+                                drawRect(
+                                    color = if (segment.isLogo) Color(0xFFB388FF) else Color(0xFF5CC8FF),
+                                    topLeft = Offset(from, 0f),
+                                    size = androidx.compose.ui.geometry.Size(to - from, size.height)
+                                )
+                            }
 
                             // Draw Chapter Ticks
                             uiState.chapters.forEach { chapter ->
