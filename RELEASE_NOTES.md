@@ -7,7 +7,7 @@
   Comments like this one are removed. Leave the file empty to use the commit list instead.
 -->
 
-### What's new in 3.4.2.8-beta
+### What's new in 3.4.2.9-beta
 
 - Fixed a crash when starting a video.
 - Made the side menu open and close more smoothly.
