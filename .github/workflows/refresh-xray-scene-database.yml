@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'app/src/main/java/com/beatraxus/app/repository/**'
+      - 'app/src/main/java/com/beatraxus/app/xray/**'
+      - 'app/src/test/java/com/beatraxus/app/xray/**'
+      - 'app/src/main/java/com/beatraxus/app/engine/SceneChangeDetector.kt'
+      - 'app/src/main/java/com/beatraxus/app/ui/screens/CinematicSceneNavigator.kt'
       - 'app/src/main/java/com/beatraxus/app/viewmodel/VideoPlayerViewModel.kt'
       - 'app/src/main/java/com/beatraxus/app/ui/screens/VideoPlayerScreen.kt'
       - 'tools/xray/**'
@@ -41,6 +45,11 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace --max-workers=2
           rm -f app/google-services.json
+      - name: Run X-Ray unit tests
+        run: |
+          printf '{}\n' > app/google-services.json
+          ./gradlew :app:testDebugUnitTest --tests 'com.beatraxus.app.xray.*' --no-daemon --stacktrace --max-workers=2
+          rm -f app/google-services.json
       - name: Validate database generator
         run: |
           python3 -m py_compile tools/xray/build_scene_database.py tools/xray/test_build_scene_database.py
@@ -62,11 +71,15 @@ jobs:
           set -euo pipefail
           curl --fail --location --retry 4 --retry-delay 3 "$DATASET_URL" -o "$RUNNER_TEMP/xray.zip"
           echo "Downloaded dataset: $(du -h "$RUNNER_TEMP/xray.zip" | cut -f1)"
-      - name: Generate compact per-movie JSON
+      - name: Generate, validate and report the per-movie JSON
         run: |
-          python3 tools/xray/build_scene_database.py --archive "$RUNNER_TEMP/xray.zip" --output "$RUNNER_TEMP/xray-output"
+          set -euo pipefail
+          # build_scene_database.py also re-validates everything it wrote (schema, timestamp order, character/actor
+          # mappings, integrity digests) and exits non-zero if anything is invalid, which stops the publish step.
+          python3 tools/xray/build_scene_database.py --archive "$RUNNER_TEMP/xray.zip" --output "$RUNNER_TEMP/xray-output" | tee "$RUNNER_TEMP/generate.log"
           test -s "$RUNNER_TEMP/xray-output/manifest.json"
           test -d "$RUNNER_TEMP/xray-output/data"
+          cat "$RUNNER_TEMP/xray-output/report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish database to the scene-data branch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,26 +87,38 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan scene-data
+          # Remember what is currently published so a concurrent change is never silently overwritten.
+          PUBLISHED_SHA="$(git ls-remote origin refs/heads/scene-data | cut -f1)"
+          if [ -z "$PUBLISHED_SHA" ]; then echo "scene-data does not exist yet; creating it."; else echo "scene-data currently at ${PUBLISHED_SHA:0:8}"; fi
+          cp tools/xray/BRANCH_README.md "$RUNNER_TEMP/BRANCH_README.md"  # the next step wipes the working tree
+          git checkout --orphan scene-data-publish
           git rm -rf . >/dev/null 2>&1 || true
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           cp -a "$RUNNER_TEMP/xray-output/." .
+          cp "$RUNNER_TEMP/BRANCH_README.md" README.md
           cat > DATASET_ATTRIBUTION.md <<'EOF'
           # Online scene database attribution
 
-          Source dataset: “Scene-level movie data from Amazon X-Ray in the US market combined with IMDb”
+          Source dataset: "Scene-level movie data from Amazon X-Ray in the US market combined with IMDb"
           Authors: Safal Shrestha, Yeonie Heo, Alexander T. J. Barron, and Minsu Park.
           DOI: https://doi.org/10.5281/zenodo.17659734
-          License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+          License: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
 
-          BeatRaxus distributes a transformed, compact JSON index derived from the source dataset.
-          Movie coverage is limited to titles present in the source dataset. Scene timestamps may not
+          BeatRaxus distributes a transformed (compact JSON, validated, re-numbered, with an integrity digest) index derived from
+          the source dataset. Changes were made to the original data.
+
+          Coverage is limited to titles present in the source dataset; it does not cover all movies. Scene timestamps may not
           align with alternate cuts or editions; the app rejects runtime mismatches rather than guessing.
+          Actor and character names in scenes come from the dataset. Posters and portraits shown in the app come from TMDB.
           EOF
           git add -A
-          git commit -m "Refresh generated X-Ray scene index"
-          git push --force origin scene-data
+          git commit -q -m "Refresh generated X-Ray scene index ($(python3 -c "import json;print(json.load(open('manifest.json'))['databaseVersion'])"))"
+          git push origin scene-data-publish:scene-data --force-with-lease="scene-data:${PUBLISHED_SHA}"
       - name: Summary
         if: success()
         run: |
           echo "Published online scene data to raw.githubusercontent.com/Harbertraj/Beatraxus/scene-data." >> "$GITHUB_STEP_SUMMARY"
+      - name: Failure hint
+        if: failure()
+        run: |
+          echo "The refresh failed before publishing; the previously published scene-data branch (if any) is untouched." >> "$GITHUB_STEP_SUMMARY"
