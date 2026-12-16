@@ -346,6 +346,10 @@ private fun RecomposeScope(content: @Composable () -> Unit) = content()
 @Composable
 private fun BoxScope.RecomposeScopeBox(content: @Composable BoxScope.() -> Unit) = content()
 
+// The default threshold (0.01) snaps the last 1% of the slide into place, which shows as a small jump.
+private fun drawerSpring(stiffness: Float) =
+    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = stiffness, visibilityThreshold = 0.001f)
+
 /**
  * Like animateFloatAsState for the drawer, but [open] is never read during composition, so tapping the menu button
  * starts the animation without recomposing MainScreen first.
@@ -953,18 +957,18 @@ fun MainScreen(
     // screen on every animation frame (the drawer lag). They are read only inside graphicsLayer / draw lambdas, which
     // run in the layer and draw phases and never trigger a recomposition.
     val drawerOpenTarget: () -> Boolean = remember { { showDrawer } }
-    // A touch of give at the end makes the card settle instead of stopping dead.
-    val drawerProgressState = animateDrawerFloat(drawerOpenTarget) { spring(dampingRatio = 0.92f, stiffness = 340f) }
-    // The glass layers behind the page trail it with softer springs, so the stack fans out
-    // with parallax instead of moving as one rigid block.
-    val deckProgress1State = animateDrawerFloat(drawerOpenTarget) { spring(dampingRatio = 0.88f, stiffness = 240f) }
-    val deckProgress2State = animateDrawerFloat(drawerOpenTarget) { spring(dampingRatio = 0.88f, stiffness = 180f) }
+    // Critically damped, so the page glides to rest without a wobble; closing is a little quicker than opening.
+    val drawerProgressState = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 380f else 450f) }
+    // The glass layers behind the page trail it for parallax while opening, but close almost with it so they
+    // do not linger after the page has landed.
+    val deckProgress1State = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 300f else 420f) }
+    val deckProgress2State = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 240f else 390f) }
     // Menu items appear a beat after the page starts sliding and leave first on close.
     val menuProgressState = animateDrawerFloat(drawerOpenTarget) { opening ->
         if (opening) {
-            tween(durationMillis = 340, delayMillis = 60, easing = FastOutSlowInEasing)
+            tween(durationMillis = 300, delayMillis = 30, easing = LinearOutSlowInEasing)
         } else {
-            tween(durationMillis = 160, easing = FastOutLinearInEasing)
+            tween(durationMillis = 200, easing = FastOutSlowInEasing)
         }
     }
 
@@ -1034,6 +1038,7 @@ fun MainScreen(
                         val open = drawerProgressState.value
                         translationX = -with(density) { 60.dp.toPx() } * (1f - open)
                         alpha = (open * 1.5f).coerceIn(0f, 1f)
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                         // the menu grows out of the left edge while the page tilts away
                         val grow = 0.94f + 0.06f * open.coerceIn(0f, 1f)
                         scaleX = grow
@@ -1134,6 +1139,7 @@ fun MainScreen(
                                 cameraDistance = 16f * density.density
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                                 alpha = p.coerceIn(0f, 1f)
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                             }
                             .clip(deckShape)
                             // Frosted glass sheets: the library accent glows at the top of each sheet
@@ -7801,6 +7807,7 @@ fun SlideDrawerMenu(
             .fillMaxWidth()
             .graphicsLayer {
                 alpha = drawerProgress().coerceIn(0f, 1f)
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             }
     ) {
         Column(
@@ -7996,6 +8003,7 @@ fun SlideDrawerMenu(
                     .weight(1f)
                     .graphicsLayer {
                         alpha = drawerProgress().coerceIn(0f, 1f)
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                     },
                 contentPadding = PaddingValues(horizontal = BxSpace.Sm),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
