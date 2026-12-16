@@ -190,8 +190,6 @@ fun VideoPlayerScreen(
     }
 
     var controlsVisible by remember { mutableStateOf(true) }
-    // Which tool category (Playback / Audio / Picture) is open under the title; null = all collapsed.
-    var openToolCategory by remember { mutableStateOf<VpToolCategory?>(null) }
     // Measured heights of the top stack (title + tool rows) and the bottom bar (seek bar), in px.
     // The centre transport buttons are centred in the gap between them, so they follow the second tool row.
     var topBarHeightPx by remember { mutableStateOf(0) }
@@ -292,7 +290,7 @@ fun VideoPlayerScreen(
     var showChapterStrip by remember { mutableStateOf(false) }
 
     // Auto-hide controls
-    LaunchedEffect(controlsVisible, uiState.isPlaying, uiState.isLocked, uiState.scrubbingTimeMs == null, openToolCategory) {
+    LaunchedEffect(controlsVisible, uiState.isPlaying, uiState.isLocked, uiState.scrubbingTimeMs == null) {
         if (controlsVisible && uiState.scrubbingTimeMs == null && (uiState.isPlaying || uiState.isLocked)) {
             delay(3000)
             controlsVisible = false
@@ -392,7 +390,7 @@ fun VideoPlayerScreen(
                     // Touch began on the visible control panels (seekbar, buttons, top bar):
                     // leave it entirely to those controls, no screen gestures, no auto-hide.
                     val onControls = controlsVisible && (
-                        firstDown.position.y > size.height - 200.dp.toPx() ||
+                        firstDown.position.y > size.height - 160.dp.toPx() ||
                         firstDown.position.y < 130.dp.toPx()
                     )
                     var seekStartPos = 0L
@@ -945,71 +943,55 @@ fun VideoPlayerScreen(
                         onQueueClick = { sheetType = PlayerSheetType.QUEUE },
                         showCast = CastManager.isConnected || CastManager.availableDevices.isNotEmpty(),
                         castDeviceName = uiState.castDeviceName,
-                        toolsContent = {
-                            FloatingControls(
-                                uiState = uiState,
-                                sheetType = sheetType,
-                                onPiPClick = { 
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        activity?.enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build()) 
-                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                        activity?.enterPictureInPictureMode()
-                                    }
-                                },
-                                onSpeedClick = { sheetType = PlayerSheetType.SPEED },
-                                onMotionBoostClick = { sheetType = PlayerSheetType.MOTION_BOOST },
-                                onAudioDelayClick = { sheetType = PlayerSheetType.AUDIO_DELAY },
-                                onEqClick = { sheetType = PlayerSheetType.EQUALIZER },
-                                onToggleBoost = { viewModel.toggleVolumeBoost() },
-                                onHeadphonesClick = { viewModel.toggleBackgroundPlay() },
-                                onRotationClick = { activity?.let { viewModel.toggleOrientation(it) } },
-                                onOrientationClick = { sheetType = PlayerSheetType.ORIENTATION },
-                                onDeinterlaceClick = { sheetType = PlayerSheetType.DEINTERLACE },
-                                onUpscalerClick = { sheetType = PlayerSheetType.UPSCALER },
-                                onNightFilterClick = { sheetType = PlayerSheetType.NIGHT_FILTER },
-                                onInfoClick = { sheetType = PlayerSheetType.INFO },
-                                onScenesClick = { sheetType = PlayerSheetType.SCENES },
-                                isSurroundActive = uiState.surroundSimulatorEnabled,
-                                onSurroundClick = { sheetType = PlayerSheetType.SURROUND },
-                                onSnapshotClick = {
-                                    val pv = playerViewRef
-                                    val video = uiState.currentVideo
-                                    val position = viewModel.getPlayer()?.currentPosition ?: 0L
-                                    val videoHeight = uiState.videoSize.height
-                                    scope.launch {
-                                        // On the TextureView path the picture is copied from the window: clear the controls first.
-                                        val hideControls = com.beatraxus.app.util.VideoSnapshot.needsClearScreen(pv)
-                                        if (hideControls) {
-                                            controlsVisible = false
-                                            delay(400)
-                                        }
-                                        val result = com.beatraxus.app.util.VideoSnapshot.captureAndSave(
-                                            context, pv, video?.title, position, videoHeight
-                                        )
-                                        if (hideControls) controlsVisible = true
-                                        val text = when (result) {
-                                            is com.beatraxus.app.util.VideoSnapshot.Result.Saved ->
-                                                "Screenshot saved to Gallery (Pictures/${com.beatraxus.app.model.VideoSnapshotSpec.ALBUM})"
-                                            is com.beatraxus.app.util.VideoSnapshot.Result.Failed -> result.reason
-                                        }
-                                        android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onColorClick = { sheetType = PlayerSheetType.COLOR },
-                                onAbRepeatClick = { viewModel.toggleAbRepeat() },
-                                onLoopClick = { viewModel.toggleLoop() },
-                                onSleepTimerClick = { sheetType = PlayerSheetType.SLEEP_TIMER },
-                                openCategory = openToolCategory,
-                                onCategoryClick = { openToolCategory = if (openToolCategory == it) null else it }
-                            )
+                        onPiPClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                activity?.enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build())
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                activity?.enterPictureInPictureMode()
+                            }
+                        },
+                        onSnapshotClick = {
+                            val pv = playerViewRef
+                            val video = uiState.currentVideo
+                            val position = viewModel.getPlayer()?.currentPosition ?: 0L
+                            val videoHeight = uiState.videoSize.height
+                            scope.launch {
+                                // On the TextureView path the picture is copied from the window: clear the controls first.
+                                val hideControls = com.beatraxus.app.util.VideoSnapshot.needsClearScreen(pv)
+                                if (hideControls) {
+                                    controlsVisible = false
+                                    delay(400)
+                                }
+                                val result = com.beatraxus.app.util.VideoSnapshot.captureAndSave(
+                                    context, pv, video?.title, position, videoHeight
+                                )
+                                if (hideControls) controlsVisible = true
+                                val text = when (result) {
+                                    is com.beatraxus.app.util.VideoSnapshot.Result.Saved ->
+                                        "Screenshot saved to Gallery (Pictures/${com.beatraxus.app.model.VideoSnapshotSpec.ALBUM})"
+                                    is com.beatraxus.app.util.VideoSnapshot.Result.Failed -> result.reason
+                                }
+                                android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         },
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .onSizeChanged { topBarHeightPx = it.height }
                     )
 
-                    // Center transport controls: previous / frame step / play-pause / next.
-                    // Centred between the last tool row (2nd row when a category is open) and the seek bar.
+                    if (uiState.currentVideo?.source != com.beatraxus.app.model.VideoSource.LIVE_TV) {
+                        ScenesAndCastChip(
+                            onClick = { sheetType = PlayerSheetType.SCENES },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(
+                                    start = 14.dp,
+                                    top = (with(LocalDensity.current) { topBarHeightPx.toDp() } - 16.dp).coerceAtLeast(0.dp)
+                                )
+                        )
+                    }
+
+                    // Center transport controls, centred between the top bar and the seek bar.
                     val density = LocalDensity.current
                     val topInset = with(density) { topBarHeightPx.toDp() } - VP_TOP_BAR_BOTTOM_PAD
                     val bottomInset = with(density) { bottomBarHeightPx.toDp() } - VP_BOTTOM_BAR_TOP_PAD
@@ -1027,7 +1009,11 @@ fun VideoPlayerScreen(
                             onTogglePlayPause = { viewModel.togglePlayPause() },
                             onPlayNext = { viewModel.playNext() },
                             onPlayPrevious = { viewModel.playPrevious() },
-                            onStepFrame = { viewModel.stepFrame(it) }
+                            onStepFrame = { viewModel.stepFrame(it) },
+                            onSeekBy = { forward ->
+                                val step = playerOptions.doubleTapSeekMs
+                                viewModel.seekTo(viewModel.positionFlow.value + if (forward) step else -step)
+                            }
                         )
                     }
 
@@ -1048,7 +1034,28 @@ fun VideoPlayerScreen(
                         onLongPress = { showChapterStrip = true },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .onSizeChanged { bottomBarHeightPx = it.height }
+                            .onSizeChanged { bottomBarHeightPx = it.height },
+                        toolsContent = {
+                            VpToolPanel(
+                                uiState = uiState,
+                                onSpeedClick = { sheetType = PlayerSheetType.SPEED },
+                                onMotionBoostClick = { sheetType = PlayerSheetType.MOTION_BOOST },
+                                onAudioDelayClick = { sheetType = PlayerSheetType.AUDIO_DELAY },
+                                onEqClick = { sheetType = PlayerSheetType.EQUALIZER },
+                                onToggleBoost = { viewModel.toggleVolumeBoost() },
+                                onHeadphonesClick = { viewModel.toggleBackgroundPlay() },
+                                onSurroundClick = { sheetType = PlayerSheetType.SURROUND },
+                                onRotationClick = { activity?.let { viewModel.toggleOrientation(it) } },
+                                onOrientationClick = { sheetType = PlayerSheetType.ORIENTATION },
+                                onDeinterlaceClick = { sheetType = PlayerSheetType.DEINTERLACE },
+                                onUpscalerClick = { sheetType = PlayerSheetType.UPSCALER },
+                                onNightFilterClick = { sheetType = PlayerSheetType.NIGHT_FILTER },
+                                onColorClick = { sheetType = PlayerSheetType.COLOR },
+                                onAbRepeatClick = { viewModel.toggleAbRepeat() },
+                                onLoopClick = { viewModel.toggleLoop() },
+                                onSleepTimerClick = { sheetType = PlayerSheetType.SLEEP_TIMER }
+                            )
+                        }
                     )
 
                     // Skip Intro Button
@@ -1279,284 +1286,168 @@ private fun VpGlassButton(
     )
 }
 
-/** Flat icon used in the bottom tool row. Active = soft amber disc behind an amber icon. */
+/** One labelled tool of the bottom panel: icon (or a short text glyph such as "A-B") over a small caption. */
+private class VpToolItem(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    val active: Boolean,
+    val description: String,
+    val glyph: String? = null,
+    val onClick: () -> Unit
+)
+
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
-private fun VpToolButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    active: Boolean,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    label: String? = null,
-    /** Small glyph drawn in the lower-right corner of the icon (e.g. the clock on the audio delay icon). */
-    badge: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    contentDescription: String? = null
-) {
+private fun VpPanelTool(item: VpToolItem, width: Dp) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.84f else 1f,
+        targetValue = if (pressed) 0.86f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "vpToolScale"
     )
     val activeAmount by animateFloatAsState(
-        targetValue = if (active) 1f else 0f,
+        targetValue = if (item.active) 1f else 0f,
         animationSpec = tween(220),
         label = "vpToolActive"
     )
-    Box(
+    val tint = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.92f), VpAmberSoft, activeAmount)
+    Column(
         modifier = Modifier
-            .size(40.dp)
+            .width(width)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
-            .background(VpAmber.copy(alpha = 0.18f * activeAmount))
-            .combinedClickable(
+            .clip(RoundedCornerShape(14.dp))
+            .background(VpAmber.copy(alpha = 0.16f * activeAmount))
+            .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
-                onLongClick = onLongClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        val tint = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.92f), VpAmberSoft, activeAmount)
-        if (label != null) {
-            Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-        } else {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(22.dp)
+                onClickLabel = item.description,
+                onClick = item.onClick
             )
-            if (badge != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 4.dp, bottom = 4.dp)
-                        .size(15.dp)
-                        .clip(CircleShape)
-                        .background(bgTone(0xE6101014))
-                        .border(0.8.dp, tint.copy(alpha = 0.7f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(badge, null, tint = tint, modifier = Modifier.size(10.dp))
-                }
+            .padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (item.glyph != null) {
+                Text(item.glyph, color = tint, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            } else if (item.icon != null) {
+                Icon(item.icon, item.description, tint = tint, modifier = Modifier.size(21.dp))
             }
         }
+        Text(
+            item.label,
+            color = tint.copy(alpha = 0.85f),
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
 /**
- * The tool icons of the video player, grouped so the row stays short.
- * Each category is ONE icon; tapping it opens the icons it holds in a second row right below it.
- * Tools that belong to no category (PiP, screenshot, video info) stay as single icons in the main row.
+ * All player tools, always visible, in one glass panel under the seek bar: PLAYBACK | AUDIO | PICTURE.
+ * The tools share the available width; on a narrow screen (portrait) the panel scrolls sideways instead.
  */
-enum class VpToolCategory(val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String) {
-    PLAYBACK(Icons.Rounded.SlowMotionVideo, "Playback"),
-    AUDIO(Icons.Rounded.Audiotrack, "Audio"),
-    PICTURE(Icons.Rounded.Palette, "Picture and screen")
-}
-
 @Composable
-fun FloatingControls(
+fun VpToolPanel(
     uiState: VideoPlayerUiState,
-    sheetType: PlayerSheetType,
-    onPiPClick: () -> Unit,
     onSpeedClick: () -> Unit,
     onMotionBoostClick: () -> Unit,
     onAudioDelayClick: () -> Unit,
     onEqClick: () -> Unit,
     onToggleBoost: () -> Unit,
     onHeadphonesClick: () -> Unit,
+    onSurroundClick: () -> Unit,
     onRotationClick: () -> Unit,
     onOrientationClick: () -> Unit,
     onDeinterlaceClick: () -> Unit,
-    onUpscalerClick: () -> Unit = {},
-    onSnapshotClick: () -> Unit,
+    onUpscalerClick: () -> Unit,
     onNightFilterClick: () -> Unit,
-    onInfoClick: () -> Unit,
-    onScenesClick: () -> Unit = {},
-    /** The surround simulator switch is ON (lights the icon). The icon itself is always shown. */
-    isSurroundActive: Boolean = false,
-    onSurroundClick: () -> Unit = {},
     onColorClick: () -> Unit,
     onAbRepeatClick: () -> Unit,
     onLoopClick: () -> Unit,
     onSleepTimerClick: () -> Unit,
-    /** The category whose icons are shown in the second row, or null when all are collapsed. */
-    openCategory: VpToolCategory? = null,
-    onCategoryClick: (VpToolCategory) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val abRepeatOn = uiState.isAbRepeatActive || uiState.abRepeatPointA != null
-    val sleepTimerOn = uiState.sleepTimerMode != com.beatraxus.app.viewmodel.SleepTimerMode.OFF
-    val nightFilterOn = uiState.nightFilter.mode != com.beatraxus.app.model.NightFilterMode.OFF
     val colorChanged = uiState.colorBrightness != 0f || uiState.colorContrast != 1f || uiState.colorSaturation != 1f ||
         uiState.colorGamma != 1f || uiState.colorHue != 0f || uiState.colorTemperature != 0f || uiState.colorSharpness != 0f
+    val booster = uiState.fpsBoosterPlan
 
-    // A category lights up when any tool inside it is switched on, so nothing is hidden silently.
-    fun categoryActive(category: VpToolCategory): Boolean = when (category) {
-        VpToolCategory.PLAYBACK ->
-            uiState.isLooping || abRepeatOn || sleepTimerOn || uiState.playbackSpeed != 1.0f || uiState.fpsBoosterPlan.active
-        VpToolCategory.AUDIO ->
-            uiState.audioDelayMs != 0 || uiState.isEqEnabled || uiState.isVolumeBoost || uiState.isBackgroundPlayEnabled
-        VpToolCategory.PICTURE ->
-            !uiState.videoOrientation.isIdentity || uiState.deinterlaceMode.isOn || uiState.upscaleMode.isOn ||
-                nightFilterOn || colorChanged
-    }
-
-    @Composable
-    fun CategoryButton(category: VpToolCategory) {
-        val open = openCategory == category
-        VpToolButton(
-            icon = category.icon,
-            active = open || categoryActive(category),
-            onClick = { onCategoryClick(category) },
-            // Little arrow = "this icon holds more icons"
-            badge = if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-            contentDescription = category.title + " tools"
+    val groups = listOf(
+        "PLAYBACK" to listOf(
+            VpToolItem("Loop", if (uiState.isLooping) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, uiState.isLooping, "Loop", onClick = onLoopClick),
+            VpToolItem("A-B", null, abRepeatOn, "A-B repeat",
+                glyph = if (uiState.abRepeatPointA != null && !uiState.isAbRepeatActive) "A-" else "AB", onClick = onAbRepeatClick),
+            VpToolItem("Sleep", Icons.Rounded.Bedtime, uiState.sleepTimerMode != com.beatraxus.app.viewmodel.SleepTimerMode.OFF, "Sleep timer", onClick = onSleepTimerClick),
+            VpToolItem("Speed", Icons.Rounded.Speed, uiState.playbackSpeed != 1.0f, "Playback speed", onClick = onSpeedClick),
+            VpToolItem(if (booster.active) "${booster.targetFps} fps" else "Smooth", Icons.Rounded.FastForward, booster.active, "Motion boost", onClick = onMotionBoostClick)
+        ),
+        "AUDIO" to listOf(
+            VpToolItem("Delay", Icons.Rounded.Schedule, uiState.audioDelayMs != 0, "Audio delay", onClick = onAudioDelayClick),
+            VpToolItem("EQ", Icons.Rounded.Tune, uiState.isEqEnabled, "Equalizer", onClick = onEqClick),
+            VpToolItem("Boost", if (uiState.isVolumeBoost) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeDown, uiState.isVolumeBoost, "Volume boost", onClick = onToggleBoost),
+            VpToolItem("Bg play", Icons.Rounded.Headset, uiState.isBackgroundPlayEnabled, "Background play", onClick = onHeadphonesClick),
+            VpToolItem("3D", Icons.Rounded.SurroundSound, uiState.surroundSimulatorEnabled, "Surround simulator", onClick = onSurroundClick)
+        ),
+        "PICTURE" to listOf(
+            VpToolItem("Rotate", Icons.Rounded.ScreenRotation, false, "Screen rotation", onClick = onRotationClick),
+            VpToolItem("Flip", Icons.Rounded.Flip, !uiState.videoOrientation.isIdentity, "Rotate, flip and mirror the video", onClick = onOrientationClick),
+            VpToolItem("Deint.", Icons.Rounded.Deblur, uiState.deinterlaceMode.isOn, "Deinterlacing", onClick = onDeinterlaceClick),
+            VpToolItem("Upscale", Icons.Rounded.AutoFixHigh, uiState.upscaleMode.isOn, "Video upscaler", onClick = onUpscalerClick),
+            VpToolItem("Night", Icons.Rounded.Nightlight, uiState.nightFilter.mode != com.beatraxus.app.model.NightFilterMode.OFF, "Night filter", onClick = onNightFilterClick),
+            VpToolItem("Color", Icons.Rounded.Palette, colorChanged, "Color adjustments", onClick = onColorClick)
         )
-    }
+    )
 
-    // Main row (centred) + the opened category's icons right below it.
-    Column(
-        modifier = modifier.pointerInput(Unit) {
-            // Consume all touches/gestures to prevent them from triggering
-            // underlying player navigation gestures (seek, brightness, etc.)
-            detectTapGestures { }
-        },
-        horizontalAlignment = Alignment.CenterHorizontally
+    val shape = RoundedCornerShape(20.dp)
+    BoxWithConstraints(
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0xB80C0C11))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .pointerInput(Unit) {
+                // Taps between the tools must not reach the player (they would hide the controls).
+                detectTapGestures { }
+            }
     ) {
+        val count = groups.sumOf { it.second.size }
+        val dividersAndPadding = 30.dp
+        val toolWidth = ((maxWidth - dividersAndPadding) / count).coerceIn(44.dp, 62.dp)
+        val contentWidth = toolWidth * count + dividersAndPadding
         Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier
+                .align(Alignment.Center)
+                .then(if (contentWidth > maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // No category: shown directly
-            VpToolButton(Icons.Rounded.PictureInPicture, false, onPiPClick, contentDescription = "Picture in picture")
-            CategoryButton(VpToolCategory.PLAYBACK)
-            CategoryButton(VpToolCategory.AUDIO)
-            CategoryButton(VpToolCategory.PICTURE)
-            VpToolButton(
-                Icons.Rounded.PhotoCamera,
-                false,
-                onSnapshotClick,
-                contentDescription = "Save a screenshot to the gallery"
-            )
-            // Surround simulator: always here (never appears / disappears); lit while its switch is ON.
-            VpToolButton(
-                Icons.Rounded.SurroundSound,
-                isSurroundActive,
-                onSurroundClick,
-                contentDescription = "Surround simulator"
-            )
-            VpToolButton(
-                Icons.Rounded.Movie,
-                uiState.chapters.isNotEmpty(),
-                onScenesClick,
-                contentDescription = "Cinematic scene navigator"
-            )
-        }
-
-        AnimatedContent(
-            targetState = openCategory,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-            label = "vpToolCategory"
-        ) { category ->
-            if (category != null) {
-                Row(
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(BxRadius.Lg))
-                        .background(Color.Black.copy(alpha = 0.45f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(BxRadius.Lg))
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    when (category) {
-                        VpToolCategory.PLAYBACK -> {
-                            VpToolButton(
-                                if (uiState.isLooping) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                                uiState.isLooping,
-                                onLoopClick,
-                                contentDescription = "Loop"
-                            )
-                            VpToolButton(
-                                Icons.Rounded.Repeat,
-                                abRepeatOn,
-                                onAbRepeatClick,
-                                label = when {
-                                    uiState.isAbRepeatActive -> "A-B"
-                                    uiState.abRepeatPointA != null -> "A-"
-                                    else -> "A-B"
-                                }
-                            )
-                            VpToolButton(Icons.Rounded.Bedtime, sleepTimerOn, onSleepTimerClick, contentDescription = "Sleep timer")
-                            VpToolButton(Icons.Rounded.Speed, uiState.playbackSpeed != 1.0f, onSpeedClick, contentDescription = "Playback speed")
-                            VpToolButton(
-                                Icons.Rounded.Animation,
-                                uiState.fpsBoosterPlan.active,
-                                onMotionBoostClick,
-                                label = if (uiState.fpsBoosterPlan.active) uiState.fpsBoosterPlan.targetFps.toString() else null,
-                                contentDescription = "Motion boost"
-                            )
-                        }
-                        VpToolCategory.AUDIO -> {
-                            // Audio delay: sound-wave glyph with a small clock badge = "audio timing"
-                            VpToolButton(
-                                Icons.Rounded.GraphicEq,
-                                uiState.audioDelayMs != 0,
-                                onAudioDelayClick,
-                                badge = Icons.Rounded.Schedule,
-                                contentDescription = "Audio delay"
-                            )
-                            VpToolButton(Icons.Rounded.Equalizer, uiState.isEqEnabled, onEqClick, contentDescription = "Equalizer")
-                            VpToolButton(
-                                if (uiState.isVolumeBoost) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeDown,
-                                uiState.isVolumeBoost,
-                                onToggleBoost,
-                                contentDescription = "Volume boost"
-                            )
-                            VpToolButton(Icons.Rounded.Headset, uiState.isBackgroundPlayEnabled, onHeadphonesClick, contentDescription = "Background play")
-                        }
-                        VpToolCategory.PICTURE -> {
-                            VpToolButton(Icons.Rounded.ScreenRotation, false, onRotationClick, contentDescription = "Screen rotation")
-                            VpToolButton(
-                                Icons.Rounded.Flip,
-                                !uiState.videoOrientation.isIdentity,
-                                onOrientationClick,
-                                contentDescription = "Rotate, flip and mirror the video"
-                            )
-                            VpToolButton(
-                                Icons.Rounded.Deblur,
-                                uiState.deinterlaceMode.isOn,
-                                onDeinterlaceClick,
-                                contentDescription = "Deinterlacing"
-                            )
-                            VpToolButton(
-                                Icons.Rounded.AutoFixHigh,
-                                uiState.upscaleMode.isOn,
-                                onUpscalerClick,
-                                contentDescription = "Video upscaler"
-                            )
-                            VpToolButton(
-                                Icons.Rounded.Nightlight,
-                                nightFilterOn,
-                                onNightFilterClick,
-                                contentDescription = "Night filter"
-                            )
-                            VpToolButton(Icons.Rounded.Tune, colorChanged, onColorClick, contentDescription = "Color adjustments")
-                        }
-                    }
+            groups.forEachIndexed { index, (title, tools) ->
+                if (index > 0) {
+                    Box(
+                        Modifier
+                            .padding(horizontal = 4.dp)
+                            .width(1.dp)
+                            .height(46.dp)
+                            .background(Color.White.copy(alpha = 0.16f))
+                    )
                 }
-            } else {
-                Spacer(Modifier.height(0.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        title,
+                        color = VpAmberSoft,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.6.sp
+                    )
+                    Row { tools.forEach { VpPanelTool(it, toolWidth) } }
+                }
             }
         }
     }
@@ -1718,11 +1609,29 @@ private fun VpFlatButton(
 }
 
 /** Space the bottom control stack needs, so floating items (Skip Intro, chapter strip) sit above it. */
-private fun vpBottomStackClearance(): Dp = 108.dp
+private fun vpBottomStackClearance(): Dp = 138.dp
 
 // Empty gradient padding inside the top / bottom bars, so the centring uses the visible icons / seek bar edges.
 private val VP_TOP_BAR_BOTTOM_PAD = 24.dp
-private val VP_BOTTOM_BAR_TOP_PAD = 40.dp
+private val VP_BOTTOM_BAR_TOP_PAD = 28.dp
+
+private val VP_EPISODE_REGEX = Regex("""^(.+?)[ ._\-\[(]+[Ss](\d{1,2})[ ._-]*[Ee](\d{1,3})(?!\d)(.*)$""")
+private val VP_RELEASE_TAG_REGEX = Regex(
+    """(?i)(^|\s)(2160p|1080p|720p|576p|480p|4k|uhd|web-?dl|web-?rip|web|blu-?ray|bdrip|brrip|hdrip|hdtv|x26[45]|h ?26[45]|hevc|nf|amzn|dsnp|hmax|atvp)(\s|$).*"""
+)
+
+/** "Harbor.Lights.S01E03.The.Night.Ferry.1080p.mkv" -> ("Harbor Lights", "S1 E3 · The Night Ferry"). */
+private fun splitEpisodeTitle(raw: String): Pair<String, String?> {
+    val match = VP_EPISODE_REGEX.find(raw) ?: return raw to null
+    val (show, season, episode, rest) = match.destructured
+    fun clean(text: String) = text.replace('.', ' ').replace('_', ' ').replace(Regex("\\s+"), " ").trim(' ', '-', '[', ']', '(', ')')
+    val name = clean(show)
+    if (name.isEmpty()) return raw to null
+    val withoutExt = rest.replace(Regex("(?i)\\.(mkv|mp4|avi|webm|mov|m4v|ts)$"), "")
+    val episodeName = clean(clean(withoutExt).replace(VP_RELEASE_TAG_REGEX, ""))
+    val code = "S${season.toInt()} E${episode.toInt()}"
+    return name to (if (episodeName.isEmpty()) code else "$code · $episodeName")
+}
 
 @Composable
 fun PlayerTopBar(
@@ -1732,12 +1641,13 @@ fun PlayerTopBar(
     hdrLabel: String = "HDR",
     sleepTimerRemainingMs: Long? = null,
     decoderLabel: String,
-    /** Video info sheet (codec, bitrate, frame rate): icon at the end of the title row, before the decoder button. */
     onInfoClick: () -> Unit,
     onBack: () -> Unit,
     onDecoderClick: () -> Unit,
     onAudioClick: () -> Unit,
     onSubtitleClick: () -> Unit,
+    onPiPClick: () -> Unit,
+    onSnapshotClick: () -> Unit,
     /** Number of videos in the queue; the "Up next" button shows only for 2 or more. */
     queueSize: Int = 0,
     onQueueClick: () -> Unit = {},
@@ -1745,11 +1655,108 @@ fun PlayerTopBar(
     showCast: Boolean = false,
     /** Feature 26: non-null while the video plays on that Cast device (lights the Cast button). */
     castDeviceName: String? = null,
-    /** The tool icons (grouped by category). Drawn under the title row, centred at the top. */
-    toolsContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val (mainTitle, episodeLine) = remember(title) { splitEpisodeTitle(title) }
+
+    @Composable
+    fun TitleBlock(rowModifier: Modifier) {
+        Column(modifier = rowModifier) {
+            Text(
+                text = mainTitle,
+                color = Color.White,
+                fontSize = 16.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (episodeLine != null) {
+                Text(
+                    text = episodeLine,
+                    color = Color.White.copy(alpha = 0.68f),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun Badges() {
+        if (sleepTimerRemainingMs != null) {
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(VpAmber.copy(alpha = 0.20f))
+                    .border(1.dp, VpAmberSoft.copy(alpha = 0.55f), RoundedCornerShape(50))
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Timer, null, tint = VpAmberSoft, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(formatTime(sleepTimerRemainingMs), color = VpAmberSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (isHdr) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFFFE082), Color(0xFFFFB300))))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(hdrLabel, color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+            }
+        }
+    }
+
+    @Composable
+    fun Actions() {
+        VpFlatButton(onClick = onSubtitleClick) {
+            Icon(Icons.Rounded.ClosedCaption, "Subtitles", tint = Color.White, modifier = Modifier.size(23.dp))
+        }
+        VpFlatButton(onClick = onAudioClick) {
+            Icon(Icons.Rounded.MusicNote, "Audio track", tint = Color.White, modifier = Modifier.size(23.dp))
+        }
+        if (queueSize > 1) {
+            VpFlatButton(onClick = onQueueClick) {
+                Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Up next", tint = Color.White, modifier = Modifier.size(25.dp))
+            }
+        }
+        if (showCast) {
+            // The system Cast button opens the device picker (or the "stop casting" dialog when connected).
+            VpFlatButton(onClick = {}, active = castDeviceName != null) {
+                CastButton(modifier = Modifier.fillMaxSize(), tint = Color.White)
+            }
+        }
+        VpFlatButton(onClick = onPiPClick) {
+            Icon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        VpFlatButton(onClick = onSnapshotClick) {
+            Icon(Icons.Rounded.PhotoCamera, "Save a screenshot to the gallery", tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        VpFlatButton(onClick = onInfoClick) {
+            Icon(Icons.Rounded.Info, "Video info", tint = Color.White, modifier = Modifier.size(23.dp))
+        }
+        // Decoder: no sheet, each tap switches to the next mode (HW -> HW+ -> SW -> HW)
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
+                .clickable(role = Role.Button, onClick = onDecoderClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(decoderLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        }
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .background(
@@ -1760,127 +1767,60 @@ fun PlayerTopBar(
             .statusBarsPadding()
             .padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 24.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Back + title on the left, like every popular player
-            VpFlatButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(24.dp))
+        if (maxWidth >= 640.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                VpFlatButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.width(2.dp))
+                TitleBlock(Modifier.weight(1f))
+                Badges()
+                Actions()
             }
-            Spacer(Modifier.width(2.dp))
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                if (sleepTimerRemainingMs != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(VpAmber.copy(alpha = 0.20f))
-                            .border(1.dp, VpAmberSoft.copy(alpha = 0.55f), RoundedCornerShape(50))
-                            .padding(horizontal = 9.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Timer, null, tint = VpAmberSoft, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            formatTime(sleepTimerRemainingMs),
-                            color = VpAmberSoft,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+        } else {
+            // Portrait: title on its own row, the icons below it (scrollable if they still do not fit).
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    VpFlatButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(24.dp))
                     }
+                    Spacer(Modifier.width(2.dp))
+                    TitleBlock(Modifier.weight(1f))
+                    Badges()
                 }
-            }
-            if (isHdr) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFFFFE082), Color(0xFFFFB300))))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        hdrLabel,
-                        color = Color.Black,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.8.sp
-                    )
-                }
+                        .align(Alignment.End)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically
+                ) { Actions() }
             }
-            VpFlatButton(onClick = onInfoClick) {
-                Icon(Icons.Rounded.Info, "Video info", tint = Color.White, modifier = Modifier.size(23.dp))
-            }
-            // Decoder: no sheet, each tap switches to the next mode (HW -> HW+ -> SW -> HW)
-            val decoderInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(7.dp))
-                    .clickable(
-                        interactionSource = decoderInteraction,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onDecoderClick
-                    )
-                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    decoderLabel,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1
-                )
-            }
-            VpFlatButton(onClick = onAudioClick) {
-                Icon(Icons.Rounded.AudioFile, "Audio track", tint = Color.White, modifier = Modifier.size(23.dp))
-            }
-            VpFlatButton(onClick = onSubtitleClick) {
-                Icon(Icons.Rounded.Subtitles, "Subtitles", tint = Color.White, modifier = Modifier.size(23.dp))
-            }
-            if (queueSize > 1) {
-                VpFlatButton(onClick = onQueueClick) {
-                    Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Up next", tint = Color.White, modifier = Modifier.size(25.dp))
-                }
-            }
-            if (showCast) {
-                // The system Cast button opens the device picker (or the "stop casting" dialog when connected).
-                VpFlatButton(onClick = {}, active = castDeviceName != null) {
-                    CastButton(modifier = Modifier.fillMaxSize(), tint = Color.White)
-                }
-            }
-        }
-        // Tool icons: under the title, horizontally centred (not at the bottom any more)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            toolsContent()
         }
     }
 }
 
+/** The "Scenes & Cast" pill under the back button. */
+@Composable
+fun ScenesAndCastChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0xA6101015))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.RecentActors, null, tint = Color.White, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(10.dp))
+        Text("Scenes & Cast", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
 /**
- * Transport controls in the middle of the picture (previous, frame step, play/pause, next),
- * the way MX Player / YouTube / VLC lay them out. The frame-step buttons still appear only while paused.
+ * Transport controls in the middle of the picture: previous, seek back, play/pause, seek forward, next.
+ * The frame-step buttons still appear only while paused.
  */
 @Composable
 fun PlayerCenterControls(
@@ -1889,62 +1829,73 @@ fun PlayerCenterControls(
     onPlayNext: () -> Unit,
     onPlayPrevious: () -> Unit,
     onStepFrame: (Boolean) -> Unit,
+    onSeekBy: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        VpGlassButton(onClick = onPlayPrevious, size = 52.dp) {
-            Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(32.dp))
-        }
-
-        AnimatedVisibility(
-            visible = !uiState.isPlaying,
-            enter = fadeIn() + expandHorizontally(),
-            exit = fadeOut() + shrinkHorizontally()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val gap = (maxWidth / 22).coerceIn(4.dp, 34.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
-            VpGlassButton(onClick = { onStepFrame(false) }, size = 38.dp) {
-                Icon(Icons.Rounded.KeyboardArrowLeft, "Previous frame", tint = Color.White.copy(0.9f), modifier = Modifier.size(26.dp))
+            VpFlatButton(onClick = onPlayPrevious, size = 48.dp) {
+                Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(32.dp))
             }
-        }
-
-        Box(
-            modifier = Modifier
-                .size(78.dp)
-                .shadow(18.dp, CircleShape, ambientColor = VpAmber, spotColor = VpAmber)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.46f))
-                .border(2.dp, Brush.linearGradient(listOf(VpAmberSoft, VpAmber)), CircleShape)
-                .clickable(role = Role.Button, onClick = onTogglePlayPause),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                if (uiState.isPlaying) "Pause" else "Play",
-                tint = Color.White,
-                modifier = Modifier.size(46.dp)
-            )
-        }
-
-        AnimatedVisibility(
-            visible = !uiState.isPlaying,
-            enter = fadeIn() + expandHorizontally(),
-            exit = fadeOut() + shrinkHorizontally()
-        ) {
-            VpGlassButton(onClick = { onStepFrame(true) }, size = 38.dp) {
-                Icon(Icons.Rounded.KeyboardArrowRight, "Next frame", tint = Color.White.copy(0.9f), modifier = Modifier.size(26.dp))
+            VpFlatButton(onClick = { onSeekBy(false) }, size = 48.dp) {
+                Icon(Icons.Rounded.Replay, "Seek back", tint = Color.White, modifier = Modifier.size(34.dp))
             }
-        }
 
-        VpGlassButton(onClick = onPlayNext, size = 52.dp) {
-            Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(32.dp))
+            AnimatedVisibility(
+                visible = !uiState.isPlaying,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally()
+            ) {
+                VpGlassButton(onClick = { onStepFrame(false) }, size = 36.dp) {
+                    Icon(Icons.Rounded.KeyboardArrowLeft, "Previous frame", tint = Color.White.copy(0.9f), modifier = Modifier.size(25.dp))
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(68.dp)
+                    .shadow(14.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable(role = Role.Button, onClick = onTogglePlayPause),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    if (uiState.isPlaying) "Pause" else "Play",
+                    tint = Color(0xFF101014),
+                    modifier = Modifier.size(42.dp)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = !uiState.isPlaying,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally()
+            ) {
+                VpGlassButton(onClick = { onStepFrame(true) }, size = 36.dp) {
+                    Icon(Icons.Rounded.KeyboardArrowRight, "Next frame", tint = Color.White.copy(0.9f), modifier = Modifier.size(25.dp))
+                }
+            }
+
+            VpFlatButton(onClick = { onSeekBy(true) }, size = 48.dp) {
+                Icon(
+                    Icons.Rounded.Replay, "Seek forward", tint = Color.White,
+                    modifier = Modifier.size(34.dp).graphicsLayer { scaleX = -1f }
+                )
+            }
+            VpFlatButton(onClick = onPlayNext, size = 48.dp) {
+                Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(32.dp))
+            }
         }
     }
 }
 
-/** Bottom area: seek bar with both times, then one row of  lock | aspect ratio. (The tool icons live under the title.) */
+/** Bottom area: seek bar with both times, then one row of  lock | tools | aspect ratio. */
 @Composable
 fun PlayerBottomBar(
     uiState: VideoPlayerUiState,
@@ -1955,7 +1906,9 @@ fun PlayerBottomBar(
     onAspectRatioClick: () -> Unit,
     onScrubbing: (Long?) -> Unit,
     onLongPress: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The tool panel, drawn between the lock and the aspect-ratio buttons. */
+    toolsContent: @Composable () -> Unit = {}
 ) {
     Box(
         modifier = modifier
@@ -1965,7 +1918,7 @@ fun PlayerBottomBar(
                     listOf(Color.Transparent, Color.Black.copy(alpha = 0.50f), Color.Black.copy(alpha = 0.84f))
                 )
             )
-            .padding(top = 40.dp, bottom = 8.dp, start = 14.dp, end = 14.dp)
+            .padding(top = 28.dp, bottom = 6.dp, start = 14.dp, end = 14.dp)
     ) {
         Column {
             // Scrub Preview Overlay
@@ -2163,17 +2116,17 @@ fun PlayerBottomBar(
                 )
             }
 
-            // Lock and aspect ratio. Pulled up under the seek bar: the slider's 48dp touch area leaves a big gap otherwise.
+            // Lock | tools | aspect ratio. Pulled up under the seek bar: the slider's 48dp touch area leaves a big gap otherwise.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .layout { measurable, constraints ->
-                        val pull = 20.dp.roundToPx()
+                        val pull = 10.dp.roundToPx()
                         val placeable = measurable.measure(constraints)
                         layout(placeable.width, placeable.height - pull) { placeable.placeRelative(0, -pull) }
                     },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 VpFlatButton(onClick = onLock, size = 40.dp, active = uiState.isLocked) {
                     Icon(
@@ -2183,6 +2136,7 @@ fun PlayerBottomBar(
                         modifier = Modifier.size(22.dp)
                     )
                 }
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) { toolsContent() }
                 VpFlatButton(onClick = onAspectRatioClick, size = 40.dp) {
                     Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White.copy(0.92f), modifier = Modifier.size(22.dp))
                 }
