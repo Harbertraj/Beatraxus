@@ -869,31 +869,23 @@ fun VideoPlayerScreen(
             DoubleTapRipple(pos, doubleTapRippleText)
         }
 
-        // Gesture Overlays
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // Gesture Overlays: all indicators sit near the top, clear of the middle of the picture.
+        Box(modifier = Modifier.fillMaxSize()) {
+            val indicatorSlot = Modifier.align(Alignment.TopCenter).padding(top = 72.dp)
             AnimatedVisibility(
                 visible = showGestureOverlay,
                 enter = fadeIn(),
-                exit = fadeOut()
+                exit = fadeOut(),
+                modifier = indicatorSlot
             ) {
                 GestureOverlay(type = gestureType, value = gestureValue, subText = gestureSubText)
             }
 
             // Aspect Ratio Overlay
             uiState.aspectRatioMessage?.let { message ->
-                Surface(
-                    color = bgTone(0xE60E0E12),
-                    shape = RoundedCornerShape(50),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, VpAmberSoft.copy(alpha = 0.55f)),
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Text(
-                        text = message,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 26.dp, vertical = 12.dp),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                VpIndicatorPill(indicatorSlot) {
+                    VpIndicatorIcon(Icons.Rounded.AspectRatio)
+                    VpIndicatorText(message)
                 }
             }
 
@@ -901,22 +893,11 @@ fun VideoPlayerScreen(
                 visible = isFastForwarding,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 100.dp)
+                modifier = indicatorSlot
             ) {
-                Surface(
-                    color = bgTone(0xE60E0E12),
-                    shape = RoundedCornerShape(50),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, VpAmberSoft.copy(alpha = 0.55f)),
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.FastForward, null, tint = VpAmberSoft, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("${VideoPlayerPrefs.formatSpeed(playerOptions.holdSpeed)}X Speed", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                    }
+                VpIndicatorPill {
+                    VpIndicatorIcon(Icons.Rounded.FastForward)
+                    VpIndicatorText("${VideoPlayerPrefs.formatSpeed(playerOptions.holdSpeed)}X Speed")
                 }
             }
         }
@@ -1508,116 +1489,99 @@ fun VpToolPanel(
     }
 }
 
+/** Shared look of every player indicator: a slim see-through capsule with an amber hairline. */
 @Composable
-fun GestureOverlay(type: GestureType, value: Float, subText: String? = null) {
-    val shape = RoundedCornerShape(BxRadius.Xl)
-    Box(
-        modifier = Modifier
-            .size(134.dp)
-            .shadow(20.dp, shape, ambientColor = Color.Black, spotColor = VpAmber)
+private fun VpIndicatorPill(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = modifier
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(bgTone(0xE61E1A14), bgTone(0xE60C0C10))))
-            .border(
-                1.dp,
-                Brush.verticalGradient(listOf(VpAmberSoft.copy(alpha = 0.55f), Color.White.copy(alpha = 0.06f))),
-                shape
-            ),
+            .background(Color.Black.copy(alpha = 0.60f))
+            .border(1.dp, VpAmberSoft.copy(alpha = 0.35f), shape)
+            .padding(start = 8.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun VpIndicatorIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Box(
+        modifier = Modifier.size(32.dp).background(VpAmber.copy(alpha = 0.24f), CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            val icon = when (type) {
-                GestureType.BRIGHTNESS -> Icons.Rounded.WbSunny
-                GestureType.VOLUME -> {
-                    when {
-                        value <= 0 -> Icons.Rounded.VolumeOff
-                        value < 50 -> Icons.Rounded.VolumeDown
-                        else -> Icons.Rounded.VolumeUp
-                    }
-                }
-                GestureType.SEEK -> if (value >= 0) Icons.Rounded.Forward10 else Icons.Rounded.Replay10
-                GestureType.SUBTITLE -> Icons.Rounded.Subtitles
-                else -> Icons.Rounded.TouchApp
-            }
+        Icon(icon, null, tint = VpAmberSoft, modifier = Modifier.size(20.dp))
+    }
+}
 
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(VpAmber.copy(alpha = 0.34f), VpAmber.copy(alpha = 0.12f))))
-                    .border(1.dp, VpAmberSoft.copy(alpha = 0.6f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, tint = Color.White, modifier = Modifier.size(30.dp))
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = when (type) {
-                    GestureType.BRIGHTNESS, GestureType.VOLUME -> "${value.toInt()}%"
-                    GestureType.SEEK -> "${if (value >= 0) "+" else ""}${value.toInt()}s"
-                    GestureType.SUBTITLE -> "Move Subtitles"
-                    else -> ""
-                },
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            if (type == GestureType.SEEK && subText != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(subText, color = VpAmberSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-            if (type == GestureType.BRIGHTNESS || type == GestureType.VOLUME) {
-                Spacer(Modifier.height(8.dp))
+@Composable
+private fun VpIndicatorText(text: String, color: Color = Color.White) {
+    Text(text, color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+}
+
+@Composable
+fun GestureOverlay(type: GestureType, value: Float, subText: String? = null, modifier: Modifier = Modifier) {
+    val icon = when (type) {
+        GestureType.BRIGHTNESS -> Icons.Rounded.WbSunny
+        GestureType.VOLUME -> when {
+            value <= 0 -> Icons.Rounded.VolumeOff
+            value < 50 -> Icons.Rounded.VolumeDown
+            else -> Icons.Rounded.VolumeUp
+        }
+        GestureType.SEEK -> if (value >= 0) Icons.Rounded.FastForward else Icons.Rounded.FastRewind
+        GestureType.SUBTITLE -> Icons.Rounded.Subtitles
+        else -> Icons.Rounded.TouchApp
+    }
+    VpIndicatorPill(modifier) {
+        VpIndicatorIcon(icon)
+        when (type) {
+            GestureType.BRIGHTNESS, GestureType.VOLUME -> {
                 Box(
-                    modifier = Modifier
-                        .width(76.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f))
+                    Modifier.width(120.dp).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))
                 ) {
                     Box(
-                        modifier = Modifier
+                        Modifier
                             .fillMaxWidth((value / 100f).coerceIn(0f, 1f))
                             .fillMaxHeight()
-                            .background(Brush.horizontalGradient(listOf(VpAmberSoft, VpAmber)))
+                            .background(Brush.horizontalGradient(listOf(VpAmber, VpAmberSoft)))
                     )
                 }
+                VpIndicatorText("${value.toInt()}%")
             }
+            GestureType.SEEK -> {
+                VpIndicatorText("${if (value >= 0) "+" else ""}${value.toInt()}s")
+                if (subText != null) VpIndicatorText(subText, VpAmberSoft)
+            }
+            GestureType.SUBTITLE -> VpIndicatorText("Move subtitles")
+            else -> Unit
         }
     }
 }
 
 @Composable
 fun DoubleTapRipple(offset: Offset, text: String) {
-    val alpha = remember { Animatable(0.6f) }
+    val alpha = remember { Animatable(0.9f) }
     val scale = remember { Animatable(0.8f) }
 
     LaunchedEffect(offset) {
-        launch {
-            alpha.animateTo(0f, animationSpec = tween(600))
-        }
-        launch {
-            scale.animateTo(1.5f, animationSpec = tween(600))
-        }
+        alpha.snapTo(0.9f)
+        scale.snapTo(0.8f)
+        launch { alpha.animateTo(0f, animationSpec = tween(600)) }
+        launch { scale.animateTo(1.2f, animationSpec = tween(600)) }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
-                .offset { IntOffset(offset.x.toInt() - 50, offset.y.toInt() - 50) }
-                .size(100.dp)
+                .offset { IntOffset(offset.x.toInt() - 38.dp.roundToPx(), offset.y.toInt() - 38.dp.roundToPx()) }
+                .size(76.dp)
                 .graphicsLayer(scaleX = scale.value, scaleY = scale.value, alpha = alpha.value)
-                .background(
-                    Brush.radialGradient(listOf(Color.White.copy(alpha = 0.40f), VpAmber.copy(alpha = 0.22f))),
-                    CircleShape
-                )
-                .border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                .background(Color.Black.copy(alpha = 0.60f), CircleShape)
+                .border(1.dp, VpAmberSoft.copy(alpha = 0.55f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(text, color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }
@@ -2044,9 +2008,10 @@ fun PlayerBottomBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = formatTime(currentPosition),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    color = VpAmberSoft,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
                 val mxOrange = VpAmber
@@ -2079,13 +2044,17 @@ fun PlayerBottomBar(
                             inactiveTrackColor = Color.White.copy(0.3f)
                         ),
                         thumb = {
-                            Box(
-                                modifier = Modifier
-                                    .size(15.dp)
-                                    .shadow(6.dp, CircleShape, ambientColor = VpAmber, spotColor = VpAmber)
-                                    .background(mxOrange, CircleShape)
-                                    .border(2.dp, Color.White, CircleShape)
-                            )
+                            // Fixed 18dp slot so the track does not shift when the knob grows while scrubbing.
+                            val knob = if (uiState.scrubbingTimeMs != null) 18.dp else 13.dp
+                            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(knob)
+                                        .shadow(8.dp, CircleShape, ambientColor = VpAmber, spotColor = VpAmber)
+                                        .background(Color.White, CircleShape)
+                                        .border(3.dp, mxOrange, CircleShape)
+                                )
+                            }
                         },
                         track = { sliderState ->
                             val range = sliderState.valueRange
@@ -2094,15 +2063,16 @@ fun PlayerBottomBar(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(4.dp)
+                                    .height(6.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.26f))
+                                    .background(Color.White.copy(alpha = 0.22f))
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(fraction)
                                         .fillMaxHeight()
-                                        .background(mxOrange)
+                                        .clip(CircleShape)
+                                        .background(Brush.horizontalGradient(listOf(mxOrange, VpAmberSoft)))
                                 )
                             }
                         }
@@ -2113,8 +2083,8 @@ fun PlayerBottomBar(
                         androidx.compose.foundation.Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 7.dp)
-                                .height(4.dp)
+                                .padding(horizontal = 9.dp)
+                                .height(6.dp)
                         ) {
                             val trackWidth = size.width
 
@@ -2175,8 +2145,9 @@ fun PlayerBottomBar(
                         formatTime(uiState.duration)
                     },
                     color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     modifier = Modifier
                         .clip(RoundedCornerShape(BxRadius.Xs))
                         .clickable { onTimeClick() }
