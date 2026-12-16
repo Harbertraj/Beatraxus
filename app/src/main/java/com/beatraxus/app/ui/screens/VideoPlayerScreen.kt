@@ -1751,23 +1751,24 @@ fun PlayerTopBar(
         VpFlatButton(onClick = onPiPClick) {
             Icon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", tint = Color.White, modifier = Modifier.size(22.dp))
         }
-        // Codec badge keeps the HW label but uses a soft white rounded pill.
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 4.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.88f))
-                .clickable(role = Role.Button, onClick = onDecoderClick)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                decoderLabel,
-                color = Color.Black.copy(alpha = 0.78f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1
-            )
+        // Keep the codec control in the same 44dp footprint as the other top-bar icons.
+        VpFlatButton(onClick = onDecoderClick) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.88f))
+                    .padding(horizontal = 5.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    decoderLabel,
+                    color = Color.Black.copy(alpha = 0.78f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
         VpFlatButton(onClick = onSubtitleClick) {
             Icon(Icons.Rounded.ClosedCaption, "Subtitles", tint = Color.White, modifier = Modifier.size(23.dp))
