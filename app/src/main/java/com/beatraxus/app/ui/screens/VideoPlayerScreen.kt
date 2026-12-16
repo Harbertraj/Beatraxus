@@ -1741,6 +1741,34 @@ fun PlayerTopBar(
 
     @Composable
     fun Actions() {
+        // Requested order: Info, Camera, Floating, Codec, Subtitles, Audio, Queue.
+        VpFlatButton(onClick = onInfoClick) {
+            Icon(Icons.Rounded.Info, "Video info", tint = Color.White, modifier = Modifier.size(23.dp))
+        }
+        VpFlatButton(onClick = onSnapshotClick) {
+            Icon(Icons.Rounded.PhotoCamera, "Save a screenshot to the gallery", tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        VpFlatButton(onClick = onPiPClick) {
+            Icon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        // Codec badge keeps the HW label but uses a soft white rounded pill.
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.88f))
+                .clickable(role = Role.Button, onClick = onDecoderClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                decoderLabel,
+                color = Color.Black.copy(alpha = 0.78f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1
+            )
+        }
         VpFlatButton(onClick = onSubtitleClick) {
             Icon(Icons.Rounded.ClosedCaption, "Subtitles", tint = Color.White, modifier = Modifier.size(23.dp))
         }
@@ -1753,31 +1781,10 @@ fun PlayerTopBar(
             }
         }
         if (showCast) {
-            // The system Cast button opens the device picker (or the "stop casting" dialog when connected).
+            // Keep Cast available after the requested controls.
             VpFlatButton(onClick = {}, active = castDeviceName != null) {
                 CastButton(modifier = Modifier.fillMaxSize(), tint = Color.White)
             }
-        }
-        VpFlatButton(onClick = onPiPClick) {
-            Icon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", tint = Color.White, modifier = Modifier.size(22.dp))
-        }
-        VpFlatButton(onClick = onSnapshotClick) {
-            Icon(Icons.Rounded.PhotoCamera, "Save a screenshot to the gallery", tint = Color.White, modifier = Modifier.size(22.dp))
-        }
-        VpFlatButton(onClick = onInfoClick) {
-            Icon(Icons.Rounded.Info, "Video info", tint = Color.White, modifier = Modifier.size(23.dp))
-        }
-        // Decoder: no sheet, each tap switches to the next mode (HW -> HW+ -> SW -> HW)
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 4.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
-                .clickable(role = Role.Button, onClick = onDecoderClick)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(decoderLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
         }
     }
 
