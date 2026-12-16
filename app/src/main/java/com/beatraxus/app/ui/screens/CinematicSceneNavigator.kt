@@ -1,54 +1,73 @@
 package com.beatraxus.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.themeAccentSoftOr
 import com.beatraxus.app.viewmodel.VideoPlayerUiState
 import com.beatraxus.app.xray.Evidence
@@ -74,17 +93,26 @@ private data class NavScene(
 
 private val Accent: Color get() = themeAccentSoftOr(Color(0xFFFFB347))
 
+/** Width of the panel in landscape and height of the panel in portrait; the player controls take the rest. */
+fun xrayPanelWidth(screenWidth: Dp): Dp = min(340.dp, screenWidth * 0.42f)
+fun xrayPanelHeight(screenHeight: Dp): Dp = screenHeight * 0.52f
+
+private enum class XRayTab(val label: String) { IN_SCENE("In scene"), SCENES("Scenes"), CAST("Cast"), ABOUT("About") }
+
 /**
- * X-Ray style navigator. The active scene is derived from the player's own position (ViewModel.positionFlow, which mirrors
- * ExoPlayer.currentPosition), mapped through a binary-search [SceneTimeline] and de-duplicated, so the UI recomposes only when the
- * scene actually changes. Seeking, pausing, buffering and speed changes need no special handling because only the position matters.
+ * X-Ray style panel over the running video: it takes the left side in landscape (the bottom in portrait) and leaves the
+ * transport controls and the seek bar usable next to it. The active scene is derived from the player's own position
+ * through a binary-search [SceneTimeline], so the panel recomposes only when the scene actually changes.
  */
 @Composable
-fun CinematicSceneNavigatorSection(
+fun CinematicSceneNavigatorPanel(
     uiState: VideoPlayerUiState,
     positionFlow: StateFlow<Long>,
+    landscape: Boolean,
     onSeek: (Long) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val scenes = remember(uiState.onlineScenes, uiState.chapters, uiState.duration) {
         buildNavScenes(uiState)
@@ -95,27 +123,65 @@ fun CinematicSceneNavigatorSection(
     val activeIndex by produceState(SceneTimeline.NONE, timeline) {
         positionFlow.map { timeline.indexAt(it) }.distinctUntilChanged().collect { value = it }
     }
-    val active = scenes.getOrNull(activeIndex)
+    var tab by rememberSaveable { mutableStateOf(XRayTab.IN_SCENE) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        MatchStatusCard(uiState, onRetry)
+    val background = if (landscape) {
+        Brush.horizontalGradient(0f to Color(0xF207090D), 0.82f to Color(0xE007090D), 1f to Color(0xA607090D))
+    } else {
+        Brush.verticalGradient(0f to Color(0xCC07090D), 0.12f to Color(0xEB07090D), 1f to Color(0xF507090D))
+    }
+    Column(
+        modifier = modifier
+            .background(background)
+            // Taps on empty panel space stay in the panel instead of closing it.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .windowInsetsPadding(
+                WindowInsets.displayCutout.only(
+                    if (landscape) WindowInsetsSides.Start + WindowInsetsSides.Vertical else WindowInsetsSides.Bottom
+                )
+            )
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("SCENES & CAST", color = Accent, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text(
+                    uiState.xrayMovie?.title ?: uiState.sceneCastTitle ?: uiState.currentVideo?.title.orEmpty(),
+                    color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(0.08f))
+                    .clickable(role = Role.Button, onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Rounded.Close, "Close scenes and cast", tint = Color.White, modifier = Modifier.size(20.dp)) }
+        }
 
-        if (scenes.isEmpty()) {
-            BuildingSceneMap(uiState.onlineScenesMessage)
-        } else {
-            NowPlayingCard(active, activeIndex, scenes.size, positionFlow, uiState.onlineScenesApproximate)
-            CharactersInScene(active, hasOnlineData = uiState.onlineScenes.isNotEmpty())
-            SceneTimelineRow(scenes, activeIndex, onSeek)
-            if (!uiState.onlineScenesMessage.isNullOrBlank()) {
-                Text(uiState.onlineScenesMessage!!, color = Color.White.copy(0.48f), fontSize = 11.sp)
+        TabStrip(tab) { tab = it }
+
+        val listState = rememberLazyListState()
+        LaunchedEffect(tab, activeIndex) {
+            when {
+                tab == XRayTab.SCENES && activeIndex >= 0 -> listState.scrollToItem((activeIndex - 1).coerceAtLeast(0))
+                tab != XRayTab.SCENES -> listState.scrollToItem(0)
             }
         }
-
-        uiState.xrayMovie?.let { movie ->
-            MovieInformation(movie)
-            ExploreCast(movie.cast)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            when (tab) {
+                XRayTab.IN_SCENE -> inSceneTab(uiState, scenes, activeIndex, positionFlow, onRetry)
+                XRayTab.SCENES -> scenesTab(uiState, scenes, activeIndex, positionFlow, onSeek)
+                XRayTab.CAST -> castTab(uiState, onRetry)
+                XRayTab.ABOUT -> aboutTab(uiState, onRetry)
+            }
         }
-        Attribution(uiState)
     }
 }
 
@@ -130,212 +196,284 @@ private fun buildNavScenes(ui: VideoPlayerUiState): List<NavScene> {
     }
     if (chapters.isEmpty()) return emptyList()
     val total = maxOf(ui.duration, ui.currentVideo?.durationMs ?: 0L)
-    return chapters.sortedBy { it.timestampMs }.mapIndexed { i, c ->
-        val end = chapters.getOrNull(i + 1)?.timestampMs ?: maxOf(total, c.timestampMs + 1)
+    val sorted = chapters.sortedBy { it.timestampMs }
+    return sorted.mapIndexed { i, c ->
+        val end = sorted.getOrNull(i + 1)?.timestampMs ?: maxOf(total, c.timestampMs + 1)
         NavScene(c.timestampMs, end, c.label, c.thumbnailPath, emptyList(), null, null, false)
     }
 }
 
 @Composable
-private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Md))
-            .background(Color.White.copy(0.05f)).padding(12.dp)
-    ) { content() }
-}
-
-@Composable
-private fun SectionLabel(text: String, trailing: String? = null) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(text, color = Color.White.copy(0.62f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-        if (trailing != null) Text(trailing, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+private fun TabStrip(selected: XRayTab, onSelect: (XRayTab) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+        val tabs = XRayTab.values()
+        val tabWidth = maxWidth / tabs.size
+        val indicatorX by animateDpAsState(tabWidth * selected.ordinal, tween(220), label = "xrayTab")
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(Color.White.copy(0.10f)))
+        Box(
+            Modifier.align(Alignment.BottomStart).offset(x = indicatorX + tabWidth * 0.2f)
+                .width(tabWidth * 0.6f).height(2.5.dp).clip(CircleShape).background(Accent)
+        )
+        Row(Modifier.fillMaxWidth()) {
+            tabs.forEach { t ->
+                Box(
+                    Modifier.width(tabWidth).height(36.dp).clickable(role = Role.Tab) { onSelect(t) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        t.label,
+                        color = if (t == selected) Color.White else Color.White.copy(0.55f),
+                        fontSize = 12.sp,
+                        fontWeight = if (t == selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1, softWrap = false
+                    )
+                }
+            }
+        }
     }
 }
 
-@Composable
-private fun MatchStatusCard(ui: VideoPlayerUiState, onRetry: () -> Unit) {
-    if (ui.xrayMovie == null && !ui.isSceneCastLoading && ui.sceneCastMessage == null) return
-    Card {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("ONLINE TITLE MATCH", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            ui.sceneCastTitle?.let { Text(it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+/** Matching spinner, or the reason there is no online match, with Retry when that can help. */
+private fun LazyListScope.matchStatus(ui: VideoPlayerUiState, onRetry: () -> Unit) {
+    if (!ui.isSceneCastLoading && ui.sceneCastMessage == null) return
+    item(key = "match-status") {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(0.06f)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             if (ui.isSceneCastLoading) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), color = Accent, strokeWidth = 2.dp)
-                    Text("Matching title and cast online…", color = Color.White.copy(0.6f), fontSize = 12.sp)
+                    Text("Matching title and cast online…", color = Color.White.copy(0.65f), fontSize = 12.sp)
                 }
             }
-            // The precise reason (missing key, invalid key, rate limit, timeout, no results, ambiguous, ...) comes from the matcher.
-            ui.sceneCastMessage?.let { Text(it, color = Color.White.copy(0.6f), fontSize = 12.sp) }
+            ui.sceneCastMessage?.let { Text(it, color = Color.White.copy(0.65f), fontSize = 12.sp) }
             if (ui.sceneCastRetryable) TextButton(onClick = onRetry) { Text("Retry", color = Accent) }
         }
     }
 }
 
-@Composable
-private fun BuildingSceneMap(message: String?) {
-    Card {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Rounded.Movie, null, tint = Accent, modifier = Modifier.size(30.dp))
-            Text("Building your scene map", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "BeatRaxus is scanning scene changes on this device in the background. Online scene data appears when a reliable match is available.",
-                color = Color.White.copy(0.55f), fontSize = 12.sp, textAlign = TextAlign.Center
-            )
-            if (!message.isNullOrBlank()) Text(message, color = Color.White.copy(0.45f), fontSize = 11.sp, textAlign = TextAlign.Center)
-        }
+private fun LazyListScope.inSceneTab(
+    ui: VideoPlayerUiState,
+    scenes: List<NavScene>,
+    activeIndex: Int,
+    positionFlow: StateFlow<Long>,
+    onRetry: () -> Unit
+) {
+    matchStatus(ui, onRetry)
+    if (scenes.isEmpty()) {
+        item(key = "building") { BuildingSceneMap(ui.onlineScenesMessage) }
     }
-}
-
-@Composable
-private fun NowPlayingCard(active: NavScene?, index: Int, total: Int, positionFlow: StateFlow<Long>, approximate: Boolean) {
-    Card {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("CURRENTLY PLAYING", if (active != null) "${index + 1} / $total" else null)
-            if (active == null) {
-                Text("Between scenes", color = Color.White.copy(0.6f), fontSize = 13.sp)
-                return@Column
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(BxRadius.Xs)).background(Color.Black)) {
-                    active.thumbnailPath?.let {
-                        AsyncImage(model = File(it), contentDescription = active.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
-                    Text(active.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    // Description / location are shown only when the source dataset supplied them.
-                    active.description?.let { Text(it, color = Color.White.copy(0.75f), fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-                    active.location?.let { Text(it, color = Color.White.copy(0.55f), fontSize = 11.sp) }
-                    Text(fmt(active.startMs) + " – " + fmt(active.endMs) + if (approximate) "  (approx.)" else "", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            SceneClock(positionFlow, active.startMs, active.endMs)
-        }
+    val active = scenes.getOrNull(activeIndex)
+    if (active != null) {
+        item(key = "now") { NowCard(active, activeIndex, scenes.size, positionFlow, ui.onlineScenesApproximate) }
     }
-}
-
-/** The only per-tick composable: it reads the player position, so the rest of the sheet stays still between scene changes. */
-@Composable
-private fun SceneClock(positionFlow: StateFlow<Long>, startMs: Long, endMs: Long) {
-    val position by positionFlow.collectAsState()
-    val progress = ((position - startMs).toFloat() / (endMs - startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = Color.White.copy(0.12f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(fmt(position), color = Color.White.copy(0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            Text("-" + fmt((endMs - position).coerceAtLeast(0L)), color = Color.White.copy(0.5f), fontSize = 11.sp)
+    val characters = active?.characters.orEmpty()
+    if (characters.isNotEmpty()) {
+        item(key = "in-scene-label") { SectionLabel("In this scene") }
+        items(characters.take(12)) { c ->
+            PersonRow(c.actorName, c.characterName, c.profileUrl, SceneCharacterAssociator.label(c.evidence), c.evidence == Evidence.VERIFIED_SCENE)
         }
-    }
-}
-
-@Composable
-private fun CharactersInScene(active: NavScene?, hasOnlineData: Boolean) {
-    if (active == null) return
-    Card {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("CHARACTERS IN THIS SCENE")
-            when {
-                active.characters.isNotEmpty() -> active.characters.take(8).forEach { c ->
-                    PersonRow(c.characterName, c.actorName, c.profileUrl, SceneCharacterAssociator.label(c.evidence), c.evidence == Evidence.VERIFIED_SCENE)
-                }
-                hasOnlineData -> Text("The scene dataset lists no characters for this scene.", color = Color.White.copy(0.5f), fontSize = 12.sp)
-                else -> Text(
-                    "Character-by-scene data needs an online scene match. Movie cast is listed below; it does not say who appears in which scene.",
-                    color = Color.White.copy(0.5f), fontSize = 12.sp
+    } else {
+        val cast = ui.xrayMovie?.cast.orEmpty()
+        if (scenes.isNotEmpty()) {
+            item(key = "no-characters") {
+                Hint(
+                    if (ui.onlineScenes.isNotEmpty()) "No characters are listed for this scene."
+                    else "There is no scene-by-scene cast data for this video."
                 )
             }
         }
+        if (cast.isNotEmpty()) {
+            item(key = "top-cast-label") { SectionLabel("Top cast of the title") }
+            items(cast.take(8)) { PersonRow(it.actorName, it.characterName, it.profileUrl, null, false) }
+        }
     }
 }
 
+private fun LazyListScope.scenesTab(
+    ui: VideoPlayerUiState,
+    scenes: List<NavScene>,
+    activeIndex: Int,
+    positionFlow: StateFlow<Long>,
+    onSeek: (Long) -> Unit
+) {
+    if (scenes.isEmpty()) {
+        item(key = "building") { BuildingSceneMap(ui.onlineScenesMessage) }
+        return
+    }
+    itemsIndexed(scenes, key = { i, s -> "${s.startMs}_$i" }) { i, s ->
+        SceneRow(s, i == activeIndex, positionFlow) { onSeek(s.startMs) }
+    }
+}
+
+private fun LazyListScope.castTab(ui: VideoPlayerUiState, onRetry: () -> Unit) {
+    matchStatus(ui, onRetry)
+    val cast = ui.xrayMovie?.cast.orEmpty()
+    if (cast.isEmpty()) {
+        if (!ui.isSceneCastLoading) item(key = "no-cast") { Hint("No cast information is available for this video.") }
+        return
+    }
+    items(cast) { PersonRow(it.actorName, it.characterName, it.profileUrl, null, false) }
+}
+
+private fun LazyListScope.aboutTab(ui: VideoPlayerUiState, onRetry: () -> Unit) {
+    matchStatus(ui, onRetry)
+    val movie = ui.xrayMovie
+    if (movie == null) {
+        if (!ui.isSceneCastLoading) item(key = "no-about") { Hint("No title information is available for this video.") }
+    } else {
+        item(key = "about") { MovieInformation(movie) }
+    }
+    item(key = "attribution") { Attribution(ui) }
+}
+
 @Composable
-private fun PersonRow(character: String, actor: String, photoUrl: String?, badge: String?, verified: Boolean) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (photoUrl != null) {
-            AsyncImage(model = photoUrl, contentDescription = actor, contentScale = ContentScale.Crop, modifier = Modifier.size(38.dp).clip(CircleShape))
-        } else {
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(0.1f)), contentAlignment = Alignment.Center) {
-                Text(actor.take(1).uppercase(), color = Color.White.copy(0.7f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+private fun SectionLabel(text: String) {
+    Text(
+        text.uppercase(), color = Color.White.copy(0.55f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+    )
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(text, color = Color.White.copy(0.5f), fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp))
+}
+
+@Composable
+private fun BuildingSceneMap(message: String?) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(0.06f)).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(Icons.Rounded.Movie, null, tint = Accent, modifier = Modifier.size(30.dp))
+        Text("Building your scene map", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "BeatRaxus is scanning scene changes on this device in the background. Online scene data appears when a reliable match is available.",
+            color = Color.White.copy(0.55f), fontSize = 12.sp, textAlign = TextAlign.Center
+        )
+        if (!message.isNullOrBlank()) Text(message, color = Color.White.copy(0.45f), fontSize = 11.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** The scene that is on screen now: its frame, its range and how far through it the video is. */
+@Composable
+private fun NowCard(scene: NavScene, index: Int, total: Int, positionFlow: StateFlow<Long>, approximate: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(2.1f).clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(0.06f)).border(1.dp, Color.White.copy(0.10f), RoundedCornerShape(16.dp))
+        ) {
+            if (scene.thumbnailPath != null) {
+                AsyncImage(model = File(scene.thumbnailPath), contentDescription = scene.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(Icons.Rounded.Movie, null, tint = Color.White.copy(0.18f), modifier = Modifier.align(Alignment.Center).size(40.dp))
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xE6000000))))
+            Row(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(scene.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(fmt(scene.startMs) + " – " + fmt(scene.endMs) + if (approximate) "  (approx.)" else "", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text("${index + 1} / $total", color = Color.White.copy(0.75f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(character, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(actor, color = Color.White.copy(0.58f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (badge != null) {
-            Text(
-                badge, color = if (verified) Accent else Color.White.copy(0.5f), fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs)).background((if (verified) Accent else Color.White).copy(0.12f))
-                    .padding(horizontal = 6.dp, vertical = 3.dp)
-            )
-        }
+        SceneProgress(positionFlow, scene.startMs, scene.endMs)
+        // Description / location are shown only when the source dataset supplied them.
+        scene.description?.let { Hint(it) }
+        scene.location?.let { Hint(it) }
     }
 }
 
+/** One of the few per-tick composables: it reads the player position, so the rest of the panel stays still. */
 @Composable
-private fun SceneTimelineRow(scenes: List<NavScene>, activeIndex: Int, onSeek: (Long) -> Unit) {
-    val listState = rememberLazyListState()
-    // Follow playback without animation: a plain jump keeps the sheet calm and costs nothing between scene changes.
-    androidx.compose.runtime.LaunchedEffect(activeIndex) {
-        if (activeIndex >= 0) listState.scrollToItem((activeIndex - 1).coerceAtLeast(0))
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel("SCENE TIMELINE", "${scenes.size} scenes")
-        LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(scenes, key = { i, s -> "${s.startMs}_$i" }) { i, s ->
-                val isActive = i == activeIndex
-                Column(
-                    modifier = Modifier.width(150.dp).clip(RoundedCornerShape(BxRadius.Md))
-                        .background(if (isActive) Accent.copy(0.16f) else Color.White.copy(0.055f))
-                        .border(BorderStroke(if (isActive) 1.5.dp else 0.dp, if (isActive) Accent else Color.Transparent), RoundedCornerShape(BxRadius.Md))
-                        .clickable { onSeek(s.startMs) }.padding(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(BxRadius.Sm)).background(Color.Black)) {
-                        s.thumbnailPath?.let {
-                            AsyncImage(model = File(it), contentDescription = s.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        }
-                        Text(
-                            fmt(s.startMs), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(0.72f), RoundedCornerShape(topStart = 7.dp))
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                    }
-                    Text(s.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (s.hasSceneData && s.characters.isNotEmpty()) {
-                        Text("${s.characters.size} characters", color = Color.White.copy(0.5f), fontSize = 10.sp)
-                    }
+private fun SceneProgress(positionFlow: StateFlow<Long>, startMs: Long, endMs: Long) {
+    val position by positionFlow.collectAsState()
+    val progress = ((position - startMs).toFloat() / (endMs - startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+        color = Accent, trackColor = Color.White.copy(0.12f)
+    )
+}
+
+@Composable
+private fun SceneRow(scene: NavScene, active: Boolean, positionFlow: StateFlow<Long>, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(if (active) Accent.copy(0.14f) else Color.White.copy(0.045f))
+            .border(1.dp, if (active) Accent.copy(0.7f) else Color.Transparent, shape)
+            .clickable(role = Role.Button, onClick = onClick).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            Modifier.width(108.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.6f)),
+            contentAlignment = Alignment.Center
+        ) {
+            scene.thumbnailPath?.let {
+                AsyncImage(model = File(it), contentDescription = scene.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            if (active || scene.thumbnailPath == null) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(Color.Black.copy(0.55f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.PlayArrow, null, tint = if (active) Accent else Color.White.copy(0.8f), modifier = Modifier.size(20.dp))
                 }
             }
         }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(scene.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(fmt(scene.startMs), color = if (active) Accent else Color.White.copy(0.5f), fontSize = 11.sp)
+            if (scene.hasSceneData && scene.characters.isNotEmpty()) {
+                Text(
+                    scene.characters.take(3).joinToString(", ") { it.characterName },
+                    color = Color.White.copy(0.5f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (active) SceneProgress(positionFlow, scene.startMs, scene.endMs)
+        }
     }
 }
 
+/** Actor first, character under it, with a portrait: the way Prime Video lists cast. */
 @Composable
-private fun Expandable(title: String, initiallyOpen: Boolean, content: @Composable () -> Unit) {
-    var open by rememberSaveable(title) { mutableStateOf(initiallyOpen) }
-    Card {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth().clickable { open = !open }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = Color.White.copy(0.62f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Color.White.copy(0.6f))
+private fun PersonRow(actor: String, character: String, photoUrl: String?, badge: String?, verified: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(0.055f)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(Modifier.width(58.dp).height(72.dp).background(Color.White.copy(0.08f)), contentAlignment = Alignment.Center) {
+            Text(actor.take(1).uppercase(), color = Color.White.copy(0.55f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            if (photoUrl != null) {
+                AsyncImage(model = photoUrl, contentDescription = actor, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
-            if (open) content()
+        }
+        Column(Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(actor, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (character.isNotBlank()) Text(character, color = Color.White.copy(0.62f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (badge != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (verified) Icon(Icons.Rounded.Verified, null, tint = Accent, modifier = Modifier.size(12.dp))
+                    Text(badge, color = if (verified) Accent else Color.White.copy(0.45f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun MovieInformation(m: com.beatraxus.app.xray.XRayMatch) {
-    Expandable("MOVIE INFORMATION", initiallyOpen = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             m.posterUrl?.let {
                 AsyncImage(model = it, contentDescription = m.title, contentScale = ContentScale.Crop,
-                    modifier = Modifier.width(84.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(BxRadius.Xs)))
+                    modifier = Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(m.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(m.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 val facts = listOfNotNull(
                     m.year?.toString(), m.runtimeMinutes?.let { "${it / 60}h ${it % 60}m" },
                     m.originalLanguage.takeIf { it.isNotBlank() }?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale.getDefault()).ifBlank { it } }
@@ -346,20 +484,7 @@ private fun MovieInformation(m: com.beatraxus.app.xray.XRayMatch) {
                 Text("${m.cast.size} credited cast", color = Color.White.copy(0.5f), fontSize = 11.sp)
             }
         }
-        m.overview?.let { Text(it, color = Color.White.copy(0.7f), fontSize = 12.sp, lineHeight = 17.sp) }
-    }
-}
-
-@Composable
-private fun ExploreCast(cast: List<com.beatraxus.app.xray.CastMember>) {
-    if (cast.isEmpty()) return
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    Expandable("EXPLORE CAST", initiallyOpen = false) {
-        Text("Movie-level credits. These say who plays whom in the film, not who is on screen right now.", color = Color.White.copy(0.45f), fontSize = 11.sp)
-        (if (showAll) cast else cast.take(10)).forEach { PersonRow(it.characterName, it.actorName, it.profileUrl, null, false) }
-        if (cast.size > 10) {
-            TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Show fewer" else "Show all ${cast.size}", color = Accent) }
-        }
+        m.overview?.let { Text(it, color = Color.White.copy(0.72f), fontSize = 12.sp, lineHeight = 18.sp) }
     }
 }
 

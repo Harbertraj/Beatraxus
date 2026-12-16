@@ -139,7 +139,7 @@ enum class GestureType {
 }
 
 enum class PlayerSheetType {
-    NONE, AUDIO, SUBTITLE, SPEED, ALL, EQUALIZER, SLEEP_TIMER, COLOR, AUDIO_DELAY, MOTION_BOOST, SURROUND, ORIENTATION, DEINTERLACE, NIGHT_FILTER, INFO, QUEUE, UPSCALER, SCENES
+    NONE, AUDIO, SUBTITLE, SPEED, ALL, EQUALIZER, SLEEP_TIMER, COLOR, AUDIO_DELAY, MOTION_BOOST, SURROUND, ORIENTATION, DEINTERLACE, NIGHT_FILTER, INFO, QUEUE, UPSCALER
 }
 
 @UnstableApi
@@ -288,6 +288,8 @@ fun VideoPlayerScreen(
     var doubleTapRippleText by remember { mutableStateOf("") }
 
     var showChapterStrip by remember { mutableStateOf(false) }
+    // Scenes & Cast panel. It is not an option sheet: the transport controls and the seek bar stay usable beside it.
+    var xrayOpen by remember { mutableStateOf(false) }
 
     // Auto-hide controls
     LaunchedEffect(controlsVisible, uiState.isPlaying, uiState.isLocked, uiState.scrubbingTimeMs == null) {
@@ -364,12 +366,19 @@ fun VideoPlayerScreen(
     BackHandler {
         if (sheetType != PlayerSheetType.NONE) {
             sheetType = PlayerSheetType.NONE
+        } else if (xrayOpen) {
+            xrayOpen = false
         } else if (uiState.isLocked) {
             // Locked
         } else {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             onBack()
         }
+    }
+
+    fun openXRay() {
+        showChapterStrip = false
+        xrayOpen = true
     }
 
     Box(
@@ -389,7 +398,8 @@ fun VideoPlayerScreen(
                     var cumulativeChange = Offset.Zero
                     // Touch began on the visible control panels (seekbar, buttons, top bar):
                     // leave it entirely to those controls, no screen gestures, no auto-hide.
-                    val onControls = controlsVisible && (
+                    // While Scenes & Cast is open, swipes belong to its lists, not to brightness / volume / seek.
+                    val onControls = xrayOpen || controlsVisible && (
                         firstDown.position.y > size.height - 160.dp.toPx() ||
                         firstDown.position.y < 130.dp.toPx()
                     )
@@ -525,9 +535,9 @@ fun VideoPlayerScreen(
                             viewModel.setPlaybackSpeed(playerOptions.holdSpeed)
                         }
                     },
-                    onTap = { controlsVisible = !controlsVisible },
+                    onTap = { if (xrayOpen) xrayOpen = false else controlsVisible = !controlsVisible },
                     onDoubleTap = { offset ->
-                        if (uiState.isLocked) return@detectTapGestures
+                        if (uiState.isLocked || xrayOpen) return@detectTapGestures
                         val isCenter = offset.x > size.width / 3 && offset.x < size.width * 2 / 3
                         if (isCenter) {
                             if (playerOptions.doubleTapPlayPause) viewModel.togglePlayPause()
@@ -898,11 +908,38 @@ fun VideoPlayerScreen(
 
         // UI Layer
         AnimatedVisibility(
-            visible = (controlsVisible || showChapterStrip) && sheetType == PlayerSheetType.NONE && !isInPiP,
+            visible = (controlsVisible || showChapterStrip || xrayOpen) && sheetType == PlayerSheetType.NONE && !isInPiP,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val landscape = maxWidth > maxHeight
+                val panelWidth = xrayPanelWidth(maxWidth)
+                val panelHeight = xrayPanelHeight(maxHeight)
+                if (xrayOpen && !uiState.isLocked) {
+                    CinematicSceneNavigatorPanel(
+                        uiState = uiState,
+                        positionFlow = viewModel.positionFlow,
+                        landscape = landscape,
+                        onSeek = { viewModel.seekTo(it) },
+                        onRetry = { viewModel.retrySceneIntelligence() },
+                        onClose = { xrayOpen = false },
+                        modifier = if (landscape) {
+                            Modifier.align(Alignment.CenterStart).width(panelWidth).fillMaxHeight()
+                        } else {
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(panelHeight)
+                        }
+                    )
+                }
+                // Everything else lays out in the space the panel leaves free.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = if (xrayOpen && landscape) panelWidth else 0.dp,
+                            bottom = if (xrayOpen && !landscape) panelHeight else 0.dp
+                        )
+                ) {
                 if (!uiState.isLocked) {
                     if (showChapterStrip) {
                         ChapterThumbnailStrip(
@@ -919,7 +956,7 @@ fun VideoPlayerScreen(
                     }
 
                     // Top Bar
-                    PlayerTopBar(
+                    if (!xrayOpen) PlayerTopBar(
                         title = (if (uiState.currentVideo?.source == com.beatraxus.app.model.VideoSource.LIVE_TV) "\u25CF LIVE  " else "") +
                             (uiState.currentVideo?.title ?: ""),
                         isHdr = uiState.isHdr || uiState.hdrInfo.isHdr,
@@ -979,9 +1016,11 @@ fun VideoPlayerScreen(
                             .onSizeChanged { topBarHeightPx = it.height }
                     )
 
-                    if (uiState.currentVideo?.source != com.beatraxus.app.model.VideoSource.LIVE_TV) {
+                    if (!xrayOpen && uiState.currentVideo?.source != com.beatraxus.app.model.VideoSource.LIVE_TV) {
                         ScenesAndCastChip(
-                            onClick = { sheetType = PlayerSheetType.SCENES },
+                            onClick = {
+                                openXRay()
+                            },
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(
@@ -993,7 +1032,7 @@ fun VideoPlayerScreen(
 
                     // Center transport controls, centred between the top bar and the seek bar.
                     val density = LocalDensity.current
-                    val topInset = with(density) { topBarHeightPx.toDp() } - VP_TOP_BAR_BOTTOM_PAD
+                    val topInset = if (xrayOpen) 0.dp else with(density) { topBarHeightPx.toDp() } - VP_TOP_BAR_BOTTOM_PAD
                     val bottomInset = with(density) { bottomBarHeightPx.toDp() } - VP_BOTTOM_BAR_TOP_PAD
                     Box(
                         modifier = Modifier
@@ -1035,6 +1074,7 @@ fun VideoPlayerScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .onSizeChanged { bottomBarHeightPx = it.height },
+                        showTools = !xrayOpen,
                         toolsContent = {
                             VpToolPanel(
                                 uiState = uiState,
@@ -1065,7 +1105,7 @@ fun VideoPlayerScreen(
                         exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(bottom = vpBottomStackClearance(), end = 24.dp)
+                            .padding(bottom = if (xrayOpen) 72.dp else vpBottomStackClearance(), end = 24.dp)
                     ) {
                         Surface(
                             onClick = { viewModel.skipIntro() },
@@ -1108,6 +1148,7 @@ fun VideoPlayerScreen(
                             Icon(Icons.Rounded.Lock, null, tint = VpAmberSoft, modifier = Modifier.size(30.dp))
                         }
                     }
+                }
                 }
             }
         }
@@ -1907,6 +1948,8 @@ fun PlayerBottomBar(
     onScrubbing: (Long?) -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
+    /** False while Scenes & Cast is open: only the seek bar is shown. */
+    showTools: Boolean = true,
     /** The tool panel, drawn between the lock and the aspect-ratio buttons. */
     toolsContent: @Composable () -> Unit = {}
 ) {
@@ -2117,7 +2160,7 @@ fun PlayerBottomBar(
             }
 
             // Lock | tools | aspect ratio. Pulled up under the seek bar: the slider's 48dp touch area leaves a big gap otherwise.
-            Row(
+            if (showTools) Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .layout { measurable, constraints ->
@@ -2362,7 +2405,6 @@ fun VideoSettingsSheetContent(
             PlayerSheetType.INFO -> "Video Info"
             PlayerSheetType.QUEUE -> "Up next"
             PlayerSheetType.UPSCALER -> "Video Upscaler"
-            PlayerSheetType.SCENES -> "Cinematic Scene Navigator"
             else -> "Settings"
         }
         
@@ -3049,16 +3091,6 @@ fun VideoSettingsSheetContent(
             SleepTimerSheetContent(
                 uiState = uiState,
                 viewModel = viewModel
-            )
-        }
-
-        // Reuses the existing background scene-cut detector and its saved thumbnails.
-        if (activeSheetType == PlayerSheetType.SCENES) {
-            CinematicSceneNavigatorSection(
-                uiState = uiState,
-                positionFlow = viewModel.positionFlow,
-                onSeek = { viewModel.seekTo(it) },
-                onRetry = { viewModel.retrySceneIntelligence() }
             )
         }
     }
