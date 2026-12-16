@@ -958,32 +958,15 @@ fun VideoPlayerScreen(
                         }
                     )
                 }
-                // Kept as State and only read in the layout phase below, so the slide animation re-measures the controls
-                // each frame instead of recomposing the whole controls layer (that recomposition was the open/close lag).
-                val controlsStart = androidx.compose.animation.core.animateDpAsState(
-                    if (panelOpen && landscape) panelWidth else 0.dp, tween(300, easing = FastOutSlowInEasing), label = "xrayControlsStart"
-                )
-                val controlsBottom = androidx.compose.animation.core.animateDpAsState(
-                    if (panelOpen && !landscape) panelHeight else 0.dp, tween(300, easing = FastOutSlowInEasing), label = "xrayControlsBottom"
-                )
-                // Everything else lays out in the space the panel leaves free.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .layout { measurable, constraints ->
-                            val start = controlsStart.value.roundToPx().coerceIn(0, constraints.maxWidth)
-                            val bottom = controlsBottom.value.roundToPx().coerceIn(0, constraints.maxHeight)
-                            val w = constraints.maxWidth - start
-                            val h = constraints.maxHeight - bottom
-                            val placeable = measurable.measure(
-                                constraints.copy(minWidth = w, maxWidth = w, minHeight = h, maxHeight = h)
-                            )
-                            layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(start, 0) }
-                        }
+                // The controls fade out/in with the layer like the other option sheets while Scenes & Cast is open.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !xrayOpen,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                if (xrayOpen) {
-                    // Scenes & Cast open: show only the panel, no player controls, same as the other option sheets.
-                } else if (!uiState.isLocked) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                if (!uiState.isLocked) {
                     if (showChapterStrip) {
                         ChapterThumbnailStrip(
                             chapters = uiState.chapters,
@@ -1156,6 +1139,7 @@ fun VideoPlayerScreen(
                             Icon(Icons.Rounded.Lock, null, tint = VpAmberSoft, modifier = Modifier.size(30.dp))
                         }
                     }
+                }
                 }
                 }
             }
