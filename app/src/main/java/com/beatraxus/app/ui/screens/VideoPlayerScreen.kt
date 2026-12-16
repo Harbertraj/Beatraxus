@@ -2310,6 +2310,8 @@ fun VideoSettingsSheetContent(
     subtitleViewModel: SubtitleViewModel,
     onClose: () -> Unit = {}
 ) {
+    val screenActivity = LocalContext.current as? Activity
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -3115,7 +3117,7 @@ fun VideoSettingsSheetContent(
             VideoOrientationSection(
                 uiState = uiState,
                 viewModel = viewModel,
-                onScreenRotationClick = { activity?.let { viewModel.toggleOrientation(it) } }
+                onScreenRotationClick = { screenActivity?.let { viewModel.toggleOrientation(it) } }
             )
         }
 
