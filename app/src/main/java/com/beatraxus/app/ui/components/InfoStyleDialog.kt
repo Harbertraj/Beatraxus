@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -98,7 +99,7 @@ fun InfoStyleDialog(
             contentAlignment = Alignment.Center
         ) {
             val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-            val cardShape = RoundedCornerShape(26.dp)
+            val cardShape = RoundedCornerShape(BxRadius.Xl)
 
             Column(
                 modifier = modifier
@@ -219,7 +220,7 @@ fun InfoActionButton(
     enabled: Boolean = true,
     danger: Boolean = false
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     val base = when {
         danger -> Color(0xFFFF5252)
         primary -> AccentBlue
@@ -268,8 +269,8 @@ fun InfoGlassBlock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.White.copy(0.05f), RoundedCornerShape(16.dp))
-            .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(16.dp))
+            .background(Color.White.copy(0.05f), RoundedCornerShape(BxRadius.Md))
+            .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
             .padding(horizontal = 12.dp, vertical = 4.dp),
         content = content
     )
@@ -321,7 +322,7 @@ fun InfoTextField(
         minLines = minLines,
         maxLines = maxLines,
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(BxRadius.Md),
         keyboardOptions = if (numeric) KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
         else KeyboardOptions.Default,
         colors = OutlinedTextFieldDefaults.colors(
@@ -352,9 +353,9 @@ fun InfoChoiceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Color.White.copy(0.05f))
-            .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(16.dp))
+            .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically

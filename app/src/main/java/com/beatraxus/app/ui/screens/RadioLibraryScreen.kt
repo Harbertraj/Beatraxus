@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -518,7 +519,7 @@ private fun RadioHeroCard(category: RadioCategory, onClick: () -> Unit) {
         modifier = Modifier
             .width(290.dp)
             .height(168.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(Brush.linearGradient(listOf(c1, c2)))
             .clickable(onClick = onClick)
     ) {
@@ -576,7 +577,7 @@ private fun RadioCategoryTile(category: RadioCategory, icon: ImageVector, onClic
         modifier = Modifier
             .width(152.dp)
             .height(92.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Brush.linearGradient(listOf(c1, c2)))
             .clickable(onClick = onClick)
     ) {
@@ -615,7 +616,7 @@ private fun RadioStationShelf(
         ) {
             items(5) {
                 Column(Modifier.width(132.dp)) {
-                    Box(Modifier.size(132.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)))
+                    Box(Modifier.size(132.dp).clip(RoundedCornerShape(BxRadius.Md)).background(Color.White.copy(alpha = 0.06f)))
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.width(96.dp).height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
                 }
@@ -655,11 +656,11 @@ private fun RadioStationCard(
     accent: Color,
     onClick: () -> Unit
 ) {
-    val artShape = RoundedCornerShape(20.dp)
+    val artShape = RoundedCornerShape(BxRadius.Lg)
     Column(
         modifier = Modifier
             .width(140.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .clickable(onClick = onClick)
     ) {
         Box(
@@ -744,7 +745,7 @@ fun RadioTopTitle(accent: Color, modifier: Modifier = Modifier) {
         ),
         label = "radioLivePulse"
     )
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(BxRadius.Xl)
     Row(
         modifier = modifier
             .clip(shape)
@@ -905,7 +906,7 @@ private fun RadioCategoryDetail(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .height(168.dp)
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(RoundedCornerShape(BxRadius.Lg))
                             .background(Brush.linearGradient(listOf(c1, c2)))
                     ) {
                         Icon(
@@ -975,7 +976,7 @@ private fun RadioSearchField(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(Color.White.copy(alpha = 0.09f))
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1024,7 +1025,7 @@ internal fun RadioStationRow(
     onClick: () -> Unit,
     favorite: Boolean = false
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Row(
         modifier = Modifier
             .fillMaxWidth()

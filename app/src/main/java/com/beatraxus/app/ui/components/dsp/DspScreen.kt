@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components.dsp
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.BgGradBottom
 import com.beatraxus.app.ui.theme.BgGradTop
 import com.beatraxus.app.ui.theme.BgInk
@@ -165,9 +166,9 @@ private fun Modifier.dspPanel(radius: androidx.compose.ui.unit.Dp = 24.dp): Modi
  * Master and Reverb group their controls the same way.
  */
 private fun Modifier.dspSubPanel(): Modifier = this
-    .clip(RoundedCornerShape(16.dp))
+    .clip(RoundedCornerShape(BxRadius.Md))
     .background(Brush.verticalGradient(listOf(BgGradTop, BgGradBottom)))
-    .border(1.dp, Brush.verticalGradient(listOf(PremiumAccent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(16.dp))
+    .border(1.dp, Brush.verticalGradient(listOf(PremiumAccent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(BxRadius.Md))
     .padding(12.dp)
 
 /** Page header shared with the Surround page: icon tile, title with a one-line subtitle, and a trailing control. */
@@ -182,9 +183,9 @@ private fun DspPageHeader(
         Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(BxRadius.Md))
                 .background(Brush.linearGradient(listOf(PremiumAccent.copy(0.30f), DspViolet.copy(0.14f))))
-                .border(1.dp, PremiumAccent.copy(0.55f), RoundedCornerShape(14.dp)),
+                .border(1.dp, PremiumAccent.copy(0.55f), RoundedCornerShape(BxRadius.Md)),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, null, tint = PremiumAccent, modifier = Modifier.size(24.dp))
@@ -259,9 +260,9 @@ private fun DspTabBar(
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
-                                .clip(RoundedCornerShape(9.dp))
+                                .clip(RoundedCornerShape(BxRadius.Sm))
                                 .background(nodeFill)
-                                .border(1.dp, nodeRim, RoundedCornerShape(9.dp)),
+                                .border(1.dp, nodeRim, RoundedCornerShape(BxRadius.Sm)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(icons[i], contentDescription = label, tint = tint, modifier = Modifier.size(17.dp))
@@ -589,7 +590,7 @@ fun DspScreen(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(BxRadius.Xs))
                                     .clickable(enabled = canPair) { showTransducerPicker = true }
                             ) {
                                 Text(
@@ -816,7 +817,7 @@ fun DspScreen(
                         item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(BxRadius.Md),
                                 colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.02f))
                             ) {
                                 Text(
@@ -841,7 +842,7 @@ fun DspScreen(
                                 viewModel.applySavedEqPreset(preset.name)
                                 showSavedPresetsSheet = false
                             },
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(BxRadius.Lg),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isActive) PremiumAccent.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.05f)
                             ),
@@ -909,8 +910,8 @@ fun DspScreen(
                                             ) {
                                                 Row(
                                                     modifier = Modifier
-                                                        .background(DspSheetHigh, RoundedCornerShape(12.dp))
-                                                        .border(1.dp, Color.White.copy(0.1f), RoundedCornerShape(12.dp))
+                                                        .background(DspSheetHigh, RoundedCornerShape(BxRadius.Sm))
+                                                        .border(1.dp, Color.White.copy(0.1f), RoundedCornerShape(BxRadius.Sm))
                                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                     verticalAlignment = Alignment.CenterVertically
@@ -946,9 +947,9 @@ fun DspScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(64.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(BxRadius.Sm))
                                         .background(Color.Black.copy(0.4f))
-                                        .border(1.dp, Color.White.copy(0.05f), RoundedCornerShape(12.dp))
+                                        .border(1.dp, Color.White.copy(0.05f), RoundedCornerShape(BxRadius.Sm))
                                 ) {
                                     EqPreviewGraph(bands = preset.bands, enabled = isActive)
                                 }
@@ -1046,7 +1047,7 @@ fun DspScreen(
                         .fillMaxWidth(0.92f)
                         .fillMaxHeight(0.85f)
                         .padding(vertical = 24.dp),
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(BxRadius.Xl),
                     colors = CardDefaults.cardColors(containerColor = DspSheet),
                     border = BorderStroke(1.dp, Color.White.copy(0.1f))
                 ) {
@@ -1098,7 +1099,7 @@ fun DspScreen(
                                         .fillMaxWidth()
                                         .height(56.dp)
                                         .onFocusChanged { isSearchFocused = it.isFocused },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(BxRadius.Sm),
                                     singleLine = true,
                                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = appFontFamily, fontSize = 13.sp),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -1158,7 +1159,7 @@ fun DspScreen(
                                         popular.forEach { model ->
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(RoundedCornerShape(BxRadius.Xs))
                                                     .background(Color.White.copy(alpha = 0.05f))
                                                     .clickable {
                                                         viewModel.setAutoEqQuery(model)
@@ -1200,9 +1201,9 @@ fun DspScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(BxRadius.Sm))
                                             .background(PremiumAccent.copy(alpha = 0.1f))
-                                            .border(1.dp, PremiumAccent.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                                            .border(1.dp, PremiumAccent.copy(alpha = 0.2f), RoundedCornerShape(BxRadius.Sm))
                                             .padding(10.dp)
                                     ) {
                                         Column {
@@ -1229,7 +1230,7 @@ fun DspScreen(
                                 item {
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(BxRadius.Md),
                                         colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.02f))
                                     ) {
                                         Text(
@@ -1623,9 +1624,9 @@ private fun TransducerPickerSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color.White.copy(alpha = 0.06f))
-                    .border(1.dp, PremiumAccent.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .border(1.dp, PremiumAccent.copy(alpha = 0.25f), RoundedCornerShape(BxRadius.Sm))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 androidx.compose.foundation.text.BasicTextField(
@@ -1665,7 +1666,7 @@ private fun TransducerPickerSheet(
                     onClick = { choose(null) },
                     modifier = Modifier.fillMaxWidth().height(36.dp),
                     contentPadding = PaddingValues(vertical = 0.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(BxRadius.Sm),
                     border = BorderStroke(1.dp, PremiumAccent.copy(alpha = 0.45f))
                 ) {
                     Text("CLEAR  •  ${dsp.activeTransducerName}", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 1.sp)
@@ -1680,7 +1681,7 @@ private fun TransducerRow(title: String, subtitle: String?, selected: Boolean, o
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(if (selected) PremiumAccent.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -1766,9 +1767,9 @@ private fun AiOptionsPopup(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(BxRadius.Sm))
                         .background(Brush.linearGradient(listOf(PremiumAccent.copy(0.30f), DspViolet.copy(0.22f))))
-                        .border(1.dp, PremiumAccent.copy(0.35f), RoundedCornerShape(9.dp)),
+                        .border(1.dp, PremiumAccent.copy(0.35f), RoundedCornerShape(BxRadius.Sm)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.Psychology, null, tint = PremiumAccent, modifier = Modifier.size(16.dp))
@@ -1904,9 +1905,9 @@ private fun AiOptionsPopup(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(PremiumAccent.copy(alpha = 0.05f))
-                    .border(1.dp, PremiumAccent.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                    .border(1.dp, PremiumAccent.copy(alpha = 0.10f), RoundedCornerShape(BxRadius.Sm))
                     .clickable { showHowItWorks = !showHowItWorks }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -1934,7 +1935,7 @@ private fun AiOptionsPopup(
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth().height(30.dp),
                 contentPadding = PaddingValues(vertical = 0.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(BxRadius.Sm),
                 border = BorderStroke(1.dp, PremiumAccent.copy(alpha = if (enabled) 0.45f else 0.15f))
             ) {
                 Text("RE-PREDICT ALL", color = PremiumAccent, fontWeight = FontWeight.Black, fontSize = 9.sp, letterSpacing = 1.sp)
@@ -2068,9 +2069,9 @@ private fun AiSheetLabel(text: String) {
 private fun AiStatChip(label: String, value: String) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(BxRadius.Xs))
             .background(Color.White.copy(alpha = 0.05f))
-            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(8.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(BxRadius.Xs))
             .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -2084,9 +2085,9 @@ private fun AiStatChip(label: String, value: String) {
 private fun AiStatTile(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(Color.White.copy(alpha = 0.05f))
-            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(10.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(BxRadius.Sm))
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
@@ -2282,9 +2283,9 @@ private fun PremiumGraphicCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(170.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(BxRadius.Lg))
                 .background(Brush.verticalGradient(listOf(BgGradTop, BgGradBottom)))
-                .border(1.dp, Brush.verticalGradient(listOf(PremiumAccent.copy(0.30f), Color.White.copy(0.05f))), RoundedCornerShape(18.dp))
+                .border(1.dp, Brush.verticalGradient(listOf(PremiumAccent.copy(0.30f), Color.White.copy(0.05f))), RoundedCornerShape(BxRadius.Lg))
         ) {
             // dB scale on the left
             Column(
@@ -2507,9 +2508,9 @@ private fun PremiumPreampSlider(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(BgGradTop.copy(alpha = 0.75f))
-            .border(1.dp, Color.White.copy(0.07f), RoundedCornerShape(18.dp))
+            .border(1.dp, Color.White.copy(0.07f), RoundedCornerShape(BxRadius.Lg))
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
     ) {
@@ -2777,13 +2778,13 @@ private fun PremiumVerticalBand(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(BxRadius.Lg))
                     .background(
                         Brush.horizontalGradient(
                             listOf(DspInk, DspPanelRaised, DspInk)
                         )
                     )
-                    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(0.10f), Color.White.copy(0.03f))), RoundedCornerShape(18.dp))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(0.10f), Color.White.copy(0.03f))), RoundedCornerShape(BxRadius.Lg))
             )
 
             // Etched Center Line
@@ -2859,19 +2860,19 @@ private fun PremiumVerticalBand(
                     .offset(y = (knobTravel * (1f - gainProgress)))
                     .graphicsLayer { translationY = -24.dp.toPx() }
                     .size(40.dp, 48.dp)
-                    .shadow(12.dp, RoundedCornerShape(14.dp), spotColor = if (isActive) gainColor else Color.Black)
+                    .shadow(12.dp, RoundedCornerShape(BxRadius.Md), spotColor = if (isActive) gainColor else Color.Black)
                     .background(
                         Brush.verticalGradient(
                             listOf(DspMetalHigh, DspMetalMid, DspMetalLow)
                         ),
-                        RoundedCornerShape(14.dp)
+                        RoundedCornerShape(BxRadius.Md)
                     )
                     .border(
                         1.dp,
                         Brush.verticalGradient(
                             listOf(if (isActive) gainColor.copy(0.8f) else Color.White.copy(0.12f), Color.White.copy(0.05f))
                         ),
-                        RoundedCornerShape(14.dp)
+                        RoundedCornerShape(BxRadius.Md)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -3173,8 +3174,8 @@ private fun UnifiedPresetSection(
                 DropdownMenu(
                     expanded = showMenu,
                     onDismissRequest = { onShowMenuChange(false) },
-                    modifier = Modifier.width(180.dp).border(1.dp, Color.White.copy(0.1f), RoundedCornerShape(14.dp)),
-                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.width(180.dp).border(1.dp, Color.White.copy(0.1f), RoundedCornerShape(BxRadius.Md)),
+                    shape = RoundedCornerShape(BxRadius.Md),
                     containerColor = DspSheetHigh
                 ) {
                     val menuItemPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
@@ -3315,7 +3316,7 @@ private fun UnifiedPresetSection(
                 onValueChange = onNameChange,
                 placeholder = { Text("Preset name...", color = Color.White.copy(alpha = 0.3f), fontSize = 11.sp) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(BxRadius.Sm),
                 singleLine = true,
                 trailingIcon = {
                     if (customPresetName.isNotBlank()) {
@@ -3974,7 +3975,7 @@ private fun ModernSpatialAudioContent(
                                 scaleY = 1.1f
                             }
                         },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(BxRadius.Sm),
                     color = Color.Transparent
                 ) {
                     Row(
@@ -3986,7 +3987,7 @@ private fun ModernSpatialAudioContent(
                                         if (isSelected) DspPanelDeep else DspInk.copy(0.9f)
                                     )
                                 ),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(BxRadius.Sm)
                             )
                             .border(
                                 width = if (isSelected) 1.5.dp else 0.5.dp,
@@ -3995,7 +3996,7 @@ private fun ModernSpatialAudioContent(
                                 } else {
                                     SolidColor(Color.White.copy(0.08f))
                                 },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(BxRadius.Sm)
                             )
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -4251,7 +4252,7 @@ private fun ModernSpatialAudioContent(
                 ) {
                     Surface(
                         modifier = Modifier.menuAnchor(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(BxRadius.Sm),
                         color = Color.White.copy(0.04f),
                         border = BorderStroke(1.dp, Color.White.copy(if (spatialActive) 0.1f else 0.05f))
                     ) {
@@ -4270,7 +4271,7 @@ private fun ModernSpatialAudioContent(
                         onDismissRequest = { expanded = false },
                         modifier = Modifier
                             .background(DspSheetHigh)
-                            .border(1.dp, Color.White.copy(0.1f), RoundedCornerShape(10.dp))
+                            .border(1.dp, Color.White.copy(0.1f), RoundedCornerShape(BxRadius.Sm))
                     ) {
                         com.beatraxus.app.model.HrtfMode.entries.forEach { mode ->
                             DropdownMenuItem(
@@ -4690,7 +4691,7 @@ private fun PremiumReverbCard(uiState: PlayerUiState, viewModel: PlayerViewModel
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(BxRadius.Sm))
                                     .background(if (isSelected) PremiumAccent.copy(0.1f) else Color.Transparent)
                                     .clickable {
                                         viewModel.setReverbPreset(preset)
@@ -4719,7 +4720,7 @@ private fun PremiumReverbCard(uiState: PlayerUiState, viewModel: PlayerViewModel
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(BxRadius.Sm))
                                         .background(if (isSelected) PremiumAccent.copy(0.1f) else Color.Transparent)
                                         .clickable {
                                             viewModel.loadReverbPreset(saved.name)
@@ -4907,7 +4908,7 @@ internal fun MasteringSectionHeader(label: String, icon: ImageVector, isActive: 
 internal fun StatChip(label: String, value: String) {
     Surface(
         color = Color.White.copy(0.06f),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(BxRadius.Md),
         border = BorderStroke(1.dp, Brush.linearGradient(listOf(PremiumAccent.copy(0.35f), Color.White.copy(0.06f))))
     ) {
         Column(
@@ -5174,7 +5175,7 @@ private fun AutoEqResultRow(
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(BxRadius.Sm),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) PremiumAccent.copy(0.08f) else Color.White.copy(alpha = 0.05f)
         ),
@@ -5239,7 +5240,7 @@ private fun AutoEqResultRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(BxRadius.Xs))
                         .background(Color.Black.copy(0.2f))
                 ) {
                     EqPreviewGraph(result.bands, enabled = true, showDots = false)

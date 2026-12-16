@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -131,7 +132,7 @@ fun CloudVideoConnectCard(
     onConnect: (CloudVideoProvider) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(BxRadius.Xl)
     val accent = Color(0xFF00F2FF)
     Column(
         modifier = modifier
@@ -182,7 +183,7 @@ private fun ProviderTile(
     onClick: () -> Unit
 ) {
     val c = provider.color
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Row(
         modifier = modifier
             .clip(shape)

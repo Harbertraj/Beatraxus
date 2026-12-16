@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,7 +107,7 @@ private fun AlbumArtAnimationCard(
     modifier: Modifier = Modifier
 ) {
     val accent = PremiumTeal
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Column(
         modifier = modifier
             .clip(shape)
@@ -132,7 +133,7 @@ private fun AlbumArtAnimationCard(
                 label = "albumArtPreview",
                 modifier = Modifier.size(52.dp)
             ) { target ->
-                val coverShape = RoundedCornerShape(12.dp)
+                val coverShape = RoundedCornerShape(BxRadius.Sm)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -197,7 +198,7 @@ private fun QualityBadgeStyleCard(
     onClick: () -> Unit
 ) {
     val accent = PremiumTeal
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Column(
         modifier = Modifier
             .fillMaxWidth()

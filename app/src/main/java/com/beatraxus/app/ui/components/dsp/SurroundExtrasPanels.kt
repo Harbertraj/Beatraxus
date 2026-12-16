@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components.dsp
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.BgGradBottom
 import com.beatraxus.app.ui.theme.BgGradTop
 import android.content.ClipData
@@ -57,9 +58,9 @@ import kotlin.math.roundToInt
 
 private fun Modifier.extrasCard(accent: Color): Modifier = this
     .fillMaxWidth()
-    .clip(RoundedCornerShape(16.dp))
+    .clip(RoundedCornerShape(BxRadius.Md))
     .background(Brush.verticalGradient(listOf(BgGradTop, BgGradBottom)))
-    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(16.dp))
+    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(BxRadius.Md))
     .padding(12.dp)
 
 @Composable
@@ -89,7 +90,7 @@ private fun Hint(text: String) {
 private fun ResetLink(onClick: () -> Unit, accent: Color) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onClick() }.padding(4.dp)
+        modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs)).clickable { onClick() }.padding(4.dp)
     ) {
         Icon(Icons.Rounded.RestartAlt, null, tint = accent, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(4.dp))
@@ -116,9 +117,9 @@ internal fun HoldOriginalButton(accent: Color, enabled: Boolean, onHold: (Boolea
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(if (down) accent.copy(0.30f) else Color.White.copy(0.06f))
-            .border(1.dp, if (down) accent else Color.White.copy(0.14f), RoundedCornerShape(14.dp))
+            .border(1.dp, if (down) accent else Color.White.copy(0.14f), RoundedCornerShape(BxRadius.Md))
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(onPress = {

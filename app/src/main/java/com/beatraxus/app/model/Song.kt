@@ -386,7 +386,7 @@ data class AppearanceConfig(
     val lyricsTranslateLanguage: String = "en",
 
     // Studio DSP interface dual colour palette
-    val dspPaletteId: String = "aurora_dusk",
+    val dspPaletteId: String = "beatraxus_amber",
     val dspCustomPrimary: Int = 0xFFFFD60A.toInt(),
     val dspCustomSecondary: Int = 0xFFFF7A00.toInt(),
 

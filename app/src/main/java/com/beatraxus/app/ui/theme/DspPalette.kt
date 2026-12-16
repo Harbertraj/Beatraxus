@@ -44,6 +44,7 @@ data class DspPalette(
     companion object {
         const val CUSTOM_ID = "custom"
 
+        val BeatraxusAmber = DspPalette("beatraxus_amber", "Beatraxus Amber", Color(0xFFFFB020), Color(0xFFFF5C7A))
         val SolarFlare = DspPalette("solar_flare", "Solar Flare", Color(0xFFFFD60A), Color(0xFFFF7A00))
         val AuroraDusk = DspPalette("aurora_dusk", "Aurora Dusk", Color(0xFF3CF2C0), Color(0xFF8B5CF6))
         val CyberPop = DspPalette("cyber_pop", "Cyber Pop", Color(0xFF22D3EE), Color(0xFFE879F9))
@@ -51,8 +52,8 @@ data class DspPalette(
         val Glacier = DspPalette("glacier", "Glacier", Color(0xFF7DD3FC), Color(0xFF6366F1))
         val Verdant = DspPalette("verdant", "Verdant", Color(0xFFA3E635), Color(0xFF10B981))
 
-        val presets: List<DspPalette> = listOf(SolarFlare, AuroraDusk, CyberPop, RoseGold, Glacier, Verdant)
-        val default: DspPalette = AuroraDusk
+        val presets: List<DspPalette> = listOf(BeatraxusAmber, SolarFlare, AuroraDusk, CyberPop, RoseGold, Glacier, Verdant)
+        val default: DspPalette = BeatraxusAmber
 
         fun custom(primary: Color, secondary: Color) =
             DspPalette(CUSTOM_ID, "Custom Dual", primary, secondary)

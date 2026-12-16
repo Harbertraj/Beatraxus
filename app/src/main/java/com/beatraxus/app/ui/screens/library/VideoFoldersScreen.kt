@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens.library
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -81,14 +82,14 @@ fun VideoFolderItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .clickable { onClick() }
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(BxRadius.Md))
                 .background(Color.White.copy(alpha = 0.05f))
         ) {
             if (folder.previewThumbnails.isNotEmpty()) {

@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,7 +39,7 @@ fun PlaylistSelectionDialog(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(BxRadius.Xl),
             color = bgTone(0xFF121212)
         ) {
             Column(
@@ -99,7 +100,7 @@ fun PlaylistSelectionDialog(
                                     .fillMaxWidth()
                                     .clickable { showCreateNew = true },
                                 color = Color.White.copy(0.05f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(BxRadius.Sm)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(16.dp),
@@ -118,7 +119,7 @@ fun PlaylistSelectionDialog(
                                     .fillMaxWidth()
                                     .clickable { onSelect(playlist) },
                                 color = Color.White.copy(0.05f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(BxRadius.Sm)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(16.dp),

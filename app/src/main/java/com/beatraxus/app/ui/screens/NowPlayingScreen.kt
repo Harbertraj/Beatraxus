@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.features.verdictOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -771,7 +772,7 @@ fun NowPlayingScreen(
                                 // Sleep Timer Button
                                 Surface(
                                     onClick = { showSleepTimerSheet = true },
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(BxRadius.Md),
                                     color = if (uiState.isSleepTimerActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f),
                                     border = BorderStroke(1.dp, if (uiState.isSleepTimerActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.05f))
                                 ) {
@@ -884,7 +885,7 @@ fun NowPlayingScreen(
                         ) {
                             // No Surface fill / shadow / gradient here: those drew a dark rounded rectangle
                             // behind the art while it scaled back in after the lyrics closed.
-                            val artShape = RoundedCornerShape(28.dp)
+                            val artShape = RoundedCornerShape(BxRadius.Xl)
                             // Full Cover Art: the cover is already the background, so the framed art is not drawn.
                             if (!fullCoverArt) {
                                 // The next cover is shown only once its picture is loaded, so an empty card never moves in.
@@ -1362,9 +1363,9 @@ fun NowPlayingScreen(
                             .padding(top = 8.dp, bottom = 24.dp)
                             .fillMaxWidth(0.95f)
                             .height(90.dp)
-                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(24.dp))
-                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Lg))
+                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(BxRadius.Lg))
+                            .clip(RoundedCornerShape(BxRadius.Lg))
                     ) {
                         Row(
                             modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
@@ -1722,12 +1723,12 @@ private fun QualityBadgeGoldenShimmer(
         modifier = Modifier
             .shadow(
                 elevation = 26.dp,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(BxRadius.Lg),
                 ambientColor = primaryColor.copy(alpha = glowAlpha * 0.55f),
                 spotColor = primaryColor.copy(alpha = glowAlpha * 0.75f)
             )
-            .badgePressable(RoundedCornerShape(18.dp), onClick, onLongPress),
-        shape = RoundedCornerShape(18.dp),
+            .badgePressable(RoundedCornerShape(BxRadius.Lg), onClick, onLongPress),
+        shape = RoundedCornerShape(BxRadius.Lg),
         color = Color(0xCC0A0A0F),
         border = BorderStroke(
             1.4.dp,
@@ -1806,8 +1807,8 @@ private fun QualityBadgeMinimalOutline(
     iconTint: Color? = null
 ) {
     Surface(
-        modifier = Modifier.badgePressable(RoundedCornerShape(14.dp), onClick, onLongPress),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.badgePressable(RoundedCornerShape(BxRadius.Md), onClick, onLongPress),
+        shape = RoundedCornerShape(BxRadius.Md),
         color = Color.Transparent,
         border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.6f))
     ) {
@@ -1847,8 +1848,8 @@ private fun QualityBadgeGlassmorphic(
 ) {
     Surface(
         modifier = Modifier
-            .badgePressable(RoundedCornerShape(20.dp), onClick, onLongPress),
-        shape = RoundedCornerShape(20.dp),
+            .badgePressable(RoundedCornerShape(BxRadius.Lg), onClick, onLongPress),
+        shape = RoundedCornerShape(BxRadius.Lg),
         color = Color.White.copy(alpha = 0.08f),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
     ) {
@@ -1913,12 +1914,12 @@ private fun QualityBadgeNeonPulse(
         modifier = Modifier
             .shadow(
                 elevation = (18 * pulse).dp,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BxRadius.Md),
                 ambientColor = primaryColor.copy(alpha = pulse),
                 spotColor = secondaryColor.copy(alpha = pulse)
             )
-            .badgePressable(RoundedCornerShape(16.dp), onClick, onLongPress),
-        shape = RoundedCornerShape(16.dp),
+            .badgePressable(RoundedCornerShape(BxRadius.Md), onClick, onLongPress),
+        shape = RoundedCornerShape(BxRadius.Md),
         color = primaryColor.copy(alpha = 0.16f),
         border = BorderStroke(1.6.dp, primaryColor.copy(alpha = pulse))
     ) {
@@ -2084,7 +2085,7 @@ fun TechnicalInfo(song: Song, uiState: com.beatraxus.app.model.PlayerUiState) {
     val kbps = accurateBitrate / 1000
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(BxRadius.Md),
         color = Color.White.copy(alpha = 0.12f),
         border = BorderStroke(1.dp, Brush.verticalGradient(listOf(Color.White.copy(0.2f), Color.Transparent)))
     ) {
@@ -2216,9 +2217,9 @@ fun QueueView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 12.dp)
-                        .shadow(12.dp, RoundedCornerShape(24.dp))
+                        .shadow(12.dp, RoundedCornerShape(BxRadius.Lg))
                         .clickable { onClose() },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(BxRadius.Lg),
                     color = if (palette != null) palette.c1.copy(alpha = 0.82f) else animatedDominantColor.copy(alpha = 0.9f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = if (isLight) 0.1f else 0.2f))
                 ) {
@@ -2241,7 +2242,7 @@ fun QueueView(
                             Box(
                                 modifier = Modifier
                                     .size(60.dp)
-                                    .shadow(8.dp, RoundedCornerShape(14.dp))
+                                    .shadow(8.dp, RoundedCornerShape(BxRadius.Md))
                             ) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(LocalContext.current)
@@ -2254,7 +2255,7 @@ fun QueueView(
                                     contentDescription = null,
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .clip(RoundedCornerShape(14.dp)),
+                                        .clip(RoundedCornerShape(BxRadius.Md)),
                                     contentScale = ContentScale.Crop
                                 )
                             }
@@ -2315,7 +2316,7 @@ fun QueueView(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onPlayFromQueue(song.id) },
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(BxRadius.Lg),
                             color = if (isDragging)
                                 (palette?.c1 ?: animatedDominantColor).copy(alpha = 0.4f)
                             else
@@ -2348,7 +2349,7 @@ fun QueueView(
                                         contentDescription = null,
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .clip(RoundedCornerShape(12.dp)),
+                                            .clip(RoundedCornerShape(BxRadius.Sm)),
                                         contentScale = ContentScale.Crop
                                     )
                                 }
@@ -2417,7 +2418,7 @@ private fun SectionHeader(title: String, count: Int, color: Color) {
     ) {
         Surface(
             color = color.copy(alpha = 0.15f),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(BxRadius.Md),
             border = BorderStroke(1.dp, color.copy(alpha = 0.25f))
         ) {
             Row(
@@ -2468,7 +2469,7 @@ private fun SongQueueItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onPlay() },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(BxRadius.Lg),
         color = if (isPrevious) Color.White.copy(alpha = if (glass) 0.05f else 0.02f)
         else Color.White.copy(alpha = if (glass) 0.09f else 0.05f),
         border = BorderStroke(
@@ -2493,7 +2494,7 @@ private fun SongQueueItem(
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(BxRadius.Sm)),
                     contentScale = ContentScale.Crop
                 )
             }
@@ -2704,7 +2705,7 @@ internal fun UtilityItem(
 ) {
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -2850,7 +2851,7 @@ internal fun SleepTimerSheet(
                     if (uiState.isSleepTimerActive) {
                         Surface(
                             color = accent.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(BxRadius.Sm),
                             border = BorderStroke(1.dp, accent.copy(alpha = 0.3f))
                         ) {
                             val remaining = uiState.sleepTimerRemainingSeconds
@@ -2892,8 +2893,8 @@ internal fun SleepTimerSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(glassFill), RoundedCornerShape(32.dp))
-                        .border(1.dp, Color.White.copy(0.06f), RoundedCornerShape(32.dp))
+                        .background(Color.White.copy(glassFill), RoundedCornerShape(BxRadius.Xl))
+                        .border(1.dp, Color.White.copy(0.06f), RoundedCornerShape(BxRadius.Xl))
                         .padding(horizontal = 24.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
@@ -2955,7 +2956,7 @@ internal fun SleepTimerSheet(
                     // End of track switch
                     if (!liveStream) Surface(
                         onClick = { endOfTrack = !endOfTrack },
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(BxRadius.Lg),
                         color = Color.White.copy(if (palette != null) 0.09f else 0.05f),
                         border = BorderStroke(1.dp, Color.White.copy(0.05f))
                     ) {
@@ -2998,7 +2999,7 @@ internal fun SleepTimerSheet(
                                     onDismiss()
                                 },
                                 modifier = Modifier.weight(1f).height(64.dp),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(BxRadius.Lg),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(0.1f)),
                                 border = BorderStroke(1.dp, Color.White.copy(0.1f))
                             ) {
@@ -3016,7 +3017,7 @@ internal fun SleepTimerSheet(
                                 }
                             },
                             modifier = Modifier.weight(if (uiState.isSleepTimerActive) 1.5f else 1f).height(64.dp),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(BxRadius.Lg),
                             colors = ButtonDefaults.buttonColors(containerColor = accent),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp)
                         ) {
@@ -3033,8 +3034,8 @@ internal fun SleepTimerSheet(
                                 onClick = onDismiss,
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .background(Color.White.copy(0.05f), RoundedCornerShape(20.dp))
-                                    .border(1.dp, Color.White.copy(0.05f), RoundedCornerShape(20.dp))
+                                    .background(Color.White.copy(0.05f), RoundedCornerShape(BxRadius.Lg))
+                                    .border(1.dp, Color.White.copy(0.05f), RoundedCornerShape(BxRadius.Lg))
                             ) {
                                 Icon(Icons.Rounded.Close, null, tint = Color.White.copy(0.6f))
                             }
@@ -3071,7 +3072,7 @@ fun PremiumSnappingSlider(
         modifier = Modifier
             .fillMaxWidth()
             .height(60.dp)
-            .clip(RoundedCornerShape(30.dp))
+            .clip(RoundedCornerShape(BxRadius.Xl))
             .background(Color.White.copy(0.05f))
             .pointerInput(steps) {
                 detectTapGestures { offset ->
@@ -3161,7 +3162,7 @@ fun CustomTimePickerDialog(
             modifier = Modifier
                 .fillMaxWidth(0.85f)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(32.dp),
+            shape = RoundedCornerShape(BxRadius.Xl),
             color = bgTone(0xFF1E1B1B),
             border = BorderStroke(1.dp, Color.White.copy(0.1f))
         ) {
@@ -3204,7 +3205,7 @@ fun CustomTimePickerDialog(
                             if (totalSeconds > 0) onConfirm(totalSeconds)
                         },
                         modifier = Modifier.weight(1.5f).height(54.dp),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(BxRadius.Lg),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFB2AD))
                     ) {
                         Text("Set Timer", color = bgTone(0xFF331D1B), fontWeight = FontWeight.Bold)
@@ -3225,7 +3226,7 @@ private fun TimeValuePicker(label: String, value: Int, onValueChange: (Int) -> U
             modifier = Modifier
                 .width(60.dp)
                 .height(70.dp)
-                .background(Color.White.copy(0.06f), RoundedCornerShape(16.dp)),
+                .background(Color.White.copy(0.06f), RoundedCornerShape(BxRadius.Md)),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {

@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -172,7 +173,7 @@ fun YouTubeHomeScreen(addon: YouTubeAddon, playerViewModel: PlayerViewModel, onB
                     items(ytCategories.size) { i ->
                         val sel = i == category
                         Box(
-                            Modifier.clip(RoundedCornerShape(8.dp)).background(if (sel) Color.White else YtChip)
+                            Modifier.clip(RoundedCornerShape(BxRadius.Xs)).background(if (sel) Color.White else YtChip)
                                 .clickable { category = i }.padding(horizontal = 12.dp, vertical = 7.dp)
                         ) { Text(ytCategories[i].first, color = if (sel) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                     }
@@ -219,7 +220,7 @@ private fun TopBar(
                     focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = YtRed
                 ),
-                shape = RoundedCornerShape(24.dp), modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(BxRadius.Lg), modifier = Modifier.weight(1f)
             )
             if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, null, tint = Color.White) }
         } else {

@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -118,7 +119,7 @@ fun AddonSignInScreen(
 
     Dialog(onDismissRequest = { if (!isLoading) onDismiss() }) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(BxRadius.Lg),
             color = SheetBg,
             border = BorderStroke(
                 width = 0.8.dp,
@@ -143,7 +144,7 @@ fun AddonSignInScreen(
                             .size(46.dp)
                             .glassIconBackground(
                                 backgroundColor = brand.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(BxRadius.Md),
                                 borderColor = brand.copy(alpha = 0.25f)
                             ),
                         contentAlignment = Alignment.Center
@@ -175,9 +176,9 @@ fun AddonSignInScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(BxRadius.Sm))
                             .background(ErrorRed.copy(alpha = 0.12f))
-                            .border(0.8.dp, ErrorRed.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .border(0.8.dp, ErrorRed.copy(alpha = 0.35f), RoundedCornerShape(BxRadius.Sm))
                             .padding(12.dp)
                     ) {
                         Text(
@@ -255,7 +256,7 @@ fun AddonSignInScreen(
                     Button(
                         onClick = ::submit,
                         enabled = canSubmit,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(BxRadius.Sm),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = brand,
                             contentColor = Color.White,
@@ -300,7 +301,7 @@ private fun GlassField(
         onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(BxRadius.Md),
         visualTransformation = visualTransformation,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
         keyboardActions = KeyboardActions(onDone = { onDone() }),

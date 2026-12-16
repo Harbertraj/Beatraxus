@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -448,7 +449,7 @@ private fun SliderStyleCard(
     modifier: Modifier = Modifier
 ) {
     val accent = PremiumTeal
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Column(
         modifier = modifier
             .clip(shape)

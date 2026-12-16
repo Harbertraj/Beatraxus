@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.PremiumTeal
 import android.content.Intent
 import android.widget.Toast
@@ -313,7 +314,7 @@ private fun ShareMyLookCard(appearance: AppearanceConfig) {
     val spec = remember(appearance, name) { if (name.isBlank()) null else themeFromCurrentLook(appearance, name) }
 
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardBg).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Lg)).background(CardBg).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text("Share my current look", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -375,7 +376,7 @@ fun ThemeImportDialog(link: String) {
 @Composable
 private fun ActiveThemeCard(active: ThemeSpec?, onDetach: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardBg).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Lg)).background(CardBg).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -420,7 +421,7 @@ private fun ThemeCard(
     actions: @Composable () -> Unit
 ) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardBg)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Lg)).background(CardBg)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -485,7 +486,7 @@ private fun defaultThemeSpec(): ThemeSpec {
 @Composable
 private fun ThemePreviewCard(spec: ThemeSpec) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardBg).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Lg)).background(CardBg).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         ThemeUiPreview(spec)
@@ -498,7 +499,7 @@ private fun ThemePreviewCard(spec: ThemeSpec) {
 @Composable
 private fun Swatches(colors: List<Int>) {
     val list = colors.ifEmpty { listOf(0xFF22222E.toInt(), 0xFF3A3A4A.toInt()) }
-    Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))) {
+    Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(BxRadius.Sm))) {
         list.forEach { Box(Modifier.weight(1f).height(44.dp).background(Color(it))) }
     }
 }
@@ -523,7 +524,7 @@ private fun AppliedChip() {
 @Composable
 private fun InfoCard(text: String) {
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardBg).padding(18.dp)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Lg)).background(CardBg).padding(18.dp)
     ) { Text(text, color = Color.White.copy(0.65f), fontSize = 13.sp) }
 }
 

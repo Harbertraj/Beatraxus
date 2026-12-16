@@ -13,7 +13,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
 import com.beatraxus.app.theme.ThemeSpec
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -121,15 +120,14 @@ fun BeatraxusTheme(
         }
         scheme
     }
-    val cornerScale = activeTheme?.shape?.cornerScale
+    val cornerScale = activeTheme?.shape?.cornerScale ?: 1f
     val shapes = remember(cornerScale) {
-        if (cornerScale == null) Shapes()
-        else Shapes(
-            extraSmall = RoundedCornerShape((4f * cornerScale).dp),
-            small = RoundedCornerShape((8f * cornerScale).dp),
-            medium = RoundedCornerShape((12f * cornerScale).dp),
-            large = RoundedCornerShape((16f * cornerScale).dp),
-            extraLarge = RoundedCornerShape((28f * cornerScale).dp)
+        Shapes(
+            extraSmall = RoundedCornerShape(BxRadius.Xs * cornerScale),
+            small = RoundedCornerShape(BxRadius.Sm * cornerScale),
+            medium = RoundedCornerShape(BxRadius.Md * cornerScale),
+            large = RoundedCornerShape(BxRadius.Lg * cornerScale),
+            extraLarge = RoundedCornerShape(BxRadius.Xl * cornerScale)
         )
     }
 

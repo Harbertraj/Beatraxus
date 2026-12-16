@@ -3,8 +3,8 @@ package com.beatraxus.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Status / fixed colours: these never change with a theme.
-val PremiumGold   = Color(0xFF00C2A8)
-val PremiumGoldSoft = Color(0xFF80E1D4)
+val PremiumGold   = Color(0xFFFFB020)
+val PremiumGoldSoft = Color(0xFFFFD27A)
 val OnyxBlack     = Color(0xFF08090C)
 val AccentRed     = Color(0xFFFF2D55)
 val AccentRedSoft = Color(0xFFFF6B81)
@@ -48,7 +48,7 @@ val BgInkWarm: Color        get() = ThemePalette.current.inkWarm
 val BgDialog: Color         get() = ThemePalette.current.dialog
 val BgCard: Color           get() = ThemePalette.current.card
 
-/** The "premium" highlight (teal by default, the theme accent under a theme) and its deeper partner. */
+/** The "premium" highlight (amber by default, the theme accent under a theme) and its deeper partner. */
 val PremiumTeal: Color      get() = ThemePalette.current.premium
 val PremiumTealDeep: Color  get() = ThemePalette.current.accentDeep
 

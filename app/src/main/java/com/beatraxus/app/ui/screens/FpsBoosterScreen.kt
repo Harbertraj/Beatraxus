@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -250,7 +251,7 @@ fun FpsBoosterSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color.White.copy(alpha = 0.06f))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -321,9 +322,9 @@ private fun DeviceTestCard(state: BenchmarkState, onRun: () -> Unit, onSkip: () 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Orange.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .border(1.dp, Orange.copy(alpha = 0.35f), RoundedCornerShape(BxRadius.Sm))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -389,9 +390,9 @@ private fun Chip(label: String, selected: Boolean, enabled: Boolean = true, onCl
         fontSize = 14.sp,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(if (selected) Orange.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f))
-            .border(1.dp, if (selected) Orange.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+            .border(1.dp, if (selected) Orange.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Sm))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp)
     )
@@ -404,9 +405,9 @@ private fun ToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(if (checked) Orange.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f))
-            .border(1.dp, if (checked) Orange.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .border(1.dp, if (checked) Orange.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Sm))
             .clickable(enabled = enabled) { onChange(!checked) }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

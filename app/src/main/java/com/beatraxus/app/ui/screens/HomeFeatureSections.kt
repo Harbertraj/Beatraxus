@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -163,7 +164,7 @@ internal fun LazyListScope.rediscoverSection(songs: List<Song>, onPlayAt: (Int) 
 
 @Composable
 private fun HiResVaultCard(song: Song, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Column(
         modifier = Modifier
             .width(156.dp)
@@ -235,7 +236,7 @@ private fun HiResVaultCard(song: Song, onClick: () -> Unit) {
 
 @Composable
 private fun DecadeTile(label: String, count: Int, color: Color, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Box(
         modifier = Modifier
             .size(width = 132.dp, height = 156.dp)
@@ -293,8 +294,8 @@ private fun DecadeTile(label: String, count: Int, color: Color, onClick: () -> U
 
 @Composable
 private fun GenreCard(name: String, count: Int, covers: List<Uri>, accent: Color, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
-    val tileShape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
+    val tileShape = RoundedCornerShape(BxRadius.Md)
     Column(
         modifier = Modifier
             .width(176.dp)

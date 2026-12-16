@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -75,7 +76,7 @@ fun OpenNetworkStreamDialog(
             modifier = Modifier.padding(horizontal = 4.dp)
         )
 
-        val fieldShape = RoundedCornerShape(14.dp)
+        val fieldShape = RoundedCornerShape(BxRadius.Md)
         OutlinedTextField(
             value = input,
             onValueChange = { input = it.take(NetworkStreamLink.MAX_LENGTH + 200) },

@@ -34,8 +34,30 @@ class ThemePaletteTest {
     fun noTheme_isTheDefaultLook() {
         ThemePalette.apply(null)
         assertEquals(AppPalette.Default, ThemePalette.current)
-        // The premium highlight stays teal under the Default look.
-        assertEquals(Color(0xFF00C2A8), PremiumTeal)
+        // The premium highlight is the same amber as the accent under the Default look.
+        assertEquals(Color(0xFFFFB020), PremiumTeal)
+    }
+
+    @Test
+    fun defaultLook_usesTheRedesignedTokens() {
+        ThemePalette.apply(null)
+        assertEquals(Color(0xFFFFB020), AccentBlue)
+        assertEquals(Color(0xFFFFD27A), AccentBlueSoft)
+        assertEquals(Color(0xFFFF5C7A), AccentViolet)
+        assertEquals(Color(0xFF0C0D12), BgBase)
+        assertEquals(Color(0xFF14161D), BgSurface)
+        assertEquals(Color(0xFFF2F3F7), TextPrimary)
+        // Content drawn on the amber accent must be black, not white.
+        assertEquals(Color.Black, ThemePalette.current.onAccent)
+    }
+
+    @Test
+    fun designTokens_followTheStepScale() {
+        assertEquals(listOf(8.dp, 12.dp, 16.dp, 24.dp, 32.dp),
+            listOf(BxRadius.Xs, BxRadius.Sm, BxRadius.Md, BxRadius.Lg, BxRadius.Xl))
+        assertEquals(20.dp, BxSpace.ScreenMargin)
+        ThemePalette.apply(null)
+        assertEquals(Color(0xFF1F2025), BxHairlineColor)
     }
 
     @Test

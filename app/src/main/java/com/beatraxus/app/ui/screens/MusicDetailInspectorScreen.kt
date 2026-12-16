@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.activity.compose.BackHandler
 import android.os.Build
@@ -246,7 +247,7 @@ private fun InstrumentCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
@@ -258,7 +259,7 @@ private fun InstrumentCard(
             .border(
                 1.dp,
                 Brush.verticalGradient(listOf(accent.copy(alpha = 0.50f), accent.copy(alpha = 0.12f))),
-                RoundedCornerShape(22.dp)
+                RoundedCornerShape(BxRadius.Lg)
             )
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
@@ -419,11 +420,11 @@ private fun QualityScoreCard(quality: SongQualityEntity?, gaveUp: Boolean = fals
             Column(horizontalAlignment = Alignment.End) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(BxRadius.Sm))
                         .background(
                             Brush.horizontalGradient(listOf(tierColor.copy(alpha = 0.25f), tierColor.copy(alpha = 0.1f)))
                         )
-                        .border(1.dp, tierColor.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .border(1.dp, tierColor.copy(alpha = 0.5f), RoundedCornerShape(BxRadius.Sm))
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Text(quality.qualityTier, color = tierColor, fontWeight = FontWeight.Black, fontSize = 16.sp)
@@ -490,7 +491,7 @@ private fun WaveformCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(96.dp)
-                .background(Color.Black.copy(0.35f), RoundedCornerShape(10.dp))
+                .background(Color.Black.copy(0.35f), RoundedCornerShape(BxRadius.Sm))
         ) {
             when {
                 result != null -> Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp)) {
@@ -607,7 +608,7 @@ private fun SpectrogramCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(120.dp)
-                .background(Color.Black.copy(0.4f), RoundedCornerShape(10.dp))
+                .background(Color.Black.copy(0.4f), RoundedCornerShape(BxRadius.Sm))
         ) {
             if (result != null) {
                 com.beatraxus.app.engine.SpectrogramAnalysisView(
@@ -711,9 +712,9 @@ private fun AuthenticityDetails(r: AudioSpectrumAnalyzer.SpectrumAnalysisResult)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Color.White.copy(alpha = 0.04f))
-            .border(0.5.dp, color.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .border(0.5.dp, color.copy(alpha = 0.35f), RoundedCornerShape(BxRadius.Md))
             .padding(12.dp)
     ) {
         Text("LOSSLESS CHECK", color = Color.White.copy(0.5f), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
@@ -1122,8 +1123,8 @@ private fun ArtworkContent(song: Song) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 260.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, InspectorPalette.Artwork.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
+            .border(1.dp, InspectorPalette.Artwork.copy(alpha = 0.3f), RoundedCornerShape(BxRadius.Md))
     )
 }
 

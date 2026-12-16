@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -52,8 +53,8 @@ fun LibraryModeSelector(
     val selectedIndex = modes.indexOf(currentMode).coerceAtLeast(0)
 
     val accent = themeAccentOr(Color(0xFFFFB300))
-    val trackShape = RoundedCornerShape(14.dp)
-    val segmentShape = RoundedCornerShape(11.dp)
+    val trackShape = RoundedCornerShape(BxRadius.Md)
+    val segmentShape = RoundedCornerShape(BxRadius.Sm)
 
     BoxWithConstraints(
         modifier = modifier

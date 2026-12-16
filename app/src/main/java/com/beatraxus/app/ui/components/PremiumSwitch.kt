@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.ui.theme.PremiumTeal
 import androidx.compose.animation.core.animateDpAsState
@@ -119,7 +120,7 @@ internal fun ToggleBody(style: ToggleStyle, checked: Boolean, accent: Color) {
 private fun IosBody(p: Float, accent: Color) {
     Box(
         Modifier.size(ToggleW, ToggleH)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(lerpColor(Color(0xFF3A3D45), accent, p)),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -140,9 +141,9 @@ private fun MaterialBody(p: Float, accent: Color) {
     val outline = Color(0xFF8A8F99)
     Box(
         Modifier.size(ToggleW, ToggleH)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(lerpColor(Color(0xFF1E2128), accent, p))
-            .border(mix(2f, 0f, p).dp, outline.copy(alpha = 1f - p), RoundedCornerShape(18.dp)),
+            .border(mix(2f, 0f, p).dp, outline.copy(alpha = 1f - p), RoundedCornerShape(BxRadius.Lg)),
         contentAlignment = Alignment.CenterStart
     ) {
         val thumb = mix(16f, 26f, p)
@@ -174,7 +175,7 @@ private fun MaterialBody(p: Float, accent: Color) {
 // 3. Neon glow: dark track with a glowing accent outline and thumb.
 @Composable
 private fun NeonBody(p: Float, accent: Color) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Box(
         Modifier.size(ToggleW, ToggleH)
             .shadow((10f * p).dp, shape, ambientColor = accent, spotColor = accent)
@@ -197,7 +198,7 @@ private fun NeonBody(p: Float, accent: Color) {
 // 4. Frosted glass: translucent track with an accent tint and a glossy thumb.
 @Composable
 private fun GlassBody(p: Float, accent: Color) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Box(
         Modifier.size(ToggleW, ToggleH)
             .clip(shape)
@@ -221,7 +222,7 @@ private fun GlassBody(p: Float, accent: Color) {
 // 5. Minimal line: hairline outline and a small dot.
 @Composable
 private fun MinimalBody(p: Float, accent: Color) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Box(
         Modifier.size(ToggleW, ToggleH)
             .clip(shape)
@@ -241,7 +242,7 @@ private fun MinimalBody(p: Float, accent: Color) {
 // 6. Segmented: OFF | ON with a sliding highlight.
 @Composable
 private fun SegmentedBody(p: Float, accent: Color) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(BxRadius.Sm)
     Box(
         Modifier.size(ToggleW, ToggleH)
             .clip(shape)
@@ -275,7 +276,7 @@ private fun SegmentedBody(p: Float, accent: Color) {
 // 7. Gradient pill: accent gradient track fades in, white thumb.
 @Composable
 private fun GradientBody(p: Float, accent: Color) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Box(
         Modifier.size(ToggleW, ToggleH)
             .clip(shape)
@@ -336,7 +337,7 @@ private fun LedBody(p: Float, accent: Color) {
 // 9. Ring: outlined track, hollow ring thumb that fills when on.
 @Composable
 private fun RingBody(p: Float, accent: Color) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Box(
         Modifier.size(ToggleW, ToggleH)
             .clip(shape)
@@ -358,7 +359,7 @@ private fun RingBody(p: Float, accent: Color) {
 // 10. Day / Night: starry night with a moon turns into a sunny sky with a sun.
 @Composable
 private fun DayNightBody(p: Float) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Box(
         Modifier.size(ToggleW, ToggleH)
             .clip(shape)
@@ -396,7 +397,7 @@ private fun DayNightBody(p: Float) {
 // 11. Power rocker: a rocker with power glyphs; the pressed side lights up.
 @Composable
 private fun RockerBody(p: Float, accent: Color) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(BxRadius.Xs)
     Box(
         Modifier.size(ToggleW, ToggleH)
             .clip(shape)
@@ -442,7 +443,7 @@ private fun RockerBody(p: Float, accent: Color) {
 // 12. Fill bar: the track fills with colour from the left, with a grip handle at the edge.
 @Composable
 private fun FillBarBody(p: Float, accent: Color) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Box(
         Modifier.size(ToggleW, ToggleH)
             .clip(shape)
@@ -486,9 +487,9 @@ private fun OnyxBody(checked: Boolean, accentColor: Color) {
     Box(
         modifier = Modifier
             .size(ToggleW, ToggleH)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(bgTone(0xFF0A0C10)) // Onyx Black
-            .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(18.dp)),
+            .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(BxRadius.Lg)),
         contentAlignment = Alignment.CenterStart
     ) {
         // "ON" / "OFF" Text
@@ -589,7 +590,7 @@ private fun ToggleStyleCard(
     modifier: Modifier = Modifier
 ) {
     val accent = PremiumTeal
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     var previewOn by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         while (true) {

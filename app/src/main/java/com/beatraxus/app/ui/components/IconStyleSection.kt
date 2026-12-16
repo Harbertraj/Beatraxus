@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,7 +91,7 @@ fun IconStyleSection(
 @Composable
 private fun IconStyleCard(style: IconStyle, scope: IconScope, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val accent = PremiumTeal
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Column(
         modifier = modifier
             .clip(shape)

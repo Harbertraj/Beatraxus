@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -109,9 +110,9 @@ fun DspPaletteContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(BxRadius.Lg))
                 .background(Color.Black.copy(0.18f))
-                .border(0.8.dp, Color.White.copy(0.10f), RoundedCornerShape(20.dp))
+                .border(0.8.dp, Color.White.copy(0.10f), RoundedCornerShape(BxRadius.Lg))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -227,9 +228,9 @@ fun SurroundAppearanceContent(uiState: PlayerUiState, vm: PlayerViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(BxRadius.Md))
                 .background(Color.White.copy(0.05f))
-                .border(1.dp, Color.White.copy(0.12f), RoundedCornerShape(16.dp))
+                .border(1.dp, Color.White.copy(0.12f), RoundedCornerShape(BxRadius.Md))
                 .clickable { vm.resetSurroundAppearance() }
                 .padding(vertical = 13.dp),
             contentAlignment = Alignment.Center
@@ -244,9 +245,9 @@ private fun SettingsCard(content: @Composable androidx.compose.foundation.layout
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(Color.Black.copy(0.18f))
-            .border(0.8.dp, Color.White.copy(0.10f), RoundedCornerShape(20.dp))
+            .border(0.8.dp, Color.White.copy(0.10f), RoundedCornerShape(BxRadius.Lg))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content
@@ -305,7 +306,7 @@ private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, acc
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         options.forEach { (id, name) ->
             val isSel = id == selected
-            val shape = RoundedCornerShape(14.dp)
+            val shape = RoundedCornerShape(BxRadius.Md)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -336,7 +337,7 @@ private fun RoomThemeGrid(selected: String, accent: Color, onSelect: (String) ->
     ) {
         com.beatraxus.app.theme.SurroundRoomTheme.all.forEach { room ->
             val isSel = room.id == chosenId
-            val shape = RoundedCornerShape(14.dp)
+            val shape = RoundedCornerShape(BxRadius.Md)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -352,7 +353,7 @@ private fun RoomThemeGrid(selected: String, accent: Color, onSelect: (String) ->
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(38.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(BxRadius.Sm))
                 ) {
                     Box(
                         Modifier
@@ -395,7 +396,7 @@ private fun SectionLabel(text: String) {
 /** Miniature of the DSP Spatial Audio section painted with the given palette. */
 @Composable
 private fun DspPalettePreview(palette: DspPalette) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -461,7 +462,7 @@ private fun DspPalettePreview(palette: DspPalette) {
 
 @Composable
 private fun PaletteChip(palette: DspPalette, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Row(
         modifier = Modifier
             .clip(shape)

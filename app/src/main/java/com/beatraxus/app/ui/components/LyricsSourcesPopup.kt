@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.ui.theme.PremiumTeal
 import androidx.compose.animation.AnimatedVisibility
@@ -123,7 +124,7 @@ fun LyricsSourcesPopup(
     LaunchedEffect(Unit) { shown = true }
 
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.74f).dp
-    val cardShape = RoundedCornerShape(32.dp)
+    val cardShape = RoundedCornerShape(BxRadius.Xl)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -318,7 +319,7 @@ private fun SourceCard(
     onClick: () -> Unit
 ) {
     val color = typeColor(candidate.type)
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     val isFile = candidate.providerId == "embedded"
 
     Row(
@@ -449,7 +450,7 @@ private fun SkeletonList() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(BxRadius.Lg))
                     .background(Color.White.copy(alpha = 0.05f))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically

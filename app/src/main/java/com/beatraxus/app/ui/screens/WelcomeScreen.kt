@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -256,9 +257,9 @@ private fun WelcomeIntro(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(BxRadius.Lg))
                             .background(WelcomeSurface)
-                            .border(1.dp, WelcomeHairline, RoundedCornerShape(20.dp))
+                            .border(1.dp, WelcomeHairline, RoundedCornerShape(BxRadius.Lg))
                             .padding(vertical = 4.dp)
                     ) {
                         features.forEachIndexed { index, feature ->
@@ -311,7 +312,7 @@ private fun FeatureRow(feature: WelcomeFeature) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(BxRadius.Sm))
                 .background(WelcomeAccent.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
@@ -436,9 +437,9 @@ private fun FolderRow(name: String, onRemove: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(WelcomeSurface)
-            .border(1.dp, WelcomeHairline, RoundedCornerShape(14.dp))
+            .border(1.dp, WelcomeHairline, RoundedCornerShape(BxRadius.Md))
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -488,9 +489,9 @@ private fun ScanProgress(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(BxRadius.Lg))
                 .background(WelcomeSurface)
-                .border(1.dp, WelcomeHairline, RoundedCornerShape(24.dp))
+                .border(1.dp, WelcomeHairline, RoundedCornerShape(BxRadius.Lg))
                 .padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -663,7 +664,7 @@ private fun WelcomePrimaryButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Brush.horizontalGradient(listOf(WelcomeAccent, WelcomeAccentAlt)))
             .clickable(
                 interactionSource = interactionSource,
@@ -702,7 +703,7 @@ fun ScanOptionCard(
         animationSpec = tween(120),
         label = "scanCardBorder"
     )
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
 
     Row(
         modifier = Modifier
@@ -725,7 +726,7 @@ fun ScanOptionCard(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(BxRadius.Md))
                 .background(color.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {

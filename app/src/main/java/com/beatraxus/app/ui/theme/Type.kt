@@ -15,8 +15,8 @@ fun getBeatraxusTypography(fontFamily: FontFamily = FontFamily.Default): Typogra
     val base = Typography()
     return Typography(
         displayLarge = TextStyle(
-            fontFamily = fontFamily, fontWeight = FontWeight.Black,
-            fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-1).sp
+            fontFamily = fontFamily, fontWeight = FontWeight.Bold,
+            fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.5).sp
         ),
         displayMedium = base.displayMedium.copy(fontFamily = fontFamily),
         displaySmall = base.displaySmall.copy(fontFamily = fontFamily),
@@ -28,14 +28,14 @@ fun getBeatraxusTypography(fontFamily: FontFamily = FontFamily.Default): Typogra
         headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily),
         titleLarge = TextStyle(
             fontFamily = fontFamily, fontWeight = FontWeight.SemiBold,
-            fontSize = 18.sp, lineHeight = 22.sp, letterSpacing = 0.sp
+            fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = 0.sp
         ),
         titleMedium = TextStyle(
             fontFamily = fontFamily, fontWeight = FontWeight.Medium,
             fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp, color = TextSecondary
         ),
         titleSmall = base.titleSmall.copy(fontFamily = fontFamily),
-        bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily),
+        bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily, fontSize = 15.sp, lineHeight = 22.sp),
         bodyMedium = TextStyle(
             fontFamily = fontFamily, fontWeight = FontWeight.Normal,
             fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp, color = TextSecondary

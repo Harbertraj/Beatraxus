@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -128,7 +129,7 @@ fun LibraryDetailHeader(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        val artShape = if (isArtist) CircleShape else RoundedCornerShape(20.dp)
+        val artShape = if (isArtist) CircleShape else RoundedCornerShape(BxRadius.Lg)
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.62f)
@@ -209,7 +210,7 @@ fun LibraryDetailHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(BxRadius.Xs))
                     .clickable { expanded = !expanded }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             )

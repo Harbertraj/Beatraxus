@@ -54,20 +54,21 @@ fun ListCardItem(
     Surface(
         onClick = onClick,
         color = BgDeep.copy(0.4f),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(BxRadius.Md),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
+            .hairlineBorder(RoundedCornerShape(BxRadius.Md))
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(BxSpace.Md),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(AccentBlue.copy(0.1f)),
+                    .clip(RoundedCornerShape(BxRadius.Sm))
+                    .background(AccentBlue.copy(0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, null, tint = AccentBlue, modifier = Modifier.size(24.dp))
@@ -194,11 +195,11 @@ fun SongListItem(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .graphicsLayer {
                 // Use graphicsLayer for clipping to improve scrolling performance
                 clip = true
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(BxRadius.Sm)
                 if (!isAvailable) {
                     alpha = 0.6f
                 }
@@ -222,7 +223,7 @@ fun SongListItem(
                     }
                 }
             )
-            .padding(horizontal = 12.dp, vertical = if (isCompact) 6.dp else 12.dp)
+            .padding(horizontal = BxSpace.Sm, vertical = if (isCompact) 6.dp else 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             if (isMultiSelectMode) {
@@ -237,7 +238,7 @@ fun SongListItem(
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            val artSize = if (isCompact) 44.dp else 60.dp
+            val artSize = if (isCompact) 44.dp else 56.dp
             Box(contentAlignment = Alignment.Center) {
                 AlbumArtImage(
                     song = song,
@@ -256,7 +257,7 @@ fun SongListItem(
                     Box(
                         modifier = Modifier
                             .size(artSize)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(BxRadius.Xs))
                             .background(Color.Black.copy(alpha = 0.5f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -266,12 +267,12 @@ fun SongListItem(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(song.title, fontSize = if (isCompact) 14.sp else 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isAvailable) Color.White else Color.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.title, fontSize = if (isCompact) 14.sp else 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isAvailable) TextPrimary else Color.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 
                 val artistLine: @Composable (Modifier) -> Unit = { m ->
-                    Text("${song.artist} • ${song.album}", fontSize = if (isCompact) 12.sp else 13.sp, color = if (isAvailable) Color.LightGray else Color.Gray.copy(0.7f),
+                    Text("${song.artist} • ${song.album}", fontSize = if (isCompact) 12.sp else 13.sp, color = if (isAvailable) TextSecondary else Color.Gray.copy(0.7f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = m)
                 }
                 if (isCompact) {

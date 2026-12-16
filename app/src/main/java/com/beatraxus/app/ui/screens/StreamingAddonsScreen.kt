@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -206,7 +207,7 @@ fun StreamingAddonsScreen(
                         showAddSheet = true
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(BxRadius.Lg),
                     color = Color.White.copy(alpha = 0.03f),
                     border = BorderStroke(
                         width = 0.8.dp,
@@ -432,7 +433,7 @@ fun ServiceCardContent(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(BxRadius.Lg),
         color = Color.Black.copy(alpha = surfaceAlpha),
         border = BorderStroke(
             width = 0.8.dp,
@@ -467,7 +468,7 @@ fun ServiceCardContent(
                     .size(46.dp)
                     .glassIconBackground(
                         backgroundColor = iconColor.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(BxRadius.Md),
                         borderColor = iconColor.copy(alpha = 0.25f)
                     ),
                 contentAlignment = Alignment.Center
@@ -533,7 +534,7 @@ fun ServiceCardContent(
                         containerColor = iconColor.copy(alpha = 0.15f),
                         contentColor = iconColor
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(BxRadius.Sm),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     modifier = Modifier.height(36.dp)
                 ) {

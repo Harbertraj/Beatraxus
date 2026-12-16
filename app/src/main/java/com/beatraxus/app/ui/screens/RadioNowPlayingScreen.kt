@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import android.content.Intent
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
@@ -423,7 +424,7 @@ fun RadioNowPlayingScreen(
                                     val timerActive = uiState.isSleepTimerActive
                                     Surface(
                                         onClick = { showSleepTimerSheet = true },
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(BxRadius.Md),
                                         color = if (timerActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f),
                                         border = BorderStroke(
                                             1.dp,
@@ -485,7 +486,7 @@ fun RadioNowPlayingScreen(
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
                             ) {
-                                val artShape = RoundedCornerShape(28.dp)
+                                val artShape = RoundedCornerShape(BxRadius.Xl)
                                 RadioPulseRings(active = isPlaying, shape = artShape)
                                 RadioStationLogo(
                                     logoUrl = song.albumArtUri?.toString(),
@@ -725,9 +726,9 @@ fun RadioNowPlayingScreen(
                                 .padding(top = 8.dp, bottom = 24.dp)
                                 .fillMaxWidth(0.95f)
                                 .height(90.dp)
-                                .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(24.dp))
-                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Lg))
+                                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(BxRadius.Lg))
+                                .clip(RoundedCornerShape(BxRadius.Lg))
                         ) {
                             Row(
                                 modifier = Modifier

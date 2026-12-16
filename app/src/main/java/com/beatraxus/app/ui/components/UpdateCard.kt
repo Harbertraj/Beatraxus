@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
@@ -217,7 +218,7 @@ private fun UpdateCard(
         scale.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
     }
 
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(BxRadius.Xl)
     Column(
         modifier = Modifier
             .padding(horizontal = 24.dp)
@@ -238,7 +239,7 @@ private fun UpdateCard(
         Box(
             modifier = Modifier
                 .size(64.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(BxRadius.Lg))
                 .background(Brush.linearGradient(listOf(Color(0xFF5B8CFF), IconTileEnd))),
             contentAlignment = Alignment.Center,
         ) {
@@ -269,7 +270,7 @@ private fun UpdateCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(BxRadius.Lg))
                     .background(PanelBg)
                     .padding(horizontal = 16.dp, vertical = 16.dp),
             ) {

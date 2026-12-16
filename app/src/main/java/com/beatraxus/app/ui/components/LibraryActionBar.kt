@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -272,7 +273,7 @@ fun LibraryActionStrip(
     onShuffle: () -> Unit = {},
     stripHeight: Dp = 46.dp
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -510,7 +511,7 @@ fun LibraryDropdown(
                 .coerceIn(marginPx, (maxWidthPx - widthPx - marginPx).coerceAtLeast(marginPx))
             val topPx = if (hasAnchor) anchor.bottom + with(density) { 4.dp.toPx() } else with(density) { 100.dp.toPx() }
             val originX = ((anchorCx - leftPx) / widthPx).coerceIn(0.1f, 0.9f)
-            val cardShape = RoundedCornerShape(18.dp)
+            val cardShape = RoundedCornerShape(BxRadius.Lg)
 
             // light dim + tap-outside to close
             Box(
@@ -586,7 +587,7 @@ fun DropdownRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 1.dp)
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),

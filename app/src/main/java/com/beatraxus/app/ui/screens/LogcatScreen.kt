@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.ui.theme.PremiumTeal
 import android.content.Intent
@@ -342,7 +343,7 @@ fun LogcatContent() {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(440.dp)
-                .background(LogBg, RoundedCornerShape(14.dp))
+                .background(LogBg, RoundedCornerShape(BxRadius.Md))
                 .padding(8.dp)
         ) {
             LazyColumn(state = listState) {

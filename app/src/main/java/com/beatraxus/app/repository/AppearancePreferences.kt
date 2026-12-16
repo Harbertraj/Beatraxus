@@ -171,7 +171,7 @@ class AppearancePreferences(context: Context) {
             lyricsTranslateEnabled = preferences[LYRICS_TRANSLATE_ENABLED] ?: false,
             lyricsTranslateLanguage = preferences[LYRICS_TRANSLATE_LANGUAGE] ?: "en",
 
-            dspPaletteId = preferences[DSP_PALETTE_ID] ?: "aurora_dusk",
+            dspPaletteId = preferences[DSP_PALETTE_ID] ?: "beatraxus_amber",
             dspCustomPrimary = preferences[DSP_CUSTOM_PRIMARY] ?: 0xFFFFD60A.toInt(),
             dspCustomSecondary = preferences[DSP_CUSTOM_SECONDARY] ?: 0xFFFF7A00.toInt(),
             surroundRoomTheme = preferences[SURROUND_ROOM_THEME] ?: "dark",

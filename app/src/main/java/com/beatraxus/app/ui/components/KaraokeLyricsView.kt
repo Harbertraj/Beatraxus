@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -337,13 +338,13 @@ fun KaraokeLyricsView(
                 ) {
                     Surface(
                         color = Color.White.copy(alpha = 0.10f),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(BxRadius.Lg),
                         border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.10f)),
                         // weight(fill=false): the text pills are measured first and keep their
                         // full width; the offset pill only shrinks if space runs out.
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(BxRadius.Lg))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -599,7 +600,7 @@ fun LyricsTranslateDialog(
     LaunchedEffect(Unit) { shown = true }
 
     val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.74f).dp
-    val cardShape = RoundedCornerShape(32.dp)
+    val cardShape = RoundedCornerShape(BxRadius.Xl)
     val accent = Color(0xFF8E6BFF)
 
     androidx.compose.ui.window.Dialog(
@@ -705,7 +706,7 @@ fun LyricsTranslateDialog(
                         Spacer(Modifier.height(14.dp))
 
                         // ── on / off card ──
-                        val rowShape = RoundedCornerShape(22.dp)
+                        val rowShape = RoundedCornerShape(BxRadius.Lg)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -749,7 +750,7 @@ fun LyricsTranslateDialog(
                         ) {
                             items(com.beatraxus.app.model.LyricsTranslationLogic.LANGUAGES, key = { it.tag }) { lang ->
                                 val selected = enabled && lang.tag == language
-                                val shape = RoundedCornerShape(20.dp)
+                                val shape = RoundedCornerShape(BxRadius.Lg)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier

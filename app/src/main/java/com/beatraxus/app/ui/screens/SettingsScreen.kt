@@ -1,5 +1,8 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxHairlineColor
+import com.beatraxus.app.ui.theme.BxHairlineWidth
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.ui.theme.BgCard
 import com.beatraxus.app.ui.theme.BgDialog
@@ -716,11 +719,11 @@ fun SettingsScreen(
                             .fillMaxWidth(0.85f)
                             .shadow(
                                 elevation = 32.dp,
-                                shape = RoundedCornerShape(24.dp),
+                                shape = RoundedCornerShape(BxRadius.Lg),
                                 ambientColor = PremiumAccent.copy(0.2f),
                                 spotColor = PremiumAccent.copy(0.25f)
                             )
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(BxRadius.Lg))
                             .background(
                                 Brush.verticalGradient(
                                     listOf(bgTone(0xFF141E30), bgTone(0xFF0C1018))
@@ -731,7 +734,7 @@ fun SettingsScreen(
                                 Brush.verticalGradient(
                                     listOf(PremiumAccent.copy(0.35f), Color.White.copy(0.05f))
                                 ),
-                                RoundedCornerShape(24.dp)
+                                RoundedCornerShape(BxRadius.Lg)
                             )
                             .padding(20.dp),
                         contentAlignment = Alignment.Center
@@ -772,7 +775,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(BxRadius.Sm))
                                     .background(
                                         Brush.horizontalGradient(
                                             listOf(PremiumAccent.copy(0.9f), Color(0xFF0066FF).copy(0.85f))
@@ -963,7 +966,7 @@ fun RefreshRateAppearanceContent() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectable(selected = isSelected, enabled = available, role = Role.RadioButton) { manager.set(context, hz) },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(BxRadius.Lg),
                 color = if (isSelected) PrimaryCyan.copy(alpha = 0.16f) else bgTone(0xFF111216).copy(alpha = 0.70f),
                 border = BorderStroke(0.8.dp, if (isSelected) PrimaryCyan else Color.White.copy(alpha = 0.10f))
             ) {
@@ -1036,7 +1039,7 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(BxRadius.Lg))
                 .background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(
                         listOf(bgTone(0xFF1E1E2C), bgTone(0xFF14141F))
@@ -1047,7 +1050,7 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
                     androidx.compose.ui.graphics.Brush.horizontalGradient(
                         listOf(PrimaryCyan.copy(alpha = 0.5f), PremiumAccent.copy(alpha = 0.3f))
                     ),
-                    RoundedCornerShape(20.dp)
+                    RoundedCornerShape(BxRadius.Lg)
                 )
                 .padding(18.dp)
         ) {
@@ -1092,7 +1095,7 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(BxRadius.Sm))
                         .background(Color.Black.copy(alpha = 0.3f))
                         .padding(14.dp)
                 ) {
@@ -1129,7 +1132,7 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
                 }
             } else null,
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(BxRadius.Md),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = PrimaryCyan,
                 unfocusedBorderColor = Color.White.copy(0.12f),
@@ -1170,7 +1173,7 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
                         borderColor = Color.White.copy(0.1f),
                         selectedBorderColor = PrimaryCyan
                     ),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(BxRadius.Sm)
                 )
             }
         }
@@ -1191,14 +1194,14 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(BxRadius.Md))
                         .background(
                             if (isSelected) PrimaryCyan.copy(alpha = 0.12f) else bgTone(0xFF161622)
                         )
                         .border(
                             1.dp,
                             if (isSelected) PrimaryCyan else Color.White.copy(alpha = 0.08f),
-                            RoundedCornerShape(16.dp)
+                            RoundedCornerShape(BxRadius.Md)
                         )
                         .clickable {
                             playerViewModel.setSelectedFontId(fontItem.id)
@@ -1471,9 +1474,9 @@ private fun DefaultLookButton(text: String, onClick: () -> Unit, modifier: Modif
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Color.White.copy(0.05f))
-            .border(1.dp, Color.White.copy(0.12f), RoundedCornerShape(16.dp))
+            .border(1.dp, Color.White.copy(0.12f), RoundedCornerShape(BxRadius.Md))
             .clickable(onClick = onClick)
             .padding(vertical = 13.dp),
         contentAlignment = Alignment.Center
@@ -1721,7 +1724,7 @@ fun SeekbarSettingsContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { playerViewModel.setSeekbarStyle(style) },
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(BxRadius.Lg),
                 color = if (isSelected) PremiumAccent.copy(alpha = 0.08f) else CardSurface.copy(alpha = 0.6f),
                 border = BorderStroke(
                     width = 1.2.dp,
@@ -1761,7 +1764,7 @@ fun SeekbarSettingsContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(BxRadius.Sm))
                             .background(Color.Black.copy(0.3f))
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
@@ -2024,9 +2027,9 @@ fun HomeScreenLayoutContent(uiState: PlayerUiState, playerViewModel: PlayerViewM
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .shadow(elevation, RoundedCornerShape(16.dp)),
+                            .shadow(elevation, RoundedCornerShape(BxRadius.Md)),
                         color = if (isDragging) Color.White.copy(0.15f) else CardSurface.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(BxRadius.Md),
                         border = BorderStroke(1.dp, if (isDragging) PremiumAccent.copy(0.5f) else Color.White.copy(0.08f))
                     ) {
                         Row(
@@ -2154,7 +2157,7 @@ fun LastFmContent(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.Black),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(BxRadius.Sm)
                 ) {
                     Text("Login with Last.fm", fontWeight = FontWeight.Bold, color = Color.Black)
                 }
@@ -2221,12 +2224,8 @@ private fun SettingsGroupLabel(text: String) {
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.White.copy(alpha = 0.12f), Color.Transparent)
-                    )
-                )
+                .height(BxHairlineWidth)
+                .background(BxHairlineColor)
         )
     }
 }
@@ -2267,7 +2266,7 @@ fun SettingMenuItem(
             .scale(scale)
             .shadow(
                 elevation = (glowAlpha * 15).dp,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(BxRadius.Lg),
                 ambientColor = iconColor.copy(alpha = 0.5f),
                 spotColor = iconColor.copy(alpha = 0.5f)
             )
@@ -2279,7 +2278,7 @@ fun SettingMenuItem(
                     onClick()
                 }
             ),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(BxRadius.Lg),
         color = bgTone(0xFF111216).copy(alpha = 0.72f),
         border = BorderStroke(
             width = 0.8.dp,
@@ -2307,7 +2306,7 @@ fun SettingMenuItem(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(15.dp))
+                        .clip(RoundedCornerShape(BxRadius.Md))
                         .background(
                             Brush.linearGradient(
                                 listOf(iconColor.copy(alpha = 0.32f), iconColor.copy(alpha = 0.08f))
@@ -2318,7 +2317,7 @@ fun SettingMenuItem(
                             Brush.linearGradient(
                                 listOf(iconColor.copy(alpha = 0.65f), iconColor.copy(alpha = 0.10f))
                             ),
-                            RoundedCornerShape(15.dp)
+                            RoundedCornerShape(BxRadius.Md)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -2343,7 +2342,7 @@ fun SettingMenuItem(
                             .size(50.dp)
                             .glassIconBackground(
                                 backgroundColor = iconColor.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(BxRadius.Md),
                                 borderColor = iconColor.copy(alpha = 0.25f)
                             ),
                         contentAlignment = Alignment.Center
@@ -2508,7 +2507,7 @@ fun AudioEngineContent(
                         containerColor = PrimaryCyan.copy(0.12f),
                         contentColor = PrimaryCyan
                     ),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(BxRadius.Sm),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.height(36.dp)
                 ) {
@@ -2580,7 +2579,7 @@ fun AudioEngineContent(
                 if (isResamplerBypassed) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(BxRadius.Xs))
                             .background(Color.White.copy(0.05f))
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
@@ -2594,7 +2593,7 @@ fun AudioEngineContent(
                 } else {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(BxRadius.Xs))
                             .background(PrimaryCyan.copy(0.15f))
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
@@ -2914,9 +2913,9 @@ private fun UsbDirectModeCard(uiState: PlayerUiState, viewModel: PlayerViewModel
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color(0xFFFF8800).copy(alpha = 0.08f))
-                    .border(1.dp, Color(0xFFFF8800).copy(0.15f), RoundedCornerShape(10.dp))
+                    .border(1.dp, Color(0xFFFF8800).copy(0.15f), RoundedCornerShape(BxRadius.Sm))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Icon(
@@ -2981,7 +2980,7 @@ private fun UsbInfoChip(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(
                 if (highlight) PrimaryCyan.copy(alpha = 0.1f)
                 else Color.White.copy(alpha = 0.04f)
@@ -2989,7 +2988,7 @@ private fun UsbInfoChip(
             .border(
                 1.dp,
                 if (highlight) PrimaryCyan.copy(0.2f) else Color.White.copy(0.07f),
-                RoundedCornerShape(10.dp)
+                RoundedCornerShape(BxRadius.Sm)
             )
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
@@ -3418,7 +3417,7 @@ private fun SoxrQualityCard(uiState: PlayerUiState, viewModel: PlayerViewModel) 
             if (!canChange) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(BxRadius.Xs))
                         .background(Color.White.copy(0.05f))
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
@@ -3432,7 +3431,7 @@ private fun SoxrQualityCard(uiState: PlayerUiState, viewModel: PlayerViewModel) 
             } else {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(BxRadius.Xs))
                         .background(PrimaryCyan.copy(0.15f))
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
@@ -3477,11 +3476,11 @@ private fun SoxrQualityCard(uiState: PlayerUiState, viewModel: PlayerViewModel) 
                         }
                         .shadow(
                             elevation = if (isSelected && canChange) 12.dp else 0.dp,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(BxRadius.Lg),
                             ambientColor = PrimaryCyan.copy(0.3f),
                             spotColor = PrimaryCyan.copy(0.3f)
                         )
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(BxRadius.Lg))
                         .background(
                             if (isSelected && canChange) Brush.verticalGradient(listOf(PrimaryCyan.copy(0.15f), Color.Black.copy(0.8f)))
                             else Brush.verticalGradient(listOf(Color.White.copy(0.03f), Color.Transparent))
@@ -3492,7 +3491,7 @@ private fun SoxrQualityCard(uiState: PlayerUiState, viewModel: PlayerViewModel) 
                                 Brush.verticalGradient(listOf(PrimaryCyan, PrimaryCyan.copy(0.4f)))
                             else
                                 Brush.verticalGradient(listOf(Color.White.copy(0.08f), Color.Transparent)),
-                            shape = RoundedCornerShape(18.dp)
+                            shape = RoundedCornerShape(BxRadius.Lg)
                         )
                         .clickable(enabled = canChange) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -3538,9 +3537,9 @@ private fun SoxrQualityCard(uiState: PlayerUiState, viewModel: PlayerViewModel) 
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(PrimaryCyan.copy(0.05f))
-                    .border(1.dp, PrimaryCyan.copy(0.15f), RoundedCornerShape(12.dp))
+                    .border(1.dp, PrimaryCyan.copy(0.15f), RoundedCornerShape(BxRadius.Sm))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Icon(Icons.Rounded.Info, null, tint = PrimaryCyan, modifier = Modifier.size(16.dp))
@@ -3609,7 +3608,7 @@ private fun Float64Card(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(BxRadius.Xs))
                     .background(Color(0xFFFF8800).copy(0.07f))
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
@@ -3657,7 +3656,7 @@ private fun DitherCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
             } else {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(BxRadius.Xs))
                         .background(Color.White.copy(0.05f))
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
@@ -3704,11 +3703,11 @@ private fun DitherCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                         }
                         .shadow(
                             elevation = if (isSelected && canSelect) 12.dp else 0.dp,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(BxRadius.Lg),
                             ambientColor = PrimaryCyan.copy(0.3f),
                             spotColor = PrimaryCyan.copy(0.3f)
                         )
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(BxRadius.Lg))
                         .background(
                             if (isSelected && canSelect) Brush.verticalGradient(listOf(PrimaryCyan.copy(0.15f), Color.Black.copy(0.8f)))
                             else Brush.verticalGradient(listOf(Color.White.copy(0.03f), Color.Transparent))
@@ -3719,7 +3718,7 @@ private fun DitherCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                                 Brush.verticalGradient(listOf(PrimaryCyan, PrimaryCyan.copy(0.4f)))
                             else
                                 Brush.verticalGradient(listOf(Color.White.copy(0.08f), Color.Transparent)),
-                            shape = RoundedCornerShape(18.dp)
+                            shape = RoundedCornerShape(BxRadius.Lg)
                         )
                         .clickable(enabled = canSelect) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -3789,7 +3788,7 @@ private fun LimiterCard(
             if (isActive) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(BxRadius.Xs))
                         .background(PremiumAccent.copy(0.15f))
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
@@ -3885,7 +3884,7 @@ private fun LimiterCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(BxRadius.Sm))
                             .background(Color.White.copy(0.03f))
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -4112,7 +4111,7 @@ fun FolderManagedItem(
     var showMenu by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(BxRadius.Md),
         color = Color.White.copy(0.04f),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.07f)),
         modifier = Modifier
@@ -4130,7 +4129,7 @@ fun FolderManagedItem(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(iconColor.copy(0.1f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -4215,14 +4214,14 @@ private fun LibraryStatItem(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(Color.White.copy(0.03f))
             .border(
                 width = 0.8.dp,
                 brush = Brush.verticalGradient(
                     listOf(iconColor.copy(alpha = 0.2f), Color.Transparent)
                 ),
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(BxRadius.Lg)
             )
             .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -4275,7 +4274,7 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(BxRadius.Md))
                 .background(
                     Brush.linearGradient(
                         listOf(PremiumAccent.copy(0.12f), Color(0xFF0066FF).copy(0.08f))
@@ -4286,7 +4285,7 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
                     Brush.linearGradient(
                         listOf(PremiumAccent.copy(0.4f), Color(0xFF0066FF).copy(0.3f))
                     ),
-                    RoundedCornerShape(16.dp)
+                    RoundedCornerShape(BxRadius.Md)
                 )
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -4311,9 +4310,9 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(BxRadius.Md))
                     .background(Color.White.copy(0.03f))
-                    .border(0.8.dp, Color.White.copy(0.08f), RoundedCornerShape(16.dp))
+                    .border(0.8.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.quickScan()
@@ -4443,7 +4442,7 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
             }
             Surface(
                 onClick = { viewModel.openFolderPicker() },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BxRadius.Sm),
                 color = PremiumAccent.copy(0.12f),
                 border = androidx.compose.foundation.BorderStroke(1.dp, PremiumAccent.copy(0.3f))
             ) {
@@ -4467,7 +4466,7 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
 
         if (uiState.musicFolders.isEmpty()) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(BxRadius.Md),
                 color = Color.White.copy(0.03f),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.06f)),
                 modifier = Modifier.fillMaxWidth()
@@ -4531,7 +4530,7 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 uiState.blockedFolders.forEach { folder ->
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(BxRadius.Md),
                         color = Color.White.copy(0.04f),
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.07f)),
                         modifier = Modifier.fillMaxWidth()
@@ -4543,7 +4542,7 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(BxRadius.Sm))
                                     .background(Color.White.copy(0.05f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -4623,7 +4622,7 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
             }
             Surface(
                 onClick = { viewModel.openVideoFolderPicker() },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BxRadius.Sm),
                 color = Color(0xFF00E5FF).copy(0.12f),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF00E5FF).copy(0.3f))
             ) {
@@ -4647,7 +4646,7 @@ fun LibraryContent(uiState: PlayerUiState, viewModel: PlayerViewModel, onShowInf
 
         if (videoFolders.isEmpty()) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(BxRadius.Md),
                 color = Color.White.copy(0.03f),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.06f)),
                 modifier = Modifier.fillMaxWidth()
@@ -5071,7 +5070,7 @@ private fun TelegramLoginCard(uiState: PlayerUiState, viewModel: PlayerViewModel
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(Color.White.copy(0.04f))
             .padding(12.dp)
             .animateContentSize(),
@@ -5144,7 +5143,7 @@ private fun TelegramLoginCard(uiState: PlayerUiState, viewModel: PlayerViewModel
                         containerColor = Color(0xFF2AABEE),
                         contentColor = Color.Black
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(BxRadius.Xs),
                     enabled = !isSubmitting
                 ) {
                     if (isSubmitting) {
@@ -5382,7 +5381,7 @@ private fun CloudSettingsButton(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(Color.White.copy(0.04f))
             .clickable(onClick = onClick)
             .padding(12.dp),
@@ -5472,9 +5471,9 @@ private fun DropboxLoginOptionsDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(BxRadius.Md))
                 .background(bgTone(0xFF1A1A1A))
-                .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(16.dp))
+                .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -5489,7 +5488,7 @@ private fun DropboxLoginOptionsDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color(0xFF3D9AE8))
                     .clickable { onChooseEmail() }
                     .padding(horizontal = 16.dp),
@@ -5504,9 +5503,9 @@ private fun DropboxLoginOptionsDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color.Black.copy(0.25f))
-                    .border(1.dp, Color.White.copy(0.12f), RoundedCornerShape(10.dp))
+                    .border(1.dp, Color.White.copy(0.12f), RoundedCornerShape(BxRadius.Sm))
                     .clickable { onChooseGoogle() }
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -5532,9 +5531,9 @@ private fun AddCloudAccountButton(
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(Color.Black.copy(0.2f))
-            .border(1.dp, Color.White.copy(0.1f), RoundedCornerShape(10.dp))
+            .border(1.dp, Color.White.copy(0.1f), RoundedCornerShape(BxRadius.Sm))
             .clickable { onClick() }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
@@ -5657,11 +5656,11 @@ fun FeatureCatalogCard() {
             .fillMaxWidth()
             .shadow(
                 elevation = 12.dp,
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(BxRadius.Xl),
                 ambientColor = Color.Black.copy(0.4f),
                 spotColor = Color.Black.copy(0.4f)
             ),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(BxRadius.Xl),
         color = Color.Black.copy(alpha = 0.1f),
         border = BorderStroke(
             0.6.dp,
@@ -5689,7 +5688,7 @@ fun FeatureCatalogCard() {
                         .size(40.dp)
                         .glassIconBackground(
                             backgroundColor = PremiumAccent.copy(alpha = 0.1f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(BxRadius.Sm),
                             borderColor = PremiumAccent.copy(alpha = 0.2f)
                         ),
                     contentAlignment = Alignment.Center
@@ -5791,11 +5790,11 @@ fun AboutContent() {
                 .fillMaxWidth()
                 .shadow(
                     elevation = 12.dp,
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(BxRadius.Xl),
                     ambientColor = Color.Black.copy(0.4f),
                     spotColor = Color.Black.copy(0.4f)
                 ),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(BxRadius.Xl),
             color = Color.Black.copy(alpha = 0.12f),
             border = BorderStroke(
                 0.6.dp,
@@ -5870,7 +5869,7 @@ fun AboutContent() {
                             .size(52.dp)
                             .glassIconBackground(
                                 backgroundColor = Color.White.copy(0.05f),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(BxRadius.Md),
                                 borderColor = Color.White.copy(0.1f)
                             )
                     ) {
@@ -5905,11 +5904,11 @@ fun FullScanPopup(progress: Float, count: Int, albums: Int, artists: Int, onDism
                     .fillMaxWidth(0.88f)
                     .shadow(
                         elevation = 40.dp,
-                        shape = RoundedCornerShape(32.dp),
+                        shape = RoundedCornerShape(BxRadius.Xl),
                         ambientColor = PremiumAccent.copy(0.2f),
                         spotColor = PremiumAccent.copy(0.2f)
                     ),
-                shape = RoundedCornerShape(32.dp),
+                shape = RoundedCornerShape(BxRadius.Xl),
                 color = bgTone(0xFF0E1116),
                 border = BorderStroke(
                     0.8.dp,
@@ -6019,9 +6018,9 @@ fun ScanStatItem(icon: ImageVector, value: String, label: String, color: Color, 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(color.copy(alpha = 0.06f))
-            .border(0.8.dp, color.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+            .border(0.8.dp, color.copy(alpha = 0.15f), RoundedCornerShape(BxRadius.Md))
             .padding(vertical = 12.dp)
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
@@ -6066,7 +6065,7 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
     val gold = Color(0xFFFFD54F)
     val red = Color(0xFFFF5252)
     val orange = Color(0xFFFF9800)
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
 
     Column(
         modifier = Modifier
@@ -6092,7 +6091,7 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
         if (progress.running) {
             Surface(
                 onClick = { viewModel.cancelLosslessCheck() },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BxRadius.Sm),
                 color = red.copy(0.12f),
                 border = androidx.compose.foundation.BorderStroke(1.dp, red.copy(0.35f)),
                 modifier = Modifier.fillMaxWidth()
@@ -6125,7 +6124,7 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.startLosslessCheck(force = false)
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BxRadius.Sm),
                 color = PremiumAccent.copy(0.12f),
                 border = androidx.compose.foundation.BorderStroke(1.dp, PremiumAccent.copy(0.3f)),
                 modifier = Modifier.fillMaxWidth()
@@ -6150,12 +6149,12 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
                     Text(
                         "Re-check all",
                         color = Color.White.copy(0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { viewModel.startLosslessCheck(force = true) }.padding(vertical = 4.dp)
+                        modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs)).clickable { viewModel.startLosslessCheck(force = true) }.padding(vertical = 4.dp)
                     )
                     Text(
                         "Clear results",
                         color = Color.White.copy(0.45f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { viewModel.clearLosslessCheck() }.padding(vertical = 4.dp)
+                        modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs)).clickable { viewModel.clearLosslessCheck() }.padding(vertical = 4.dp)
                     )
                 }
             }
@@ -6238,14 +6237,14 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
                 Text(
                     "Export report (CSV)",
                     color = PremiumAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs))
                         .clickable { csvReportLauncher.launch(reportFileName("beatraxus_lossless_report", "csv")) }
                         .padding(vertical = 4.dp)
                 )
                 Text(
                     "Export report (text)",
                     color = PremiumAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs))
                         .clickable { textReportLauncher.launch(reportFileName("beatraxus_lossless_report", "txt")) }
                         .padding(vertical = 4.dp)
                 )
@@ -6253,7 +6252,7 @@ private fun LosslessCheckCard(viewModel: PlayerViewModel) {
             Text(
                 "Export all song names",
                 color = PremiumAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs))
                     .clickable { songNamesLauncher.launch(reportFileName("beatraxus_song_names", "txt")) }
                     .padding(vertical = 4.dp)
             )
@@ -6277,7 +6276,7 @@ private fun LosslessResultTile(
     extensions: List<Pair<String, Int>>,
     color: Color
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Column(
         modifier = modifier
             .clip(shape)
@@ -6327,11 +6326,11 @@ fun SettingsSection(
             .graphicsLayer(alpha = alpha)
             .shadow(
                 elevation = if (isActive) 12.dp else 4.dp,
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(BxRadius.Xl),
                 ambientColor = Color.Black.copy(0.5f),
                 spotColor = Color.Black.copy(0.5f)
             ),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(BxRadius.Lg),
         color = bgTone(0xFF111216).copy(alpha = 0.70f),
         border = BorderStroke(
             0.8.dp,
@@ -6367,7 +6366,7 @@ fun SettingsSection(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(BxRadius.Md))
                             .background(
                                 Brush.linearGradient(
                                     listOf(accentColor.copy(alpha = 0.28f), accentColor.copy(alpha = 0.06f))
@@ -6378,7 +6377,7 @@ fun SettingsSection(
                                 Brush.linearGradient(
                                     listOf(accentColor.copy(alpha = 0.55f), accentColor.copy(alpha = 0.08f))
                                 ),
-                                RoundedCornerShape(14.dp)
+                                RoundedCornerShape(BxRadius.Md)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -6517,12 +6516,12 @@ private fun DspToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(if (checked) PrimaryCyan.copy(0.08f) else TextWhite.copy(0.03f))
             .border(
                 1.dp,
                 if (checked) PrimaryCyan.copy(0.2f) else TextWhite.copy(0.07f),
-                RoundedCornerShape(14.dp)
+                RoundedCornerShape(BxRadius.Md)
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -6587,7 +6586,7 @@ private fun DspSliderRow(
             )
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(BxRadius.Xs))
                     .background(PrimaryCyan.copy(alpha = if (enabled) 0.1f else 0.03f))
                     .clickable(enabled = enabled) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -6628,7 +6627,7 @@ private fun DspSliderRow(
 private fun StatChip(label: String, value: String) {
     Surface(
         color = PrimaryCyan.copy(0.05f),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(BxRadius.Sm),
         border = BorderStroke(1.2.dp, PrimaryCyan.copy(0.15f))
     ) {
         Column(
@@ -6905,7 +6904,7 @@ fun MetadataSyncContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel
                             selectedBorderColor = PremiumAccent,
                             borderWidth = 1.dp
                         ),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(BxRadius.Xs)
                     )
                 }
             }
@@ -6955,9 +6954,9 @@ fun MetadataSyncContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(BxRadius.Xs))
                             .background(if (selected) PremiumAccent.copy(0.2f) else Color.White.copy(0.05f))
-                            .border(1.dp, if (selected) PremiumAccent else Color.Transparent, RoundedCornerShape(8.dp))
+                            .border(1.dp, if (selected) PremiumAccent else Color.Transparent, RoundedCornerShape(BxRadius.Xs))
                             .clickable { playerViewModel.setSyncQuality(quality) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
@@ -7017,9 +7016,9 @@ fun BufferSizeDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(BxRadius.Xs))
                                     .background(if (isSelected) Color.Black else Color.White.copy(0.05f))
-                                    .border(1.dp, if (isSelected) PrimaryCyan else Color.White.copy(0.1f), RoundedCornerShape(8.dp))
+                                    .border(1.dp, if (isSelected) PrimaryCyan else Color.White.copy(0.1f), RoundedCornerShape(BxRadius.Xs))
                                     .clickable {
                                         when (preset) {
                                             "Normal" -> { pendingBufferMs = 50; pendingBufferCount = 2; pendingPostFadeMs = 0 }
@@ -7051,7 +7050,7 @@ fun BufferSizeDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = Color.White.copy(0.6f)) } },
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(BxRadius.Lg),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth(0.92f)
     )
@@ -7322,11 +7321,11 @@ fun TelegramCloudContent(
         Card(
             modifier = Modifier.fillMaxWidth().shadow(
                 elevation = 8.dp,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(BxRadius.Lg),
                 ambientColor = Color.Black.copy(0.35f),
                 spotColor = Color.Black.copy(0.35f)
             ),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(BxRadius.Lg),
             colors = CardDefaults.cardColors(
                 containerColor = CardSurface.copy(alpha = 0.85f)
             ),
@@ -7360,7 +7359,7 @@ fun TelegramCloudContent(
                                 color = Color(0xFF2AABEE), fontWeight = FontWeight.Bold)
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(BxRadius.Sm),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(0xFF2AABEE).copy(0.5f),
                         unfocusedBorderColor = Color.White.copy(0.1f),
@@ -7470,7 +7469,7 @@ fun LyricsDatabaseContent(uiState: PlayerUiState, playerViewModel: PlayerViewMod
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(elevation, RoundedCornerShape(16.dp))
+                                .shadow(elevation, RoundedCornerShape(BxRadius.Md))
                                 .clickable(enabled = isConfigured) {
                                     val enabledConfiguredCount = appearance.lyricsEnabledProviders.count { id ->
                                         LyricsProviderRegistry.providers.find { it.id == id }?.isConfigured == true
@@ -7482,7 +7481,7 @@ fun LyricsDatabaseContent(uiState: PlayerUiState, playerViewModel: PlayerViewMod
                                     }
                                 },
                             color = if (isDragging) Color.White.copy(0.15f) else CardSurface.copy(alpha = if (isConfigured) 0.6f else 0.3f),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(BxRadius.Md),
                             border = BorderStroke(1.dp, if (isDragging) PremiumAccent.copy(0.5f) else Color.White.copy(0.08f))
                         ) {
                             Row(
@@ -7616,7 +7615,7 @@ private fun SongFiltersSection(uiState: PlayerUiState, viewModel: PlayerViewMode
                 val selected = uiState.minSongDurationSec == sec
                 Surface(
                     onClick = { viewModel.setMinSongDurationSec(sec) },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(BxRadius.Sm),
                     color = if (selected) PremiumAccent.copy(0.18f) else Color.White.copy(0.05f),
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp,
@@ -7668,7 +7667,7 @@ private fun SongFiltersSection(uiState: PlayerUiState, viewModel: PlayerViewMode
             if (hiddenSongs.isNotEmpty()) {
                 Surface(
                     onClick = { showHidden = true },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(BxRadius.Sm),
                     color = PremiumAccent.copy(0.12f),
                     border = androidx.compose.foundation.BorderStroke(1.dp, PremiumAccent.copy(0.3f))
                 ) {

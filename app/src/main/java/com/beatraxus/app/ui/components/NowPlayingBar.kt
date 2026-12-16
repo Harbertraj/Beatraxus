@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -100,7 +101,7 @@ fun NowPlayingBar(
     onResumeVideo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(BxRadius.Xl)
     val durationMs = song?.durationMs ?: 0L
     val latestNext by rememberUpdatedState(onNext)
     val latestPrev by rememberUpdatedState(onPrevious)
@@ -158,7 +159,7 @@ fun NowPlayingBar(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .clip(RoundedCornerShape(BxRadius.Md))
                     .background(Color.White.copy(alpha = 0.06f)),
                 contentAlignment = Alignment.Center
             ) {

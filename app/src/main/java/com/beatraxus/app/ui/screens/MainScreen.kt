@@ -1040,7 +1040,7 @@ fun MainScreen(
                         scaleY = grow
                         transformOrigin = TransformOrigin(0f, 0.5f)
                     }
-                    .clip(RoundedCornerShape(topEnd = themeCorner(32.dp), bottomEnd = themeCorner(32.dp)))
+                    .clip(RoundedCornerShape(topEnd = themeCorner(BxRadius.Xl), bottomEnd = themeCorner(BxRadius.Xl)))
             ) {
                 if (uiState.appearance.isMinimal) MinimalDrawerMenu(
                     currentView = uiState.currentView,
@@ -1464,7 +1464,7 @@ fun MainScreen(
                                         modifier = Modifier
                                             .animateContentSize()
                                             .onGloballyPositioned { titleWidth = it.size.width.toFloat() }
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .clip(RoundedCornerShape(BxRadius.Md))
                                             .clickable { showDrawer = true }
                                     ) {
                                         if (isHome) {
@@ -1677,9 +1677,9 @@ fun MainScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(46.dp)
-                                        .clip(RoundedCornerShape(23.dp))
+                                        .clip(RoundedCornerShape(BxRadius.Lg))
                                         .background(Color.White.copy(0.1f))
-                                        .border(1.dp, Color.White.copy(0.15f), RoundedCornerShape(23.dp)),
+                                        .border(1.dp, Color.White.copy(0.15f), RoundedCornerShape(BxRadius.Lg)),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     Row(
@@ -1735,7 +1735,7 @@ fun MainScreen(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = Color(0xFF1A73E8).copy(0.12f),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(BxRadius.Md),
                                     border = BorderStroke(1.dp, Color(0xFF1A73E8).copy(0.4f))
                                 ) {
                                     Row(
@@ -1978,7 +1978,7 @@ fun MainScreen(
                                                                     songIndex = 1
                                                                     Surface(
                                                                         color = Color.White.copy(alpha = 0.15f),
-                                                                        shape = RoundedCornerShape(12.dp),
+                                                                        shape = RoundedCornerShape(BxRadius.Sm),
                                                                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
                                                                         modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 8.dp)
                                                                     ) {
@@ -4671,12 +4671,12 @@ items(artistSongs, key = { it.id }) { song ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(BxRadius.Md))
                             .background(if (selected) AccentBlue.copy(0.16f) else Color.White.copy(0.05f))
                             .border(
                                 if (selected) 1.dp else 0.5.dp,
                                 if (selected) AccentBlue.copy(0.7f) else Color.White.copy(0.08f),
-                                RoundedCornerShape(16.dp)
+                                RoundedCornerShape(BxRadius.Md)
                             )
                             .clickable { extractTrackChoice = t.nativeIndex }
                             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -4876,7 +4876,7 @@ items(artistSongs, key = { it.id }) { song ->
                     contentAlignment = Alignment.BottomEnd
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(28.dp),
+                        shape = RoundedCornerShape(BxRadius.Xl),
                         color = AccentBlue,
                         tonalElevation = 6.dp,
                         modifier = Modifier
@@ -5397,7 +5397,7 @@ fun CastSheetContent(
                             .fillMaxWidth()
                             .clickable { onCast(route); onDismiss() }
                             .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(BxRadius.Sm))
                             .background(Color.White.copy(0.03f))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -5405,7 +5405,7 @@ fun CastSheetContent(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .background(Color.White.copy(0.08f), RoundedCornerShape(10.dp)),
+                                .background(Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Sm)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Rounded.Tv, null, tint = Color.White.copy(0.8f), modifier = Modifier.size(20.dp))
@@ -5437,9 +5437,9 @@ fun CastSheetContent(
                 modifier = Modifier
                     .padding(16.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(BxRadius.Md))
                     .background(Color(0xFFFF5252).copy(0.08f))
-                    .border(1.dp, Color(0xFFFF5252).copy(0.15f), RoundedCornerShape(16.dp))
+                    .border(1.dp, Color(0xFFFF5252).copy(0.15f), RoundedCornerShape(BxRadius.Md))
                     .padding(12.dp)
             ) {
                 Row(
@@ -5625,7 +5625,7 @@ fun CloudDrivePopup(
                     .fillMaxWidth()
                     .clickable { onSelectAccount(null); onDismiss() }
                     .padding(horizontal = 10.dp, vertical = 3.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color.White.copy(0.04f))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -5657,7 +5657,7 @@ fun CloudDrivePopup(
                             .fillMaxWidth()
                             .clickable { onSelectAccount(account.email); onDismiss() }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(BxRadius.Sm))
                             .background(Color.White.copy(0.03f))
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -5690,7 +5690,7 @@ fun CloudDrivePopup(
                         Surface(
                             onClick = { onRefreshAccount(account) },
                             color = AccentBlue.copy(0.15f),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(BxRadius.Md),
                             modifier = Modifier.height(26.dp)
                         ) {
                             Row(
@@ -5724,7 +5724,7 @@ fun CloudDrivePopup(
                             .fillMaxWidth()
                             .clickable { onSelectTelegramChannel(channel.url); onDismiss() }
                             .padding(horizontal = 10.dp, vertical = 3.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(BxRadius.Sm))
                             .background(Color(0xFF2AABEE).copy(0.05f))
                             .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -5755,7 +5755,7 @@ fun CloudDrivePopup(
                         Surface(
                             onClick = { onSyncTelegramChannel(channel.url) },
                             color = Color(0xFF2AABEE).copy(0.12f),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(BxRadius.Md),
                             modifier = Modifier.height(26.dp)
                         ) {
                             Row(
@@ -6327,7 +6327,7 @@ private fun MoodTile(
     modifier: Modifier = Modifier.size(width = 138.dp, height = 96.dp),
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Box(
         modifier = modifier
             .clip(shape)
@@ -6555,14 +6555,14 @@ fun HomeSongCard(song: com.beatraxus.app.model.Song, onClick: () -> Unit) {
                 .height(72.dp)
                 .clickable { onClick() },
             color = Color.White.copy(0.06f),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(BxRadius.Md),
             border = BorderStroke(0.5.dp, Color.White.copy(0.06f))
         ) {
             Row(
                 modifier = Modifier.padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AlbumArtOrDefault(model = song.albumArtUri, modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)))
+                AlbumArtOrDefault(model = song.albumArtUri, modifier = Modifier.size(56.dp).clip(RoundedCornerShape(BxRadius.Sm)))
 
             Column(
                 modifier = Modifier
@@ -6592,7 +6592,7 @@ fun HomeSongCard(song: com.beatraxus.app.model.Song, onClick: () -> Unit) {
 
 @Composable
 fun HomeSongItem(song: com.beatraxus.app.model.Song, onClick: () -> Unit) {
-    val artShape = RoundedCornerShape(20.dp)
+    val artShape = RoundedCornerShape(BxRadius.Lg)
     Column(
         modifier = Modifier
             .width(144.dp)
@@ -6662,7 +6662,7 @@ fun HomeSongItem(song: com.beatraxus.app.model.Song, onClick: () -> Unit) {
 
 @Composable
 fun HomeGridItem(title: String, subtitle: String, artUri: android.net.Uri?, onClick: () -> Unit) {
-    val artShape = RoundedCornerShape(20.dp)
+    val artShape = RoundedCornerShape(BxRadius.Lg)
     Column(
         modifier = Modifier
             .width(150.dp)
@@ -6736,7 +6736,7 @@ private fun HomeVideoFolderItem(title: String, subtitle: String, onClick: () -> 
     ) {
         Surface(
             modifier = Modifier.size(150.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(BxRadius.Md),
             color = Color.Transparent
         ) {
             Box(
@@ -7018,7 +7018,7 @@ fun AlphabetScroller(
             modifier = Modifier
                 .width(22.dp)
                 .fillMaxHeight()
-                .background(Color.Black.copy(0.3f), RoundedCornerShape(11.dp))
+                .background(Color.Black.copy(0.3f), RoundedCornerShape(BxRadius.Sm))
                 .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.SpaceEvenly,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -7041,9 +7041,9 @@ fun AlphabetScroller(
                     .align(Alignment.CenterEnd)
                     .offset(x = (-40).dp)
                     .size(50.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color.Black.copy(0.8f))
-                    .border(1.dp, Color.White.copy(0.2f), RoundedCornerShape(12.dp)),
+                    .border(1.dp, Color.White.copy(0.2f), RoundedCornerShape(BxRadius.Sm)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -7079,7 +7079,7 @@ fun GenreGridItem(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.85f)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(randomColor.copy(alpha = 0.8f))
             .combinedClickable(
                 onClick = onClick,
@@ -7163,7 +7163,7 @@ fun LibraryGridItem(
                 .aspectRatio(1f)
                 .graphicsLayer {
                     clip = true
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(BxRadius.Md)
                 },
             color = Color.White.copy(0.15f)
         ) {
@@ -7242,7 +7242,7 @@ fun SongGridItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(BxRadius.Md),
             color = Color.White.copy(0.05f)
         ) {
             AsyncImage(
@@ -7369,7 +7369,7 @@ fun SortDropdown(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 1.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(BxRadius.Sm))
                         .background(if (isSelected) AccentBlue.copy(0.12f) else Color.Transparent)
                         .clickable { viewModel.setSortType(type); onDismiss() }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -7814,7 +7814,7 @@ fun SlideDrawerMenu(
             ) {
                 Surface(
                     color = Color.Transparent,
-                    shape = RoundedCornerShape(themeCorner(26.dp)),
+                    shape = RoundedCornerShape(themeCorner(BxRadius.Xl)),
                     border = BorderStroke(
                         1.dp,
                         Brush.verticalGradient(
@@ -7835,7 +7835,7 @@ fun SlideDrawerMenu(
                                     start = Offset(o, o),
                                     end = Offset(o + 500f, o + 500f)
                                 ),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(themeCorner(26.dp).toPx())
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(themeCorner(BxRadius.Xl).toPx())
                             )
                         }
                 ) {
@@ -7919,9 +7919,9 @@ fun SlideDrawerMenu(
                                         Brush.linearGradient(
                                             listOf(accentColor.copy(0.38f), accentColor.copy(0.10f))
                                         ),
-                                        RoundedCornerShape(themeCorner(18.dp))
+                                        RoundedCornerShape(themeCorner(BxRadius.Lg))
                                     )
-                                    .border(1.dp, accentColor.copy(0.45f), RoundedCornerShape(themeCorner(18.dp))),
+                                    .border(1.dp, accentColor.copy(0.45f), RoundedCornerShape(themeCorner(BxRadius.Lg))),
                                 contentAlignment = Alignment.Center
                             ) {
                                 // Shows the audio / video mode, so like the switch it keeps plain icons.
@@ -7936,22 +7936,22 @@ fun SlideDrawerMenu(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(BxSpace.Xs))
 
                             Text(
                                 if (playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) "Video\nLibrary" else "Hello\nAudiophile",
                                 color = themeTextOr(Color.White),
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.4.sp,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.2.sp,
                                 textAlign = TextAlign.Center,
-                                lineHeight = 26.sp,
+                                lineHeight = 24.sp,
                                 modifier = Modifier.graphicsLayer {
                                     alpha = drawerProgress().coerceIn(0f, 1f)
                                     translationX = -10f * (1f - drawerProgress())
                                 }
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(BxSpace.Xs))
                             Box(
                                 modifier = Modifier
                                     .width(28.dp)
@@ -7963,7 +7963,7 @@ fun SlideDrawerMenu(
                                         CircleShape
                                     )
                             )
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(BxSpace.Sm))
                             com.beatraxus.app.ui.components.PlaybackModeSelector(
                                 currentMode = playbackMode,
                                 onModeSelected = onSetPlaybackMode,
@@ -7997,8 +7997,8 @@ fun SlideDrawerMenu(
                     .graphicsLayer {
                         alpha = drawerProgress().coerceIn(0f, 1f)
                     },
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                contentPadding = PaddingValues(horizontal = BxSpace.Sm),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 item {
                     Text(
@@ -8020,15 +8020,15 @@ fun SlideDrawerMenu(
                             (item.view == LibraryView.PLAYLISTS && currentView == LibraryView.PLAYLIST_DETAIL) ||
                             (item.view == LibraryView.VIDEO_FOLDERS && currentView == LibraryView.VIDEO_FOLDER_DETAIL)
 
-                    val rowShape = RoundedCornerShape(themeCorner(16.dp))
+                    val rowShape = RoundedCornerShape(themeCorner(BxRadius.Md))
                     val rowBg = if (isSelected) {
-                        Brush.horizontalGradient(listOf(item.color.copy(0.30f), item.color.copy(0.04f)))
+                        Brush.horizontalGradient(listOf(accentColor.copy(0.18f), accentColor.copy(0.03f)))
                     } else null
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp)
+                            .height(46.dp)
                             .clip(rowShape)
                             .then(if (rowBg != null) Modifier.background(rowBg) else Modifier)
                             .clickable { onSelectView(item.view); onClose() }
@@ -8038,8 +8038,8 @@ fun SlideDrawerMenu(
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
                                     .width(3.dp)
-                                    .height(22.dp)
-                                    .background(item.color, RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
+                                    .height(20.dp)
+                                    .background(accentColor, RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
                             )
                         }
                         Row(
@@ -8050,18 +8050,18 @@ fun SlideDrawerMenu(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(34.dp)
                                     .background(
-                                        item.color.copy(if (isSelected) 0.28f else 0.12f),
-                                        RoundedCornerShape(themeCorner(12.dp))
+                                        if (isSelected) accentColor.copy(0.22f) else themeTextOr(Color.White).copy(0.06f),
+                                        RoundedCornerShape(themeCorner(BxRadius.Sm))
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     item.icon,
                                     null,
-                                    modifier = Modifier.size(21.dp),
-                                    tint = if (isSelected) themeTextOr(Color.White) else item.color.copy(0.9f)
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (isSelected) accentColor else themeTextOr(Color.White).copy(0.72f)
                                 )
                             }
                             Spacer(Modifier.width(10.dp))
@@ -8091,12 +8091,8 @@ fun SlideDrawerMenu(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(1.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color.Transparent, accentColor.copy(0.45f), Color.Transparent)
-                            )
-                        )
+                        .height(BxHairlineWidth)
+                        .background(BxHairlineColor)
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DrawerBottomIconButton(
@@ -8156,12 +8152,10 @@ private fun DrawerBottomIconButton(
 ) {
     Box(
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(themeCorner(16.dp)))
-            .background(
-                Brush.verticalGradient(listOf(themeTextOr(Color.White).copy(0.12f), themeTextOr(Color.White).copy(0.04f)))
-            )
-            .border(1.dp, themeTextOr(Color.White).copy(0.10f), RoundedCornerShape(themeCorner(16.dp)))
+            .height(44.dp)
+            .clip(RoundedCornerShape(themeCorner(BxRadius.Md)))
+            .background(themeTextOr(Color.White).copy(0.06f))
+            .hairlineBorder(RoundedCornerShape(themeCorner(BxRadius.Md)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -8319,9 +8313,9 @@ fun SortDropdownContent(
                     fontSize = 11.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(BxRadius.Md))
                         .background(if (isSelected) AccentBlue.copy(0.22f) else Color.White.copy(0.05f))
-                        .border(1.dp, if (isSelected) AccentBlue.copy(0.6f) else Color.White.copy(0.08f), RoundedCornerShape(14.dp))
+                        .border(1.dp, if (isSelected) AccentBlue.copy(0.6f) else Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
                         .clickable { viewModel.setQualityTierFilter(tier) }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
@@ -8347,7 +8341,7 @@ fun CloudDropdownContent(
     fun SyncPill(color: Color, onClick: () -> Unit) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(BxRadius.Sm))
                 .background(color.copy(0.15f))
                 .clickable(onClick = onClick)
                 .padding(horizontal = 7.dp, vertical = 4.dp),
@@ -8480,7 +8474,7 @@ fun SortSheetContent(
         ).forEach { (label, type, icon) ->
             val isSelected = uiState.sortType == type
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(BxRadius.Sm))
                     .background(if (isSelected) AccentBlue.copy(0.12f) else Color.White.copy(0.04f))
                     .clickable { viewModel.setSortType(type); onDismiss() }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -8507,12 +8501,12 @@ fun SortSheetContent(
                     val isSelected = uiState.qualityTierFilter == tier
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(BxRadius.Lg))
                             .background(if (isSelected) AccentBlue.copy(0.18f) else Color.White.copy(0.04f))
                             .border(
                                 1.dp,
                                 if (isSelected) AccentBlue.copy(0.6f) else Color.White.copy(0.08f),
-                                RoundedCornerShape(20.dp)
+                                RoundedCornerShape(BxRadius.Lg)
                             )
                             .clickable { viewModel.setQualityTierFilter(tier) }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -8546,14 +8540,14 @@ fun CloudSheetContent(
     val enabledAccounts = remember(accounts) { accounts.filter { it.enabled } }
     Column(modifier = Modifier.padding(16.dp)) {
         Text("CLOUD ACCOUNTS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp, letterSpacing = 1.sp, modifier = Modifier.padding(bottom = 16.dp))
-        Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(0.04f)).clickable { onSelectAccount(null); onDismiss() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Sm)).background(Color.White.copy(0.04f)).clickable { onSelectAccount(null); onDismiss() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.CloudQueue, null, tint = AccentBlue, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(16.dp))
             Text("All Accounts", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(12.dp))
         enabledAccounts.forEach { account ->
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(0.04f)).clickable { onSelectAccount(account.email); onDismiss() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(BxRadius.Sm)).background(Color.White.copy(0.04f)).clickable { onSelectAccount(account.email); onDismiss() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.AccountCircle, null, tint = Color.White.copy(0.5f), modifier = Modifier.size(32.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -8563,7 +8557,7 @@ fun CloudSheetContent(
                 Surface(
                     onClick = { onRefreshAccount(account) },
                     color = AccentBlue.copy(0.15f),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(BxRadius.Md),
                     modifier = Modifier.height(26.dp)
                 ) {
                     Row(
@@ -8581,14 +8575,14 @@ fun CloudSheetContent(
         if (enabledChannels.isNotEmpty()) {
             Text("TELEGRAM CHANNELS", color = Color.White.copy(0.5f), fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
             enabledChannels.forEach { channel ->
-                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2AABEE).copy(0.05f)).clickable { onSelectTelegramChannel(channel.url); onDismiss() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(BxRadius.Sm)).background(Color(0xFF2AABEE).copy(0.05f)).clickable { onSelectTelegramChannel(channel.url); onDismiss() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(channel.name.firstOrNull()?.uppercaseChar()?.toString() ?: "", color = Color(0xFF2AABEE), fontSize = 14.sp, fontWeight = FontWeight.Black)
                     Spacer(Modifier.width(12.dp))
                     Text(channel.name, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     Surface(
                         onClick = { onSyncTelegramChannel(channel.url) },
                         color = Color(0xFF2AABEE).copy(0.12f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(BxRadius.Md),
                         modifier = Modifier.height(26.dp)
                     ) {
                         Row(

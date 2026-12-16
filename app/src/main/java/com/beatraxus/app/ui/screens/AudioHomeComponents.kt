@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -261,7 +262,7 @@ fun AudioHeroCard(
         }
     }
 
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(BxRadius.Xl)
     val quality = remember(song) { audioQualityLabel(song) }
     val hiRes = remember(song) { isHiResSong(song) }
     val accent = if (isCurrent) dominantColor else AudioViolet
@@ -603,7 +604,7 @@ private fun AudioQuickTile(
     modifier: Modifier,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(BxRadius.Lg)
     Column(
         modifier = modifier
             .clip(shape)
@@ -643,7 +644,7 @@ fun AudioFeaturedCard(
     rank: Int,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(BxRadius.Xl)
     Box(
         modifier = Modifier
             .width(292.dp)
@@ -769,7 +770,7 @@ fun AudioCloudLibraryCard(
     onOpen: () -> Unit,
     popup: @Composable () -> Unit = {}
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(BxRadius.Xl)
     Box(
         modifier = Modifier
             .fillMaxWidth()

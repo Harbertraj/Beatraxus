@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.foundation.background
 import com.beatraxus.app.ui.theme.themeAccentOr
 import com.beatraxus.app.ui.theme.themeAccentSoftOr
@@ -441,9 +442,9 @@ private fun SurroundCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Brush.verticalGradient(listOf(Color.White.copy(0.09f), Color.White.copy(0.04f))))
-            .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(16.dp))
+            .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
             .padding(14.dp)
     ) { content() }
 }

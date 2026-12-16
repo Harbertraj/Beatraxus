@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -167,7 +168,7 @@ fun AddonBrowseScreen(
                         Icon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.5f))
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(BxRadius.Md),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.White.copy(alpha = 0.06f),
                         unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
@@ -180,7 +181,7 @@ fun AddonBrowseScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(0.8.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(BxRadius.Md))
                 )
             },
             navigationIcon = {
@@ -278,7 +279,7 @@ fun AddonBrowseScreen(
                         )
                         Button(
                             onClick = { loadData(searchQuery) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(BxRadius.Sm),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = addon.brandColor.copy(alpha = 0.18f),
                                 contentColor = addon.brandColor
@@ -416,7 +417,7 @@ fun AddonGridItem(
     onClick: () -> Unit
 ) {
     val isAudio = item.mediaType == "audio"
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Column(
         modifier = Modifier
             .fillMaxWidth()

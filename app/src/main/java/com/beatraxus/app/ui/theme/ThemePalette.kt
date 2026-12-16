@@ -26,7 +26,7 @@ data class AppPalette(
     /** Deep accent shade, used where a darker partner of the accent is needed. */
     val accentDeep: Color,
     /**
-     * The app's "premium" highlight (switches, toggles, drawer and settings highlights). Teal under the
+     * The app's "premium" highlight (switches, toggles, drawer and settings highlights). Amber under the
      * Default look; under a theme it follows the theme accent.
      */
     val premium: Color,
@@ -62,31 +62,32 @@ data class AppPalette(
 
     companion object {
         val Default = AppPalette(
-            accent = Color(0xFF4D8DFF),
-            accentSoft = Color(0xFF8BB8FF),
-            secondary = Color(0xFFA78BFA),
-            accentDeep = Color(0xFF00897B),
-            premium = Color(0xFF00C2A8),
-            bgDeep = Color(0xFF06070E),
-            bgBase = Color(0xFF0B0C16),
-            bgSurface = Color(0xFF12131F),
-            bgElevated = Color(0xFF1B1D2F),
-            bgHighlight = Color(0xFF26294A),
-            nowPlayingBg = Color(0xFF10101E),
-            gradTop = Color(0xFF050912),
-            gradBottom = Color(0xFF0A1322),
-            panel = Color(0xFF0B1424),
-            panelDeep = Color(0xFF070B14),
+            accent = Color(0xFFFFB020),
+            accentSoft = Color(0xFFFFD27A),
+            secondary = Color(0xFFFF5C7A),
+            accentDeep = Color(0xFFB37B16),
+            premium = Color(0xFFFFB020),
+            bgDeep = Color(0xFF07080C),
+            bgBase = Color(0xFF0C0D12),
+            bgSurface = Color(0xFF14161D),
+            bgElevated = Color(0xFF1C1F29),
+            bgHighlight = Color(0xFF262A38),
+            nowPlayingBg = Color(0xFF0E0F14),
+            gradTop = Color(0xFF07080C),
+            gradBottom = Color(0xFF0E1018),
+            panel = Color(0xFF0F1118),
+            panelDeep = Color(0xFF090A0F),
             ink = Color(0xFF0A0A0C),
             inkWarm = Color(0xFF14110C),
-            dialog = Color(0xFF1E1E1E),
-            card = Color(0xFF15161A),
-            text = Color(0xFFF0F0FF),
-            textSecondary = Color(0xFF8888AA),
-            textMuted = Color(0xFF44445A),
+            dialog = Color(0xFF1A1C24),
+            card = Color(0xFF15171E),
+            text = Color(0xFFF2F3F7),
+            textSecondary = Color(0xFF9AA0B2),
+            textMuted = Color(0xFF5B6173),
             textSoft = Color(0xFFF4F6F8),
             textDim = Color(0xFFAAB3BC),
-            divider = Color(0xFF1E1E35)
+            // 1 dp hairline: white at 8% over bgBase
+            divider = Color(0xFF1F2025)
         )
 
         fun from(spec: ThemeSpec?): AppPalette {

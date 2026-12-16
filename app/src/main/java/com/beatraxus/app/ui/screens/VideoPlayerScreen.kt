@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -1470,9 +1471,9 @@ fun FloatingControls(
                 Row(
                     modifier = Modifier
                         .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(BxRadius.Lg))
                         .background(Color.Black.copy(alpha = 0.45f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(BxRadius.Lg))
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1563,7 +1564,7 @@ fun FloatingControls(
 
 @Composable
 fun GestureOverlay(type: GestureType, value: Float, subText: String? = null) {
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(BxRadius.Xl)
     Box(
         modifier = Modifier
             .size(134.dp)
@@ -1984,13 +1985,13 @@ fun PlayerBottomBar(
                             modifier = Modifier
                                 .offset(x = xOffset - 80.dp) // center the 160dp wide preview
                                 .width(160.dp)
-                                .shadow(16.dp, RoundedCornerShape(12.dp), ambientColor = Color.Black, spotColor = VpAmber)
-                                .clip(RoundedCornerShape(12.dp))
+                                .shadow(16.dp, RoundedCornerShape(BxRadius.Sm), ambientColor = Color.Black, spotColor = VpAmber)
+                                .clip(RoundedCornerShape(BxRadius.Sm))
                                 .background(bgTone(0xE60C0C10))
                                 .border(
                                     1.dp,
                                     Brush.verticalGradient(listOf(VpAmberSoft.copy(alpha = 0.7f), Color.White.copy(alpha = 0.08f))),
-                                    RoundedCornerShape(12.dp)
+                                    RoundedCornerShape(BxRadius.Sm)
                                 ),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -2156,7 +2157,7 @@ fun PlayerBottomBar(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(BxRadius.Xs))
                         .clickable { onTimeClick() }
                         .padding(horizontal = 4.dp, vertical = 6.dp)
                 )
@@ -2236,12 +2237,12 @@ private fun ExtractAudioTrackSheetBody(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(BxRadius.Md))
                         .background(if (selected) accent.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f))
                         .border(
                             width = 1.dp,
                             color = if (selected) accent.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f),
-                            shape = RoundedCornerShape(16.dp)
+                            shape = RoundedCornerShape(BxRadius.Md)
                         )
                         .clickable { onSelect(t.audioOrdinal) }
                         .heightIn(min = 64.dp)
@@ -2440,7 +2441,7 @@ fun VideoSettingsSheetContent(
                             maxLines = 1, softWrap = false,
                             color = mxOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(BxRadius.Xs))
                                 .clickable { viewModel.cancelAudioExtraction() }
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                         )
@@ -2799,7 +2800,7 @@ fun VideoSettingsSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color.White.copy(0.05f))
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -2848,7 +2849,7 @@ fun VideoSettingsSheetContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(BxRadius.Sm))
                         .background(Color.White.copy(0.05f))
                         .padding(16.dp)
                 ) {
@@ -2862,7 +2863,7 @@ fun VideoSettingsSheetContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(BxRadius.Md))
                                 .background(
                                     if (track.isSelected) mxOrange.copy(alpha = 0.2f)
                                     else Color.White.copy(alpha = 0.06f)
@@ -2870,7 +2871,7 @@ fun VideoSettingsSheetContent(
                                 .border(
                                     width = 1.dp,
                                     color = if (track.isSelected) mxOrange.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(16.dp)
+                                    shape = RoundedCornerShape(BxRadius.Md)
                                 )
                                 // Tap = switch to this track; long-press on an added track = remove it.
                                 .pointerInput(track.audioOrdinal, track.isExternal, track.externalIndex) {
@@ -3015,7 +3016,7 @@ fun VideoSettingsSheetContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(BxRadius.Sm))
                             .background(
                                 if (isSelected) mxOrange.copy(alpha = 0.2f)
                                 else Color.White.copy(alpha = 0.06f)
@@ -3023,7 +3024,7 @@ fun VideoSettingsSheetContent(
                             .border(
                                 width = 1.dp,
                                 color = if (isSelected) mxOrange.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(BxRadius.Sm)
                             )
                             .clickable { onSpeedSelect(speed) }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -3129,7 +3130,7 @@ private fun CinematicSceneNavigatorSection(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (matchedTitle != null || isCastLoading || castMessage != null) {
             Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Md))
                     .background(Color.White.copy(0.05f)).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -3177,7 +3178,7 @@ private fun CinematicSceneNavigatorSection(
             Text("Scene timestamps and on-screen character appearances from the matched movie edition.", color = Color.White.copy(0.48f), fontSize = 11.sp)
             onlineScenes.forEach { scene ->
                 Column(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Md))
                         .background(Color.White.copy(0.055f))
                         .clickable { onOnlineSceneClick(scene.startMs) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -3213,7 +3214,7 @@ private fun CinematicSceneNavigatorSection(
             }
             if (chapters.isEmpty()) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(BxRadius.Md))
                         .background(Color.White.copy(0.05f)).padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -3230,7 +3231,7 @@ private fun CinematicSceneNavigatorSection(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         rowChapters.forEach { chapter ->
                             Column(
-                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(BxRadius.Md))
                                     .background(Color.White.copy(0.055f))
                                     .clickable { onChapterClick(chapter) }
                                     .padding(7.dp),
@@ -3238,7 +3239,7 @@ private fun CinematicSceneNavigatorSection(
                             ) {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(9.dp)).background(Color.Black)
+                                        .clip(RoundedCornerShape(BxRadius.Sm)).background(Color.Black)
                                 ) {
                                     chapter.thumbnailPath?.let { path ->
                                         androidx.compose.foundation.Image(
@@ -3289,7 +3290,7 @@ fun VideoQueueSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerViewMod
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 2.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(BxRadius.Sm))
                 .background(if (isCurrent) accent.copy(alpha = 0.16f) else Color.Transparent)
                 .clickable(enabled = !isCurrent) { viewModel.playQueueItem(video.id) }
                 .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -3364,7 +3365,7 @@ fun VideoInfoSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerViewMode
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color.White.copy(0.05f))
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
@@ -3392,7 +3393,7 @@ fun VideoNightFilterSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerV
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(if (selected) mxOrange.copy(0.16f) else Color.White.copy(0.05f))
                     .clickable { viewModel.setNightFilterMode(mode) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -3451,7 +3452,7 @@ fun VideoDeinterlaceSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerV
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(if (selected) mxOrange.copy(0.16f) else Color.White.copy(0.05f))
                     .clickable { viewModel.setDeinterlaceMode(mode) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -3489,9 +3490,9 @@ fun VideoUpscalerSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerView
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 8.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(BxRadius.Sm))
                 .background(mxOrange.copy(0.10f))
-                .border(1.dp, mxOrange.copy(0.5f), RoundedCornerShape(12.dp))
+                .border(1.dp, mxOrange.copy(0.5f), RoundedCornerShape(BxRadius.Sm))
                 .clickable { viewModel.applyCinemaPreset() }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -3510,7 +3511,7 @@ fun VideoUpscalerSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerView
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(if (selected) mxOrange.copy(0.16f) else Color.White.copy(0.05f))
                     .clickable { viewModel.setUpscaleMode(mode) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -3612,7 +3613,7 @@ private fun OrientationActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(Color.White.copy(0.05f))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -3760,7 +3761,7 @@ fun ChapterThumbnailStrip(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(BxRadius.Md))
                             .background(Color.White.copy(alpha = 0.1f))
                     ) {
                         if (chapter.thumbnailPath != null) {
@@ -4025,9 +4026,9 @@ private fun AudioDelaySection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(Brush.verticalGradient(listOf(Color.White.copy(0.09f), Color.White.copy(0.04f))))
-            .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(18.dp))
+            .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Lg))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -4117,7 +4118,7 @@ private fun DelayStepButton(
     highlight: Boolean = false,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Box(
         modifier = modifier
             .height(44.dp)

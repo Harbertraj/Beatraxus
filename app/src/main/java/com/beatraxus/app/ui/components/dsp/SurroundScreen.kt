@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components.dsp
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.ui.theme.BgGradBottom
 import com.beatraxus.app.ui.theme.BgGradTop
@@ -216,9 +217,9 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(BxRadius.Md))
                     .background(Brush.linearGradient(listOf(accent.copy(0.30f), pal.secondary.copy(0.14f))))
-                    .border(1.dp, accent.copy(0.55f), RoundedCornerShape(14.dp)),
+                    .border(1.dp, accent.copy(0.55f), RoundedCornerShape(BxRadius.Md)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.SurroundSound, null, tint = accent, modifier = Modifier.size(24.dp))
@@ -318,9 +319,9 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(BxRadius.Md))
                     .background(Brush.verticalGradient(listOf(BgGradTop, BgGradBottom)))
-                    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(16.dp))
+                    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(BxRadius.Md))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -333,7 +334,7 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { viewModel.resetSurroundTrims() }.padding(4.dp)
+                        modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs)).clickable { viewModel.resetSurroundTrims() }.padding(4.dp)
                     ) {
                         Icon(Icons.Rounded.RestartAlt, null, tint = accent, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(4.dp))
@@ -375,9 +376,9 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(BxRadius.Md))
                     .background(Brush.verticalGradient(listOf(BgGradTop, BgGradBottom)))
-                    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(16.dp))
+                    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(BxRadius.Md))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -390,7 +391,7 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { viewModel.saveSurroundCustomPreset() }.padding(4.dp)
+                        modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs)).clickable { viewModel.saveSurroundCustomPreset() }.padding(4.dp)
                     ) {
                         Icon(Icons.Rounded.Save, null, tint = accent, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(4.dp))
@@ -806,7 +807,7 @@ private fun SurroundStageView(
         }
     }
     val levelProvider = LocalLiveAudioLevel.current
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(BxRadius.Xl)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -1067,7 +1068,7 @@ private fun SurroundStageView(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(12.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(BxRadius.Sm))
                     .background(Color.Black.copy(0.40f))
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.End
@@ -1144,9 +1145,9 @@ private fun PositionPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Brush.verticalGradient(listOf(BgGradTop, BgGradBottom)))
-            .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(16.dp))
+            .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(BxRadius.Md))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1283,9 +1284,9 @@ internal fun UpmixLabPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Brush.verticalGradient(listOf(BgGradTop, BgGradBottom)))
-            .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(16.dp))
+            .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(BxRadius.Md))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1298,7 +1299,7 @@ internal fun UpmixLabPanel(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onReset() }.padding(4.dp)
+                modifier = Modifier.clip(RoundedCornerShape(BxRadius.Xs)).clickable { onReset() }.padding(4.dp)
             ) {
                 Icon(Icons.Rounded.RestartAlt, null, tint = accent, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(4.dp))
@@ -1357,7 +1358,7 @@ private fun ActiveChannelStrip(channels: Int, look: AppearanceConfig) {
         order.forEach { channel ->
             val on = isChannelActive(channel, channels)
             val c = channelColor(channel, look)
-            val tile = RoundedCornerShape(10.dp)
+            val tile = RoundedCornerShape(BxRadius.Sm)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1790,9 +1791,9 @@ private fun TrimColumn(label: String, valueDb: Float, active: Boolean, color: Co
         Spacer(Modifier.height(4.dp))
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(BxRadius.Sm))
                 .background(if (active) color.copy(0.10f) else Color.White.copy(0.04f))
-                .border(1.dp, if (active) color.copy(0.55f) else Color.White.copy(0.08f), RoundedCornerShape(10.dp))
+                .border(1.dp, if (active) color.copy(0.55f) else Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Sm))
                 .padding(horizontal = 3.dp, vertical = 3.dp),
             contentAlignment = Alignment.Center
         ) {

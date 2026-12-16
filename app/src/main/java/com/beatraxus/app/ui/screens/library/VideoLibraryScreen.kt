@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens.library
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -199,14 +200,14 @@ fun ContinueWatchingItem(
     Column(
         modifier = Modifier
             .width(180.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(BxRadius.Xs))
                 .background(Color.White.copy(alpha = 0.05f))
         ) {
             AsyncImage(
@@ -482,7 +483,7 @@ fun VideoItem(
     onLongClick: () -> Unit = {}
 ) {
     val tier = remember(video.resolutionWidth, video.resolutionHeight) { resolutionTier(video) }
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(BxRadius.Md)
 
     Column(
         modifier = Modifier
@@ -577,7 +578,7 @@ fun VideoListItem(
 ) {
     val tier = remember(video.resolutionWidth, video.resolutionHeight) { resolutionTier(video) }
     val aspect = remember(video.resolutionWidth, video.resolutionHeight) { aspectText(video) }
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(BxRadius.Md)
 
     Row(
         modifier = Modifier

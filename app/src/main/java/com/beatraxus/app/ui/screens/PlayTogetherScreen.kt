@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import android.app.Activity
 import android.content.Intent
@@ -308,9 +309,9 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScop
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(BxRadius.Xl))
             .background(Color.White.copy(alpha = 0.05f))
-            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(26.dp)),
+            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(BxRadius.Xl)),
         content = content
     )
 }
@@ -356,7 +357,7 @@ private fun PtField(
         onValueChange = onChange,
         label = { Text(label, fontSize = 12.sp) },
         singleLine = true,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(BxRadius.Lg),
         keyboardOptions = if (caps) KeyboardOptions(capitalization = KeyboardCapitalization.Characters) else KeyboardOptions.Default,
         textStyle = TextStyle(
             fontFamily = if (mono) FontFamily.Monospace else androidx.compose.material3.LocalTextStyle.current.fontFamily,
@@ -624,7 +625,7 @@ private fun RoomCard(
     onLeave: () -> Unit
 ) {
     val live = status == PtStatus.CONNECTED
-    val heroShape = RoundedCornerShape(30.dp)
+    val heroShape = RoundedCornerShape(BxRadius.Xl)
 
     // ---- hero: the room code is the thing to share ----
     Column(
@@ -689,7 +690,7 @@ private fun RoomCard(
                     Box(
                         Modifier
                             .size(52.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(BxRadius.Md))
                             .background(Brush.linearGradient(listOf(AccentBlue.copy(0.55f), AccentBlue.copy(0.12f)))),
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
@@ -895,7 +896,7 @@ private fun SetupCard(problem: String?, onCopyRules: () -> Unit) {
                 lineHeight = 15.sp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(BxRadius.Md))
                     .background(Color.Black.copy(0.40f))
                     .padding(12.dp)
             )

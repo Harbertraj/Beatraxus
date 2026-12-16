@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -108,7 +109,7 @@ fun SearchScreen(
                         .height(56.dp),
                     placeholder = { Text("Search...", color = TextSecondary) },
                     leadingIcon = { Icon(Icons.Rounded.Search, null, tint = TextSecondary) },
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(BxRadius.Xl),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = Color.White.copy(0.05f),
                         unfocusedContainerColor = Color.White.copy(0.05f),
@@ -301,7 +302,7 @@ private fun getGenreColor(name: String): Color {
 fun GenreCard(name: String, color: Color, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(BxRadius.Sm),
         color = color,
         modifier = Modifier
             .fillMaxWidth()

@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.ui.theme.themeAccentOr
 import com.beatraxus.app.ui.theme.themeCycle
@@ -271,7 +272,7 @@ private fun SubtitlePreview(style: SubtitleStyle) {
         modifier = Modifier
             .fillMaxWidth()
             .height(120.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(BxRadius.Sm))
             .background(Brush.verticalGradient(listOf(Color(0xFF2B3A4A), bgTone(0xFF0E141B)))),
         contentAlignment = Alignment.BottomCenter
     ) {
@@ -474,7 +475,7 @@ private fun VsCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Color.White.copy(0.06f))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

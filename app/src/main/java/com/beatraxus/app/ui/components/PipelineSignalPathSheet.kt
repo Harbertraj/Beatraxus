@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -523,7 +524,7 @@ fun PipelineSignalPathSheet(
             contentAlignment = Alignment.Center
         ) {
             val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-            val cardShape = RoundedCornerShape(26.dp)
+            val cardShape = RoundedCornerShape(BxRadius.Xl)
 
             // Compact "Poweramp-size" card: ~90% width (max 400dp), wraps its content,
             // never taller than ~74% of the screen.
@@ -756,8 +757,8 @@ fun PipelineSignalPathSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(10.dp)
-                        .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(14.dp))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(BxRadius.Md))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Md))
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     val statSr = when {
@@ -848,7 +849,7 @@ fun CompactStageRow(
     }
 
     val railWidth = RAIL_WIDTH
-    val cardShape = RoundedCornerShape(14.dp)
+    val cardShape = RoundedCornerShape(BxRadius.Md)
 
     Column(modifier = modifier.fillMaxWidth()) {
     Row(
@@ -1016,8 +1017,8 @@ fun CompactStageRow(
             Box(
                 modifier = Modifier
                     .padding(bottom = 8.dp)
-                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Sm))
+                    .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(BxRadius.Sm))
                     .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -37,9 +38,9 @@ fun PlaybackModeSelector(
     BoxWithConstraints(
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(Color.Black.copy(alpha = 0.2f))
-            .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(22.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(BxRadius.Lg))
             .padding(4.dp)
     ) {
         val maxWidth = maxWidth
@@ -61,11 +62,11 @@ fun PlaybackModeSelector(
                 .fillMaxHeight()
                 .shadow(
                     elevation = 4.dp,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(BxRadius.Lg),
                     ambientColor = Color.Black,
                     spotColor = Color.Black
                 )
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(BxRadius.Lg))
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
@@ -82,7 +83,7 @@ fun PlaybackModeSelector(
                             Color.White.copy(alpha = 0.1f)
                         )
                     ),
-                    shape = RoundedCornerShape(18.dp)
+                    shape = RoundedCornerShape(BxRadius.Lg)
                 )
         )
 
@@ -98,7 +99,7 @@ fun PlaybackModeSelector(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(BxRadius.Lg))
                         .clickable { onModeSelected(mode) },
                     contentAlignment = Alignment.Center
                 ) {

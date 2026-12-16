@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +44,7 @@ fun ArtistAvatar(
     val bgColor = Color.hsv(hue, 0.45f, 0.45f)
 
     Box(
-        modifier = modifier.background(bgColor, RoundedCornerShape(16.dp)),
+        modifier = modifier.background(bgColor, RoundedCornerShape(BxRadius.Md)),
         contentAlignment = Alignment.Center
     ) {
         Text(

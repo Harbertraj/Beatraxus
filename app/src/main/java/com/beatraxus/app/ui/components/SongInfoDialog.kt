@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
@@ -86,7 +87,7 @@ fun SongInfoDialog(
             contentAlignment = Alignment.Center
         ) {
             val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-            val cardShape = RoundedCornerShape(26.dp)
+            val cardShape = RoundedCornerShape(BxRadius.Xl)
 
             // Compact card: ~88% width (max 400dp), wraps content, max ~68% of screen height.
             Column(
@@ -211,8 +212,8 @@ fun SongInfoDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color.White.copy(0.05f), RoundedCornerShape(16.dp))
-                                .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(0.05f), RoundedCornerShape(BxRadius.Md))
+                                .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
                                 .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -233,7 +234,7 @@ fun SongInfoDialog(
                                 contentDescription = "Online Artwork",
                                 modifier = Modifier
                                     .size(76.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(BxRadius.Sm))
                                     .background(Color.White.copy(0.05f)),
                                 contentScale = ContentScale.Crop,
                                 error = rememberVectorPainter(Icons.Rounded.Album)
@@ -289,8 +290,8 @@ fun SongInfoDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color.White.copy(0.05f), RoundedCornerShape(16.dp))
-                            .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(0.05f), RoundedCornerShape(BxRadius.Md))
+                            .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         MetaRow("Title", song.title)
@@ -312,9 +313,9 @@ fun SongInfoDialog(
                         .fillMaxWidth()
                         .padding(12.dp)
                         .height(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(BxRadius.Md))
                         .background(Color.White.copy(0.10f))
-                        .border(0.5.dp, Color.White.copy(0.14f), RoundedCornerShape(14.dp))
+                        .border(0.5.dp, Color.White.copy(0.14f), RoundedCornerShape(BxRadius.Md))
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
@@ -389,8 +390,8 @@ private fun InfoTag(label: String, value: String, maxLines: Int = 2) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White.copy(0.05f), RoundedCornerShape(14.dp))
-            .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(14.dp))
+            .background(Color.White.copy(0.05f), RoundedCornerShape(BxRadius.Md))
+            .border(0.5.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Text(label, color = AccentBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)

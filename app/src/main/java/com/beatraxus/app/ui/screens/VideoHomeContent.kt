@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.ui.theme.themeAccentOr
 import com.beatraxus.app.ui.theme.themeCycle
@@ -330,8 +331,8 @@ private fun VideoHeroCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .shadow(if (LocalVideoMinimal.current) 0.dp else 20.dp, RoundedCornerShape(30.dp), ambientColor = vCyan(), spotColor = vBlue())
-            .clip(RoundedCornerShape(30.dp))
+            .shadow(if (LocalVideoMinimal.current) 0.dp else 20.dp, RoundedCornerShape(BxRadius.Xl), ambientColor = vCyan(), spotColor = vBlue())
+            .clip(RoundedCornerShape(BxRadius.Xl))
             .aspectRatio(16f / 10.5f)
             .background(bgTone(0xFF0B1220))
             .border(
@@ -339,7 +340,7 @@ private fun VideoHeroCard(
                     1.dp,
                     Brush.verticalGradient(listOf(Color.White.copy(0.28f), Color.White.copy(0.04f)))
                 ),
-                RoundedCornerShape(30.dp)
+                RoundedCornerShape(BxRadius.Xl)
             )
             .clickable(onClick = onPlay)
     ) {
@@ -547,9 +548,9 @@ private fun ShortcutTile(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(Brush.horizontalGradient(listOf(accent.copy(0.20f), Color.White.copy(0.04f))))
-            .border(0.5.dp, accent.copy(0.30f), RoundedCornerShape(20.dp))
+            .border(0.5.dp, accent.copy(0.30f), RoundedCornerShape(BxRadius.Lg))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -585,12 +586,12 @@ private fun ContinueCard(
         (entity.lastPositionMs.toFloat() / entity.durationMs).coerceIn(0f, 1f) else 0f
     val left = (entity.durationMs - entity.lastPositionMs).coerceAtLeast(0)
 
-    Column(Modifier.width(230.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(230.dp).clip(RoundedCornerShape(BxRadius.Lg)).clickable(onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(BxRadius.Lg))
                 .background(Color.White.copy(0.05f))
         ) {
             AsyncImage(
@@ -638,9 +639,9 @@ private fun FolderTile(name: String, count: Int, accent: Color, onClick: () -> U
         Modifier
             .width(168.dp)
             .height(104.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(BxRadius.Lg))
             .background(Brush.linearGradient(listOf(accent.copy(0.30f), Color.Black.copy(0.15f))))
-            .border(0.5.dp, accent.copy(0.35f), RoundedCornerShape(22.dp))
+            .border(0.5.dp, accent.copy(0.35f), RoundedCornerShape(BxRadius.Lg))
             .clickable(onClick = onClick)
     ) {
         Icon(
@@ -660,12 +661,12 @@ private fun FolderTile(name: String, count: Int, accent: Color, onClick: () -> U
 @Composable
 private fun GridVideoCard(video: Video, modifier: Modifier, onClick: () -> Unit) {
     val thumb = rememberVideoThumb(video)
-    Column(modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
+    Column(modifier.clip(RoundedCornerShape(BxRadius.Lg)).clickable(onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 10f)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(BxRadius.Lg))
                 .background(Color.White.copy(0.05f))
         ) {
             AsyncImage(

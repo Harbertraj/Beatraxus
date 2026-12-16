@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components.dsp
 
+import com.beatraxus.app.ui.theme.BxRadius
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
@@ -157,9 +158,9 @@ fun PremiumStemMixerCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(BxRadius.Md))
                     .background(Brush.linearGradient(listOf(accent.copy(0.30f), pal.secondary.copy(0.14f))))
-                    .border(1.dp, accent.copy(0.55f), RoundedCornerShape(14.dp)),
+                    .border(1.dp, accent.copy(0.55f), RoundedCornerShape(BxRadius.Md)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.Layers, null, tint = accent, modifier = Modifier.size(24.dp))
@@ -476,9 +477,9 @@ private fun StemRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Brush.verticalGradient(listOf(color.copy(0.07f), Color.White.copy(0.025f))))
-            .border(1.dp, Brush.horizontalGradient(listOf(color.copy(if (silent) 0.15f else 0.45f), Color.White.copy(0.06f))), RoundedCornerShape(16.dp))
+            .border(1.dp, Brush.horizontalGradient(listOf(color.copy(if (silent) 0.15f else 0.45f), Color.White.copy(0.06f))), RoundedCornerShape(BxRadius.Md))
             .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 3.dp)
             .alpha(if (!enabled) 0.35f else 1f),
         verticalArrangement = Arrangement.spacedBy(0.dp)
@@ -496,9 +497,9 @@ private fun StemRow(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(BxRadius.Sm))
                         .background(color.copy(0.16f))
-                        .border(1.dp, color.copy(0.65f), RoundedCornerShape(9.dp)),
+                        .border(1.dp, color.copy(0.65f), RoundedCornerShape(BxRadius.Sm)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
@@ -605,7 +606,7 @@ private fun StemFader(valueDb: Float, active: Boolean, color: Color, modifier: M
 
 @Composable
 private fun StemToggle(label: String, description: String, on: Boolean, color: Color, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(BxRadius.Xs)
     Box(
         modifier = Modifier
             .size(width = 34.dp, height = 28.dp)
@@ -679,7 +680,7 @@ private fun Modifier.stemGlassPanel(primary: Color, secondary: Color, radius: an
     )
 
 private fun Modifier.stemSubPanel(accent: Color): Modifier = this
-    .clip(RoundedCornerShape(16.dp))
+    .clip(RoundedCornerShape(BxRadius.Md))
     .background(Brush.verticalGradient(listOf(BgGradTop, BgGradBottom)))
-    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(16.dp))
+    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(0.28f), Color.White.copy(0.05f))), RoundedCornerShape(BxRadius.Md))
     .padding(12.dp)
