@@ -199,7 +199,7 @@ data class VideoPlayerUiState(
     val isLooping: Boolean = false,
     val sleepTimerRemainingMs: Long? = null,
     val sleepTimerMode: SleepTimerMode = SleepTimerMode.OFF,
-    /** Skippable intro parts of the current video (service logo, series opening), and the one playing right now. */
+    /** Detected intro / end-credit ranges eligible for the skip action, and the one playing right now. */
     val skipSegments: List<com.beatraxus.app.xray.SkipSegment> = emptyList(),
     val activeSkipSegment: com.beatraxus.app.xray.SkipSegment? = null,
     val scrubbingThumbnail: android.graphics.Bitmap? = null,
@@ -1438,7 +1438,10 @@ class VideoPlayerViewModel(
                     val state = _uiState.value
 
                     state.currentVideo?.let { loadSkipSegments(it) }
-                    val activeSkip = state.skipSegments.firstOrNull { pos in it.startMs until it.endMs - 1000 }
+                    val activeSkip = state.skipSegments.firstOrNull {
+                        !it.isLogo && (it.label.contains("intro", true) || it.label.contains("credit", true)) &&
+                            pos in it.startMs until it.endMs - 1000
+                    }
                     if (activeSkip != state.activeSkipSegment) {
                         _uiState.update { it.copy(activeSkipSegment = activeSkip) }
                     }
