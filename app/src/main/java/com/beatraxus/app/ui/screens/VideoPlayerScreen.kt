@@ -1537,7 +1537,8 @@ fun GestureOverlay(type: GestureType, value: Float, subText: String? = null, mod
         }
         GestureType.SEEK -> if (value >= 0) Icons.Rounded.FastForward else Icons.Rounded.FastRewind
         GestureType.SUBTITLE -> Icons.Rounded.Subtitles
-        else -> Icons.Rounded.TouchApp
+        // The touch/finger indicator is reserved for two-finger zoom adjustments.
+        GestureType.ZOOM, GestureType.NONE -> Icons.Rounded.TouchApp
     }
     VpIndicatorPill(modifier) {
         VpIndicatorIcon(icon)
