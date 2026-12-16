@@ -919,11 +919,18 @@ fun VideoPlayerScreen(
                     visible = panelOpen,
                     enter = (if (landscape) slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it }
                         else slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it }) + fadeIn(tween(300)),
-                    // Match the standard option sheet's close transition: dismiss toward the right with a short fade.
-                    exit = slideOutHorizontally(
-                        targetOffsetX = { fullWidth -> fullWidth },
-                        animationSpec = tween(250, easing = FastOutSlowInEasing)
-                    ) + fadeOut(tween(250)),
+                    // Dismiss toward the left in landscape; slide down naturally in portrait.
+                    exit = (if (landscape) {
+                        slideOutHorizontally(
+                            targetOffsetX = { fullWidth -> -fullWidth },
+                            animationSpec = tween(250, easing = FastOutSlowInEasing)
+                        )
+                    } else {
+                        slideOutVertically(
+                            targetOffsetY = { fullHeight -> fullHeight },
+                            animationSpec = tween(250, easing = FastOutSlowInEasing)
+                        )
+                    }) + fadeOut(tween(250)),
                     modifier = if (landscape) Modifier.align(Alignment.CenterStart) else Modifier.align(Alignment.BottomCenter)
                 ) {
                     CinematicSceneNavigatorPanel(
@@ -2090,26 +2097,21 @@ fun PlayerBottomBar(
                         ) {
                             val trackWidth = size.width
 
-                            // Intro parts, coloured on the track
-                            uiState.skipSegments.forEach { segment ->
-                                val from = (segment.startMs.toFloat() / uiState.duration).coerceIn(0f, 1f) * trackWidth
-                                val to = (segment.endMs.toFloat() / uiState.duration).coerceIn(0f, 1f) * trackWidth
-                                drawRect(
-                                    color = if (segment.isLogo) Color(0xFFB388FF) else Color(0xFF5CC8FF),
-                                    topLeft = Offset(from, 0f),
-                                    size = androidx.compose.ui.geometry.Size(to - from, size.height)
-                                )
-                            }
-
-                            // Draw Chapter Ticks
-                            uiState.chapters.forEach { chapter ->
-                                val tickX = (chapter.timestampMs.toFloat() / uiState.duration.toFloat()) * trackWidth
-                                drawRect(
-                                    color = Color.Black.copy(alpha = 0.55f),
-                                    topLeft = Offset(tickX - 0.75.dp.toPx(), 0f),
-                                    size = androidx.compose.ui.geometry.Size(1.5.dp.toPx(), size.height)
-                                )
-                            }
+                            // Only intro and end-credit ranges are shown; logo stings and chapter ticks stay hidden.
+                            uiState.skipSegments
+                                .filter { !it.isLogo && (it.label.contains("intro", true) || it.label.contains("credit", true)) }
+                                .forEach { segment ->
+                                    val from = (segment.startMs.toFloat() / uiState.duration).coerceIn(0f, 1f) * trackWidth
+                                    val to = (segment.endMs.toFloat() / uiState.duration).coerceIn(0f, 1f) * trackWidth
+                                    val markerWidth = (to - from).coerceAtLeast(2.dp.toPx())
+                                    val markerColor = if (segment.label.contains("credit", true)) Color(0xFFB388FF) else Color(0xFF5CC8FF)
+                                    drawRoundRect(
+                                        color = markerColor.copy(alpha = 0.9f),
+                                        topLeft = Offset(from, size.height * 0.2f),
+                                        size = androidx.compose.ui.geometry.Size(markerWidth, size.height * 0.6f),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height * 0.3f)
+                                    )
+                                }
 
                             val startX = (uiState.abRepeatPointA?.toFloat() ?: 0f) / uiState.duration.toFloat() * trackWidth
                             val endX = (uiState.abRepeatPointB?.toFloat() ?: uiState.duration.toFloat()) / uiState.duration.toFloat() * trackWidth
