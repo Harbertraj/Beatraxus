@@ -955,6 +955,7 @@ fun VideoPlayerScreen(
                         .fillMaxSize()
                         .padding(start = controlsStart, bottom = controlsBottom)
                 ) {
+                if (!uiState.isLocked) {
                     if (showChapterStrip) {
                         ChapterThumbnailStrip(
                             chapters = uiState.chapters,
