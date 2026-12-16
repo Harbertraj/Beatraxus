@@ -3177,9 +3177,10 @@ fun VideoQueueSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerViewMod
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 2.dp)
-                .clip(RoundedCornerShape(BxRadius.Sm))
-                .background(if (isCurrent) accent.copy(alpha = 0.16f) else Color.Transparent)
+                .padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(BxRadius.Md))
+                .background(if (isCurrent) accent.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f))
+                .border(1.dp, if (isCurrent) accent.copy(alpha = 0.8f) else Color.Transparent, RoundedCornerShape(BxRadius.Md))
                 .clickable(enabled = !isCurrent) { viewModel.playQueueItem(video.id) }
                 .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -3253,9 +3254,9 @@ fun VideoInfoSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerViewMode
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp)
-                    .clip(RoundedCornerShape(BxRadius.Sm))
-                    .background(Color.White.copy(0.05f))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(BxRadius.Md))
+                    .background(Color.White.copy(0.06f))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 section.rows.forEach { row ->
                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
@@ -3281,8 +3282,9 @@ fun VideoNightFilterSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerV
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(BxRadius.Sm))
-                    .background(if (selected) mxOrange.copy(0.16f) else Color.White.copy(0.05f))
+                    .clip(RoundedCornerShape(BxRadius.Md))
+                    .background(if (selected) mxOrange.copy(0.2f) else Color.White.copy(0.06f))
+                    .border(1.dp, if (selected) mxOrange.copy(0.8f) else Color.Transparent, RoundedCornerShape(BxRadius.Md))
                     .clickable { viewModel.setNightFilterMode(mode) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -3340,8 +3342,9 @@ fun VideoDeinterlaceSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerV
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(BxRadius.Sm))
-                    .background(if (selected) mxOrange.copy(0.16f) else Color.White.copy(0.05f))
+                    .clip(RoundedCornerShape(BxRadius.Md))
+                    .background(if (selected) mxOrange.copy(0.2f) else Color.White.copy(0.06f))
+                    .border(1.dp, if (selected) mxOrange.copy(0.8f) else Color.Transparent, RoundedCornerShape(BxRadius.Md))
                     .clickable { viewModel.setDeinterlaceMode(mode) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -3399,8 +3402,9 @@ fun VideoUpscalerSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerView
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(BxRadius.Sm))
-                    .background(if (selected) mxOrange.copy(0.16f) else Color.White.copy(0.05f))
+                    .clip(RoundedCornerShape(BxRadius.Md))
+                    .background(if (selected) mxOrange.copy(0.2f) else Color.White.copy(0.06f))
+                    .border(1.dp, if (selected) mxOrange.copy(0.8f) else Color.Transparent, RoundedCornerShape(BxRadius.Md))
                     .clickable { viewModel.setUpscaleMode(mode) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -3501,8 +3505,8 @@ private fun OrientationActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(BxRadius.Sm))
-            .background(Color.White.copy(0.05f))
+            .clip(RoundedCornerShape(BxRadius.Md))
+            .background(Color.White.copy(0.06f))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -3535,8 +3539,12 @@ fun SleepTimerSheetContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(BxRadius.Md))
+                    .background(if (isSelected) mxOrange.copy(0.2f) else Color.White.copy(0.06f))
+                    .border(1.dp, if (isSelected) mxOrange.copy(0.8f) else Color.Transparent, RoundedCornerShape(BxRadius.Md))
                     .clickable { viewModel.setSleepTimer(mode) }
-                    .padding(vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RadioButton(
@@ -3593,11 +3601,12 @@ fun SubtitleColorRow(label: String, currentColor: Int, onColorChange: (Int) -> U
 @Composable
 fun SettingSectionHeader(title: String) {
     Text(
-        text = title,
+        text = title.uppercase(),
         color = Color.White.copy(0.5f),
         fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(vertical = 8.dp)
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 1.5.sp,
+        modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 8.dp)
     )
 }
 
@@ -3921,9 +3930,8 @@ private fun AudioDelaySection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(BxRadius.Lg))
-            .background(Brush.verticalGradient(listOf(Color.White.copy(0.09f), Color.White.copy(0.04f))))
-            .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Lg))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -3977,7 +3985,7 @@ private fun AudioDelaySection(
             steps = (sliderRange * 2 / step).toInt() - 1,
             enabled = enabled,
             colors = SliderDefaults.colors(
-                thumbColor = VpAmberSoft,
+                thumbColor = Color.White,
                 activeTrackColor = VpAmber,
                 inactiveTrackColor = Color.White.copy(0.16f),
                 activeTickColor = Color.Transparent,
@@ -4020,7 +4028,7 @@ private fun DelayStepButton(
             .background(if (highlight && enabled) VpAmber.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f))
             .border(
                 1.dp,
-                if (highlight && enabled) VpAmberSoft.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.10f),
+                if (highlight && enabled) VpAmberSoft.copy(alpha = 0.7f) else Color.Transparent,
                 shape
             )
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }

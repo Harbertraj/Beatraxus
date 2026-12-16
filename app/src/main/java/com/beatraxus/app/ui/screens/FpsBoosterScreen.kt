@@ -251,7 +251,7 @@ fun FpsBoosterSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(BxRadius.Sm))
+                    .clip(RoundedCornerShape(BxRadius.Md))
                     .background(Color.White.copy(alpha = 0.06f))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -322,9 +322,9 @@ private fun DeviceTestCard(state: BenchmarkState, onRun: () -> Unit, onSkip: () 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(BxRadius.Sm))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Orange.copy(alpha = 0.35f), RoundedCornerShape(BxRadius.Sm))
+            .border(1.dp, Orange.copy(alpha = 0.35f), RoundedCornerShape(BxRadius.Md))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -386,15 +386,14 @@ private fun DeviceTestCard(state: BenchmarkState, onRun: () -> Unit, onSkip: () 
 private fun Chip(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Text(
         text = label,
-        color = Color.White.copy(alpha = if (enabled) 1f else 0.35f),
+        color = (if (selected) Color.Black else Color.White).copy(alpha = if (enabled) 1f else 0.35f),
         fontSize = 14.sp,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(RoundedCornerShape(BxRadius.Sm))
-            .background(if (selected) Orange.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f))
-            .border(1.dp, if (selected) Orange.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Sm))
+            .clip(RoundedCornerShape(BxRadius.Md))
+            .background(if (selected) Color.White else Color.White.copy(alpha = 0.06f))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     )
 }
 
@@ -405,9 +404,9 @@ private fun ToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(BxRadius.Sm))
+            .clip(RoundedCornerShape(BxRadius.Md))
             .background(if (checked) Orange.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f))
-            .border(1.dp, if (checked) Orange.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Sm))
+            .border(1.dp, if (checked) Orange.copy(alpha = 0.8f) else Color.Transparent, RoundedCornerShape(BxRadius.Md))
             .clickable(enabled = enabled) { onChange(!checked) }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

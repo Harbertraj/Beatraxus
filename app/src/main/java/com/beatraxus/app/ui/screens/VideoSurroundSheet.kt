@@ -443,9 +443,8 @@ private fun SurroundCard(content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(BxRadius.Md))
-            .background(Brush.verticalGradient(listOf(Color.White.copy(0.09f), Color.White.copy(0.04f))))
-            .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Md))
-            .padding(14.dp)
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(16.dp)
     ) { content() }
 }
 
@@ -454,28 +453,27 @@ private fun SurroundLabel(text: String) {
     Text(
         text = text,
         color = Color.White.copy(0.5f),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Black,
-        letterSpacing = 0.8.sp
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 1.5.sp
     )
 }
 
 @Composable
 private fun SurroundChip(label: String, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(BxRadius.Md)
     Text(
         text = label,
         color = if (selected) Color.Black else Color.White,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .alpha(if (enabled) 1f else 0.4f)
             .clip(shape)
-            .background(if (selected) SurroundAmber else Color.White.copy(0.08f))
-            .border(1.dp, if (selected) SurroundAmberSoft else Color.White.copy(0.14f), shape)
+            .background(if (selected) Color.White else Color.White.copy(0.06f))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     )
 }
 
