@@ -141,7 +141,7 @@ fun CinematicSceneNavigatorPanel(
             )
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -152,11 +152,6 @@ fun CinematicSceneNavigatorPanel(
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            Box(
-                Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(0.08f))
-                    .clickable(role = Role.Button, onClick = onClose),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.Close, "Close scenes and cast", tint = Color.White, modifier = Modifier.size(20.dp)) }
         }
 
         TabStrip(tab) { tab = it }
