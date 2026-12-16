@@ -1,0 +1,186 @@
+package com.beatraxus.app.xray
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CancellationException
+
+/** Small text cache seam (disk in the app, in-memory in tests). */
+interface TextCache {
+    /** Returns the stored text if present and younger than [maxAgeMs]; with [allowStale] the age is ignored. */
+    fun get(key: String, maxAgeMs: Long, allowStale: Boolean = false): String?
+    fun put(key: String, value: String)
+    fun remove(key: String)
+}
+
+/**
+ * Multi-stage title identification:
+ * 1. parse + clean the file name, 2. search with year, 3. retry without year, 4. retry with title variants
+ * (subtitle split/aliases), 5. fetch alternative + translated titles for the closest candidates and re-score,
+ * 6. verify the winner against its full alias list, 7. only then fetch credits.
+ * It never accepts a candidate below [TitleMatcher.ACCEPT_THRESHOLD] and never picks between near-equal titles.
+ */
+class TmdbMatchingService(
+    private val api: TmdbApi,
+    private val cache: TextCache? = null,
+    private val nowMs: () -> Long = { System.currentTimeMillis() }
+) {
+    fun match(rawName: String): MatchOutcome {
+        val parsed = TitleParser.parse(rawName)
+        if (TitleParser.isUnsupported(parsed)) return MatchOutcome.failed(XRayFailure.UNSUPPORTED_TITLE)
+        val cacheKey = "match2|" + TitleParser.normalize(parsed.query) + "|" + (parsed.year ?: "") + "|" + parsed.kind +
+            "|" + (parsed.season ?: "") + "|" + (parsed.episode ?: "")
+        readCache(cacheKey)?.let { return it }
+        return try {
+            val outcome = run(parsed)
+            writeCache(cacheKey, outcome)
+            outcome
+        } catch (e: XRayException) {
+            // Transient and configuration failures are never cached.
+            MatchOutcome.failed(e.failure)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MatchOutcome.failed(XRayFailure.UNKNOWN)
+        }
+    }
+
+    private fun run(parsed: ParsedTitle): MatchOutcome {
+        val kinds = listOf(parsed.kind, if (parsed.kind == MediaKind.MOVIE) MediaKind.TV else MediaKind.MOVIE)
+        var last: TitleMatcher.Decision? = null
+        var anyResults = false
+        for (kind in kinds) {
+            // A file with an episode marker is a series; a bare name is tried as a movie first, then as a series.
+            val effective = parsed.copy(kind = kind)
+            val pool = LinkedHashMap<Long, TmdbCandidate>()
+            val variants = TitleParser.variants(parsed.query)
+            for ((index, q) in variants.withIndex()) {
+                val years = if (index == 0 && parsed.year != null) listOf(parsed.year, null) else listOf(null)
+                for (y in years) {
+                    val found = api.search(kind, q, y)
+                    if (found.isNotEmpty()) anyResults = true
+                    found.forEach { pool.putIfAbsent(it.id, it) }
+                    if (pool.isEmpty()) continue
+                    val d = TitleMatcher.decide(effective, pool.values.toList())
+                    last = d
+                    resolveEarly(d, effective)?.let { return it }
+                }
+            }
+            // Alias stage: fetch alternative/translated titles for the closest candidates and re-score.
+            if (pool.isNotEmpty()) {
+                val variantsForScore = TitleParser.variants(parsed.query)
+                // No minimum name score here: a title TMDB found only through an alternative name looks dissimilar until its
+                // aliases are loaded. sortedByDescending is stable, so equal scores keep TMDB's own relevance order.
+                val closest = pool.values.sortedByDescending { TitleMatcher.nameScore(variantsForScore, it) }.take(3)
+                if (closest.isNotEmpty()) {
+                    val enriched = closest.map { api.details(kind, it.id).candidate }
+                    val merged = pool.values.map { c -> enriched.firstOrNull { it.id == c.id } ?: c }
+                    val d = TitleMatcher.decide(effective, merged)
+                    last = d
+                    resolveEarly(d, effective)?.let { return it }
+                }
+            }
+        }
+        return when (val d = last) {
+            is TitleMatcher.Decision.Ambiguous -> MatchOutcome.failed(XRayFailure.AMBIGUOUS_MATCH, d.top.map(::label))
+            is TitleMatcher.Decision.Rejected -> if (d.top.isEmpty() && !anyResults) MatchOutcome.failed(XRayFailure.NO_SEARCH_RESULTS)
+            else MatchOutcome.failed(XRayFailure.LOW_CONFIDENCE, d.top.map(::label))
+            else -> MatchOutcome.failed(if (anyResults) XRayFailure.LOW_CONFIDENCE else XRayFailure.NO_SEARCH_RESULTS)
+        }
+    }
+
+    /** Accepted -> verified match; Ambiguous -> stop immediately (more searching cannot make it less ambiguous); else keep going. */
+    private fun resolveEarly(d: TitleMatcher.Decision, parsed: ParsedTitle): MatchOutcome? = when (d) {
+        is TitleMatcher.Decision.Accepted -> verifyAndLoad(d.best, parsed)
+        is TitleMatcher.Decision.Ambiguous -> MatchOutcome.failed(XRayFailure.AMBIGUOUS_MATCH, d.top.map(::label))
+        is TitleMatcher.Decision.Rejected -> null
+    }
+
+    private fun verifyAndLoad(best: TitleMatcher.Scored, parsed: ParsedTitle): MatchOutcome {
+        val kind = best.candidate.kind
+        // Verification: re-score against the full alias list before spending a credits request.
+        val details = api.details(kind, best.candidate.id)
+        val verified = TitleMatcher.score(parsed, TitleParser.variants(parsed.query), details.candidate)
+        if (verified.confidence < TitleMatcher.ACCEPT_THRESHOLD) {
+            return MatchOutcome.failed(XRayFailure.LOW_CONFIDENCE, listOf(label(verified)))
+        }
+        val credits = api.credits(kind, best.candidate.id, parsed.season, parsed.episode)
+        val c = details.candidate
+        val match = XRayMatch(
+            tmdbId = c.id, kind = kind, title = c.title, originalTitle = c.originalTitle, originalLanguage = c.originalLanguage,
+            year = c.year, overview = details.overview, runtimeMinutes = details.runtimeMinutes, posterUrl = details.posterUrl,
+            director = credits.director, aliases = c.aliases, cast = credits.cast, confidence = verified.confidence,
+            season = parsed.season, episode = parsed.episode
+        )
+        return if (credits.cast.isEmpty()) MatchOutcome(match, XRayFailure.NO_CAST_CREDITS) else MatchOutcome.success(match)
+    }
+
+    private fun label(s: TitleMatcher.Scored) = s.candidate.title + (s.candidate.year?.let { " ($it)" } ?: "")
+
+    // ---- caching -------------------------------------------------------------------------------------------------
+
+    private fun readCache(key: String): MatchOutcome? {
+        val c = cache ?: return null
+        val raw = c.get(key, MATCH_TTL_MS) ?: return null
+        return try {
+            val o = JSONObject(raw)
+            if (o.optInt("v") != CODEC_VERSION) { c.remove(key); return null }
+            if (o.has("failure")) {
+                // Negative results expire quickly so a renamed file or newer TMDB data is picked up.
+                if (nowMs() - o.optLong("at") > NEGATIVE_TTL_MS) { c.remove(key); return null }
+                val f = XRayFailure.valueOf(o.getString("failure"))
+                MatchOutcome.failed(f, jsonStrings(o.optJSONArray("names")))
+            } else {
+                val m = decode(o.getJSONObject("match"))
+                MatchOutcome(m, if (m.cast.isEmpty()) XRayFailure.NO_CAST_CREDITS else null)
+            }
+        } catch (e: Exception) { c.remove(key); null }
+    }
+
+    private fun writeCache(key: String, outcome: MatchOutcome) {
+        val c = cache ?: return
+        val o = JSONObject().put("v", CODEC_VERSION).put("at", nowMs())
+        val m = outcome.match
+        if (m != null) o.put("match", encode(m))
+        else when (outcome.failure) {
+            XRayFailure.NO_SEARCH_RESULTS, XRayFailure.LOW_CONFIDENCE, XRayFailure.AMBIGUOUS_MATCH, XRayFailure.UNSUPPORTED_TITLE ->
+                o.put("failure", outcome.failure.name).put("names", JSONArray(outcome.candidateNames))
+            else -> return
+        }
+        c.put(key, o.toString())
+    }
+
+    private fun jsonStrings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
+
+    companion object {
+        const val CODEC_VERSION = 2
+        const val MATCH_TTL_MS = 14L * 24 * 60 * 60 * 1000
+        const val NEGATIVE_TTL_MS = 60L * 60 * 1000
+
+        fun encode(m: XRayMatch): JSONObject = JSONObject()
+            .put("id", m.tmdbId).put("kind", m.kind.name).put("title", m.title).put("originalTitle", m.originalTitle)
+            .put("lang", m.originalLanguage).put("year", m.year ?: JSONObject.NULL).put("overview", m.overview ?: JSONObject.NULL)
+            .put("runtime", m.runtimeMinutes ?: JSONObject.NULL).put("poster", m.posterUrl ?: JSONObject.NULL)
+            .put("director", m.director ?: JSONObject.NULL).put("aliases", JSONArray(m.aliases)).put("confidence", m.confidence)
+            .put("season", m.season ?: JSONObject.NULL).put("episode", m.episode ?: JSONObject.NULL)
+            .put("cast", JSONArray().also { arr ->
+                m.cast.forEach { arr.put(JSONObject().put("c", it.characterName).put("a", it.actorName).put("p", it.profileUrl ?: JSONObject.NULL).put("o", it.order)) }
+            })
+
+        fun decode(o: JSONObject): XRayMatch {
+            fun s(k: String): String? = if (o.isNull(k)) null else o.optString(k).takeIf { it.isNotBlank() }
+            fun i(k: String): Int? = if (o.isNull(k) || !o.has(k)) null else o.optInt(k)
+            val castArr = o.optJSONArray("cast") ?: JSONArray()
+            val cast = (0 until castArr.length()).mapNotNull { castArr.optJSONObject(it) }.map {
+                CastMember(it.optString("c"), it.optString("a"), if (it.isNull("p")) null else it.optString("p").takeIf { p -> p.isNotBlank() }, it.optInt("o"))
+            }
+            val aliasArr = o.optJSONArray("aliases") ?: JSONArray()
+            return XRayMatch(
+                tmdbId = o.optLong("id"), kind = MediaKind.valueOf(o.optString("kind", "MOVIE")), title = o.optString("title"),
+                originalTitle = o.optString("originalTitle"), originalLanguage = o.optString("lang"), year = i("year"),
+                overview = s("overview"), runtimeMinutes = i("runtime"), posterUrl = s("poster"), director = s("director"),
+                aliases = (0 until aliasArr.length()).map { aliasArr.optString(it) }, cast = cast,
+                confidence = o.optDouble("confidence", 0.0), season = i("season"), episode = i("episode")
+            )
+        }
+    }
+}
