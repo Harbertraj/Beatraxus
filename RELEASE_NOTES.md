@@ -17,3 +17,5 @@
 - New video player controls: all Playback, Audio and Picture tools are visible in one panel under the seek bar, with seek back and forward buttons beside play/pause.
 - Redesigned Scenes & Cast: it opens as a panel with In scene, Scenes, Cast and About tabs, while play/pause and the seek bar stay usable.
 - Added a Skip Intro button for series opening themes and streaming service logos (Netflix, Prime Video and more) in local videos. Intros are also marked on the seek bar.
+- Redesigned the video player option sheets with a new look: Speed (large value card, 0.25x-4x slider and preset tiles), Audio tracks (language, codec, channels and bitrate on each track), Subtitles (Tracks, Style and Sync tabs with Search online, Auto-generate and Translate tiles) and Equalizer (Cinema and Manual first, other presets as chips).
+- Audio delay, FPS booster, Surround, Sleep timer, Rotate & flip, Deinterlace, Night filter, Upscaler, Video info and Up next now share the same card style as the other sheets.
