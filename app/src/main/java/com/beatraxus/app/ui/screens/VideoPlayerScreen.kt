@@ -1757,7 +1757,7 @@ fun PlayerTopBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.88f))
-                    .padding(horizontal = 7.dp, vertical = 1.dp),
+                    .padding(horizontal = 10.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
@@ -1785,7 +1785,7 @@ fun PlayerTopBar(
         }
         if (queueSize > 1) {
             VpFlatButton(onClick = onQueueClick) {
-                Icon(Icons.Rounded.QueueMusic, "Up next", tint = Color.White, modifier = Modifier.size(23.dp))
+                Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Up next", tint = Color.White, modifier = Modifier.size(23.dp))
             }
         }
         if (showCast) {
