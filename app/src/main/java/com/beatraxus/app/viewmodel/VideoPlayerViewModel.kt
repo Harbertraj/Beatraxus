@@ -209,6 +209,11 @@ data class VideoPlayerUiState(
     val onlineScenes: List<com.beatraxus.app.repository.OnlineScene> = emptyList(),
     val isOnlineScenesLoading: Boolean = false,
     val onlineScenesMessage: String? = null,
+    /** Verified TMDB match (overview, runtime, director, full cast); null until/unless a title is matched. */
+    val xrayMovie: com.beatraxus.app.xray.XRayMatch? = null,
+    val sceneCastRetryable: Boolean = false,
+    val onlineScenesApproximate: Boolean = false,
+    val onlineSceneAttribution: String? = null,
     val colorBrightness: Float = 0f,
     val colorContrast: Float = 1f,
     val colorSaturation: Float = 1f,
@@ -1215,41 +1220,53 @@ class VideoPlayerViewModel(
         }
     }
 
+    /** User-triggered retry after a network/rate-limit failure; never automatic, so offline playback does not hammer the network. */
+    fun retrySceneIntelligence() {
+        val video = _uiState.value.currentVideo ?: return
+        sceneCastRequestedForVideoIds.remove(video.id)
+        loadSceneCast(video)
+    }
+
     private fun loadSceneCast(video: Video) {
         if (!sceneCastRequestedForVideoIds.add(video.id)) return
         _uiState.update {
             it.copy(
-                sceneCastCredits = emptyList(), sceneCastTitle = null,
-                isSceneCastLoading = true, sceneCastMessage = null,
+                sceneCastCredits = emptyList(), sceneCastTitle = null, xrayMovie = null,
+                isSceneCastLoading = true, sceneCastMessage = null, sceneCastRetryable = false,
                 onlineScenes = emptyList(), isOnlineScenesLoading = true,
-                onlineScenesMessage = null
+                onlineScenesMessage = null, onlineScenesApproximate = false, onlineSceneAttribution = null
             )
         }
         viewModelScope.launch {
-            val match = withContext(Dispatchers.IO) { sceneCastRepository.findCast(video.title) }
+            // Repositories switch to IO themselves and collapse duplicate in-flight requests.
+            val outcome = sceneCastRepository.identify(video.title)
             if (_uiState.value.currentVideo?.id != video.id) return@launch
+            val match = outcome.match
 
             val playerDuration = exoPlayer?.duration?.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
             val duration = playerDuration.takeIf { it > 0 } ?: video.durationMs
-            val sceneMatch = if (match?.tmdbId ?: 0L > 0L) {
-                withContext(Dispatchers.IO) { xRaySceneRepository.findScenes(match!!.tmdbId, duration) }
-            } else null
+            val sceneResult = if (match != null) xRaySceneRepository.lookup(match.tmdbId, duration, match.cast) else null
             if (_uiState.value.currentVideo?.id != video.id) return@launch
+            val sceneMatch = sceneResult?.match
 
             _uiState.update {
                 it.copy(
-                    sceneCastCredits = match?.credits.orEmpty(),
+                    sceneCastCredits = match?.let { m -> com.beatraxus.app.repository.SceneCastRepository.toLegacy(m).credits }.orEmpty(),
                     sceneCastTitle = match?.let { m -> m.title + (m.year?.let { y -> " ($y)" } ?: "") },
+                    xrayMovie = match,
                     isSceneCastLoading = false,
-                    sceneCastMessage = if (match == null) {
-                        if (com.beatraxus.app.BuildConfig.TMDB_API_KEY.isBlank()) "TMDB API key is missing from this APK. Check the TMDB_API_KEY GitHub secret and rebuild the release."
-                        else "TMDB could not verify this title or retrieve usable cast credits. Check the title, release year, and internet connection."
-                    } else null,
+                    sceneCastMessage = outcome.message(),
+                    sceneCastRetryable = outcome.failure?.retryable == true,
                     onlineScenes = sceneMatch?.scenes.orEmpty(),
                     isOnlineScenesLoading = false,
+                    onlineScenesApproximate = sceneMatch?.approximate == true,
+                    onlineSceneAttribution = sceneMatch?.attribution,
                     onlineScenesMessage = when {
                         match == null -> "Match a title first to look for online scene data."
-                        sceneMatch == null -> "No reliable scene timeline found for this title or video cut. Local scene detection will be used when available."
+                        sceneMatch == null -> (sceneResult?.failure?.userMessage ?: "No online scene timeline for this title.") +
+                            " Local scene detection is used when available."
+                        sceneMatch.approximate -> "Online scene timeline matched. Your file's runtime differs slightly from the dataset's, so timestamps are approximate."
+                        sceneMatch.fromCache -> "Online scene timeline (saved copy)."
                         else -> "Matched online scene timeline."
                     }
                 )

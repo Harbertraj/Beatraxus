@@ -10,19 +10,22 @@ import android.os.Process
 import android.util.Log
 import com.beatraxus.app.model.VideoChapterEntity
 import com.beatraxus.app.utils.VideoBackgroundWork
+import com.beatraxus.app.xray.BoundaryRefiner
+import com.beatraxus.app.xray.SceneBoundaryTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.abs
-import kotlin.math.max
 
+/**
+ * Local, on-device scene detection (nothing leaves the phone). Frames are sampled at an adaptive interval, compared by the
+ * Android-free [SceneBoundaryTracker] (hard cuts, fades through black, gradual dissolves, duplicate suppression), and each
+ * detected boundary is then refined to a more accurate timestamp with a handful of extra probes instead of scanning every frame.
+ */
 class SceneChangeDetector(private val context: Context) {
     private val TAG = "SceneChangeDetector"
-    private val MIN_CHAPTER_GAP_MS = 20000L // 20 seconds
-    private val CHANGE_THRESHOLD = 15.0 // Percent change threshold
 
     suspend fun detectScenes(
         videoUri: Uri,
@@ -33,55 +36,41 @@ class SceneChangeDetector(private val context: Context) {
         VideoBackgroundWork.mutex.withLock {
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
             val retriever = MediaMetadataRetriever()
-            
+
             try {
                 retriever.setDataSource(context, videoUri)
-                
-                var lastThumb: IntArray? = null
-                var lastChapterTime = -MIN_CHAPTER_GAP_MS
-                val sampleIntervalMs = max(1000L, durationMs / 150)
-    
-                // Always add the first frame as a chapter
-                val firstChapter = createChapter(retriever, videoId, 0L, chapters.size + 1)
-                if (firstChapter != null) {
-                    chapters.add(firstChapter)
-                    lastChapterTime = 0L
-                }
-    
-                for (timeMs in sampleIntervalMs until durationMs step sampleIntervalMs) {
+
+                // Always add the first frame as a chapter.
+                createChapter(retriever, videoId, 0L, 1)?.let { chapters.add(it) }
+
+                val interval = adaptiveIntervalMs(durationMs)
+                val tracker = SceneBoundaryTracker()
+                var prevTime = 0L
+                var prevGray: IntArray? = grabGray(retriever, 0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                prevGray?.let { tracker.seed(0L, it) }
+
+                var timeMs = interval
+                while (timeMs < durationMs) {
                     if (!isActive) break
-    
-                    val timeUs = timeMs * 1000L
-                    var bitmap: Bitmap? = null
-                    if (Build.VERSION.SDK_INT >= 27) {
-                        try {
-                            bitmap = retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 64, 36)
-                        } catch (e: Exception) { }
-                    }
-                    if (bitmap == null) {
-                        val orig = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                        if (orig != null) {
-                            bitmap = Bitmap.createScaledBitmap(orig, 64, 36, true)
-                            orig.recycle()
-                        }
-                    }
-                    
-                    if (bitmap == null) continue
-    
-                    val currentThumb = getGrayscaleThumb(bitmap)
-                    if (lastThumb != null) {
-                        val diff = computeDifference(lastThumb, currentThumb)
-                        if (diff > CHANGE_THRESHOLD && (timeMs - lastChapterTime) >= MIN_CHAPTER_GAP_MS) {
-                            // Reuse the already decoded sample instead of decoding the same timestamp again.
-                            val chapter = createChapterFromSample(bitmap, videoId, timeMs, chapters.size + 1)
-                            if (chapter != null) {
-                                chapters.add(chapter)
-                                lastChapterTime = timeMs
+                    val gray = grabGray(retriever, timeMs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    if (gray == null) { timeMs += interval; continue }
+
+                    val boundary = tracker.onSample(timeMs, gray)
+                    if (boundary != null) {
+                        val before = prevGray
+                        // Bounded bisection between the last two samples: at most MAX_REFINE_PROBES extra frame decodes per scene.
+                        val refined = if (before != null) {
+                            BoundaryRefiner.refine(prevTime, timeMs, MAX_REFINE_PROBES) { probeMs ->
+                                val g = grabGray(retriever, probeMs, MediaMetadataRetriever.OPTION_CLOSEST)
+                                g != null && SceneBoundaryTracker.difference(before, g) > REFINE_CHANGED_PERCENT
                             }
-                        }
+                        } else timeMs
+                        val at = refined.coerceIn(prevTime + 1, timeMs)
+                        createChapter(retriever, videoId, at, chapters.size + 1)?.let { chapters.add(it) }
                     }
-                    bitmap.recycle()
-                    lastThumb = currentThumb
+                    prevTime = timeMs
+                    prevGray = gray
+                    timeMs += interval
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to detect scenes for $videoId", e)
@@ -89,8 +78,30 @@ class SceneChangeDetector(private val context: Context) {
                 try { retriever.release() } catch (e: Exception) {}
             }
         }
-        
+
         chapters
+    }
+
+    /** Longer films are sampled more sparsely to stay light on CPU and battery: ~500 samples, clamped to 2-8 s. */
+    private fun adaptiveIntervalMs(durationMs: Long): Long = (durationMs / 500L).coerceIn(2_000L, 8_000L)
+
+    private fun grabGray(retriever: MediaMetadataRetriever, timeMs: Long, option: Int): IntArray? {
+        val timeUs = timeMs * 1000L
+        var bitmap: Bitmap? = null
+        if (Build.VERSION.SDK_INT >= 27) {
+            try { bitmap = retriever.getScaledFrameAtTime(timeUs, option, 64, 36) } catch (e: Exception) { }
+        }
+        if (bitmap == null) {
+            val orig = try { retriever.getFrameAtTime(timeUs, option) } catch (e: Exception) { null }
+            if (orig != null) {
+                bitmap = Bitmap.createScaledBitmap(orig, 64, 36, true)
+                if (bitmap !== orig) orig.recycle()
+            }
+        }
+        if (bitmap == null) return null
+        val gray = getGrayscaleThumb(bitmap)
+        bitmap.recycle()
+        return gray
     }
 
     private fun getGrayscaleThumb(scaled: Bitmap): IntArray {
@@ -108,29 +119,6 @@ class SceneChangeDetector(private val context: Context) {
             grayscale[i] = (r * 0.299 + g * 0.587 + b * 0.114).toInt()
         }
         return grayscale
-    }
-
-    private fun computeDifference(p1: IntArray, p2: IntArray): Double {
-        var sumDiff = 0L
-        for (i in p1.indices) {
-            sumDiff += abs(p1[i] - p2[i])
-        }
-        // Average difference per pixel (0-255) as percentage
-        return (sumDiff.toDouble() / p1.size.toDouble()) / 2.55
-    }
-
-    private fun createChapterFromSample(sample: Bitmap, videoId: String, timeMs: Long, index: Int): VideoChapterEntity? {
-        val scaled = Bitmap.createScaledBitmap(sample, 320, 180, true)
-        val thumbFile = File(context.cacheDir, "chapters/${videoId}_${timeMs}.jpg").apply { parentFile?.mkdirs() }
-        return try {
-            FileOutputStream(thumbFile).use { out -> scaled.compress(Bitmap.CompressFormat.JPEG, 72, out) }
-            VideoChapterEntity(videoId = videoId, timestampMs = timeMs, label = "Chapter $index", thumbnailPath = thumbFile.absolutePath)
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not save scene thumbnail at $timeMs", e)
-            null
-        } finally {
-            if (scaled !== sample && !scaled.isRecycled) scaled.recycle()
-        }
     }
 
     private fun createChapter(
@@ -175,5 +163,11 @@ class SceneChangeDetector(private val context: Context) {
             scaled.recycle()
             return null
         }
+    }
+
+    private companion object {
+        const val MAX_REFINE_PROBES = 4
+        /** A probe frame counts as "already the new scene" when it differs from the old scene's last sample by more than this. */
+        const val REFINE_CHANGED_PERCENT = 7.5
     }
 }
