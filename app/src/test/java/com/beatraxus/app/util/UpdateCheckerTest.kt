@@ -62,6 +62,15 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun betasAreOfferedOnlyToBetaTesters() {
+        assertFalse(UpdateChecker.isOffered("v3.4.2.8-beta", prerelease = false, betaTester = false))
+        assertFalse(UpdateChecker.isOffered("v3.5.0", prerelease = true, betaTester = false))
+        assertTrue(UpdateChecker.isOffered("v3.4.3-stable", prerelease = false, betaTester = false))
+        assertTrue(UpdateChecker.isOffered("v3.4.2.8-beta", prerelease = false, betaTester = true))
+        assertTrue(UpdateChecker.isOffered("v3.4.3-stable", prerelease = false, betaTester = true))
+    }
+
+    @Test
     fun displayVersionShowsBetaAndStable() {
         assertEquals("3.4.1.2 Beta", UpdateChecker.displayVersion("3.4.1.2-beta"))
         assertEquals("3.4.1.1 Beta", UpdateChecker.displayVersion("v3.4.1.1-beta"))

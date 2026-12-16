@@ -57,7 +57,7 @@ A rebuilt release with the same `versionCode` is not offered as an update to pho
 
 ## Patch generation and verification
 
-The workflow checks out and builds the Apache-2.0 SmartAppUpdates host CLI from source. It generates one BSDIFF40 APK patch per ABI, from the immediately previous Release to the new one (for example 3.4.1.1-beta to 3.4.1.2-beta). Older versions update with the full APK. A source APK is eligible only when package name, ABI, increasing versionCode and signing certificate match. The patch is applied to the exact source APK. It is retained only when the reconstructed file's SHA-256 and signing certificate exactly match the target APK.
+The workflow checks out and builds the Apache-2.0 SmartAppUpdates host CLI from source. It generates BSDIFF40 APK patches per ABI. A beta release gets one, from the previous Release (for example 3.4.1.1-beta to 3.4.1.2-beta). A stable release gets two: from the last beta and from the last stable. Older versions update with the full APK. A release is treated as beta when its tag contains `beta` or it is marked as a pre-release; the app shows betas only when **Settings → About → Beta tester** is on. A source APK is eligible only when package name, ABI, increasing versionCode and signing certificate match. The patch is applied to the exact source APK. It is retained only when the reconstructed file's SHA-256 and signing certificate exactly match the target APK.
 
 Full APKs are always published as fallback. Missing old assets, first release, different signing identity or patch errors simply skip that patch; the full APK release can still proceed. Patch size is not guaranteed to be smaller. This is an APK-targeted byte-exact BSDIFF patch, and it requires the exact source APK.
 

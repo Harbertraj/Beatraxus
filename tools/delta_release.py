@@ -56,6 +56,20 @@ def version_from_tag(tag):
     # Handles both v3.5.0 and the older v.3.4.1 tag style.
     return re.sub(r"^v\.?", "", tag)
 
+def is_beta(release):
+    return bool(release.get("prerelease")) or "beta" in release.get("tag_name", "").lower()
+
+def version_key(tag):
+    numbers = [int(n) for n in re.findall(r"\d+", version_from_tag(tag).split("-")[0])]
+    return tuple((numbers + [0, 0, 0, 0])[:4])
+
+def patch_wanted(release, wanted):
+    """Which of the still-missing patch sources this release can fill (None when it fills none)."""
+    if "previous" in wanted:
+        return "previous"
+    kind = "beta" if is_beta(release) else "stable"
+    return kind if kind in wanted else None
+
 def human_size(n):
     return f"{n / 1048576:.1f} MB" if n >= 1048576 else f"{n / 1024:.0f} KB"
 
@@ -92,13 +106,15 @@ def prepare(args):
     token = os.environ.get("GH_TOKEN")
     if not token: raise RuntimeError("GH_TOKEN is required")
     try:
-        releases = api_json(f"https://api.github.com/repos/{args.repository}/releases?per_page=50", token)
+        releases = api_json(f"https://api.github.com/repos/{args.repository}/releases?per_page=100", token)
         if not isinstance(releases, list): raise RuntimeError("Unexpected GitHub Releases API response")
     except Exception as error:
         print(f"Previous Releases unavailable; publishing full APK fallback only: {error}", file=sys.stderr)
         releases = []
-    releases = [r for r in releases if not r.get("draft") and not r.get("prerelease") and r.get("tag_name") != args.tag]
-    releases.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
+    releases = [r for r in releases if not r.get("draft") and r.get("tag_name") != args.tag]
+    releases.sort(key=lambda r: (version_key(r.get("tag_name", "")),
+                                 r.get("published_at") or r.get("created_at") or ""), reverse=True)
+    target_is_beta = "beta" in args.tag.lower() or "beta" in version_name.lower()
     file_notes = ""
     if args.notes_file and Path(args.notes_file).is_file():
         file_notes = Path(args.notes_file).read_text(encoding="utf-8")
@@ -137,10 +153,13 @@ def prepare(args):
         full.write_bytes(target.read_bytes())
         checksums.append(f"{meta['sha256']}  {full_name}")
         patches, accepted = [], 0
-        # Only the previous published version gets a patch (for example 3.4.1.1-beta -> 3.4.1.2-beta). Older
-        # versions update with the full APK, so the release does not carry a patch for every earlier version.
+        # A beta gets one patch, from the previous release. A stable release gets two: from the last beta (for beta
+        # testers) and from the last stable (for everyone else). Older versions update with the full APK.
+        wanted = {"previous"} if target_is_beta else {"beta", "stable"}
         for release in releases:
-            if accepted == 1: break
+            if not wanted: break
+            kind = patch_wanted(release, wanted)
+            if not kind: continue
             source_tag = release.get("tag_name", "")
             assets = release.get("assets", [])
             asset = next((a for a in assets if abi in a.get("name", "") and a.get("name", "").lower().endswith(".apk")
@@ -175,6 +194,7 @@ def prepare(args):
                     "patchFileSize": patch.stat().st_size, "reconstructionVerified": True})
                 checksums.append(f"{digest(patch)}  {patch_name}")
                 accepted += 1
+                wanted.discard(kind)
             except (subprocess.CalledProcessError, OSError, RuntimeError) as error:
                 print(f"Delta skipped for {source_tag}/{abi}: {error}", file=sys.stderr)
                 patch.unlink(missing_ok=True)

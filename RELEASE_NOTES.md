@@ -7,8 +7,10 @@
   Comments like this one are removed. Leave the file empty to use the commit list instead.
 -->
 
-### What's new in 3.4.2.7-beta
+### What's new in 3.4.2.8-beta
 
-- Added a live Stereo Field Visualizer to the Now Playing song options.
-- Added Cinematic Scene Navigator with scene thumbnails and tap-to-seek navigation.
-- Removed the AI 2D-to-3D video feature, including its processing code, model downloads and related settings.
+- Fixed a crash when starting a video.
+- Made the side menu open and close more smoothly.
+- The page now keeps its rounded corners while the side menu closes.
+- Added a Beta tester switch at the bottom of Settings > About. It is off by default, so you get stable updates only; turn it on to get beta updates too.
+- Stable releases now offer a small patch update from both the last beta and the last stable version.

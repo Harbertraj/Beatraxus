@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import com.beatraxus.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,23 +49,42 @@ data class PatchUpdate(
  * Any failure (offline, rate limit, odd tag) simply means "no update": it never disturbs the user.
  */
 object UpdateChecker {
-    private const val RELEASES_URL = "https://api.github.com/repos/Harbertraj/Beatraxus/releases?per_page=30"
+    private const val RELEASES_URL = "https://api.github.com/repos/Harbertraj/Beatraxus/releases?per_page=100"
     private const val PREFS = "update_checker"
     private const val KEY_DISMISSED = "dismissed_version"
     private const val KEY_OPENS_SINCE_DISMISS = "opens_since_dismiss"
+    private const val KEY_BETA_TESTER = "beta_tester"
     /** After "Later", the card for the same release returns on this app open. */
     private const val REMIND_AFTER_OPENS = 5
+
+    private val betaChanges = MutableStateFlow(0)
+    /** Changes every time the Beta tester switch is flipped, so the update card can check again at once. */
+    val channelChanges = betaChanges.asStateFlow()
+
+    /** Settings > About > Beta tester. Off by default: only stable releases are offered. */
+    fun isBetaTester(context: Context): Boolean = prefs(context).getBoolean(KEY_BETA_TESTER, false)
+
+    fun setBetaTester(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BETA_TESTER, enabled).apply()
+        betaChanges.value++
+    }
+
+    /** Beta releases are marked in the tag ("v3.4.2.8-beta"); a GitHub pre-release counts as beta too. */
+    internal fun isOffered(tag: String, prerelease: Boolean, betaTester: Boolean): Boolean =
+        betaTester || (!prerelease && !tag.contains("beta", ignoreCase = true))
 
     suspend fun check(context: Context): AppUpdate? = withContext(Dispatchers.IO) {
         try {
             val local = parseVersion(BuildConfig.VERSION_NAME) ?: return@withContext null
             val list = JSONArray(httpGetText(RELEASES_URL, json = true) ?: return@withContext null)
 
-            // Every published (not draft, not pre-release) release newer than the installed app, newest first.
+            // Every published release newer than the installed app, newest first. Betas only for beta testers.
+            val betaTester = isBetaTester(context)
             val newer = ArrayList<Pair<List<Int>, JSONObject>>()
             for (i in 0 until list.length()) {
                 val r = list.getJSONObject(i)
-                if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
+                if (r.optBoolean("draft")) continue
+                if (!isOffered(r.optString("tag_name"), r.optBoolean("prerelease"), betaTester)) continue
                 val v = parseVersion(r.optString("tag_name")) ?: continue
                 if (compare(v, local) > 0) newer.add(v to r)
             }

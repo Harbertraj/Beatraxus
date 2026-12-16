@@ -5883,6 +5883,28 @@ fun AboutContent() {
                 }
             }
         }
+
+        // Last item on the page: opt in to beta updates (off by default).
+        var betaTester by remember { mutableStateOf(com.beatraxus.app.util.UpdateChecker.isBetaTester(context)) }
+        val betaShape = RoundedCornerShape(BxRadius.Xl)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(betaShape)
+                .background(Color.Black.copy(alpha = 0.12f))
+                .border(0.6.dp, Color.White.copy(0.08f), betaShape)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+        ) {
+            AppearanceToggleRow(
+                title = "Beta tester",
+                subtitle = if (betaTester) "You get beta and stable updates" else "You get stable updates only",
+                checked = betaTester,
+                onCheckedChange = {
+                    betaTester = it
+                    com.beatraxus.app.util.UpdateChecker.setBetaTester(context, it)
+                }
+            )
+        }
     }
 }
 

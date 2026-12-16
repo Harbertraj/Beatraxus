@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,7 +98,8 @@ fun UpdateAvailableHost() {
     var message by remember { mutableStateOf<String?>(null) }
     // Saved across activity re-creation (theme change etc.), so that is not counted as another open.
     var openRecorded by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    val channelChanges by UpdateChecker.channelChanges.collectAsState()
+    LaunchedEffect(channelChanges) {
         if (!openRecorded) {
             UpdateChecker.recordOpen(context)
             openRecorded = true
