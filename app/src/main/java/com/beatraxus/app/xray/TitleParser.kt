@@ -37,7 +37,7 @@ object TitleParser {
         s = s.replace(Regex("^(?i)www\\.[a-z0-9-]+\\.[a-z]{2,}(?:\\s*-\\s*|_+-_+|\\s+)"), "")
         // Keep a year that sits in brackets, then drop every other bracketed group (release tags).
         s = s.replace(Regex("[\\(\\[]\\s*((?:19|20)\\d{2})\\s*[\\)\\]]"), " $1 ")
-        s = s.replace(Regex("\\[[^\\]]*]|\\([^)]*\\)|\\{[^}]*}"), " ")
+        s = s.replace(Regex("\\[[^\\]]*\\]|\\([^)]*\\)|\\{[^}]*\\}"), " ")
         // Glue audio / codec notations that contain dots so the dot-split does not shred them.
         s = s.replace(Regex("(?i)\\bh\\.?(26[45])\\b"), "h$1")
         s = s.replace(Regex("(?i)\\b(dd|ddp|aac|ac3|eac3|dts)[ .]?([257])\\.([01])\\b"), "$1$2$3")
