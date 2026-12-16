@@ -38,7 +38,7 @@ class SkipIntroDetector(private val context: Context) {
         val service = SkipIntroRules.serviceOf(video.displayName) ?: SkipIntroRules.serviceOf(video.title)
         val partners = partnersFor(video, queue, service)
         // The partners are part of the key: a new episode in the folder triggers a new look.
-        val key = "v1|${video.id}|${video.sizeBytes}|" + partners.joinToString(",") { it.first.id }
+        val key = "v2|${video.id}|${video.sizeBytes}|" + partners.joinToString(",") { it.first.id }
         prefs.getString(key, null)?.let { cached -> decode(cached)?.let { return@withContext it } }
 
         val found = ArrayList<SkipSegment>()
@@ -46,7 +46,7 @@ class SkipIntroDetector(private val context: Context) {
         try {
             found += chapterSegments(video)
 
-            if (partners.isNotEmpty() && found.none { !it.isLogo }) {
+            if (partners.isNotEmpty() && found.none { !it.isLogo && it.label.contains("intro", true) }) {
                 val own = fingerprint(video)
                 if (own == null) {
                     complete = false
@@ -59,7 +59,7 @@ class SkipIntroDetector(private val context: Context) {
                             // At most one logo and one series intro; the first (longest) match of each wins.
                             if (found.none { it.isLogo == segment.isLogo }) found += segment
                         }
-                        if (found.any { !it.isLogo }) break
+                        if (found.any { !it.isLogo && it.label.contains("intro", true) }) break
                     }
                 }
             }
@@ -137,15 +137,20 @@ class SkipIntroDetector(private val context: Context) {
         if (jsonStart < 0) return emptyList()
         val chapters = runCatching { JSONObject(output.substring(jsonStart)).optJSONArray("chapters") }.getOrNull()
             ?: return emptyList()
+        val segments = ArrayList<SkipSegment>()
         for (i in 0 until chapters.length()) {
             val c = chapters.optJSONObject(i) ?: continue
             val title = c.optJSONObject("tags")?.optString("title").orEmpty()
-            if (!SkipIntroRules.isIntroChapter(title)) continue
+            val isIntro = SkipIntroRules.isIntroChapter(title)
+            val isCredits = SkipIntroRules.isEndCreditsChapter(title)
+            if (!isIntro && !isCredits) continue
             val start = ((c.optString("start_time").toDoubleOrNull() ?: continue) * 1000).toLong()
             val end = ((c.optString("end_time").toDoubleOrNull() ?: continue) * 1000).toLong()
-            if (end - start in 5_000..240_000) return listOf(SkipSegment(start, end, "Skip Intro", false))
+            if (end - start in 5_000..240_000) {
+                segments += SkipSegment(start, end, if (isCredits) "Skip End Credits" else "Skip Intro", false)
+            }
         }
-        return emptyList()
+        return segments
     }
 
     private fun firstFadeToBlack(video: Video): Long? {
