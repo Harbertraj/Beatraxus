@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -88,7 +90,7 @@ internal fun Modifier.hideMiniPlayerOnOutsideTouch(
         }
 }
 
-/** The arrow left at the screen edge while the bar is hidden. Same height as the bar. */
+/** The small arrow tab left at the screen edge while the bar is hidden. [height] is kept for callers but the tab is a fixed compact size. */
 @Composable
 internal fun MiniPlayerRevealTab(
     visible: Boolean,
@@ -98,11 +100,15 @@ internal fun MiniPlayerRevealTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // A full half-pill on the side facing into the screen, so the tab also looks right on curved-edge phones.
+    // A smooth half-stadium: flat on the screen edge, fully round on the side facing into the screen, so it hugs
+    // rounded / curved-edge screens instead of looking like a cut-off rectangle.
+    val tabWidth = 28.dp
+    val tabHeight = 56.dp
+    val radius = tabHeight / 2
     val shape = if (onRight) {
-        RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50)
+        RoundedCornerShape(topStart = radius, bottomStart = radius, topEnd = 0.dp, bottomEnd = 0.dp)
     } else {
-        RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+        RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = radius, bottomEnd = radius)
     }
     // +1 slides off the right edge, -1 off the left one.
     val direction = if (onRight) 1 else -1
@@ -114,20 +120,32 @@ internal fun MiniPlayerRevealTab(
     ) {
         Box(
             modifier = Modifier
-                .width(34.dp)
-                .height(height)
-                .shadow(12.dp, shape)
+                .width(tabWidth)
+                .height(tabHeight)
+                .shadow(8.dp, shape, clip = false)
                 .clip(shape)
-                .background(color)
-                .border(0.6.dp, Color.White.copy(alpha = 0.18f), shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.lerp(color, Color.White, 0.10f).copy(alpha = 0.96f),
+                            color.copy(alpha = 0.96f)
+                        )
+                    )
+                )
+                .border(
+                    0.8.dp,
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))),
+                    shape
+                )
                 .clickable(role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center
+            // The chevron sits toward the rounded side, away from the screen edge.
+            contentAlignment = if (onRight) Alignment.CenterStart else Alignment.CenterEnd
         ) {
             Icon(
                 if (onRight) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
                 contentDescription = "Show now playing bar",
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.padding(horizontal = 3.dp).size(22.dp)
             )
         }
     }
