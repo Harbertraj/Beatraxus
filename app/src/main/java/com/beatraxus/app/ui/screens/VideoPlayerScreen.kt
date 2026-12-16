@@ -1751,15 +1751,22 @@ fun PlayerTopBar(
         VpFlatButton(onClick = onPiPClick) {
             Icon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", tint = Color.White, modifier = Modifier.size(22.dp))
         }
-        // Keep the codec control in the same 44dp footprint as the other top-bar icons.
+        // Compact codec pill: preserve its horizontal presence, but reduce its height.
         VpFlatButton(onClick = onDecoderClick) {
-            Box(
+            Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.88f))
-                    .padding(horizontal = 5.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = 7.dp, vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                Icon(
+                    Icons.Rounded.Memory,
+                    contentDescription = null,
+                    tint = Color.Black.copy(alpha = 0.78f),
+                    modifier = Modifier.size(13.dp)
+                )
                 Text(
                     decoderLabel,
                     color = Color.Black.copy(alpha = 0.78f),
