@@ -934,7 +934,6 @@ fun VideoPlayerScreen(
                         onRetry = { viewModel.retrySceneIntelligence() },
                         onChooseTitle = { viewModel.chooseSceneCastCandidate(it) },
                         onSearchAgain = { viewModel.searchSceneCastAgain() },
-                        onClose = { xrayOpen = false },
                         modifier = if (landscape) {
                             Modifier.width(panelWidth + SheetFadeSize).fillMaxHeight()
                         } else {
