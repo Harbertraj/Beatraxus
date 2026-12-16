@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Verified
@@ -113,7 +112,6 @@ fun CinematicSceneNavigatorPanel(
     onRetry: () -> Unit,
     onChooseTitle: (com.beatraxus.app.xray.TmdbCandidate) -> Unit,
     onSearchAgain: () -> Unit,
-    onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scenes = remember(uiState.onlineScenes, uiState.chapters, uiState.duration) {
