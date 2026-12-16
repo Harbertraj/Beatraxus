@@ -995,8 +995,9 @@ fun MainScreen(
     // The Minimal theme slides the page over a plain dark drawer: no stacked glass cards, coloured glow or rim.
     val minimalDrawerStyle = uiState.appearance.isMinimal
 
-    // The page and the glass cards round their corners as the drawer opens. A Shape reads the progress when it is
-    // drawn, so the radius animates without any recomposition.
+    // The page and the glass cards keep the same rounded corners for as long as the drawer is on screen, so the
+    // curve does not flatten while closing; they turn square only once fully closed. A Shape reads the progress when
+    // it is drawn, so this needs no recomposition.
     val drawerCornerShape = remember {
         object : androidx.compose.ui.graphics.Shape {
             override fun createOutline(
@@ -1004,7 +1005,7 @@ fun MainScreen(
                 layoutDirection: androidx.compose.ui.unit.LayoutDirection,
                 density: androidx.compose.ui.unit.Density
             ): androidx.compose.ui.graphics.Outline {
-                val r = with(density) { 38.dp.toPx() } * drawerProgressState.value.coerceAtLeast(0f)
+                val r = if (drawerProgressState.value > 0f) with(density) { 38.dp.toPx() } else 0f
                 return androidx.compose.ui.graphics.Outline.Rounded(
                     androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(r, r))
                 )
@@ -1219,7 +1220,7 @@ fun MainScreen(
                     drawContent()
                     val p = drawerProgressState.value.coerceIn(0f, 1f)
                     if (p > 0.01f && !minimalDrawerStyle) {
-                        val r = 38.dp.toPx() * p
+                        val r = 38.dp.toPx() // same radius as drawerCornerShape
                         // soft reflection across the top of the page, like light on a glass card
                         drawRect(
                             brush = Brush.verticalGradient(
