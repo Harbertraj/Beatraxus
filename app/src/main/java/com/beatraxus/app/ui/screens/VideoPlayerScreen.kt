@@ -1101,7 +1101,6 @@ fun VideoPlayerScreen(
                                 onToggleBoost = { viewModel.toggleVolumeBoost() },
                                 onHeadphonesClick = { viewModel.toggleBackgroundPlay() },
                                 onSurroundClick = { sheetType = PlayerSheetType.SURROUND },
-                                onRotationClick = { activity?.let { viewModel.toggleOrientation(it) } },
                                 onOrientationClick = { sheetType = PlayerSheetType.ORIENTATION },
                                 onDeinterlaceClick = { sheetType = PlayerSheetType.DEINTERLACE },
                                 onUpscalerClick = { sheetType = PlayerSheetType.UPSCALER },
@@ -1408,7 +1407,6 @@ fun VpToolPanel(
     onToggleBoost: () -> Unit,
     onHeadphonesClick: () -> Unit,
     onSurroundClick: () -> Unit,
-    onRotationClick: () -> Unit,
     onOrientationClick: () -> Unit,
     onDeinterlaceClick: () -> Unit,
     onUpscalerClick: () -> Unit,
@@ -1441,8 +1439,7 @@ fun VpToolPanel(
             VpToolItem("3D", Icons.Rounded.SurroundSound, uiState.surroundSimulatorEnabled, "Surround simulator", onClick = onSurroundClick)
         ),
         "PICTURE" to listOf(
-            VpToolItem("Rotate", Icons.Rounded.ScreenRotation, false, "Screen rotation", onClick = onRotationClick),
-            VpToolItem("Flip", Icons.Rounded.Flip, !uiState.videoOrientation.isIdentity, "Rotate, flip and mirror the video", onClick = onOrientationClick),
+            VpToolItem("Orient", Icons.Rounded.Flip, !uiState.videoOrientation.isIdentity, "Video orientation", onClick = onOrientationClick),
             VpToolItem("Deint.", Icons.Rounded.Deblur, uiState.deinterlaceMode.isOn, "Deinterlacing", onClick = onDeinterlaceClick),
             VpToolItem("Upscale", Icons.Rounded.AutoFixHigh, uiState.upscaleMode.isOn, "Video upscaler", onClick = onUpscalerClick),
             VpToolItem("Night", Icons.Rounded.Nightlight, uiState.nightFilter.mode != com.beatraxus.app.model.NightFilterMode.OFF, "Night filter", onClick = onNightFilterClick),
@@ -2408,7 +2405,7 @@ fun VideoSettingsSheetContent(
             PlayerSheetType.SLEEP_TIMER -> "Sleep Timer"
             PlayerSheetType.COLOR -> "Color Grading"
             PlayerSheetType.SURROUND -> "Surround Simulator"
-            PlayerSheetType.ORIENTATION -> "Rotate & Flip"
+            PlayerSheetType.ORIENTATION -> "Orientation"
             PlayerSheetType.DEINTERLACE -> "Deinterlacing"
             PlayerSheetType.NIGHT_FILTER -> "Night Filter"
             PlayerSheetType.INFO -> "Video Info"
@@ -3115,7 +3112,11 @@ fun VideoSettingsSheetContent(
 
         // Rotate & Flip Section
         if (activeSheetType == PlayerSheetType.ORIENTATION) {
-            VideoOrientationSection(uiState = uiState, viewModel = viewModel)
+            VideoOrientationSection(
+                uiState = uiState,
+                viewModel = viewModel,
+                onScreenRotationClick = { activity?.let { viewModel.toggleOrientation(it) } }
+            )
         }
 
         // Video Info Section
@@ -3433,9 +3434,13 @@ fun VideoUpscalerSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerView
     }
 }
 
-/** Rotate / flip / mirror controls of the "Rotate & Flip" sheet. Changes show on the picture straight away. */
+/** Video rotation, mirroring and device screen-rotation controls in the Orientation sheet. */
 @Composable
-fun VideoOrientationSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerViewModel) {
+fun VideoOrientationSection(
+    uiState: VideoPlayerUiState,
+    viewModel: VideoPlayerViewModel,
+    onScreenRotationClick: () -> Unit
+) {
     val mxOrange = themeAccentOr(Color(0xFFFF8F00))
     val o = uiState.videoOrientation
     val switchColors = SwitchDefaults.colors(checkedThumbColor = mxOrange, checkedTrackColor = mxOrange.copy(0.4f))
@@ -3443,6 +3448,21 @@ fun VideoOrientationSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerV
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingSectionHeader("Picture")
 
+        OrientationActionRow(
+            icon = Icons.Rounded.ScreenRotation,
+            title = "Screen rotation",
+            subtitle = "Toggle device screen orientation",
+            onClick = onScreenRotationClick
+        ) {
+            Text(
+                "Auto",
+                color = Color.White.copy(0.7f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
         OrientationActionRow(
             icon = Icons.Rounded.RotateRight,
             title = "Rotate",
