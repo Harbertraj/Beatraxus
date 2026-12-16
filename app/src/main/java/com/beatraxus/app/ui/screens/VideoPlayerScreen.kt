@@ -1785,7 +1785,7 @@ fun PlayerTopBar(
         }
         if (queueSize > 1) {
             VpFlatButton(onClick = onQueueClick) {
-                Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Up next", tint = Color.White, modifier = Modifier.size(25.dp))
+                Icon(Icons.Rounded.QueueMusic, "Up next", tint = Color.White, modifier = Modifier.size(23.dp))
             }
         }
         if (showCast) {
