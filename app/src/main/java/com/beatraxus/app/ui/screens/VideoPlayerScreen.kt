@@ -952,9 +952,9 @@ fun VideoPlayerScreen(
                         onSearchAgain = { viewModel.searchSceneCastAgain() },
                         onClose = { xrayOpen = false },
                         modifier = if (landscape) {
-                            Modifier.width(panelWidth).fillMaxHeight()
+                            Modifier.width(panelWidth + SheetFadeSize).fillMaxHeight()
                         } else {
-                            Modifier.fillMaxWidth().height(panelHeight)
+                            Modifier.fillMaxWidth().height(panelHeight + SheetFadeSize)
                         }
                     )
                 }
@@ -1232,24 +1232,13 @@ fun VideoPlayerScreen(
                     modifier = Modifier
                         .fillMaxHeight()
                         .widthIn(
-                            min = 260.dp,
+                            min = 260.dp + SheetFadeSize,
                             max = com.beatraxus.app.util.AdaptiveLayout
-                                .sheetMaxWidthDp(androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp).dp
+                                .sheetMaxWidthDp(androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp).dp + SheetFadeSize
                         )
-                        .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp))
-                        .shadow(
-                            elevation = 24.dp,
-                            shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp),
-                            clip = false
-                        )
-                        .background(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    bgTone(0xCC141419),
-                                    bgTone(0xE61C1C22)
-                                )
-                            )
-                        )
+                        .optionSheetBackground(SheetFadeEdge.Start, innerAlpha = 0.8f, outerAlpha = 0.9f)
+                        // Before the clickable: a tap on the faded edge falls through to the scrim and closes the sheet.
+                        .padding(start = SheetFadeSize)
                         .systemBarsPadding()
                         .clickable(enabled = false) {}
                 ) {
@@ -3663,13 +3652,8 @@ fun ChapterThumbnailStrip(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-            .background(Brush.verticalGradient(listOf(bgTone(0xE6181820), bgTone(0xF20C0C10))))
-            .border(
-                1.dp,
-                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent)),
-                RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            )
+            .optionSheetBackground(SheetFadeEdge.Top, innerAlpha = 0.9f, outerAlpha = 0.95f)
+            .padding(top = SheetFadeSize)
             .padding(vertical = 16.dp)
     ) {
         Row(

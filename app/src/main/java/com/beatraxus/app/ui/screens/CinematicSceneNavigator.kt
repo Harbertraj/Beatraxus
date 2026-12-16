@@ -127,13 +127,11 @@ fun CinematicSceneNavigatorPanel(
     }
     var tab by rememberSaveable { mutableStateOf(XRayTab.IN_SCENE) }
 
-    // Same glass panel as the other option sheets, rounded on the side that faces the video.
-    val shape = if (landscape) RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    val background = Brush.horizontalGradient(listOf(Color(0xF2141419), Color(0xF21C1C22)))
+    // Same pitch-black panel as the other option sheets: square, fading out on the side that faces the video.
     Column(
         modifier = modifier
-            .clip(shape)
-            .background(background)
+            .optionSheetBackground(if (landscape) SheetFadeEdge.End else SheetFadeEdge.Top, innerAlpha = 0.95f, outerAlpha = 0.95f)
+            .padding(end = if (landscape) SheetFadeSize else 0.dp, top = if (landscape) 0.dp else SheetFadeSize)
             // Taps on empty panel space stay in the panel instead of closing it.
             .pointerInput(Unit) { detectTapGestures { } }
             .windowInsetsPadding(
