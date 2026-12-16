@@ -291,9 +291,15 @@ fun VideoPlayerScreen(
     // Scenes & Cast panel. It is not an option sheet: the transport controls and the seek bar stay usable beside it.
     var xrayOpen by remember { mutableStateOf(false) }
 
-    // Auto-hide controls
-    LaunchedEffect(controlsVisible, uiState.isPlaying, uiState.isLocked, uiState.scrubbingTimeMs == null) {
-        if (controlsVisible && uiState.scrubbingTimeMs == null && (uiState.isPlaying || uiState.isLocked)) {
+    // Auto-hide controls. The countdown only runs while no finger is on the screen: touching or scrolling the
+    // bottom icons / seek bar keeps the controls up, and the 3 s countdown starts again when the finger lifts.
+    var controlsTouched by remember { mutableStateOf(false) }
+    var lastTouchReleaseMs by remember { mutableStateOf(0L) }
+    LaunchedEffect(
+        controlsVisible, uiState.isPlaying, uiState.isLocked, uiState.scrubbingTimeMs == null,
+        controlsTouched, lastTouchReleaseMs
+    ) {
+        if (controlsVisible && !controlsTouched && uiState.scrubbingTimeMs == null && (uiState.isPlaying || uiState.isLocked)) {
             delay(3000)
             controlsVisible = false
         }
@@ -393,6 +399,9 @@ fun VideoPlayerScreen(
                     // consume swipe movement and stop it being treated as a tap (which was
                     // toggling the controls/title/top-icons on every swipe).
                     val firstDown = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    // Finger is down (on the controls or anywhere): pause the auto-hide countdown until release.
+                    controlsTouched = true
+                    try {
                     var dragStarted = false
                     var initialDragIntent = GestureType.NONE
                     var cumulativeChange = Offset.Zero
@@ -516,9 +525,14 @@ fun VideoPlayerScreen(
                             }
                         }
                     }
+                    } finally {
+                        // Always released, even if the gesture is cancelled, so the controls can never stay stuck on.
+                        controlsTouched = false
+                        lastTouchReleaseMs = System.currentTimeMillis()
+                    }
                 }
             }
-            .pointerInput(uiState.isLocked) {
+            .pointerInput(uiState.isLocked, xrayOpen) {
                 detectTapGestures(
                     // Hold to fast-forward: speed up while the finger stays down, restore on release.
                     onPress = {
@@ -536,8 +550,9 @@ fun VideoPlayerScreen(
                         }
                     },
                     onTap = { if (xrayOpen) xrayOpen = false else controlsVisible = !controlsVisible },
-                    onDoubleTap = { offset ->
-                        if (uiState.isLocked || xrayOpen) return@detectTapGestures
+                    // No double-tap handler while Scenes & Cast is open (or locked): otherwise every tap, such as the
+                    // one that closes the panel, waits ~300 ms to see whether a second tap follows.
+                    onDoubleTap = if (uiState.isLocked || xrayOpen) null else ({ offset: Offset ->
                         val isCenter = offset.x > size.width / 3 && offset.x < size.width * 2 / 3
                         if (isCenter) {
                             if (playerOptions.doubleTapPlayPause) viewModel.togglePlayPause()
@@ -548,7 +563,7 @@ fun VideoPlayerScreen(
                             doubleTapRipplePos = offset
                             doubleTapRippleText = if (isLeft) "-${playerOptions.doubleTapSeekSeconds}s" else "+${playerOptions.doubleTapSeekSeconds}s"
                         }
-                    }
+                    })
                 )
             }
             .pointerInput(uiState.isLocked) {
@@ -943,17 +958,28 @@ fun VideoPlayerScreen(
                         }
                     )
                 }
-                val controlsStart by androidx.compose.animation.core.animateDpAsState(
+                // Kept as State and only read in the layout phase below, so the slide animation re-measures the controls
+                // each frame instead of recomposing the whole controls layer (that recomposition was the open/close lag).
+                val controlsStart = androidx.compose.animation.core.animateDpAsState(
                     if (panelOpen && landscape) panelWidth else 0.dp, tween(300, easing = FastOutSlowInEasing), label = "xrayControlsStart"
                 )
-                val controlsBottom by androidx.compose.animation.core.animateDpAsState(
+                val controlsBottom = androidx.compose.animation.core.animateDpAsState(
                     if (panelOpen && !landscape) panelHeight else 0.dp, tween(300, easing = FastOutSlowInEasing), label = "xrayControlsBottom"
                 )
                 // Everything else lays out in the space the panel leaves free.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = controlsStart, bottom = controlsBottom)
+                        .layout { measurable, constraints ->
+                            val start = controlsStart.value.roundToPx().coerceIn(0, constraints.maxWidth)
+                            val bottom = controlsBottom.value.roundToPx().coerceIn(0, constraints.maxHeight)
+                            val w = constraints.maxWidth - start
+                            val h = constraints.maxHeight - bottom
+                            val placeable = measurable.measure(
+                                constraints.copy(minWidth = w, maxWidth = w, minHeight = h, maxHeight = h)
+                            )
+                            layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(start, 0) }
+                        }
                 ) {
                 if (!uiState.isLocked) {
                     if (showChapterStrip) {

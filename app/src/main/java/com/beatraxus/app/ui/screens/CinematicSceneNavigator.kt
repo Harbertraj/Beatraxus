@@ -189,9 +189,19 @@ fun CinematicSceneNavigatorPanel(
 private fun buildNavScenes(ui: VideoPlayerUiState): List<NavScene> {
     val chapters = ui.chapters
     if (ui.onlineScenes.isNotEmpty()) {
+        // Chapters sorted once, then a binary search per scene: opening the panel no longer does scenes x chapters
+        // work on the main thread.
+        val byTime = chapters.sortedBy { it.timestampMs }
+        val times = LongArray(byTime.size) { byTime[it].timestampMs }
         return ui.onlineScenes.map { s ->
             // A locally captured frame that falls inside this scene is a real picture of it; no frame is ever invented.
-            val frame = chapters.firstOrNull { it.timestampMs in s.startMs until s.endMs }?.thumbnailPath
+            var lo = 0
+            var hi = times.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (times[mid] < s.startMs) lo = mid + 1 else hi = mid
+            }
+            val frame = if (lo < times.size && times[lo] < s.endMs) byTime[lo].thumbnailPath else null
             NavScene(s.startMs, s.endMs, "Scene ${s.sceneNumber}", frame, s.characters, s.description, s.location, true)
         }
     }
