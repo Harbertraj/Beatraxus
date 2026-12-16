@@ -919,8 +919,11 @@ fun VideoPlayerScreen(
                     visible = panelOpen,
                     enter = (if (landscape) slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it }
                         else slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it }) + fadeIn(tween(300)),
-                    exit = (if (landscape) slideOutHorizontally(tween(250, easing = FastOutSlowInEasing)) { -it }
-                        else slideOutVertically(tween(250, easing = FastOutSlowInEasing)) { it }) + fadeOut(tween(250)),
+                    // Match the standard option sheet's close transition: dismiss toward the right with a short fade.
+                    exit = slideOutHorizontally(
+                        targetOffsetX = { fullWidth -> fullWidth },
+                        animationSpec = tween(250, easing = FastOutSlowInEasing)
+                    ) + fadeOut(tween(250)),
                     modifier = if (landscape) Modifier.align(Alignment.CenterStart) else Modifier.align(Alignment.BottomCenter)
                 ) {
                     CinematicSceneNavigatorPanel(
