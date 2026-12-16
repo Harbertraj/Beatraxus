@@ -290,11 +290,16 @@ fun LazyListScope.videoHomeItems(
         }
         items(videos.take(10).chunked(2), key = { row -> "vrow_" + row.first().id }) { pair ->
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 pair.forEach { v ->
-                    GridVideoCard(v, Modifier.weight(1f)) { viewModel.playVideo(v) }
+                    // Same card as the All Videos grid.
+                    com.beatraxus.app.ui.screens.library.VideoItem(
+                        video = v,
+                        onClick = { viewModel.playVideo(v) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -656,48 +661,6 @@ private fun FolderTile(name: String, count: Int, accent: Color, onClick: () -> U
             )
             Text("$count videos", color = Color.White.copy(0.6f), fontSize = 11.sp)
         }
-    }
-}
-
-/** Same card style as the All Songs two-column grid: rounded picture, bold one-line title, small grey line under it. */
-@Composable
-private fun GridVideoCard(video: Video, modifier: Modifier, onClick: () -> Unit) {
-    val thumb = rememberVideoThumb(video)
-    Column(modifier.clickable(onClick = onClick)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f),
-            shape = RoundedCornerShape(BxRadius.Md),
-            color = Color.White.copy(0.05f)
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = thumb ?: video.uri.takeUnless { video.isCloud }, contentDescription = null,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-                )
-                if (video.isHdr) {
-                    Text(
-                        "HDR", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Black,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .background(Color(0xFFFFD54F), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            video.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            listOfNotNull(
-                formatClock(video.durationMs),
-                qualityLabel(video.resolutionHeight).takeIf { video.resolutionHeight > 0 }
-            ).joinToString("  ·  "),
-            color = Color.White.copy(0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

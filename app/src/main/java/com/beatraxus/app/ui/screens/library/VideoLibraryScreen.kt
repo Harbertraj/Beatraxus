@@ -480,13 +480,14 @@ fun VideoItem(
     isSelected: Boolean = false,
     isMultiSelectMode: Boolean = false,
     onClick: () -> Unit,
-    onLongClick: () -> Unit = {}
+    onLongClick: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val tier = remember(video.resolutionWidth, video.resolutionHeight) { resolutionTier(video) }
     val cardShape = RoundedCornerShape(BxRadius.Md)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
             .background(Color.White.copy(alpha = 0.04f))
