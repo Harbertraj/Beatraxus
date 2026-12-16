@@ -1220,7 +1220,8 @@ fun VideoPlayerScreen(
                         onAudioTrackSelect = { viewModel.selectAudioTrack(it); sheetType = PlayerSheetType.NONE },
                         onSubtitleTrackSelect = { viewModel.selectSubtitleTrack(it); sheetType = PlayerSheetType.NONE },
                         viewModel = viewModel,
-                        subtitleViewModel = subtitleViewModel
+                        subtitleViewModel = subtitleViewModel,
+                        onClose = { sheetType = PlayerSheetType.NONE }
                     )
                 }
             }
@@ -2317,7 +2318,8 @@ fun VideoSettingsSheetContent(
     onAudioTrackSelect: (VideoTrackInfo) -> Unit,
     onSubtitleTrackSelect: (VideoTrackInfo?) -> Unit,
     viewModel: VideoPlayerViewModel,
-    subtitleViewModel: SubtitleViewModel
+    subtitleViewModel: SubtitleViewModel,
+    onClose: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -2396,13 +2398,21 @@ fun VideoSettingsSheetContent(
         // EQ is handled by DSP Studio while video audio is routed to the Audio Engine
         val eqLockedByEngine = uiState.routeAudioToEngine || uiState.isConnectingEngineRoute
         
+        val eyebrow = when (activeSheetType) {
+            PlayerSheetType.AUDIO, PlayerSheetType.AUDIO_DELAY, PlayerSheetType.EQUALIZER, PlayerSheetType.SURROUND -> "AUDIO"
+            PlayerSheetType.SUBTITLE -> "CAPTIONS"
+            PlayerSheetType.SPEED, PlayerSheetType.MOTION_BOOST -> "PLAYBACK"
+            PlayerSheetType.COLOR, PlayerSheetType.ORIENTATION, PlayerSheetType.DEINTERLACE,
+            PlayerSheetType.NIGHT_FILTER, PlayerSheetType.UPSCALER -> "PICTURE"
+            else -> "PLAYER"
+        }
         val title = when (activeSheetType) {
-            PlayerSheetType.AUDIO -> "Audio Tracks"
+            PlayerSheetType.AUDIO -> "Audio tracks"
             PlayerSheetType.AUDIO_DELAY -> "Audio Delay"
             PlayerSheetType.SUBTITLE -> "Subtitles"
-            PlayerSheetType.SPEED -> "Playback Speed"
+            PlayerSheetType.SPEED -> "Speed"
             PlayerSheetType.MOTION_BOOST -> "FPS Booster"
-            PlayerSheetType.EQUALIZER -> "Premium Equalizer"
+            PlayerSheetType.EQUALIZER -> "Equalizer"
             PlayerSheetType.SLEEP_TIMER -> "Sleep Timer"
             PlayerSheetType.COLOR -> "Color Grading"
             PlayerSheetType.SURROUND -> "Surround Simulator"
@@ -2424,10 +2434,19 @@ fun VideoSettingsSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Column {
+                    Text(
+                        eyebrow,
+                        color = mxOrange,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.8.sp
+                    )
+                    Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
             }
             
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (activeSheetType == PlayerSheetType.AUDIO) {
                     // First icon: extract an audio track of this video (asks which one). While it runs the icon becomes
                     // a cancel button inside a progress ring.
@@ -2461,53 +2480,26 @@ fun VideoSettingsSheetContent(
                             }
                         }
                     } else {
-                        // Pill button: icon + "Extract" text on a rounded background, so it reads as an action and
-                        // not as a download icon.
+                        // Round download button (extract an audio track of this video).
                         val extractContentAlpha = if (canExtract) 1f else 0.35f
-                        Row(
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(mxOrange.copy(alpha = if (canExtract) 0.22f else 0.08f))
-                                .border(
-                                    width = 1.dp,
-                                    color = mxOrange.copy(alpha = if (canExtract) 0.7f else 0.2f),
-                                    shape = RoundedCornerShape(50)
-                                )
-                                .clickable(enabled = canExtract) {
-                                    val native = uiState.availableAudioTracks.filter { !it.isExternal }
-                                    extractChoiceOrdinal = (native.firstOrNull { it.isSelected } ?: native.firstOrNull())?.audioOrdinal ?: -1
-                                    showExtractTrackDialog = true
-                                }
-                                .padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        SheetCircleButton(
+                            icon = Icons.Rounded.Download,
+                            description = "Extract audio track",
+                            enabled = canExtract,
+                            tint = Color.White.copy(alpha = extractContentAlpha)
                         ) {
-                            Icon(
-                                Icons.Rounded.Unarchive,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = extractContentAlpha),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                "Extract",
-                                color = Color.White.copy(alpha = extractContentAlpha),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            val native = uiState.availableAudioTracks.filter { !it.isExternal }
+                            extractChoiceOrdinal = (native.firstOrNull { it.isSelected } ?: native.firstOrNull())?.audioOrdinal ?: -1
+                            showExtractTrackDialog = true
                         }
                     }
                     // Second icon (top right corner): add an external audio track (was a row inside the sheet).
-                    IconButton(
-                        onClick = {
-                            audioFilePicker.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream"))
-                        }
+                    SheetCircleButton(
+                        icon = Icons.Rounded.Add,
+                        description = "Add audio track",
+                        tint = if (uiState.externalAudioName != null) mxOrange else Color.White
                     ) {
-                        Icon(
-                            Icons.Rounded.AddCircleOutline,
-                            "Add audio track",
-                            tint = if (uiState.externalAudioName != null) mxOrange else Color.White
-                        )
+                        audioFilePicker.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream"))
                     }
                 }
 
@@ -2561,6 +2553,8 @@ fun VideoSettingsSheetContent(
                         )
                     }
                 }
+
+                SheetCircleButton(icon = Icons.Rounded.Close, description = "Close", onClick = onClose)
             }
         }
 
@@ -2573,18 +2567,31 @@ fun VideoSettingsSheetContent(
 
             // "Connect to audio mode" toggle sits on its own line, below the title
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .clip(RoundedCornerShape(BxRadius.Md))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Connect to audio mode",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Connect to audio mode",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Play through the Audio Engine and Studio DSP",
+                        color = Color.White.copy(0.6f),
+                        fontSize = 12.sp,
+                        maxLines = 2
+                    )
+                }
                 if (uiState.isConnectingEngineRoute && !uiState.surroundEngineRoute) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
@@ -2663,24 +2670,32 @@ fun VideoSettingsSheetContent(
                         .fillMaxWidth()
                         .then(if (eqLockedByEngine) Modifier.blur(10.dp) else Modifier)
                 ) {
+                // Preset order follows the design: first preset (Cinema), Manual, then the rest.
+                val manualPreset = com.beatraxus.app.model.SavedEqPreset("Manual", List(10) { com.beatraxus.app.model.ParametricEqBand(it, true, 1000f, 0f) })
+                val eqChips: List<SavedEqPreset> = uiState.availablePresets.toMutableList().also {
+                    it.add(minOf(1, it.size), manualPreset)
+                }
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    item {
-                        FilterChip(
-                            selected = uiState.selectedPreset == "Manual",
-                            onClick = { viewModel.setEqPreset(com.beatraxus.app.model.SavedEqPreset("Manual", List(10) { com.beatraxus.app.model.ParametricEqBand(it, true, 1000f, 0f) })) },
-                            label = { Text("Manual", color = if (uiState.selectedPreset == "Manual") Color.White else Color.Unspecified) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color.White.copy(0.2f), selectedLabelColor = Color.White)
-                        )
-                    }
-                    items(uiState.availablePresets) { preset: SavedEqPreset ->
-                        MxFilterChip(
-                            selected = uiState.selectedPreset == preset.name,
-                            onClick = { viewModel.setEqPreset(preset) },
-                            label = preset.name
-                        )
+                    items(eqChips) { preset: SavedEqPreset ->
+                        val chipOn = uiState.selectedPreset == preset.name
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(BxRadius.Md))
+                                .background(if (chipOn) Color.White else Color.White.copy(alpha = 0.06f))
+                                .clickable { viewModel.setEqPreset(preset) }
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                preset.name,
+                                color = if (chipOn) Color.Black else Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
 
@@ -2859,7 +2874,12 @@ fun VideoSettingsSheetContent(
                     Text("No audio tracks found", color = Color.Gray, fontSize = 14.sp)
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "${uiState.availableAudioTracks.size} TRACKS",
+                    color = Color.White.copy(0.5f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     uiState.availableAudioTracks.forEach { track ->
                         val isDolby = track.format == MimeTypes.AUDIO_E_AC3 || track.format == MimeTypes.AUDIO_AC3
                         val line2Text = formatAudioTrackSubtitleLine(track)
@@ -2900,19 +2920,27 @@ fun VideoSettingsSheetContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AudioFile,
-                                    contentDescription = null,
-                                    tint = if (track.isSelected) mxOrange else Color.White.copy(0.7f),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(BxRadius.Sm))
+                                        .background(if (track.isSelected) mxOrange.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        audioTrackBadge(track),
+                                        color = if (track.isSelected) mxOrange else Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(Modifier.width(14.dp))
                                 @OptIn(ExperimentalFoundationApi::class)
                                 Column(
                                     modifier = Modifier.weight(1f).clipToBounds()
                                 ) {
                                     Text(
-                                        text = track.name,
+                                        text = audioTrackTitle(track),
                                         color = Color.White,
                                         fontSize = 15.sp,
                                         fontWeight = if (track.isSelected) FontWeight.Bold else FontWeight.Medium,
@@ -3010,43 +3038,73 @@ fun VideoSettingsSheetContent(
             )
         }
 
-        // Playback Speed Section
+        // Playback Speed Section: big value card with a slider (0.25x to 4x), then preset tiles
         if (activeSheetType == PlayerSheetType.SPEED) {
-            val speeds = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f)
+            val presets = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(BxRadius.Lg))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = formatSpeedValue(uiState.playbackSpeed),
+                        color = Color.White,
+                        fontSize = 56.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "\u00D7",
+                        color = mxOrange,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
+                    )
+                }
+                Slider(
+                    value = uiState.playbackSpeed.coerceIn(0.25f, 4f),
+                    onValueChange = { raw ->
+                        val snapped = (Math.round(raw * 20f) / 20f).coerceIn(0.25f, 4f)
+                        if (snapped != uiState.playbackSpeed) viewModel.setPlaybackSpeed(snapped)
+                    },
+                    valueRange = 0.25f..4f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = mxOrange,
+                        inactiveTrackColor = Color.White.copy(0.15f)
+                    )
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("0.25\u00D7", color = Color.White.copy(0.5f), fontSize = 12.sp)
+                    Text("4\u00D7", color = Color.White.copy(0.5f), fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                speeds.forEach { speed ->
-                    val isSelected = uiState.playbackSpeed == speed
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(BxRadius.Sm))
-                            .background(
-                                if (isSelected) mxOrange.copy(alpha = 0.2f)
-                                else Color.White.copy(alpha = 0.06f)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) mxOrange.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(BxRadius.Sm)
-                            )
-                            .clickable { onSpeedSelect(speed) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "${speed}x",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = "Selected",
-                                tint = mxOrange,
-                                modifier = Modifier.size(20.dp)
-                            )
+                presets.chunked(4).forEach { rowSpeeds ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowSpeeds.forEach { speed ->
+                            val isSelected = kotlin.math.abs(uiState.playbackSpeed - speed) < 0.001f
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(BxRadius.Md))
+                                    .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.06f))
+                                    .clickable { viewModel.setPlaybackSpeed(speed) }
+                                    .padding(vertical = 18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = formatSpeedValue(speed) + "\u00D7",
+                                    color = if (isSelected) Color.Black else Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -3789,8 +3847,14 @@ private fun formatAudioTrackSubtitleLine(track: VideoTrackInfo): String {
         else -> null
     }
 
-    val parts = listOfNotNull(langStr, codecStr, channelStr)
-    return if (parts.isNotEmpty()) parts.joinToString(" - ") else "Audio Track"
+    // The language is the row title now, so this line reads "E-AC-3 \u00B7 5.1 \u00B7 640 kbps" (or just the language when nothing else is known).
+    val bitrateStr = track.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" }
+    val parts = listOfNotNull(codecStr, channelStr, bitrateStr)
+    return when {
+        parts.isNotEmpty() -> parts.joinToString(" \u00B7 ")
+        langStr != null -> langStr
+        else -> "Audio Track"
+    }
 }
 
 /**
@@ -3982,4 +4046,46 @@ private fun DelayStepButton(
             )
         }
     }
+}
+
+
+/** Round 44dp glass button used in the option-sheet header (extract, add, close). */
+@Composable
+private fun SheetCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = Color.White,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** 1.25 -> "1.25", 1.0 -> "1", 0.5 -> "0.5" (no trailing zeros). */
+private fun formatSpeedValue(speed: Float): String =
+    String.format(Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')
+
+/** Language display name of an audio track ("Tamil"), falling back to the track's own name. */
+private fun audioTrackTitle(track: VideoTrackInfo): String {
+    if (track.isExternal || track.language.isNullOrBlank()) return track.name
+    val loc = try { Locale.forLanguageTag(track.language) } catch (_: Exception) { null }
+    return loc?.getDisplayLanguage(Locale.getDefault())?.takeIf { it.isNotBlank() && !it.equals(track.language, ignoreCase = true) }
+        ?: track.name
+}
+
+/** Two-letter badge for an audio track: language code (TA, EN, HI) or the first letters of its name. */
+private fun audioTrackBadge(track: VideoTrackInfo): String {
+    val code = track.language?.takeIf { it.isNotBlank() && !track.isExternal }
+        ?.substringBefore('-')?.take(2)
+    return (code ?: track.name.filter { it.isLetter() }.take(2)).uppercase(Locale.getDefault()).ifBlank { "AU" }
 }

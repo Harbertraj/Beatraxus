@@ -314,7 +314,9 @@ data class VideoTrackInfo(
     /** True for the audio file loaded with "Add audio track" (feature 25). */
     val isExternal: Boolean = false,
     /** Position of this track among the loaded audio files of the video (-1 for the video's own tracks). */
-    val externalIndex: Int = -1
+    val externalIndex: Int = -1,
+    /** Average / peak bitrate in bits per second, or -1 when the container does not say. */
+    val bitrate: Int = -1
 )
 
 /**
@@ -1468,7 +1470,8 @@ class VideoPlayerViewModel(
                         audioOrdinal = ordinal,
                         channelCount = format.channelCount,
                         sampleRate = format.sampleRate,
-                        isExternal = false
+                        isExternal = false,
+                        bitrate = if (format.averageBitrate > 0) format.averageBitrate else format.peakBitrate.takeIf { it > 0 } ?: -1
                     )
                     audioTracks.add(info)
                     if (isSelected) selectedAudio = ordinal
@@ -1495,7 +1498,8 @@ class VideoPlayerViewModel(
                     index = -1, name = ext.label, language = f?.language, format = f?.sampleMimeType,
                     isSelected = i == activeExternalIndex, audioOrdinal = currentAudioOrdinal++,
                     channelCount = f?.channelCount ?: -1, sampleRate = f?.sampleRate ?: -1,
-                    isExternal = true, externalIndex = i
+                    isExternal = true, externalIndex = i,
+                    bitrate = f?.averageBitrate?.takeIf { it > 0 } ?: -1
                 )
             )
         }
