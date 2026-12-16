@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /** Width of the edge over which a player option sheet blends into the video. */
-val SheetFadeSize: Dp = 80.dp
+val SheetFadeSize: Dp = 120.dp
 
 /** The sheet edge that faces the video (the one that fades out). */
 enum class SheetFadeEdge { Start, End, Top }
