@@ -240,8 +240,10 @@ object SkipIntroRules {
         (SXXEXX.find(name) ?: NXNN.find(name))?.range?.last?.plus(1) ?: 0
 
     private val INTRO_CHAPTER = Regex("""(?i)^\W*(?:intro(?:duction)?|opening(?: credits| theme| titles?)?|op(?: ?\d+)?|title sequence|main titles?|theme song)\W*$""")
+    private val END_CREDITS_CHAPTER = Regex("""(?i)^\W*(?:end(?:ing)? credits?|closing credits?|credits?|outro)\W*$""")
 
     fun isIntroChapter(title: String): Boolean = INTRO_CHAPTER.matches(title.trim())
+    fun isEndCreditsChapter(title: String): Boolean = END_CREDITS_CHAPTER.matches(title.trim())
 
     /** Turns one shared stretch of audio into a skip button, or null when it does not look like an intro. */
     fun classify(match: IntroMatcher.Match, sameShow: Boolean, service: String?): SkipSegment? {
