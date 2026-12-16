@@ -981,7 +981,9 @@ fun VideoPlayerScreen(
                             layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(start, 0) }
                         }
                 ) {
-                if (!uiState.isLocked) {
+                if (xrayOpen) {
+                    // Scenes & Cast open: show only the panel, no player controls, same as the other option sheets.
+                } else if (!uiState.isLocked) {
                     if (showChapterStrip) {
                         ChapterThumbnailStrip(
                             chapters = uiState.chapters,
