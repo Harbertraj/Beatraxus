@@ -957,18 +957,18 @@ fun MainScreen(
     // screen on every animation frame (the drawer lag). They are read only inside graphicsLayer / draw lambdas, which
     // run in the layer and draw phases and never trigger a recomposition.
     val drawerOpenTarget: () -> Boolean = remember { { showDrawer } }
-    // Critically damped, so the page glides to rest without a wobble; closing is a little quicker than opening.
-    val drawerProgressState = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 380f else 450f) }
-    // The glass layers behind the page trail it for parallax while opening, but close almost with it so they
-    // do not linger after the page has landed.
-    val deckProgress1State = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 300f else 420f) }
-    val deckProgress2State = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 240f else 390f) }
+    // 1.35x slower drawer motion while preserving the same critically damped, no-bounce feel.
+    // Spring stiffness is divided by 1.35 squared to lengthen its settling time by approximately 1.35x.
+    val drawerProgressState = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 208.5f else 247f) }
+    // The glass layers behind the page retain their parallax timing, also slowed by 1.35x.
+    val deckProgress1State = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 164.6f else 230f) }
+    val deckProgress2State = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 131.7f else 214f) }
     // Menu items appear a beat after the page starts sliding and leave first on close.
     val menuProgressState = animateDrawerFloat(drawerOpenTarget) { opening ->
         if (opening) {
-            tween(durationMillis = 300, delayMillis = 30, easing = LinearOutSlowInEasing)
+            tween(durationMillis = 405, delayMillis = 40, easing = LinearOutSlowInEasing)
         } else {
-            tween(durationMillis = 200, easing = FastOutSlowInEasing)
+            tween(durationMillis = 270, easing = FastOutSlowInEasing)
         }
     }
 
