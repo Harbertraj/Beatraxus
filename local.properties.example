@@ -7,3 +7,8 @@ LASTFM_SECRET=
 #RELEASE_STORE_PASSWORD=
 #RELEASE_KEY_ALIAS=
 #RELEASE_KEY_PASSWORD=
+
+## TMDB (movie/cast lookups)
+TMDB_API_KEY=
+## Optional TMDB-only reverse proxy for networks that block TMDB (e.g. India). See tools/tmdb-proxy/worker.js
+#TMDB_PROXY_URL=https://your-worker.workers.dev

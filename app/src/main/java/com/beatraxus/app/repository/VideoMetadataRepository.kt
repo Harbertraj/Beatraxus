@@ -20,10 +20,8 @@ import java.io.InterruptedIOException
 import java.net.URLEncoder
 
 class VideoMetadataRepository(context: Context) {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .callTimeout(6, TimeUnit.SECONDS)
-        .build()
+    // Shared TMDB-only client: DNS-over-HTTPS / reverse-proxy failover for networks that block TMDB.
+    private val client = com.beatraxus.app.xray.TmdbNetwork.client(context.applicationContext)
 
     private val TAG = "VideoMetadataRepository"
     

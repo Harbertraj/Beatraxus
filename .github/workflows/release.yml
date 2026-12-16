@@ -124,6 +124,7 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TMDB_PROXY_URL: ${{ secrets.TMDB_PROXY_URL }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
           JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
@@ -155,6 +156,7 @@ jobs:
             printf 'GOOGLE_CLIENT_ID=%s\n' "$GOOGLE_CLIENT_ID"
             printf 'GOOGLE_WEB_CLIENT_ID=%s\n' "$GOOGLE_WEB_CLIENT_ID"
             printf 'TMDB_API_KEY=%s\n' "$TMDB_API_KEY"
+            printf 'TMDB_PROXY_URL=%s\n' "$TMDB_PROXY_URL"
             printf 'OPENSUBTITLES_API_KEY=%s\n' "$OPENSUBTITLES_API_KEY"
             printf 'JAMENDO_CLIENT_ID=%s\n' "$JAMENDO_CLIENT_ID"
             printf 'LLM_API_KEY=%s\n' "$LLM_API_KEY"

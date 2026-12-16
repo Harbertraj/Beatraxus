@@ -77,6 +77,9 @@ configure<ApplicationExtension> {
 
         val tmdbApiKey = localProperties.getProperty("TMDB_API_KEY", "")
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
+        // Optional TMDB-only reverse proxy (see tools/tmdb-proxy/worker.js) for ISPs that block TMDB. Empty = DoH/direct only.
+        val tmdbProxyUrl = localProperties.getProperty("TMDB_PROXY_URL", "")
+        buildConfigField("String", "TMDB_PROXY_URL", "\"$tmdbProxyUrl\"")
 
         val openSubtitlesApiKey = localProperties.getProperty("OPENSUBTITLES_API_KEY", "")
         buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"$openSubtitlesApiKey\"")

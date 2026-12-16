@@ -15,7 +15,11 @@ import java.util.concurrent.TimeUnit
 
 class BeatraxusApplication : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
+        // Only image.tmdb.org / themoviedb.org requests use the TMDB route (DNS-over-HTTPS + optional proxy, for ISPs that
+        // block TMDB); every other image request goes through a plain client exactly as before.
+        val callFactory: () -> okhttp3.Call.Factory = { com.beatraxus.app.xray.TmdbNetwork.hostAwareCallFactory(this) }
         return ImageLoader.Builder(this)
+            .callFactory(callFactory)
             .components {
                 add(VideoFrameDecoder.Factory())
             }
