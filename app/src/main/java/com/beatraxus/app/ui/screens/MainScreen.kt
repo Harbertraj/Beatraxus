@@ -995,9 +995,11 @@ fun MainScreen(
     // The Minimal theme slides the page over a plain dark drawer: no stacked glass cards, coloured glow or rim.
     val minimalDrawerStyle = uiState.appearance.isMinimal
 
-    // The page and the glass cards keep the same rounded corners for as long as the drawer is on screen, so the
-    // curve does not flatten while closing; they turn square only once fully closed. A Shape reads the progress when
-    // it is drawn, so this needs no recomposition.
+    // Corner radius of the page and the glass cards: full almost at once while opening, then shrinking with the page
+    // while closing (same spring), so the curve flattens out exactly as the page fits the screen again.
+    val drawerCornerState = animateDrawerFloat(drawerOpenTarget) { opening ->
+        if (opening) tween(durationMillis = 90) else drawerSpring(247f)
+    }
     val drawerCornerShape = remember {
         object : androidx.compose.ui.graphics.Shape {
             override fun createOutline(
@@ -1005,7 +1007,7 @@ fun MainScreen(
                 layoutDirection: androidx.compose.ui.unit.LayoutDirection,
                 density: androidx.compose.ui.unit.Density
             ): androidx.compose.ui.graphics.Outline {
-                val r = if (drawerProgressState.value > 0f) with(density) { 38.dp.toPx() } else 0f
+                val r = with(density) { 38.dp.toPx() } * drawerCornerState.value.coerceIn(0f, 1f)
                 return androidx.compose.ui.graphics.Outline.Rounded(
                     androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(r, r))
                 )
@@ -1141,8 +1143,9 @@ fun MainScreen(
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                                 alpha = p.coerceIn(0f, 1f)
                                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                                shape = RoundedCornerShape(38.dp.toPx() * drawerCornerState.value.coerceIn(0f, 1f))
+                                clip = true
                             }
-                            .clip(deckShape)
                             // Frosted glass sheets: the library accent glows at the top of each sheet
                             // and melts into near-black at the bottom, so the stack reads as layered
                             // glass instead of flat grey cards.
@@ -1209,7 +1212,7 @@ fun MainScreen(
                     rotationY = -12f * drawerProgress
                     cameraDistance = 16f * density.density
                     transformOrigin = TransformOrigin(0f, 0.5f)
-                    shape = drawerCornerShape
+                    shape = RoundedCornerShape(38.dp.toPx() * drawerCornerState.value.coerceIn(0f, 1f))
                     clip = true
                     // the page floats above the glass stack, casting an accent-coloured glow onto it
                     shadowElevation = with(density) { 28.dp.toPx() } * drawerProgress
@@ -1220,7 +1223,7 @@ fun MainScreen(
                     drawContent()
                     val p = drawerProgressState.value.coerceIn(0f, 1f)
                     if (p > 0.01f && !minimalDrawerStyle) {
-                        val r = 38.dp.toPx() // same radius as drawerCornerShape
+                        val r = 38.dp.toPx() * drawerCornerState.value.coerceIn(0f, 1f) // same radius as the page clip
                         // soft reflection across the top of the page, like light on a glass card
                         drawRect(
                             brush = Brush.verticalGradient(
