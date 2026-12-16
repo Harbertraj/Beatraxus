@@ -14,3 +14,6 @@
 - The page now keeps its rounded corners while the side menu closes.
 - Added a Beta tester switch at the bottom of Settings > About. It is off by default, so you get stable updates only; turn it on to get beta updates too.
 - Stable releases now offer a small patch update from both the last beta and the last stable version.
+- New video player controls: all Playback, Audio and Picture tools are visible in one panel under the seek bar, with seek back and forward buttons beside play/pause.
+- Redesigned Scenes & Cast: it opens as a panel with In scene, Scenes, Cast and About tabs, while play/pause and the seek bar stay usable.
+- Added a Skip Intro button for series opening themes and streaming service logos (Netflix, Prime Video and more) in local videos. Intros are also marked on the seek bar.
