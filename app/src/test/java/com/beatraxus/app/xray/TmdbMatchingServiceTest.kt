@@ -111,6 +111,8 @@ class TmdbMatchingServiceTest {
         assertEquals(XRayFailure.AMBIGUOUS_MATCH, out.failure)
         assertTrue(out.candidateNames.containsAll(listOf("Dune (2021)", "Dune (1984)")))
         assertEquals(0, api.creditsCalls)
+        // The candidates carry their ids so the user can pick one.
+        assertEquals(setOf(4L, 6L), out.candidates.map { it.id }.toSet())
     }
 
     @Test fun noSearchResultsIsReportedAsSuch() {

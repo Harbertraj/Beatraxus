@@ -32,11 +32,14 @@ data class MatchOutcome(
     val match: XRayMatch?,
     val failure: XRayFailure?,
     /** For [XRayFailure.AMBIGUOUS_MATCH] / [XRayFailure.LOW_CONFIDENCE]: the best candidate names, for display. */
-    val candidateNames: List<String> = emptyList()
+    val candidateNames: List<String> = emptyList(),
+    /** The same candidates with their TMDB ids, so the user can pick one when the result is ambiguous. */
+    val candidates: List<TmdbCandidate> = emptyList()
 ) {
     companion object {
         fun success(m: XRayMatch) = MatchOutcome(m, null)
-        fun failed(f: XRayFailure, names: List<String> = emptyList()) = MatchOutcome(null, f, names)
+        fun failed(f: XRayFailure, names: List<String> = emptyList(), candidates: List<TmdbCandidate> = emptyList()) =
+            MatchOutcome(null, f, names, candidates)
     }
 
     /** User-facing explanation; includes candidate names for ambiguous results. */

@@ -1,5 +1,6 @@
 package com.beatraxus.app.viewmodel
 
+import com.beatraxus.app.xray.MatchOutcome
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -214,6 +215,9 @@ data class VideoPlayerUiState(
     /** Verified TMDB match (overview, runtime, director, full cast); null until/unless a title is matched. */
     val xrayMovie: com.beatraxus.app.xray.XRayMatch? = null,
     val sceneCastRetryable: Boolean = false,
+    /** Titles the user can pick from when TMDB found more than one equally good match (empty otherwise). */
+    val sceneCastCandidates: List<com.beatraxus.app.xray.TmdbCandidate> = emptyList(),
+    val sceneCastSearching: Boolean = false,
     val onlineScenesApproximate: Boolean = false,
     val onlineSceneAttribution: String? = null,
     val colorBrightness: Float = 0f,
@@ -1224,11 +1228,37 @@ class VideoPlayerViewModel(
         loadSceneCast(video)
     }
 
-    private fun loadSceneCast(video: Video) {
+    /** The user picked one of the offered titles: use it (and remember it for this file name). */
+    fun chooseSceneCastCandidate(candidate: com.beatraxus.app.xray.TmdbCandidate) {
+        val video = _uiState.value.currentVideo ?: return
+        sceneCastRequestedForVideoIds.remove(video.id)
+        loadSceneCast(video) { sceneCastRepository.identifyChosen(video.title, candidate) }
+    }
+
+    /** "Search again": asks TMDB again and offers up to ten titles, not only the first three. */
+    fun searchSceneCastAgain() {
+        val video = _uiState.value.currentVideo ?: return
+        if (_uiState.value.sceneCastSearching) return
+        _uiState.update { it.copy(sceneCastSearching = true) }
+        viewModelScope.launch {
+            val found = sceneCastRepository.searchMore(video.title)
+            if (_uiState.value.currentVideo?.id != video.id) return@launch
+            _uiState.update {
+                it.copy(
+                    sceneCastSearching = false,
+                    sceneCastCandidates = found.ifEmpty { it.sceneCastCandidates },
+                    sceneCastMessage = if (found.isEmpty()) "TMDB could not be reached. Check your connection and try again." else it.sceneCastMessage
+                )
+            }
+        }
+    }
+
+    private fun loadSceneCast(video: Video, resolve: suspend () -> MatchOutcome = { sceneCastRepository.identify(video.title) }) {
         if (!sceneCastRequestedForVideoIds.add(video.id)) return
         _uiState.update {
             it.copy(
                 sceneCastCredits = emptyList(), sceneCastTitle = null, xrayMovie = null,
+                sceneCastCandidates = emptyList(), sceneCastSearching = false,
                 isSceneCastLoading = true, sceneCastMessage = null, sceneCastRetryable = false,
                 onlineScenes = emptyList(), isOnlineScenesLoading = true,
                 onlineScenesMessage = null, onlineScenesApproximate = false, onlineSceneAttribution = null
@@ -1236,7 +1266,7 @@ class VideoPlayerViewModel(
         }
         viewModelScope.launch {
             // Repositories switch to IO themselves and collapse duplicate in-flight requests.
-            val outcome = sceneCastRepository.identify(video.title)
+            val outcome = resolve()
             if (_uiState.value.currentVideo?.id != video.id) return@launch
             val match = outcome.match
 
@@ -1254,6 +1284,8 @@ class VideoPlayerViewModel(
                     isSceneCastLoading = false,
                     sceneCastMessage = outcome.message(),
                     sceneCastRetryable = outcome.failure?.retryable == true,
+                    // Offered only when there really is more than one title to pick from.
+                    sceneCastCandidates = if (outcome.candidates.size > 1) outcome.candidates else emptyList(),
                     onlineScenes = sceneMatch?.scenes.orEmpty(),
                     isOnlineScenesLoading = false,
                     onlineScenesApproximate = sceneMatch?.approximate == true,

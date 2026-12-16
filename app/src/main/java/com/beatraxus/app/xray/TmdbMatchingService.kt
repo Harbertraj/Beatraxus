@@ -24,12 +24,16 @@ class TmdbMatchingService(
     private val cache: TextCache? = null,
     private val nowMs: () -> Long = { System.currentTimeMillis() }
 ) {
-    fun match(rawName: String): MatchOutcome {
+    private fun cacheKey(parsed: ParsedTitle) =
+        "match2|" + TitleParser.normalize(parsed.query) + "|" + (parsed.year ?: "") + "|" + parsed.kind +
+            "|" + (parsed.season ?: "") + "|" + (parsed.episode ?: "")
+
+    /** [refresh] ignores (and replaces) the saved result, so "search again" really asks TMDB again. */
+    fun match(rawName: String, refresh: Boolean = false): MatchOutcome {
         val parsed = TitleParser.parse(rawName)
         if (TitleParser.isUnsupported(parsed)) return MatchOutcome.failed(XRayFailure.UNSUPPORTED_TITLE)
-        val cacheKey = "match2|" + TitleParser.normalize(parsed.query) + "|" + (parsed.year ?: "") + "|" + parsed.kind +
-            "|" + (parsed.season ?: "") + "|" + (parsed.episode ?: "")
-        readCache(cacheKey)?.let { return it }
+        val cacheKey = cacheKey(parsed)
+        if (refresh) cache?.remove(cacheKey) else readCache(cacheKey)?.let { return it }
         return try {
             val outcome = run(parsed)
             writeCache(cacheKey, outcome)
@@ -81,9 +85,9 @@ class TmdbMatchingService(
             }
         }
         return when (val d = last) {
-            is TitleMatcher.Decision.Ambiguous -> MatchOutcome.failed(XRayFailure.AMBIGUOUS_MATCH, d.top.map(::label))
+            is TitleMatcher.Decision.Ambiguous -> MatchOutcome.failed(XRayFailure.AMBIGUOUS_MATCH, d.top.map(::label), d.top.map { it.candidate })
             is TitleMatcher.Decision.Rejected -> if (d.top.isEmpty() && !anyResults) MatchOutcome.failed(XRayFailure.NO_SEARCH_RESULTS)
-            else MatchOutcome.failed(XRayFailure.LOW_CONFIDENCE, d.top.map(::label))
+            else MatchOutcome.failed(XRayFailure.LOW_CONFIDENCE, d.top.map(::label), d.top.map { it.candidate })
             else -> MatchOutcome.failed(if (anyResults) XRayFailure.LOW_CONFIDENCE else XRayFailure.NO_SEARCH_RESULTS)
         }
     }
@@ -91,7 +95,7 @@ class TmdbMatchingService(
     /** Accepted -> verified match; Ambiguous -> stop immediately (more searching cannot make it less ambiguous); else keep going. */
     private fun resolveEarly(d: TitleMatcher.Decision, parsed: ParsedTitle): MatchOutcome? = when (d) {
         is TitleMatcher.Decision.Accepted -> verifyAndLoad(d.best, parsed)
-        is TitleMatcher.Decision.Ambiguous -> MatchOutcome.failed(XRayFailure.AMBIGUOUS_MATCH, d.top.map(::label))
+        is TitleMatcher.Decision.Ambiguous -> MatchOutcome.failed(XRayFailure.AMBIGUOUS_MATCH, d.top.map(::label), d.top.map { it.candidate })
         is TitleMatcher.Decision.Rejected -> null
     }
 
@@ -103,15 +107,54 @@ class TmdbMatchingService(
         if (verified.confidence < TitleMatcher.ACCEPT_THRESHOLD) {
             return MatchOutcome.failed(XRayFailure.LOW_CONFIDENCE, listOf(label(verified)))
         }
-        val credits = api.credits(kind, best.candidate.id, parsed.season, parsed.episode)
+        return load(kind, best.candidate.id, details, parsed, verified.confidence)
+    }
+
+    private fun load(kind: MediaKind, id: Long, details: TitleDetails, parsed: ParsedTitle, confidence: Double): MatchOutcome {
+        val credits = api.credits(kind, id, parsed.season, parsed.episode)
         val c = details.candidate
         val match = XRayMatch(
             tmdbId = c.id, kind = kind, title = c.title, originalTitle = c.originalTitle, originalLanguage = c.originalLanguage,
             year = c.year, overview = details.overview, runtimeMinutes = details.runtimeMinutes, posterUrl = details.posterUrl,
-            director = credits.director, aliases = c.aliases, cast = credits.cast, confidence = verified.confidence,
+            director = credits.director, aliases = c.aliases, cast = credits.cast, confidence = confidence,
             season = parsed.season, episode = parsed.episode
         )
         return if (credits.cast.isEmpty()) MatchOutcome(match, XRayFailure.NO_CAST_CREDITS) else MatchOutcome.success(match)
+    }
+
+    /**
+     * The user picked [id] from the list shown for an ambiguous result. It is loaded without the confidence check (the user's
+     * choice is the verification) and saved under the file's normal cache key, so the same file opens with this title next time.
+     */
+    fun matchChosen(rawName: String, kind: MediaKind, id: Long): MatchOutcome {
+        val parsed = TitleParser.parse(rawName)
+        return try {
+            val outcome = load(kind, id, api.details(kind, id), parsed, 1.0)
+            writeCache(cacheKey(parsed), outcome)
+            outcome
+        } catch (e: XRayException) {
+            MatchOutcome.failed(e.failure)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MatchOutcome.failed(XRayFailure.UNKNOWN)
+        }
+    }
+
+    /** Fresh, wider TMDB search for the "search again" option: up to [limit] distinct titles, best name match first. */
+    fun searchMore(rawName: String, limit: Int = 10): List<TmdbCandidate> {
+        val parsed = TitleParser.parse(rawName)
+        if (TitleParser.isUnsupported(parsed)) return emptyList()
+        val variants = TitleParser.variants(parsed.query)
+        val pool = LinkedHashMap<Long, TmdbCandidate>()
+        try {
+            for (kind in listOf(parsed.kind, if (parsed.kind == MediaKind.MOVIE) MediaKind.TV else MediaKind.MOVIE)) {
+                for (q in variants) api.search(kind, q, null).forEach { pool.putIfAbsent(it.id, it) }
+            }
+        } catch (e: XRayException) {
+            if (pool.isEmpty()) throw e
+        }
+        return pool.values.sortedByDescending { TitleMatcher.nameScore(variants, it) }.take(limit)
     }
 
     private fun label(s: TitleMatcher.Scored) = s.candidate.title + (s.candidate.year?.let { " ($it)" } ?: "")
@@ -128,7 +171,7 @@ class TmdbMatchingService(
                 // Negative results expire quickly so a renamed file or newer TMDB data is picked up.
                 if (nowMs() - o.optLong("at") > NEGATIVE_TTL_MS) { c.remove(key); return null }
                 val f = XRayFailure.valueOf(o.getString("failure"))
-                MatchOutcome.failed(f, jsonStrings(o.optJSONArray("names")))
+                MatchOutcome.failed(f, jsonStrings(o.optJSONArray("names")), decodeCandidates(o.optJSONArray("cands")))
             } else {
                 val m = decode(o.getJSONObject("match"))
                 MatchOutcome(m, if (m.cast.isEmpty()) XRayFailure.NO_CAST_CREDITS else null)
@@ -144,15 +187,30 @@ class TmdbMatchingService(
         else when (outcome.failure) {
             XRayFailure.NO_SEARCH_RESULTS, XRayFailure.LOW_CONFIDENCE, XRayFailure.AMBIGUOUS_MATCH, XRayFailure.UNSUPPORTED_TITLE ->
                 o.put("failure", outcome.failure.name).put("names", JSONArray(outcome.candidateNames))
+                    .put("cands", JSONArray().also { arr -> outcome.candidates.forEach { arr.put(encodeCandidate(it)) } })
             else -> return
         }
         c.put(key, o.toString())
     }
 
+    private fun encodeCandidate(c: TmdbCandidate) = JSONObject().put("id", c.id).put("kind", c.kind.name).put("title", c.title)
+        .put("orig", c.originalTitle).put("lang", c.originalLanguage).put("year", c.year ?: JSONObject.NULL).put("pop", c.popularity)
+
+    private fun decodeCandidates(a: JSONArray?): List<TmdbCandidate> {
+        if (a == null) return emptyList()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { o ->
+            TmdbCandidate(
+                id = o.optLong("id"), kind = MediaKind.valueOf(o.optString("kind", "MOVIE")), title = o.optString("title"),
+                originalTitle = o.optString("orig"), originalLanguage = o.optString("lang"),
+                year = if (o.isNull("year")) null else o.optInt("year"), popularity = o.optDouble("pop", 0.0)
+            )
+        }
+    }
+
     private fun jsonStrings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
 
     companion object {
-        const val CODEC_VERSION = 2
+        const val CODEC_VERSION = 3
         const val MATCH_TTL_MS = 14L * 24 * 60 * 60 * 1000
         const val NEGATIVE_TTL_MS = 60L * 60 * 1000
 

@@ -111,6 +111,8 @@ fun CinematicSceneNavigatorPanel(
     landscape: Boolean,
     onSeek: (Long) -> Unit,
     onRetry: () -> Unit,
+    onChooseTitle: (com.beatraxus.app.xray.TmdbCandidate) -> Unit,
+    onSearchAgain: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -125,13 +127,12 @@ fun CinematicSceneNavigatorPanel(
     }
     var tab by rememberSaveable { mutableStateOf(XRayTab.IN_SCENE) }
 
-    val background = if (landscape) {
-        Brush.horizontalGradient(0f to Color(0xF207090D), 0.82f to Color(0xE007090D), 1f to Color(0xA607090D))
-    } else {
-        Brush.verticalGradient(0f to Color(0xCC07090D), 0.12f to Color(0xEB07090D), 1f to Color(0xF507090D))
-    }
+    // Same glass panel as the other option sheets, rounded on the side that faces the video.
+    val shape = if (landscape) RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val background = Brush.horizontalGradient(listOf(Color(0xF2141419), Color(0xF21C1C22)))
     Column(
         modifier = modifier
+            .clip(shape)
             .background(background)
             // Taps on empty panel space stay in the panel instead of closing it.
             .pointerInput(Unit) { detectTapGestures { } }
@@ -176,10 +177,10 @@ fun CinematicSceneNavigatorPanel(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             when (tab) {
-                XRayTab.IN_SCENE -> inSceneTab(uiState, scenes, activeIndex, positionFlow, onRetry)
+                XRayTab.IN_SCENE -> inSceneTab(uiState, scenes, activeIndex, positionFlow, onRetry, onChooseTitle, onSearchAgain)
                 XRayTab.SCENES -> scenesTab(uiState, scenes, activeIndex, positionFlow, onSeek)
-                XRayTab.CAST -> castTab(uiState, onRetry)
-                XRayTab.ABOUT -> aboutTab(uiState, onRetry)
+                XRayTab.CAST -> castTab(uiState, onRetry, onChooseTitle, onSearchAgain)
+                XRayTab.ABOUT -> aboutTab(uiState, onRetry, onChooseTitle, onSearchAgain)
             }
         }
     }
@@ -233,12 +234,20 @@ private fun TabStrip(selected: XRayTab, onSelect: (XRayTab) -> Unit) {
     }
 }
 
-/** Matching spinner, or the reason there is no online match, with Retry when that can help. */
-private fun LazyListScope.matchStatus(ui: VideoPlayerUiState, onRetry: () -> Unit) {
+/**
+ * Matching spinner, or the reason there is no online match, with Retry when that can help. When TMDB found more than one
+ * equally good title, the titles are listed so the user can pick the right one (or search again for more).
+ */
+private fun LazyListScope.matchStatus(
+    ui: VideoPlayerUiState,
+    onRetry: () -> Unit,
+    onChooseTitle: (com.beatraxus.app.xray.TmdbCandidate) -> Unit,
+    onSearchAgain: () -> Unit
+) {
     if (!ui.isSceneCastLoading && ui.sceneCastMessage == null) return
     item(key = "match-status") {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(0.06f)).padding(12.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(0.06f)).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (ui.isSceneCastLoading) {
@@ -247,8 +256,52 @@ private fun LazyListScope.matchStatus(ui: VideoPlayerUiState, onRetry: () -> Uni
                     Text("Matching title and cast online…", color = Color.White.copy(0.65f), fontSize = 12.sp)
                 }
             }
-            ui.sceneCastMessage?.let { Text(it, color = Color.White.copy(0.65f), fontSize = 12.sp) }
-            if (ui.sceneCastRetryable) TextButton(onClick = onRetry) { Text("Retry", color = Accent) }
+            if (ui.sceneCastCandidates.size > 1 && !ui.isSceneCastLoading) {
+                Text("CHOOSE THE RIGHT TITLE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text(
+                    "More than one TMDB title matches this file. Pick the one you are watching.",
+                    color = Color.White.copy(0.65f), fontSize = 12.sp, lineHeight = 17.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ui.sceneCastCandidates.forEach { c -> TitleChoiceRow(c) { onChooseTitle(c) } }
+                }
+                TextButton(onClick = onSearchAgain, enabled = !ui.sceneCastSearching) {
+                    if (ui.sceneCastSearching) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), color = Accent, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (ui.sceneCastSearching) "Searching…" else "Search again", color = Accent)
+                }
+                if (!ui.sceneCastMessage.isNullOrBlank() && ui.xrayMovie == null &&
+                    ui.sceneCastMessage.startsWith("TMDB could not")
+                ) Text(ui.sceneCastMessage, color = Color.White.copy(0.5f), fontSize = 11.sp)
+            } else {
+                ui.sceneCastMessage?.let { Text(it, color = Color.White.copy(0.65f), fontSize = 12.sp) }
+                if (ui.sceneCastRetryable) TextButton(onClick = onRetry) { Text("Retry", color = Accent) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitleChoiceRow(c: com.beatraxus.app.xray.TmdbCandidate, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(0.045f))
+            .border(1.dp, Color.White.copy(0.10f), shape)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                c.title + (c.year?.let { " ($it)" } ?: ""),
+                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                if (c.kind == com.beatraxus.app.xray.MediaKind.TV) "TV series" else "Movie",
+                color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+            )
         }
     }
 }
@@ -258,9 +311,11 @@ private fun LazyListScope.inSceneTab(
     scenes: List<NavScene>,
     activeIndex: Int,
     positionFlow: StateFlow<Long>,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onChooseTitle: (com.beatraxus.app.xray.TmdbCandidate) -> Unit,
+    onSearchAgain: () -> Unit
 ) {
-    matchStatus(ui, onRetry)
+    matchStatus(ui, onRetry, onChooseTitle, onSearchAgain)
     if (scenes.isEmpty()) {
         item(key = "building") { BuildingSceneMap(ui.onlineScenesMessage) }
     }
@@ -307,8 +362,13 @@ private fun LazyListScope.scenesTab(
     }
 }
 
-private fun LazyListScope.castTab(ui: VideoPlayerUiState, onRetry: () -> Unit) {
-    matchStatus(ui, onRetry)
+private fun LazyListScope.castTab(
+    ui: VideoPlayerUiState,
+    onRetry: () -> Unit,
+    onChooseTitle: (com.beatraxus.app.xray.TmdbCandidate) -> Unit,
+    onSearchAgain: () -> Unit
+) {
+    matchStatus(ui, onRetry, onChooseTitle, onSearchAgain)
     val cast = ui.xrayMovie?.cast.orEmpty()
     if (cast.isEmpty()) {
         if (!ui.isSceneCastLoading) item(key = "no-cast") { Hint("No cast information is available for this video.") }
@@ -317,8 +377,13 @@ private fun LazyListScope.castTab(ui: VideoPlayerUiState, onRetry: () -> Unit) {
     items(cast) { PersonRow(it.actorName, it.characterName, it.profileUrl, null, false) }
 }
 
-private fun LazyListScope.aboutTab(ui: VideoPlayerUiState, onRetry: () -> Unit) {
-    matchStatus(ui, onRetry)
+private fun LazyListScope.aboutTab(
+    ui: VideoPlayerUiState,
+    onRetry: () -> Unit,
+    onChooseTitle: (com.beatraxus.app.xray.TmdbCandidate) -> Unit,
+    onSearchAgain: () -> Unit
+) {
+    matchStatus(ui, onRetry, onChooseTitle, onSearchAgain)
     val movie = ui.xrayMovie
     if (movie == null) {
         if (!ui.isSceneCastLoading) item(key = "no-about") { Hint("No title information is available for this video.") }

@@ -916,31 +916,45 @@ fun VideoPlayerScreen(
                 val landscape = maxWidth > maxHeight
                 val panelWidth = xrayPanelWidth(maxWidth)
                 val panelHeight = xrayPanelHeight(maxHeight)
-                if (xrayOpen && !uiState.isLocked) {
+                val panelOpen = xrayOpen && !uiState.isLocked
+                // The panel slides in from the left (bottom in portrait) and back out, like the right-hand option sheets;
+                // the controls glide into the space it leaves instead of jumping.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = panelOpen,
+                    enter = (if (landscape) slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it }
+                        else slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it }) + fadeIn(tween(300)),
+                    exit = (if (landscape) slideOutHorizontally(tween(250, easing = FastOutSlowInEasing)) { -it }
+                        else slideOutVertically(tween(250, easing = FastOutSlowInEasing)) { it }) + fadeOut(tween(250)),
+                    modifier = if (landscape) Modifier.align(Alignment.CenterStart) else Modifier.align(Alignment.BottomCenter)
+                ) {
                     CinematicSceneNavigatorPanel(
                         uiState = uiState,
                         positionFlow = viewModel.positionFlow,
                         landscape = landscape,
                         onSeek = { viewModel.seekTo(it) },
                         onRetry = { viewModel.retrySceneIntelligence() },
+                        onChooseTitle = { viewModel.chooseSceneCastCandidate(it) },
+                        onSearchAgain = { viewModel.searchSceneCastAgain() },
                         onClose = { xrayOpen = false },
                         modifier = if (landscape) {
-                            Modifier.align(Alignment.CenterStart).width(panelWidth).fillMaxHeight()
+                            Modifier.width(panelWidth).fillMaxHeight()
                         } else {
-                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(panelHeight)
+                            Modifier.fillMaxWidth().height(panelHeight)
                         }
                     )
                 }
+                val controlsStart by androidx.compose.animation.core.animateDpAsState(
+                    if (panelOpen && landscape) panelWidth else 0.dp, tween(300, easing = FastOutSlowInEasing), label = "xrayControlsStart"
+                )
+                val controlsBottom by androidx.compose.animation.core.animateDpAsState(
+                    if (panelOpen && !landscape) panelHeight else 0.dp, tween(300, easing = FastOutSlowInEasing), label = "xrayControlsBottom"
+                )
                 // Everything else lays out in the space the panel leaves free.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(
-                            start = if (xrayOpen && landscape) panelWidth else 0.dp,
-                            bottom = if (xrayOpen && !landscape) panelHeight else 0.dp
-                        )
+                        .padding(start = controlsStart, bottom = controlsBottom)
                 ) {
-                if (!uiState.isLocked) {
                     if (showChapterStrip) {
                         ChapterThumbnailStrip(
                             chapters = uiState.chapters,

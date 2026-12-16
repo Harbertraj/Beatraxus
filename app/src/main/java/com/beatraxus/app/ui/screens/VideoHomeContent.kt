@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VideoLibrary
 import com.beatraxus.app.ui.theme.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -289,7 +290,7 @@ fun LazyListScope.videoHomeItems(
         }
         items(videos.take(10).chunked(2), key = { row -> "vrow_" + row.first().id }) { pair ->
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 pair.forEach { v ->
@@ -658,51 +659,44 @@ private fun FolderTile(name: String, count: Int, accent: Color, onClick: () -> U
     }
 }
 
+/** Same card style as the All Songs two-column grid: rounded picture, bold one-line title, small grey line under it. */
 @Composable
 private fun GridVideoCard(video: Video, modifier: Modifier, onClick: () -> Unit) {
     val thumb = rememberVideoThumb(video)
-    Column(modifier.clip(RoundedCornerShape(BxRadius.Lg)).clickable(onClick = onClick)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 10f)
-                .clip(RoundedCornerShape(BxRadius.Lg))
-                .background(Color.White.copy(0.05f))
+    Column(modifier.clickable(onClick = onClick)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f),
+            shape = RoundedCornerShape(BxRadius.Md),
+            color = Color.White.copy(0.05f)
         ) {
-            AsyncImage(
-                model = thumb ?: video.uri.takeUnless { video.isCloud }, contentDescription = null,
-                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(0.6f))
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = thumb ?: video.uri.takeUnless { video.isCloud }, contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
                 )
-            )
-            Text(
-                formatClock(video.durationMs),
-                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .background(Color.Black.copy(0.65f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-            if (video.isHdr) {
-                Text(
-                    "HDR", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .background(Color(0xFFFFD54F), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
+                if (video.isHdr) {
+                    Text(
+                        "HDR", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Black,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .background(Color(0xFFFFD54F), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
-            video.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp,
-            modifier = Modifier.padding(horizontal = 4.dp)
+            video.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            listOfNotNull(
+                formatClock(video.durationMs),
+                qualityLabel(video.resolutionHeight).takeIf { video.resolutionHeight > 0 }
+            ).joinToString("  ·  "),
+            color = Color.White.copy(0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
 }

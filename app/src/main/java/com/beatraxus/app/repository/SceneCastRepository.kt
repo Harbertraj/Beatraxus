@@ -3,6 +3,7 @@ package com.beatraxus.app.repository
 import android.content.Context
 import com.beatraxus.app.xray.InFlight
 import com.beatraxus.app.xray.MatchOutcome
+import com.beatraxus.app.xray.TmdbCandidate
 import com.beatraxus.app.xray.XRayMatch
 import com.beatraxus.app.xray.XRayServices
 import kotlinx.coroutines.Dispatchers
@@ -24,8 +25,20 @@ class SceneCastRepository(context: Context) {
     }
 
     /** Full result with a precise failure reason. Never throws (except cancellation). Blocking work runs on IO. */
-    suspend fun identify(rawTitle: String): MatchOutcome = withContext(Dispatchers.IO) {
-        inFlight.run(rawTitle.trim().lowercase()) { XRayServices.matchingService(app).match(rawTitle) }
+    suspend fun identify(rawTitle: String, refresh: Boolean = false): MatchOutcome = withContext(Dispatchers.IO) {
+        inFlight.run(rawTitle.trim().lowercase() + if (refresh) "|refresh" else "") {
+            XRayServices.matchingService(app).match(rawTitle, refresh)
+        }
+    }
+
+    /** The user picked one of the titles offered for an ambiguous file name. The choice is remembered for this file name. */
+    suspend fun identifyChosen(rawTitle: String, candidate: TmdbCandidate): MatchOutcome = withContext(Dispatchers.IO) {
+        XRayServices.matchingService(app).matchChosen(rawTitle, candidate.kind, candidate.id)
+    }
+
+    /** "Search again": a fresh, wider TMDB search. Empty when TMDB cannot be reached. */
+    suspend fun searchMore(rawTitle: String): List<TmdbCandidate> = withContext(Dispatchers.IO) {
+        runCatching { XRayServices.matchingService(app).searchMore(rawTitle) }.getOrDefault(emptyList())
     }
 
     /** Backwards-compatible entry point: null unless a verified match with cast credits exists. */
