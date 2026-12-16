@@ -130,7 +130,7 @@ fun CinematicSceneNavigatorPanel(
     // Same pitch-black panel as the other option sheets: square, fading out on the side that faces the video.
     Column(
         modifier = modifier
-            .optionSheetBackground(if (landscape) SheetFadeEdge.End else SheetFadeEdge.Top, innerAlpha = 0.95f, outerAlpha = 0.95f)
+            .optionSheetBackground(if (landscape) SheetFadeEdge.End else SheetFadeEdge.Top)
             .padding(end = if (landscape) SheetFadeSize else 0.dp, top = if (landscape) 0.dp else SheetFadeSize)
             // Taps on empty panel space stay in the panel instead of closing it.
             .pointerInput(Unit) { detectTapGestures { } }

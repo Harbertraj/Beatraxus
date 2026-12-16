@@ -1228,17 +1228,18 @@ fun VideoPlayerScreen(
                 ) + fadeOut(animationSpec = tween(250)),
                 modifier = Modifier.align(Alignment.CenterEnd)
             ) {
+                val sheetConfig = androidx.compose.ui.platform.LocalConfiguration.current
+                val sheetMaxWidth = com.beatraxus.app.util.AdaptiveLayout
+                    .sheetMaxWidthDp(sheetConfig.smallestScreenWidthDp).dp
+                // On a narrow (portrait) screen the fade gives way, so the sheet itself keeps its width.
+                val sheetFade = (sheetConfig.screenWidthDp.dp - sheetMaxWidth).coerceIn(24.dp, SheetFadeSize)
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .widthIn(
-                            min = 260.dp + SheetFadeSize,
-                            max = com.beatraxus.app.util.AdaptiveLayout
-                                .sheetMaxWidthDp(androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp).dp + SheetFadeSize
-                        )
-                        .optionSheetBackground(SheetFadeEdge.Start, innerAlpha = 0.8f, outerAlpha = 0.9f)
+                        .widthIn(min = 260.dp + sheetFade, max = sheetMaxWidth + sheetFade)
+                        .optionSheetBackground(SheetFadeEdge.Start, fadeSize = sheetFade)
                         // Before the clickable: a tap on the faded edge falls through to the scrim and closes the sheet.
-                        .padding(start = SheetFadeSize)
+                        .padding(start = sheetFade)
                         .systemBarsPadding()
                         .clickable(enabled = false) {}
                 ) {
@@ -3652,7 +3653,7 @@ fun ChapterThumbnailStrip(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .optionSheetBackground(SheetFadeEdge.Top, innerAlpha = 0.9f, outerAlpha = 0.95f)
+            .optionSheetBackground(SheetFadeEdge.Top)
             .padding(top = SheetFadeSize)
             .padding(vertical = 16.dp)
     ) {
