@@ -22,8 +22,8 @@ enum class SheetFadeEdge { Start, End, Top }
  */
 fun Modifier.optionSheetBackground(
     edge: SheetFadeEdge,
-    innerAlpha: Float = 0.35f,
-    outerAlpha: Float = 0.50f,
+    innerAlpha: Float = 0.45f,
+    outerAlpha: Float = 0.60f,
     fadeSize: Dp = SheetFadeSize
 ): Modifier = drawBehind {
     val vertical = edge == SheetFadeEdge.Top
