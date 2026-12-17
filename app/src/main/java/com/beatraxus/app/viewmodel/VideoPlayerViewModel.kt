@@ -1095,6 +1095,17 @@ class VideoPlayerViewModel(
                 scrubFrameSignal?.complete(Unit)
             }
 
+            // A new video surface (back from minimize or screen off) stays black while paused, because the decoder
+            // only draws new frames. Seeking makes it draw the paused frame again. The target is 1 ms away because
+            // ExoPlayer ignores a seek to the current millisecond.
+            override fun onSurfaceSizeChanged(width: Int, height: Int) {
+                if (width == 0 || height == 0) return
+                if (player.playWhenReady || player.playbackState != Player.STATE_READY) return
+                if (!player.isCurrentMediaItemSeekable || _uiState.value.castDeviceName != null) return
+                val positionMs = (player.currentPosition - tuning.clockShiftMs).coerceAtLeast(0L)
+                player.seekTo(if (positionMs > 0L) positionMs - 1L else 1L)
+            }
+
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 val fps = player.videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f
                 _uiState.update { withFpsPlan(it.copy(videoSize = videoSize, sourceFps = if (fps > 0f) fps else it.sourceFps)) }
