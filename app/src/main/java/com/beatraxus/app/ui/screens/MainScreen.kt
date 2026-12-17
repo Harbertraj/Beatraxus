@@ -3739,8 +3739,9 @@ items(artistSongs, key = { it.id }) { song ->
                                         onRight = tabAppearance.miniPlayerArrowOnRight,
                                         onClick = { miniRevealed = true },
                                         modifier = Modifier
-                                            // Keep the reveal tab inside the 12dp horizontal safe margin on curved-edge displays.
                                             .align(if (tabAppearance.miniPlayerArrowOnRight) Alignment.CenterEnd else Alignment.CenterStart)
+                                            // Cancels the bar's side padding so the tab sits on the screen edge.
+                                            .offset(x = if (tabAppearance.miniPlayerArrowOnRight) 12.dp else (-12).dp)
                                     )
 
                                     // The bar stays composed while Now Playing opens and closes (it used to be removed on open

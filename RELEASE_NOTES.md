@@ -15,7 +15,7 @@
 
 #### Look and feel
 - Smoother side menu, with corners that flatten as it closes.
-- New glass style for the mini player's show arrow.
+- Rounder show arrow for the hidden mini player, sitting on the screen edge.
 - More consistent see-through backgrounds on option sheets.
 
 #### Fixes
