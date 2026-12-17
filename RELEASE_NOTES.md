@@ -4,6 +4,10 @@
 - Scenes now have titles. Each one shows its number plus the scene's location or description when the scene data has one, otherwise the characters in it, otherwise the episode name for series.
 - Tap anyone in the cast lists to open their cast sheet from TMDB: photo, birth date and place, best-known titles and a short biography.
 
+#### Chapters
+- Local scene detection no longer makes a chapter out of every camera cut. A 2-hour film gets at most about 60 chapters (one per roughly two minutes, never closer than about 80 seconds), picked from the strongest scene changes, with fades and dissolves preferred. Films that were already scanned with hundreds of chapters are scanned again once.
+- The chapter strip now marks the current chapter and follows playback. The chapter strip and the Scenes list stay where you scroll them and only return to the current item after you have stopped for a few seconds.
+
 #### Fixes
 - Scenes & Cast now shows the right video's details after pressing previous. Before, going back kept the next video's cast and scenes on screen.
 - The 2X hold-speed indicator no longer draws over the volume and brightness indicators; they stack instead.

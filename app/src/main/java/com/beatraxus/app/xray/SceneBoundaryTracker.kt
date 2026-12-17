@@ -24,7 +24,8 @@ class SceneBoundaryTracker(
 ) {
     enum class Kind { HARD_CUT, BLACK, GRADUAL }
 
-    data class Boundary(val timeMs: Long, val kind: Kind)
+    /** [strength] is how big the picture change was (0..100); used to keep the most important boundaries. */
+    data class Boundary(val timeMs: Long, val kind: Kind, val strength: Double = 0.0)
 
     private var previous: IntArray? = null
     private var anchor: IntArray? = null // frame at the last accepted boundary
@@ -49,7 +50,7 @@ class SceneBoundaryTracker(
             val duplicate = anchor?.takeIf { it.size == gray.size }?.let { difference(it, gray) < duplicateThreshold } ?: false
             // Never start a scene on a black frame: wait for the next real picture.
             if (kind != null && farEnough && !duplicate && !black) {
-                result = Boundary(timeMs, kind)
+                result = Boundary(timeMs, kind, maxOf(stepDiff, anchorDiff))
                 anchor = gray
                 lastBoundaryMs = timeMs
             }

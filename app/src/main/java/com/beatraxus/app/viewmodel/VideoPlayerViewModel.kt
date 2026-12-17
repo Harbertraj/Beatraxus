@@ -1328,6 +1328,21 @@ class VideoPlayerViewModel(
         chapterObservationJob?.cancel()
         chapterObservationJob = viewModelScope.launch {
             videoChapterDao.getChaptersForVideo(video.id).collect { list ->
+                // A list far longer than a film should have (the older detector made one chapter per camera cut, e.g. 371 for
+                // a 2 h film) is dropped once and detected again with the stricter selection.
+                val duration = video.durationMs.takeIf { it > 0 }
+                    ?: exoPlayer?.duration?.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
+                if (duration > 0 && list.size > com.beatraxus.app.xray.ChapterSelector.maxChapters(duration) &&
+                    chapterDetectionStartedForVideoIds.add(video.id)
+                ) {
+                    _uiState.update { it.copy(chapters = emptyList()) }
+                    withContext(Dispatchers.IO) {
+                        list.forEach { c -> c.thumbnailPath?.let { path -> runCatching { java.io.File(path).delete() } } }
+                        videoChapterDao.deleteChaptersForVideo(video.id)
+                    }
+                    triggerChapterDetection(video)
+                    return@collect
+                }
                 _uiState.update { it.copy(chapters = list) }
                 if (list.isEmpty() && !chapterDetectionStartedForVideoIds.contains(video.id)) {
                     chapterDetectionStartedForVideoIds.add(video.id)

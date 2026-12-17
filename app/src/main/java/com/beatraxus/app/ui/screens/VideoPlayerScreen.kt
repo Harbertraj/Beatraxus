@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.rounded.Bookmark
@@ -125,6 +126,8 @@ import com.beatraxus.app.viewmodel.VideoPlayerViewModel
 import com.beatraxus.app.viewmodel.VideoTrackInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.*
 import kotlin.math.abs
@@ -969,6 +972,7 @@ fun VideoPlayerScreen(
                                 showChapterStrip = false
                             },
                             onDismiss = { showChapterStrip = false },
+                            positionFlow = viewModel.positionFlow,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = vpBottomStackClearance())
@@ -3712,9 +3716,31 @@ fun ChapterThumbnailStrip(
     chapters: List<com.beatraxus.app.model.VideoChapterEntity>,
     onChapterClick: (com.beatraxus.app.model.VideoChapterEntity) -> Unit,
     onDismiss: () -> Unit,
+    /** Playback position; marks the current chapter and keeps it in view (never while the viewer is scrolling the strip). */
+    positionFlow: StateFlow<Long>? = null,
     modifier: Modifier = Modifier
 ) {
     if (chapters.isEmpty()) return
+
+    val accent = themeAccentOr(Color(0xFFFF8F00))
+    val listState = rememberLazyListState()
+    val scrollGuard = rememberUserScrollGuard(listState)
+    val activeIndex by produceState(-1, chapters, positionFlow) {
+        val flow = positionFlow ?: return@produceState
+        // The last chapter that has started; half a second of slack so a seek to a chapter marks that chapter.
+        flow.map { pos -> chapters.indexOfLast { it.timestampMs <= pos + 500L } }.distinctUntilChanged().collect { value = it }
+    }
+    var placed by remember { mutableStateOf(false) }
+    LaunchedEffect(activeIndex) {
+        if (activeIndex < 0) return@LaunchedEffect
+        if (!placed) {
+            // Opening the strip starts at the current chapter; after that it only follows when the viewer is idle.
+            listState.scrollToItem((activeIndex - 1).coerceAtLeast(0))
+            placed = true
+        } else {
+            listState.followItem(scrollGuard, activeIndex, activeIndex - 1)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -3737,10 +3763,12 @@ fun ChapterThumbnailStrip(
         }
         
         LazyRow(
+            state = listState,
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(chapters) { chapter ->
+            itemsIndexed(chapters, key = { _, c -> c.id }) { index, chapter ->
+                val isCurrent = index == activeIndex
                 Column(
                     modifier = Modifier
                         .width(140.dp)
@@ -3752,6 +3780,7 @@ fun ChapterThumbnailStrip(
                             .aspectRatio(16f / 9f)
                             .clip(RoundedCornerShape(BxRadius.Md))
                             .background(Color.White.copy(alpha = 0.1f))
+                            .then(if (isCurrent) Modifier.border(2.dp, accent, RoundedCornerShape(BxRadius.Md)) else Modifier)
                     ) {
                         if (chapter.thumbnailPath != null) {
                             androidx.compose.foundation.Image(
@@ -3776,8 +3805,9 @@ fun ChapterThumbnailStrip(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = chapter.label,
-                        color = Color.White,
+                        color = if (isCurrent) accent else Color.White,
                         fontSize = 12.sp,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

@@ -162,10 +162,22 @@ fun CinematicSceneNavigatorPanel(
         TabStrip(tab) { tab = it }
 
         val listState = rememberLazyListState()
+        val scrollGuard = rememberUserScrollGuard(listState)
+        // Which tab the list was last positioned for: opening a tab always starts it in the right place straight away.
+        var positionedTab by remember { mutableStateOf<XRayTab?>(null) }
         LaunchedEffect(tab, activeIndex) {
-            when {
-                tab == XRayTab.SCENES && activeIndex >= 0 -> listState.scrollToItem((activeIndex - 1).coerceAtLeast(0))
-                tab != XRayTab.SCENES -> listState.scrollToItem(0)
+            if (positionedTab != tab) {
+                // Scenes opens at the current scene, every other tab at its top.
+                val start = if (tab == XRayTab.SCENES && activeIndex >= 0) (activeIndex - 1).coerceAtLeast(0) else 0
+                listState.scrollToItem(start)
+                positionedTab = tab
+                return@LaunchedEffect
+            }
+            when (tab) {
+                // While playing, these follow the scene, but never while the viewer is scrolling through them.
+                XRayTab.SCENES -> listState.followItem(scrollGuard, activeIndex, activeIndex - 1)
+                XRayTab.IN_SCENE -> { scrollGuard.awaitIdle(); listState.scrollToItem(0) }
+                else -> Unit
             }
         }
         CompositionLocalProvider(LocalPersonLoader provides loadPerson) {

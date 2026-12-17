@@ -11,6 +11,7 @@ import android.util.Log
 import com.beatraxus.app.model.VideoChapterEntity
 import com.beatraxus.app.utils.VideoBackgroundWork
 import com.beatraxus.app.xray.BoundaryRefiner
+import com.beatraxus.app.xray.ChapterSelector
 import com.beatraxus.app.xray.SceneBoundaryTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -23,6 +24,8 @@ import java.io.FileOutputStream
  * Local, on-device scene detection (nothing leaves the phone). Frames are sampled at an adaptive interval, compared by the
  * Android-free [SceneBoundaryTracker] (hard cuts, fades through black, gradual dissolves, duplicate suppression), and each
  * detected boundary is then refined to a more accurate timestamp with a handful of extra probes instead of scanning every frame.
+ * A film has hundreds of camera cuts, so the boundaries are only candidates: [ChapterSelector] keeps the strongest ones with a
+ * minimum spacing and a cap, and thumbnails are written only for the chapters that are kept.
  */
 class SceneChangeDetector(private val context: Context) {
     private val TAG = "SceneChangeDetector"
@@ -33,15 +36,13 @@ class SceneChangeDetector(private val context: Context) {
         durationMs: Long
     ): List<VideoChapterEntity> = withContext(Dispatchers.IO) {
         val chapters = mutableListOf<VideoChapterEntity>()
+        val candidates = mutableListOf<ChapterSelector.Candidate>()
         VideoBackgroundWork.mutex.withLock {
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
             val retriever = MediaMetadataRetriever()
 
             try {
                 retriever.setDataSource(context, videoUri)
-
-                // Always add the first frame as a chapter.
-                createChapter(retriever, videoId, 0L, 1)?.let { chapters.add(it) }
 
                 val interval = adaptiveIntervalMs(durationMs)
                 val tracker = SceneBoundaryTracker()
@@ -66,11 +67,20 @@ class SceneChangeDetector(private val context: Context) {
                             }
                         } else timeMs
                         val at = refined.coerceIn(prevTime + 1, timeMs)
-                        createChapter(retriever, videoId, at, chapters.size + 1)?.let { chapters.add(it) }
+                        candidates.add(ChapterSelector.Candidate(at, boundary.strength * ChapterSelector.weight(boundary.kind)))
                     }
                     prevTime = timeMs
                     prevGray = gray
                     timeMs += interval
+                }
+
+                // Only a scan that ran to the end is trusted; a cancelled one stores nothing (it will be redone next time).
+                if (isActive) {
+                    // The first frame is always chapter 1; the strongest changes after it follow, with spacing and a cap.
+                    val times = listOf(0L) + ChapterSelector.select(candidates, durationMs)
+                    times.forEachIndexed { i, at ->
+                        createChapter(retriever, videoId, at, i + 1)?.let { chapters.add(it) }
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to detect scenes for $videoId", e)
