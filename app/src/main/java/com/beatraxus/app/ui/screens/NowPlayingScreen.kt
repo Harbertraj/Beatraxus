@@ -251,27 +251,6 @@ fun NowPlayingScreen(
         animationSpec = tween(500, easing = FastOutSlowInEasing),
         label = "lyricsExpand"
     )
-    // The glass pills behind the controls dissolve first when full screen opens and return last when it closes
-    // (after the controls have grown back), each one slightly later than the one before: a fade with a soft
-    // shrink, rather than the shape being squeezed with the layout. 1 = pill fully shown.
-    val transportPillFade by animateFloatAsState(
-        targetValue = if (lyricsExpanded) 0f else 1f,
-        animationSpec = tween(
-            durationMillis = if (lyricsExpanded) 260 else 420,
-            delayMillis = if (lyricsExpanded) 0 else 260,
-            easing = FastOutSlowInEasing
-        ),
-        label = "transportPillFade"
-    )
-    val utilityPillFade by animateFloatAsState(
-        targetValue = if (lyricsExpanded) 0f else 1f,
-        animationSpec = tween(
-            durationMillis = if (lyricsExpanded) 260 else 420,
-            delayMillis = if (lyricsExpanded) 90 else 380,
-            easing = FastOutSlowInEasing
-        ),
-        label = "utilityPillFade"
-    )
     // Back leaves full screen first, then behaves as before.
     androidx.activity.compose.BackHandler(enabled = lyricsExpanded) { lyricsExpandRequested = false }
     // The screen stays on while full-screen lyrics are playing.
@@ -1284,7 +1263,7 @@ fun NowPlayingScreen(
                                     }
 
                                     androidx.compose.animation.AnimatedVisibility(
-                                        visible = showLyrics,
+                                        visible = showLyrics && !lyricsExpanded,
                                         enter = fadeIn(tween(600)) + expandHorizontally(tween(600)),
                                         exit = fadeOut(tween(600)) + shrinkHorizontally(tween(600))
                                     ) {
@@ -1417,27 +1396,15 @@ fun NowPlayingScreen(
                             .height((84f - 16f * expand).dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        // The Pill Background: its own layer so it can fade and scale on its own timing.
+                        // The Pill Background
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.95f)
+                                .fillMaxWidth(0.95f - 0.07f * expand)
                                 .height((68f - 12f * expand).dp)
                                 .align(Alignment.Center)
-                                .graphicsLayer {
-                                    alpha = transportPillFade
-                                    val sc = 0.92f + 0.08f * transportPillFade
-                                    scaleX = sc
-                                    scaleY = sc
-                                }
                                 .shadow(8.dp, RoundedCornerShape(34.dp))
                                 .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(34.dp))
                                 .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(34.dp))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.95f)
-                                .height((68f - 12f * expand).dp)
-                                .align(Alignment.Center)
                                 .clip(RoundedCornerShape(34.dp))
                         ) {
                             Row(
@@ -1514,22 +1481,12 @@ fun NowPlayingScreen(
                     Box(
                         modifier = Modifier
                             .padding(top = (8f - 4f * expand).dp, bottom = (24f - 18f * expand).dp)
-                            .fillMaxWidth(0.95f)
+                            .fillMaxWidth(0.95f - 0.07f * expand)
                             .height((90f - 34f * expand).dp)
+                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Lg))
+                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(BxRadius.Lg))
+                            .clip(RoundedCornerShape(BxRadius.Lg))
                     ) {
-                        // Background layer: fades and scales on its own timing (see utilityPillFade).
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .graphicsLayer {
-                                    alpha = utilityPillFade
-                                    val sc = 0.92f + 0.08f * utilityPillFade
-                                    scaleX = sc
-                                    scaleY = sc
-                                }
-                                .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Lg))
-                                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(BxRadius.Lg))
-                        )
                         Row(
                             modifier = Modifier.fillMaxSize().padding(vertical = (8f * (1f - expand)).dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,

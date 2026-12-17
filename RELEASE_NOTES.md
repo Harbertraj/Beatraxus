@@ -5,9 +5,9 @@ Includes all changes since 3.4.3.2-beta.
 #### Lyrics
 - The full screen button now shows and hides together with the other lyric icons (offset, sources, translate).
 - In full screen lyrics, tap the time row to see the audio details (16BIT | 96KHZ | FLAC ...); they fade out again after a few seconds.
-- The glass panels behind the playback buttons and bottom icons now fade and shrink away when full screen opens, and fade back in when it closes.
+- In full screen lyrics the small seekbar is hidden, and the playback buttons and bottom icons sit on smaller glass panels.
 - New "Always expand lyrics" switch in Settings > Appearance > Now Playing Interface. When on, opening the lyrics goes straight to full screen. Off by default.
-- New full screen button above the lyrics. The lyrics grow to fill the screen with larger text while the seekbar, playback buttons and bottom icons stay in a compact panel. Opening and closing are animated, Back leaves full screen first, and the screen stays on while playing.
+- New full screen button above the lyrics. The lyrics grow to fill the screen with larger text while the playback buttons and bottom icons stay in a compact panel. Opening and closing are animated, Back leaves full screen first, and the screen stays on while playing.
 
 #### About
 - "Beta tester" is now "Join beta program" with a Join / Unjoin button instead of a switch.
