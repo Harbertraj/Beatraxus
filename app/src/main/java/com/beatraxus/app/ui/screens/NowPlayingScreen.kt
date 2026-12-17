@@ -237,6 +237,25 @@ fun NowPlayingScreen(
     )
     val showQueue = uiState.showQueue
     val showLyrics = uiState.showLyrics
+    // Full-screen lyrics: the header and controls shrink so the lyrics get the space. [expand] runs 0..1 and drives
+    // every size below, so opening and closing move together.
+    var lyricsExpandRequested by rememberSaveable { mutableStateOf(false) }
+    val lyricsExpanded = lyricsExpandRequested && showLyrics && !showQueue
+    LaunchedEffect(showLyrics) { if (!showLyrics) lyricsExpandRequested = false }
+    val expand by animateFloatAsState(
+        targetValue = if (lyricsExpanded) 1f else 0f,
+        animationSpec = tween(500, easing = FastOutSlowInEasing),
+        label = "lyricsExpand"
+    )
+    // Back leaves full screen first, then behaves as before.
+    androidx.activity.compose.BackHandler(enabled = lyricsExpanded) { lyricsExpandRequested = false }
+    // The screen stays on while full-screen lyrics are playing.
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(lyricsExpanded && isPlaying) {
+        val keepAwake = lyricsExpanded && isPlaying
+        if (keepAwake) hostView.keepScreenOn = true
+        onDispose { if (keepAwake) hostView.keepScreenOn = false }
+    }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var showSongOptions by remember { mutableStateOf(false) }
     var showSongInfo by remember { mutableStateOf(false) }
@@ -669,138 +688,183 @@ fun NowPlayingScreen(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.systemBars,
             topBar = {
-                CenterAlignedTopAppBar(
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
-                    title = {
-                        AnimatedContent(
-                            targetState = showLyrics,
-                            modifier = Modifier.offset(y = (-8).dp).alpha(topBarAlpha),
-                            transitionSpec = {
-                                (fadeIn(tween(600)) + slideInVertically(tween(600)) { it / 2 })
-                                    .togetherWith(fadeOut(tween(600)) + slideOutVertically(tween(600)) { -it / 2 })
-                            },
-                            label = "titleTransition"
-                        ) { lyricsVisible ->
-                            if (lyricsVisible) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        song.title,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 18.sp
-                                        ),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        song.artist,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 12.sp,
-                                            color = Color.White.copy(alpha = 0.6f)
-                                        ),
-                                        maxLines = 1
-                                    )
-                                }
-                            } else {
+                AnimatedContent(
+                    targetState = lyricsExpanded,
+                    transitionSpec = {
+                        fadeIn(tween(350, delayMillis = 120)).togetherWith(fadeOut(tween(200)))
+                            .using(SizeTransform(clip = false) { _, _ -> tween(500, easing = FastOutSlowInEasing) })
+                    },
+                    label = "lyricsHeader"
+                ) { compactHeader ->
+                    if (compactHeader) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                                .padding(start = 24.dp, end = 12.dp)
+                                .height(56.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    if (showQueue) "Queue" else "Now Playing",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 22.sp,
-                                        letterSpacing = 1.sp
-                                    ),
-                                    color = Color.White
+                                    song.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    song.artist, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(onClick = onFavoriteClick) {
+                                Icon(
+                                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                                    tint = if (isFavorite) Color(0xFFFF4081) else Color.White.copy(0.7f),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            IconButton(onClick = { showSongOptions = true }) {
+                                Icon(
+                                    Icons.Rounded.MoreVert, contentDescription = "More options",
+                                    tint = Color.White.copy(0.7f), modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
-                    },
-                    navigationIcon = {
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 12.dp)
-                                .offset(y = (-8).dp)
-                                .alpha(topBarAlpha)
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = !hideTopBar) {
-                                    if (showQueue) onToggleQueue()
-                                    else {
-                                        onTogglePipeline(false)
-                                        onClose()
+                    } else {
+                        CenterAlignedTopAppBar(
+                            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
+                            title = {
+                                AnimatedContent(
+                                    targetState = showLyrics,
+                                    modifier = Modifier.offset(y = (-8).dp).alpha(topBarAlpha),
+                                    transitionSpec = {
+                                        (fadeIn(tween(600)) + slideInVertically(tween(600)) { it / 2 })
+                                            .togetherWith(fadeOut(tween(600)) + slideOutVertically(tween(600)) { -it / 2 })
+                                    },
+                                    label = "titleTransition"
+                                ) { lyricsVisible ->
+                                    if (lyricsVisible) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                song.title,
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 18.sp
+                                                ),
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                song.artist,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 12.sp,
+                                                    color = Color.White.copy(alpha = 0.6f)
+                                                ),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            if (showQueue) "Queue" else "Now Playing",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 22.sp,
+                                                letterSpacing = 1.sp
+                                            ),
+                                            color = Color.White
+                                        )
                                     }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Close player",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    },
-                    actions = {
-                        AnimatedContent(
-                            targetState = showQueue,
-                            transitionSpec = {
-                                (fadeIn(tween(700)) + scaleIn(initialScale = 0.85f))
-                                    .togetherWith(fadeOut(tween(700)) + scaleOut(targetScale = 0.85f))
+                                }
                             },
-                            label = "actionToggle",
-                            modifier = Modifier
-                                .padding(end = 12.dp)
-                                .offset(y = (-8).dp)
-                                .alpha(topBarAlpha)
-                        ) { queueVisible ->
-                            if (!queueVisible) {
+                            navigationIcon = {
                                 Box(
                                     modifier = Modifier
+                                        .padding(start = 12.dp)
+                                        .offset(y = (-8).dp)
+                                        .alpha(topBarAlpha)
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .clickable(enabled = !hideTopBar, onClick = { showSongInfo = true }),
+                                        .clickable(enabled = !hideTopBar) {
+                                            if (showQueue) onToggleQueue()
+                                            else {
+                                                onTogglePipeline(false)
+                                                onClose()
+                                            }
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        Icons.Rounded.Info,
-                                        contentDescription = "Song info",
-                                        tint = Color.White.copy(alpha = 0.8f),
-                                        modifier = Modifier.size(26.dp)
+                                        Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = "Close player",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(28.dp)
                                     )
                                 }
-                            } else {
-                                // Sleep Timer Button
-                                Surface(
-                                    onClick = { showSleepTimerSheet = true },
-                                    shape = RoundedCornerShape(BxRadius.Md),
-                                    color = if (uiState.isSleepTimerActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f),
-                                    border = BorderStroke(1.dp, if (uiState.isSleepTimerActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.05f))
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = if (uiState.isSleepTimerActive) 10.dp else 8.dp, vertical = 8.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Timer,
-                                            null,
-                                            tint = if (uiState.isSleepTimerActive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        if (uiState.isSleepTimerActive) {
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = fmtSleepTime(uiState.sleepTimerRemainingSeconds),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
+                            },
+                            actions = {
+                                AnimatedContent(
+                                    targetState = showQueue,
+                                    transitionSpec = {
+                                        (fadeIn(tween(700)) + scaleIn(initialScale = 0.85f))
+                                            .togetherWith(fadeOut(tween(700)) + scaleOut(targetScale = 0.85f))
+                                    },
+                                    label = "actionToggle",
+                                    modifier = Modifier
+                                        .padding(end = 12.dp)
+                                        .offset(y = (-8).dp)
+                                        .alpha(topBarAlpha)
+                                ) { queueVisible ->
+                                    if (!queueVisible) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .clickable(enabled = !hideTopBar, onClick = { showSongInfo = true }),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Info,
+                                                contentDescription = "Song info",
+                                                tint = Color.White.copy(alpha = 0.8f),
+                                                modifier = Modifier.size(26.dp)
                                             )
+                                        }
+                                    } else {
+                                        // Sleep Timer Button
+                                        Surface(
+                                            onClick = { showSleepTimerSheet = true },
+                                            shape = RoundedCornerShape(BxRadius.Md),
+                                            color = if (uiState.isSleepTimerActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f),
+                                            border = BorderStroke(1.dp, if (uiState.isSleepTimerActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.05f))
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = if (uiState.isSleepTimerActive) 10.dp else 8.dp, vertical = 8.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Timer,
+                                                    null,
+                                                    tint = if (uiState.isSleepTimerActive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                if (uiState.isSleepTimerActive) {
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(
+                                                        text = fmtSleepTime(uiState.sleepTimerRemainingSeconds),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
+                        )
                     }
-                )
+                }
             }
         ) { paddingValues ->
             Column(
@@ -993,6 +1057,9 @@ fun NowPlayingScreen(
                             ) {
                                 KaraokeLyricsView(
                                     lyrics = uiState.lyrics,
+                                    isExpanded = lyricsExpanded,
+                                    onToggleExpand = { lyricsExpandRequested = !lyricsExpanded },
+                                    textScale = 1f + 0.15f * expand,
                                     currentIndex = uiState.lyricsCurrentIndex,
                                     lyricsOffsetMs = uiState.lyricsOffsetMs,
                                     isLoading = uiState.isLoadingLyrics,
@@ -1039,16 +1106,33 @@ fun NowPlayingScreen(
                         }
                     }
 
+                    // Controls: a single soft panel fades in behind them in full-screen lyrics.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawBehind {
+                                if (expand > 0f) {
+                                    val bleed = 12.dp.toPx()
+                                    drawRoundRect(
+                                        color = Color.White.copy(alpha = 0.08f * expand),
+                                        topLeft = androidx.compose.ui.geometry.Offset(-bleed, 0f),
+                                        size = androidx.compose.ui.geometry.Size(size.width + 2 * bleed, size.height + 40.dp.toPx()),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
+                                    )
+                                }
+                            }
+                    ) {
                     // Metadata/Controls Section
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 16.dp, bottom = 12.dp)
+                            .padding(top = (16f - 8f * expand).dp, bottom = (12f - 10f * expand).dp)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(metadataHeight),
+                                // The A-B loop button needs the full touch height.
+                                .height((metadataHeight - 36.dp * expand).coerceAtLeast(if (abLoop.pointA != null) 48.dp else 28.dp)),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -1213,24 +1297,32 @@ fun NowPlayingScreen(
                                     }
                                 }
 
-                                // Like Button (located between song name and three dot button) - always visible
-                                IconButton(onClick = onFavoriteClick) {
-                                    Icon(
-                                        if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                        contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                                        tint = if (isFavorite) Color(0xFFFF4081) else Color.White.copy(0.7f),
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = !lyricsExpanded,
+                                    enter = fadeIn(tween(500)) + expandHorizontally(tween(500)),
+                                    exit = fadeOut(tween(300)) + shrinkHorizontally(tween(500))
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        // Like Button (located between song name and three dot button) - always visible
+                                        IconButton(onClick = onFavoriteClick) {
+                                            Icon(
+                                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                                                tint = if (isFavorite) Color(0xFFFF4081) else Color.White.copy(0.7f),
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
 
-                                // Song Options Menu (three dot button)
-                                IconButton(onClick = { showSongOptions = true }) {
-                                    Icon(
-                                        Icons.Rounded.MoreVert,
-                                        contentDescription = "More options",
-                                        tint = Color.White.copy(0.7f),
-                                        modifier = Modifier.size(28.dp)
-                                    )
+                                        // Song Options Menu (three dot button)
+                                        IconButton(onClick = { showSongOptions = true }) {
+                                            Icon(
+                                                Icons.Rounded.MoreVert,
+                                                contentDescription = "More options",
+                                                tint = Color.White.copy(0.7f),
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1273,18 +1365,18 @@ fun NowPlayingScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 4.dp, bottom = 0.dp)
-                            .height(84.dp),
+                            .height((84f - 16f * expand).dp),
                         contentAlignment = Alignment.Center
                     ) {
                         // The Pill Background
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.95f)
-                                .height(68.dp)
+                                .height((68f - 12f * expand).dp)
                                 .align(Alignment.Center)
-                                .shadow(8.dp, RoundedCornerShape(34.dp))
-                                .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(34.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(34.dp))
+                                .shadow(8.dp * (1f - expand), RoundedCornerShape(34.dp))
+                                .background(Color.White.copy(alpha = 0.08f * (1f - expand)), RoundedCornerShape(34.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.15f * (1f - expand)), RoundedCornerShape(34.dp))
                                 .clip(RoundedCornerShape(34.dp))
                         ) {
                             Row(
@@ -1336,7 +1428,7 @@ fun NowPlayingScreen(
                         Surface(
                             onClick = onPlayPause,
                             modifier = Modifier
-                                .size(72.dp)
+                                .size((72f - 12f * expand).dp)
                                 .onGloballyPositioned { c ->
                                     onPlayBounds(if (!c.isAttached) null else c.boundsInRoot())
                                 }
@@ -1351,7 +1443,7 @@ fun NowPlayingScreen(
                                     if (isPlaying) pauseIcon else playIcon,
                                     null,
                                     tint = Color.Black,
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size((36f - 6f * expand).dp)
                                 )
                             }
                         }
@@ -1360,21 +1452,22 @@ fun NowPlayingScreen(
                     // Utility Pill
                     Box(
                         modifier = Modifier
-                            .padding(top = 8.dp, bottom = 24.dp)
+                            .padding(top = (8f - 4f * expand).dp, bottom = (24f - 18f * expand).dp)
                             .fillMaxWidth(0.95f)
-                            .height(90.dp)
-                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Lg))
-                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(BxRadius.Lg))
+                            .height((90f - 34f * expand).dp)
+                            .background(Color.White.copy(alpha = 0.08f * (1f - expand)), RoundedCornerShape(BxRadius.Lg))
+                            .border(1.dp, Color.White.copy(alpha = 0.15f * (1f - expand)), RoundedCornerShape(BxRadius.Lg))
                             .clip(RoundedCornerShape(BxRadius.Lg))
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                            modifier = Modifier.fillMaxSize().padding(vertical = (8f * (1f - expand)).dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // Sleep Timer
                             UtilityItem(
                                 icon = Icons.Rounded.Timer,
+                                iconSize = (28f - 6f * expand).dp,
                                 label = "Sleep Timer",
                                 isActive = uiState.isSleepTimerActive,
                                 onClick = { showSleepTimerSheet = true }
@@ -1383,6 +1476,7 @@ fun NowPlayingScreen(
                             // Lyrics
                             UtilityItem(
                                 icon = Icons.Rounded.Lyrics,
+                                iconSize = (28f - 6f * expand).dp,
                                 label = "Lyrics",
                                 isActive = showLyrics,
                                 onClick = onToggleLyrics
@@ -1394,7 +1488,7 @@ fun NowPlayingScreen(
                                 label = "Queue",
                                 isActive = showQueue,
                                 onClick = onToggleQueue,
-                                iconSize = 34.dp // Slightly larger to match visual weight
+                                iconSize = (34f - 8f * expand).dp // Slightly larger to match visual weight
                             )
 
                             // Equalizer: filled while anything on any Studio DSP page (EQ, Surround, Master, Reverb,
@@ -1403,10 +1497,12 @@ fun NowPlayingScreen(
                             UtilityItem(
                                 icon = if (dspOn) Icons.Rounded.Equalizer else Icons.Outlined.Equalizer,
                                 label = "Equalizer",
+                                iconSize = (28f - 6f * expand).dp,
                                 isActive = dspOn,
                                 onClick = onOpenEqualizer
                             )
                         }
+                    }
                     }
 
 

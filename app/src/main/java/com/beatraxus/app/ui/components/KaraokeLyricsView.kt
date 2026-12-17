@@ -28,6 +28,8 @@ import androidx.compose.material.icons.rounded.Source
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -141,10 +143,14 @@ fun KaraokeLyricsView(
     onShowAllLyrics: (() -> Unit)? = null,
     accentColor: Color = Color.White,
     /** Identifies the playing song. When it changes the lyrics jump back to the top (see below). */
-    songKey: Any? = null
+    songKey: Any? = null,
+    /** Full-screen lyrics state and toggle; the button is shown only when a toggle is given. */
+    isExpanded: Boolean = false,
+    onToggleExpand: (() -> Unit)? = null,
+    /** Extra text scale for the lyric lines (full screen reads larger). */
+    textScale: Float = 1f
 ) {
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var autoScrollEnabled by remember { mutableStateOf(true) }
     var containerHeight by remember { mutableStateOf(0) }
@@ -184,12 +190,16 @@ fun KaraokeLyricsView(
         listState.scrollToItem(0)
     }
 
+    var scrolledHeight by remember { mutableIntStateOf(0) }
     LaunchedEffect(currentIndex, autoScrollEnabled, containerHeight, isPlainLyrics) {
         if (!isPlainLyrics && autoScrollEnabled && currentIndex in lyrics.indices && containerHeight > 0) {
-            scope.launch {
-                val offset = (containerHeight * 0.35f).toInt()
-                listState.bouncyScrollToItem(index = currentIndex, targetOffset = offset)
-            }
+            val offset = (containerHeight * 0.35f).toInt()
+            // While the view is resizing (full screen opening or closing) hold the line in place every frame;
+            // a spring restarted on each frame would wobble.
+            val resized = scrolledHeight != containerHeight
+            scrolledHeight = containerHeight
+            if (resized) listState.scrollToItem(currentIndex, -offset)
+            else listState.bouncyScrollToItem(index = currentIndex, targetOffset = offset)
         }
     }
 
@@ -197,22 +207,6 @@ fun KaraokeLyricsView(
         modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned { containerHeight = it.size.height }
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
-            .drawWithContent {
-                drawContent()
-                val colors = listOf(Color.Transparent, Color.Black, Color.Black, Color.Transparent)
-                val stops = floatArrayOf(0f, 0.15f, 0.85f, 1f)
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = stops.zip(colors).toTypedArray(),
-                        startY = 0f,
-                        endY = size.height
-                    ),
-                    blendMode = BlendMode.DstIn
-                )
-            }
     ) {
         if (isLoading && lyrics.isEmpty()) {
             CircularProgressIndicator(
@@ -261,10 +255,29 @@ fun KaraokeLyricsView(
                 }
             }
         } else {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 40.dp, bottom = 450.dp, start = 32.dp, end = 32.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        val colors = listOf(Color.Transparent, Color.Black, Color.Black, Color.Transparent)
+                        val stops = floatArrayOf(0f, 0.15f, 0.85f, 1f)
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = stops.zip(colors).toTypedArray(),
+                                startY = 0f,
+                                endY = size.height
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    },
+                contentPadding = PaddingValues(top = 64.dp, bottom = 450.dp, start = 32.dp, end = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.Start
             ) {
@@ -322,116 +335,142 @@ fun KaraokeLyricsView(
                     }
                 }
             }
+            }
 
-            AnimatedVisibility(
-                visible = showSyncControls,
-                enter = fadeIn() + slideInVertically { -it },
-                exit = fadeOut() + slideOutVertically { -it },
+        }
+
+        // Top controls: offset stepper, sources and translate appear while browsing; full screen is always there.
+        if (lyrics.isNotEmpty() || isExpanded) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 16.dp)
             ) {
-                // Compact glass controls (34dp): offset stepper | sources icon | translate icon
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                AnimatedVisibility(
+                    visible = showSyncControls,
+                    enter = fadeIn() + expandHorizontally(),
+                    exit = fadeOut() + shrinkHorizontally(),
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
-                    Surface(
-                        color = Color.White.copy(alpha = 0.10f),
-                        shape = RoundedCornerShape(BxRadius.Lg),
-                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.10f)),
-                        // weight(fill=false): the text pills are measured first and keep their
-                        // full width; the offset pill only shrinks if space runs out.
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .clip(RoundedCornerShape(BxRadius.Lg))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = if (onToggleExpand != null) 6.dp else 0.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.height(34.dp).padding(horizontal = 2.dp)
+                        Surface(
+                            color = Color.White.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(BxRadius.Lg),
+                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.10f)),
+                            // weight(fill=false): the text pills are measured first and keep their
+                            // full width; the offset pill only shrinks if space runs out.
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clip(RoundedCornerShape(BxRadius.Lg))
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .clickable(enabled = !isPlainLyrics) {
-                                        onAdjustOffset(-100)
-                                        lastInteractionTime = System.currentTimeMillis()
-                                    }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.height(34.dp).padding(horizontal = 2.dp)
                             ) {
-                                Icon(
-                                    Icons.Rounded.Remove, "Earlier",
-                                    tint = Color.White.copy(alpha = if (isPlainLyrics) 0.3f else 0.95f),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .clickable(enabled = !isPlainLyrics) {
+                                            onAdjustOffset(-100)
+                                            lastInteractionTime = System.currentTimeMillis()
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Remove, "Earlier",
+                                        tint = Color.White.copy(alpha = if (isPlainLyrics) 0.3f else 0.95f),
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
 
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier
-                                    // Fixed width: synced and plain lyrics render the SAME pill size.
-                                    .width(74.dp)
-                                    .clickable(enabled = !isPlainLyrics) {
-                                        tempOffsetStr = lyricsOffsetMs.toString()
-                                        isLongPressing = true
-                                    }
-                            ) {
-                                Text(
-                                    text = if (isPlainLyrics) "Plain"
-                                    else "${if (lyricsOffsetMs >= 0) "+" else ""}${lyricsOffsetMs}ms",
-                                    color = Color.White.copy(alpha = if (isPlainLyrics) 0.55f else 1f),
-                                    fontSize = 12.sp,
-                                    lineHeight = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Text(
-                                    text = if (isPlainLyrics) "NO SYNC" else "SYNC OFFSET",
-                                    color = Color.White.copy(alpha = 0.45f),
-                                    fontSize = 8.sp,
-                                    lineHeight = 9.sp,
-                                    letterSpacing = 0.8.sp,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        // Fixed width: synced and plain lyrics render the SAME pill size.
+                                        .width(74.dp)
+                                        .clickable(enabled = !isPlainLyrics) {
+                                            tempOffsetStr = lyricsOffsetMs.toString()
+                                            isLongPressing = true
+                                        }
+                                ) {
+                                    Text(
+                                        text = if (isPlainLyrics) "Plain"
+                                        else "${if (lyricsOffsetMs >= 0) "+" else ""}${lyricsOffsetMs}ms",
+                                        color = Color.White.copy(alpha = if (isPlainLyrics) 0.55f else 1f),
+                                        fontSize = 12.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = if (isPlainLyrics) "NO SYNC" else "SYNC OFFSET",
+                                        color = Color.White.copy(alpha = 0.45f),
+                                        fontSize = 8.sp,
+                                        lineHeight = 9.sp,
+                                        letterSpacing = 0.8.sp,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
 
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .clickable(enabled = !isPlainLyrics) {
-                                        onAdjustOffset(100)
-                                        lastInteractionTime = System.currentTimeMillis()
-                                    }
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Add, "Later",
-                                    tint = Color.White.copy(alpha = if (isPlainLyrics) 0.3f else 0.95f),
-                                    modifier = Modifier.size(17.dp)
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .clickable(enabled = !isPlainLyrics) {
+                                            onAdjustOffset(100)
+                                            lastInteractionTime = System.currentTimeMillis()
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Add, "Later",
+                                        tint = Color.White.copy(alpha = if (isPlainLyrics) 0.3f else 0.95f),
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (onShowAllLyrics != null) {
+                            LyricsOptionPill(icon = Icons.Rounded.Source, label = "Lyrics sources", highlighted = false) { onShowAllLyrics.invoke() }
+                        }
+
+                        if (onSetTranslation != null) {
+                            LyricsOptionPill(icon = Icons.Rounded.Translate, label = "Translate lyrics", highlighted = translateEnabled) {
+                                if (onShowTranslate != null) onShowTranslate() else showTranslateDialog = true
+                                lastInteractionTime = System.currentTimeMillis()
                             }
                         }
                     }
-
-                    if (onShowAllLyrics != null) {
-                        LyricsOptionPill(icon = Icons.Rounded.Source, label = "Lyrics sources", highlighted = false) { onShowAllLyrics.invoke() }
-                    }
-
-                    if (onSetTranslation != null) {
-                        LyricsOptionPill(icon = Icons.Rounded.Translate, label = "Translate lyrics", highlighted = translateEnabled) {
-                            if (onShowTranslate != null) onShowTranslate() else showTranslateDialog = true
-                            lastInteractionTime = System.currentTimeMillis()
-                        }
+                }
+                if (onToggleExpand != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(Color.White)
+                            .clickable(onClick = onToggleExpand)
+                    ) {
+                        Icon(
+                            if (isExpanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+                            contentDescription = if (isExpanded) "Exit full screen lyrics" else "Expand lyrics",
+                            tint = Color.Black,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
             }
         }
-
 
         if (showTranslateDialog && onSetTranslation != null) {
             LyricsTranslateDialog(
