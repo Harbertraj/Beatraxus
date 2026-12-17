@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -30,7 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -90,7 +92,7 @@ internal fun Modifier.hideMiniPlayerOnOutsideTouch(
         }
 }
 
-/** The small arrow tab left at the screen edge while the bar is hidden. [height] is kept for callers but the tab is a fixed compact size. */
+/** The small arrow tab left at the screen edge while the bar is hidden. [height] is the Now Playing bar's height. */
 @Composable
 internal fun MiniPlayerRevealTab(
     visible: Boolean,
@@ -100,15 +102,24 @@ internal fun MiniPlayerRevealTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // A smooth half-stadium: flat on the screen edge, fully round on the side facing into the screen, so it hugs
-    // rounded / curved-edge screens instead of looking like a cut-off rectangle.
-    val tabWidth = 34.dp
-    val tabHeight = 68.dp
-    val radius = tabHeight / 2
-    val shape = if (onRight) {
-        RoundedCornerShape(topStart = radius, bottomStart = radius, topEnd = 0.dp, bottomEnd = 0.dp)
-    } else {
-        RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = radius, bottomEnd = radius)
+    // As tall as the Now Playing bar and slim: flat on the screen edge, rounded on the side facing into the screen.
+    val tabWidth = 26.dp
+    val tabHeight = height
+    // Built by hand because RoundedCornerShape shrinks a radius like this to half the tab's width.
+    val shape = remember(onRight) {
+        GenericShape { size, _ ->
+            val round = CornerRadius(size.width)
+            val flat = CornerRadius.Zero
+            addRoundRect(
+                RoundRect(
+                    rect = Rect(0f, 0f, size.width, size.height),
+                    topLeft = if (onRight) round else flat,
+                    topRight = if (onRight) flat else round,
+                    bottomRight = if (onRight) flat else round,
+                    bottomLeft = if (onRight) round else flat
+                )
+            )
+        }
     }
     // +1 slides off the right edge, -1 off the left one.
     val direction = if (onRight) 1 else -1
@@ -145,7 +156,7 @@ internal fun MiniPlayerRevealTab(
                 if (onRight) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
                 contentDescription = "Show now playing bar",
                 tint = Color.White.copy(alpha = 0.92f),
-                modifier = Modifier.padding(horizontal = 3.dp).size(22.dp)
+                modifier = Modifier.padding(horizontal = 2.dp).size(20.dp)
             )
         }
     }
