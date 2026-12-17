@@ -1,5 +1,7 @@
 package com.beatraxus.app.ui.screens
 
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.features.verdictOf
 import androidx.compose.runtime.collectAsState
@@ -1064,6 +1066,7 @@ fun NowPlayingScreen(
                                     isExpanded = lyricsExpanded,
                                     onToggleExpand = { lyricsExpandRequested = !lyricsExpanded },
                                     textScale = 1f + 0.15f * expand,
+                                    expandFraction = expand,
                                     currentIndex = uiState.lyricsCurrentIndex,
                                     lyricsOffsetMs = uiState.lyricsOffsetMs,
                                     isLoading = uiState.isLoadingLyrics,
@@ -1110,18 +1113,26 @@ fun NowPlayingScreen(
                         }
                     }
 
-                    // Controls: a single soft panel fades in behind them in full-screen lyrics.
+                    // Controls: in full-screen lyrics both rows merge into one floating glass island.
                     Column(
                         modifier = Modifier
+                            .padding(bottom = (10f * expand).dp)
                             .fillMaxWidth()
                             .drawBehind {
                                 if (expand > 0f) {
-                                    val bleed = 12.dp.toPx()
+                                    val radius = androidx.compose.ui.geometry.CornerRadius(38.dp.toPx())
                                     drawRoundRect(
-                                        color = Color.White.copy(alpha = 0.08f * expand),
-                                        topLeft = androidx.compose.ui.geometry.Offset(-bleed, 0f),
-                                        size = androidx.compose.ui.geometry.Size(size.width + 2 * bleed, size.height + 40.dp.toPx()),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
+                                        brush = Brush.verticalGradient(
+                                            listOf(Color.White.copy(alpha = 0.11f * expand), Color.White.copy(alpha = 0.045f * expand))
+                                        ),
+                                        cornerRadius = radius
+                                    )
+                                    drawRoundRect(
+                                        brush = Brush.verticalGradient(
+                                            listOf(Color.White.copy(alpha = 0.26f * expand), Color.White.copy(alpha = 0.04f * expand))
+                                        ),
+                                        cornerRadius = radius,
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
                                     )
                                 }
                             }
@@ -1130,13 +1141,13 @@ fun NowPlayingScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = (16f - 8f * expand).dp, bottom = (12f - 10f * expand).dp)
+                            .padding(top = (16f * (1f - expand)).dp, bottom = (12f * (1f - expand)).dp)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 // The A-B loop button needs the full touch height.
-                                .height((metadataHeight - 36.dp * expand).coerceAtLeast(if (abLoop.pointA != null) 48.dp else 28.dp)),
+                                .height(if (abLoop.pointA != null) (metadataHeight - 36.dp * expand).coerceAtLeast(48.dp) else metadataHeight * (1f - expand)),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -1350,37 +1361,24 @@ fun NowPlayingScreen(
                                 )
                             }
 
-                            // In full screen lyrics only the times show; tapping the row reveals the audio details
-                            // (16BIT | 96KHZ | FLAC ...) for a few seconds, then they fade out again.
-                            var techInfoTapped by remember { mutableStateOf(false) }
-                            LaunchedEffect(techInfoTapped, lyricsExpanded) {
-                                if (techInfoTapped) {
-                                    delay(3000)
-                                    techInfoTapped = false
-                                }
-                            }
-                            LaunchedEffect(lyricsExpanded) { if (!lyricsExpanded) techInfoTapped = false }
-                            val techInfoAlpha by animateFloatAsState(
-                                targetValue = if (!lyricsExpanded || techInfoTapped) 1f else 0f,
-                                animationSpec = tween(300),
-                                label = "techInfoAlpha"
-                            )
+                            // Times and audio details collapse away completely in full-screen lyrics;
+                            // playback progress is the ring around the play button.
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        enabled = lyricsExpanded
-                                    ) { techInfoTapped = !techInfoTapped }
+                                    .clipToBounds()
+                                    .layout { measurable, constraints ->
+                                        val placeable = measurable.measure(constraints)
+                                        val h = (placeable.height * (1f - expand)).toInt()
+                                        layout(placeable.width, h) { if (h > 0) placeable.place(0, 0) }
+                                    }
+                                    .graphicsLayer { alpha = 1f - expand }
                                     .padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 PlaybackTimerText(progressMs, true)
-                                Box(modifier = Modifier.graphicsLayer { alpha = techInfoAlpha }) {
-                                    TechnicalInfo(song, uiState)
-                                }
+                                TechnicalInfo(song, uiState)
                                 Text(fmtTime(durationMs), color = Color.White.copy(0.5f), fontSize = 12.sp, modifier = Modifier.width(45.dp), textAlign = TextAlign.End)
                             }
                         }
@@ -1402,9 +1400,9 @@ fun NowPlayingScreen(
                                 .fillMaxWidth(0.95f - 0.07f * expand)
                                 .height((68f - 12f * expand).dp)
                                 .align(Alignment.Center)
-                                .shadow(8.dp, RoundedCornerShape(34.dp))
-                                .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(34.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(34.dp))
+                                .shadow((8f * (1f - expand)).dp, RoundedCornerShape(34.dp))
+                                .background(Color.White.copy(alpha = 0.08f * (1f - expand)), RoundedCornerShape(34.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.15f * (1f - expand)), RoundedCornerShape(34.dp))
                                 .clip(RoundedCornerShape(34.dp))
                         ) {
                             Row(
@@ -1452,11 +1450,30 @@ fun NowPlayingScreen(
                             }
                         }
 
+                        // Full-screen lyrics: song progress as a ring around play (replaces the runtime row).
+                        if (expand > 0f) {
+                            androidx.compose.foundation.Canvas(Modifier.size(68.dp)) {
+                                val stroke = 2.5.dp.toPx()
+                                val inset = stroke / 2
+                                val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+                                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                                val fraction = if (durationMs > 0) (progressMs().toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+                                drawArc(
+                                    Color.White.copy(alpha = 0.16f * expand), 0f, 360f, false, topLeft, arcSize,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke)
+                                )
+                                drawArc(
+                                    Color.White.copy(alpha = expand), -90f, 360f * fraction, false, topLeft, arcSize,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                )
+                            }
+                        }
+
                         // Elevated Play/Pause Button
                         Surface(
                             onClick = onPlayPause,
                             modifier = Modifier
-                                .size((72f - 12f * expand).dp)
+                                .size((72f - 16f * expand).dp)
                                 .onGloballyPositioned { c ->
                                     onPlayBounds(if (!c.isAttached) null else c.boundsInRoot())
                                 }
@@ -1480,11 +1497,12 @@ fun NowPlayingScreen(
                     // Utility Pill
                     Box(
                         modifier = Modifier
-                            .padding(top = (8f - 4f * expand).dp, bottom = (24f - 18f * expand).dp)
-                            .fillMaxWidth(0.95f - 0.07f * expand)
-                            .height((90f - 34f * expand).dp)
-                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Lg))
-                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(BxRadius.Lg))
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = (8f - 6f * expand).dp, bottom = (24f - 16f * expand).dp)
+                            .fillMaxWidth(0.95f - 0.11f * expand)
+                            .height((90f - 46f * expand).dp)
+                            .background(Color.White.copy(alpha = 0.08f - 0.02f * expand), RoundedCornerShape(BxRadius.Lg))
+                            .border(1.dp, Color.White.copy(alpha = 0.15f * (1f - expand)), RoundedCornerShape(BxRadius.Lg))
                             .clip(RoundedCornerShape(BxRadius.Lg))
                     ) {
                         Row(
@@ -1496,6 +1514,7 @@ fun NowPlayingScreen(
                             UtilityItem(
                                 icon = Icons.Rounded.Timer,
                                 iconSize = (28f - 6f * expand).dp,
+                                labelFraction = 1f - expand,
                                 label = "Sleep Timer",
                                 isActive = uiState.isSleepTimerActive,
                                 onClick = { showSleepTimerSheet = true }
@@ -1505,6 +1524,7 @@ fun NowPlayingScreen(
                             UtilityItem(
                                 icon = Icons.Rounded.Lyrics,
                                 iconSize = (28f - 6f * expand).dp,
+                                labelFraction = 1f - expand,
                                 label = "Lyrics",
                                 isActive = showLyrics,
                                 onClick = onToggleLyrics
@@ -1516,7 +1536,8 @@ fun NowPlayingScreen(
                                 label = "Queue",
                                 isActive = showQueue,
                                 onClick = onToggleQueue,
-                                iconSize = (34f - 8f * expand).dp // Slightly larger to match visual weight
+                                iconSize = (34f - 8f * expand).dp, // Slightly larger to match visual weight
+                                labelFraction = 1f - expand
                             )
 
                             // Equalizer: filled while anything on any Studio DSP page (EQ, Surround, Master, Reverb,
@@ -1526,6 +1547,7 @@ fun NowPlayingScreen(
                                 icon = if (dspOn) Icons.Rounded.Equalizer else Icons.Outlined.Equalizer,
                                 label = "Equalizer",
                                 iconSize = (28f - 6f * expand).dp,
+                                labelFraction = 1f - expand,
                                 isActive = dspOn,
                                 onClick = onOpenEqualizer
                             )
@@ -2825,7 +2847,9 @@ internal fun UtilityItem(
     label: String,
     isActive: Boolean,
     onClick: () -> Unit,
-    iconSize: androidx.compose.ui.unit.Dp = 28.dp
+    iconSize: androidx.compose.ui.unit.Dp = 28.dp,
+    // 1 = icon with label, 0 = icon only.
+    labelFraction: Float = 1f
 ) {
     Column(
         modifier = Modifier
@@ -2835,7 +2859,7 @@ internal fun UtilityItem(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .padding(horizontal = 6.dp, vertical = (2f + 6f * labelFraction).dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -2845,9 +2869,16 @@ internal fun UtilityItem(
             tint = if (isActive) Color.White else Color.White.copy(alpha = 0.6f),
             modifier = Modifier.size(iconSize)
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
+        if (labelFraction > 0.01f) Spacer(Modifier.height((4f * labelFraction).dp))
+        if (labelFraction > 0.01f) Text(
             text = label,
+            modifier = Modifier
+                .clipToBounds()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, (placeable.height * labelFraction).toInt()) { placeable.place(0, 0) }
+                }
+                .graphicsLayer { alpha = labelFraction },
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium

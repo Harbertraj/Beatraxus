@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -148,7 +149,9 @@ fun KaraokeLyricsView(
     isExpanded: Boolean = false,
     onToggleExpand: (() -> Unit)? = null,
     /** Extra text scale for the lyric lines (full screen reads larger). */
-    textScale: Float = 1f
+    textScale: Float = 1f,
+    /** 0 = normal, 1 = full screen. Full screen drops the list's side inset so lines align with the header. */
+    expandFraction: Float = 0f
 ) {
     val listState = rememberLazyListState()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
@@ -277,7 +280,7 @@ fun KaraokeLyricsView(
                             blendMode = BlendMode.DstIn
                         )
                     },
-                contentPadding = PaddingValues(top = 64.dp, bottom = 450.dp, start = 32.dp, end = 32.dp),
+                contentPadding = PaddingValues(top = 64.dp, bottom = 450.dp, start = (32f * (1f - expandFraction)).dp, end = (32f - 24f * expandFraction).dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.Start
             ) {
@@ -905,7 +908,7 @@ fun SyncedLyricLine(
 
     val isTamil = remember(line.text) { line.text.any { it in '\u0B80'..'\u0BFF' } }
     val isIndic = remember(line.text) { isIndicScript(line.text) }
-    val baseStyle = MaterialTheme.typography.headlineMedium.copy(
+    val fullStyle = MaterialTheme.typography.headlineMedium.copy(
         fontWeight = FontWeight.ExtraBold,
         fontSize = if (isTamil) 22.sp else 24.sp,
         lineHeight = if (isIndic) 36.sp else if (isTamil) 28.sp else 30.sp,
@@ -913,6 +916,21 @@ fun SyncedLyricLine(
         letterSpacing = if (isIndic) 0.sp else (-0.5).sp,
         lineHeightStyle = if (isIndic) IndicLineHeightStyle else null
     )
+    // A long word (common in Tamil) that is wider than the line would be split in the middle.
+    // Shrink that line just enough for its longest word to fit.
+    val wordMeasurer = rememberTextMeasurer()
+    var lineWidthPx by remember { mutableIntStateOf(0) }
+    val lineDensity = LocalDensity.current
+    val baseStyle = remember(fullStyle, line.text, lineWidthPx, lineDensity) {
+        val widest = if (lineWidthPx <= 0) 0 else line.text.split(Regex("\\s+")).maxOfOrNull {
+            wordMeasurer.measure(it, fullStyle, softWrap = false, maxLines = 1).size.width
+        } ?: 0
+        if (widest <= lineWidthPx || widest == 0) fullStyle
+        else {
+            val fit = (lineWidthPx * 0.98f / widest).coerceAtLeast(0.7f)
+            fullStyle.copy(fontSize = fullStyle.fontSize * fit)
+        }
+    }
     // Line breaks come from the VISIBLE text. The highlight reuses its line boundaries
     // instead of measuring a second, independent layout that could wrap differently.
     var baseLayout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
@@ -942,7 +960,7 @@ fun SyncedLyricLine(
                 onLongClick = onLongClick
             )
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth().onSizeChanged { lineWidthPx = it.width }) {
             Text(
                 text = line.text,
                 style = baseStyle,
