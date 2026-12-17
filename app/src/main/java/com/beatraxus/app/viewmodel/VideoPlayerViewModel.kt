@@ -361,7 +361,12 @@ class VideoPlayerViewModel(
     private val videoChapterDao = database.videoChapterDao()
     private val sceneCastRepository = com.beatraxus.app.repository.SceneCastRepository(application)
     private val xRaySceneRepository = com.beatraxus.app.repository.XRaySceneRepository(application)
-    private val sceneCastRequestedForVideoIds = mutableSetOf<String>()
+    /**
+     * The video the Scenes & Cast state in [uiState] currently belongs to. A video is loaded again whenever the state
+     * belongs to a different one, so going back to a previous video shows that video's details (a set of "already
+     * requested" ids left the next video's details on screen after pressing previous).
+     */
+    private var sceneCastStateVideoId: String? = null
     private val dspPreferences = com.beatraxus.app.repository.DspPreferences(application)
     private val skipIntroDetector = com.beatraxus.app.engine.SkipIntroDetector(application)
     private var skipSegmentsJob: Job? = null
@@ -1235,14 +1240,14 @@ class VideoPlayerViewModel(
     /** User-triggered retry after a network/rate-limit failure; never automatic, so offline playback does not hammer the network. */
     fun retrySceneIntelligence() {
         val video = _uiState.value.currentVideo ?: return
-        sceneCastRequestedForVideoIds.remove(video.id)
+        sceneCastStateVideoId = null
         loadSceneCast(video)
     }
 
     /** The user picked one of the offered titles: use it (and remember it for this file name). */
     fun chooseSceneCastCandidate(candidate: com.beatraxus.app.xray.TmdbCandidate) {
         val video = _uiState.value.currentVideo ?: return
-        sceneCastRequestedForVideoIds.remove(video.id)
+        sceneCastStateVideoId = null
         loadSceneCast(video) { sceneCastRepository.identifyChosen(video.title, candidate) }
     }
 
@@ -1269,7 +1274,8 @@ class VideoPlayerViewModel(
     }
 
     private fun loadSceneCast(video: Video, resolve: suspend () -> MatchOutcome = { sceneCastRepository.identify(video.title) }) {
-        if (!sceneCastRequestedForVideoIds.add(video.id)) return
+        if (sceneCastStateVideoId == video.id) return
+        sceneCastStateVideoId = video.id
         _uiState.update {
             it.copy(
                 sceneCastCredits = emptyList(), sceneCastTitle = null, xrayMovie = null,

@@ -868,35 +868,39 @@ fun VideoPlayerScreen(
             DoubleTapRipple(pos, doubleTapRippleText)
         }
 
-        // Gesture Overlays: all indicators sit near the top, clear of the middle of the picture.
+        // Gesture Overlays: all indicators sit near the top, clear of the middle of the picture. They share one column, so
+        // two of them (hold-for-2X speed with a volume or brightness swipe, say) stack instead of drawing on top of each other.
         Box(modifier = Modifier.fillMaxSize()) {
-            val indicatorSlot = Modifier.align(Alignment.TopCenter).padding(top = 72.dp)
-            AnimatedVisibility(
-                visible = showGestureOverlay,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = indicatorSlot
+            Column(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                GestureOverlay(type = gestureType, value = gestureValue, subText = gestureSubText)
-            }
-
-            // Aspect Ratio Overlay
-            uiState.aspectRatioMessage?.let { message ->
-                VpIndicatorPill(indicatorSlot) {
-                    VpIndicatorIcon(Icons.Rounded.AspectRatio)
-                    VpIndicatorText(message)
+                AnimatedVisibility(
+                    visible = showGestureOverlay,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    GestureOverlay(type = gestureType, value = gestureValue, subText = gestureSubText)
                 }
-            }
 
-            AnimatedVisibility(
-                visible = isFastForwarding,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-                modifier = indicatorSlot
-            ) {
-                VpIndicatorPill {
-                    VpIndicatorIcon(Icons.Rounded.FastForward)
-                    VpIndicatorText("${VideoPlayerPrefs.formatSpeed(playerOptions.holdSpeed)}X Speed")
+                // Aspect Ratio Overlay
+                uiState.aspectRatioMessage?.let { message ->
+                    VpIndicatorPill {
+                        VpIndicatorIcon(Icons.Rounded.AspectRatio)
+                        VpIndicatorText(message)
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = isFastForwarding,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    VpIndicatorPill {
+                        VpIndicatorIcon(Icons.Rounded.FastForward)
+                        VpIndicatorText("${VideoPlayerPrefs.formatSpeed(playerOptions.holdSpeed)}X Speed")
+                    }
                 }
             }
         }
@@ -1215,7 +1219,9 @@ fun VideoPlayerScreen(
                         .optionSheetBackground(SheetFadeEdge.Start, fadeSize = sheetFade)
                         // Before the clickable: a tap on the faded edge falls through to the scrim and closes the sheet.
                         .padding(start = sheetFade)
-                        .systemBarsPadding()
+                        // Side insets only: top and bottom insets are padding inside the scrolling content (see
+                        // VideoSettingsSheetContent), so the content slides all the way to the screen edge.
+                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
                         .clickable(enabled = false) {}
                 ) {
                     VideoSettingsSheetContent(
@@ -2391,9 +2397,10 @@ fun VideoSettingsSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
             .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
+            // After the scroll, so this is padding of the content, not a smaller window: content scrolls to the screen edge.
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         val mxOrange = themeAccentOr(Color(0xFFFF8F00))
 
