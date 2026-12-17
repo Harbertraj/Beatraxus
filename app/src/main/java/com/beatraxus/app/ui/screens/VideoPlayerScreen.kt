@@ -409,7 +409,7 @@ fun VideoPlayerScreen(
                     // leave it entirely to those controls, no screen gestures, no auto-hide.
                     // While Scenes & Cast is open, swipes belong to its lists, not to brightness / volume / seek.
                     val onControls = xrayOpen || controlsVisible && (
-                        firstDown.position.y > size.height - 160.dp.toPx() ||
+                        firstDown.position.y > size.height - maxOf(160.dp.toPx(), bottomBarHeightPx.toFloat()) ||
                         firstDown.position.y < 130.dp.toPx()
                     )
                     var seekStartPos = 0L
@@ -1395,7 +1395,7 @@ private fun VpPanelTool(item: VpToolItem, width: Dp) {
 /**
  * All player tools, always visible, in one glass panel under the seek bar: PLAYBACK | AUDIO | PICTURE.
  * The tools share the available width and the panel stays still. On a narrow screen (portrait) the three sections
- * split the width, and only a section whose tools do not fit scrolls sideways under its fixed title.
+ * are stacked, one row each; a row scrolls sideways only if its tools do not fit.
  */
 @Composable
 fun VpToolPanel(
@@ -1461,39 +1461,52 @@ fun VpToolPanel(
         val count = groups.sumOf { it.second.size }
         val dividersAndPadding = 30.dp
         val fitWidth = (maxWidth - dividersAndPadding) / count
-        val allFit = fitWidth >= 40.dp
-        val toolWidth = if (allFit) fitWidth.coerceAtMost(62.dp) else 44.dp
-        val sectionWidth = (maxWidth - dividersAndPadding) / groups.size
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            groups.forEachIndexed { index, (title, tools) ->
-                if (index > 0) {
-                    Box(
-                        Modifier
-                            .padding(horizontal = 4.dp)
-                            .width(1.dp)
-                            .height(46.dp)
-                            .background(Color.White.copy(alpha = 0.16f))
-                    )
+        val panelWidth = maxWidth
+        if (fitWidth >= 40.dp) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                groups.forEachIndexed { index, (title, tools) ->
+                    if (index > 0) {
+                        Box(
+                            Modifier
+                                .padding(horizontal = 4.dp)
+                                .width(1.dp)
+                                .height(46.dp)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        VpToolSectionTitle(title)
+                        Row { tools.forEach { VpPanelTool(it, fitWidth.coerceAtMost(62.dp)) } }
+                    }
                 }
-                Column(
-                    modifier = if (allFit) Modifier else Modifier.width(sectionWidth),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        title,
-                        color = VpAmberSoft,
-                        fontSize = 8.sp,
-                        lineHeight = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.6.sp
-                    )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                groups.forEachIndexed { index, (title, tools) ->
+                    if (index > 0) {
+                        Box(
+                            Modifier
+                                .padding(vertical = 4.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        )
+                    }
+                    VpToolSectionTitle(title)
+                    val rowWidth = panelWidth - 12.dp
+                    val toolWidth = (rowWidth / tools.size).coerceIn(44.dp, 72.dp)
                     // No scroll modifier at all when the tools fit, so there is no drag or stretch animation.
-                    val scrolls = !allFit && toolWidth * tools.size > sectionWidth
+                    val scrolls = toolWidth * tools.size > rowWidth
                     Row(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier) {
                         tools.forEach { VpPanelTool(it, toolWidth) }
                     }
@@ -1501,6 +1514,18 @@ fun VpToolPanel(
             }
         }
     }
+}
+
+@Composable
+private fun VpToolSectionTitle(title: String) {
+    Text(
+        title,
+        color = VpAmberSoft,
+        fontSize = 8.sp,
+        lineHeight = 10.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.6.sp
+    )
 }
 
 /** Shared look of every player indicator: a slim see-through capsule with an amber hairline. */
@@ -2185,18 +2210,11 @@ fun PlayerBottomBar(
                 )
             }
 
-            // Lock | tools | aspect ratio. Pulled up under the seek bar: the slider's 48dp touch area leaves a big gap otherwise.
-            if (showTools) Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val pull = 10.dp.roundToPx()
-                        val placeable = measurable.measure(constraints)
-                        layout(placeable.width, placeable.height - pull) { placeable.placeRelative(0, -pull) }
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            // Landscape: lock | tools | aspect ratio. Portrait: the tools take the full width, lock and aspect ratio sit below.
+            // Pulled up under the seek bar: the slider's 48dp touch area leaves a big gap otherwise.
+            val portrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+                android.content.res.Configuration.ORIENTATION_PORTRAIT
+            val lockButton: @Composable () -> Unit = {
                 VpFlatButton(onClick = onLock, size = 40.dp, active = uiState.isLocked) {
                     Icon(
                         if (uiState.isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
@@ -2205,9 +2223,37 @@ fun PlayerBottomBar(
                         modifier = Modifier.size(22.dp)
                     )
                 }
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) { toolsContent() }
+            }
+            val aspectButton: @Composable () -> Unit = {
                 VpFlatButton(onClick = onAspectRatioClick, size = 40.dp) {
                     Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White.copy(0.92f), modifier = Modifier.size(22.dp))
+                }
+            }
+            val pullUp = Modifier.layout { measurable, constraints ->
+                val pull = 10.dp.roundToPx()
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height - pull) { placeable.placeRelative(0, -pull) }
+            }
+            if (showTools && portrait) {
+                Column(modifier = Modifier.fillMaxWidth().then(pullUp)) {
+                    toolsContent()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        lockButton()
+                        aspectButton()
+                    }
+                }
+            } else if (showTools) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().then(pullUp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    lockButton()
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) { toolsContent() }
+                    aspectButton()
                 }
             }
         }
