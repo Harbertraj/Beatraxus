@@ -5950,7 +5950,7 @@ fun AboutContent() {
                             com.beatraxus.app.util.UpdateChecker.setBetaTester(context, true)
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
-                    ) { Text("Join", fontWeight = FontWeight.Bold) }
+                    ) { Text("Join", color = Color.Black, fontWeight = FontWeight.Bold) }
                 }
             }
         }
