@@ -1600,6 +1600,8 @@ private fun VpFlatButton(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     active: Boolean = false,
+    /** Slot width; [Dp.Unspecified] lets it wrap its content (the codec pill). */
+    width: Dp = size,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -1616,7 +1618,8 @@ private fun VpFlatButton(
     )
     Box(
         modifier = modifier
-            .size(size)
+            .height(size)
+            .then(if (width == Dp.Unspecified) Modifier else Modifier.width(width))
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -1743,6 +1746,7 @@ fun PlayerTopBar(
     @Composable
     fun Actions() {
         // Requested order: Info, Camera, Floating, Codec, Subtitles, Audio, Queue.
+        // Slot widths follow each glyph's visible width, so the gaps between the icons look equal.
         VpFlatButton(onClick = onInfoClick) {
             Icon(Icons.Rounded.Info, "Video info", tint = Color.White, modifier = Modifier.size(23.dp))
         }
@@ -1752,10 +1756,11 @@ fun PlayerTopBar(
         VpFlatButton(onClick = onPiPClick) {
             Icon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", tint = Color.White, modifier = Modifier.size(22.dp))
         }
-        // Compact codec pill: preserve its horizontal presence, but reduce its height.
-        VpFlatButton(onClick = onDecoderClick) {
+        // Compact codec pill: as wide as its label (HW / HW+ / SW), so the text is never cut off.
+        VpFlatButton(onClick = onDecoderClick, width = Dp.Unspecified) {
             Row(
                 modifier = Modifier
+                    .padding(horizontal = 12.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.88f))
                     .padding(horizontal = 10.dp, vertical = 1.dp),
@@ -1778,14 +1783,14 @@ fun PlayerTopBar(
                 )
             }
         }
-        VpFlatButton(onClick = onSubtitleClick) {
+        VpFlatButton(onClick = onSubtitleClick, width = 41.dp) {
             Icon(Icons.Rounded.ClosedCaption, "Subtitles", tint = Color.White, modifier = Modifier.size(23.dp))
         }
-        VpFlatButton(onClick = onAudioClick) {
+        VpFlatButton(onClick = onAudioClick, width = 36.dp) {
             Icon(Icons.Rounded.MusicNote, "Audio track", tint = Color.White, modifier = Modifier.size(23.dp))
         }
         if (queueSize > 1) {
-            VpFlatButton(onClick = onQueueClick) {
+            VpFlatButton(onClick = onQueueClick, width = 39.dp) {
                 Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Up next", tint = Color.White, modifier = Modifier.size(23.dp))
             }
         }
