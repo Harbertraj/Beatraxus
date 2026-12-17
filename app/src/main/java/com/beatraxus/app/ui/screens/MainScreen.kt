@@ -972,6 +972,12 @@ fun MainScreen(
         }
     }
 
+    // Strength of the coloured rim and highlight on the page's top edge: follows the page while opening, and fades out
+    // evenly over the whole close (the spring alone drops most of it in the first moments).
+    val drawerEdgeState = animateDrawerFloat(drawerOpenTarget) { opening ->
+        if (opening) drawerSpring(208.5f) else tween(durationMillis = 420, easing = LinearEasing)
+    }
+
     val contentRotation = 0f // Removed rotation for uniform spacing
 
     // Booleans that flip only when the drawer starts or finishes moving (twice per open/close), so reading them in
@@ -1221,8 +1227,8 @@ fun MainScreen(
                 }
                 .drawWithContent {
                     drawContent()
-                    val p = drawerProgressState.value.coerceIn(0f, 1f)
-                    if (p > 0.01f && !minimalDrawerStyle) {
+                    val p = drawerEdgeState.value.coerceIn(0f, 1f)
+                    if (p > 0.001f && !minimalDrawerStyle) {
                         val r = 38.dp.toPx() * drawerCornerState.value.coerceIn(0f, 1f) // same radius as the page clip
                         // soft reflection across the top of the page, like light on a glass card
                         drawRect(
