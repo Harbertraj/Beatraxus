@@ -356,7 +356,7 @@ fun KaraokeLyricsView(
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(end = if (onToggleExpand != null) 6.dp else 0.dp)
+                        modifier = Modifier
                     ) {
                         Surface(
                             color = Color.White.copy(alpha = 0.10f),
@@ -450,24 +450,19 @@ fun KaraokeLyricsView(
                                 lastInteractionTime = System.currentTimeMillis()
                             }
                         }
+
+                        // Same show / hide as the other lyric icons.
+                        if (onToggleExpand != null) {
+                            LyricsExpandButton(isExpanded) {
+                                onToggleExpand()
+                                lastInteractionTime = System.currentTimeMillis()
+                            }
+                        }
                     }
                 }
-                if (onToggleExpand != null) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(Color.White)
-                            .clickable(onClick = onToggleExpand)
-                    ) {
-                        Icon(
-                            if (isExpanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
-                            contentDescription = if (isExpanded) "Exit full screen lyrics" else "Expand lyrics",
-                            tint = Color.Black,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                // Nothing to hide with (no lyrics): the full screen button stays so the view can be left again.
+                if (onToggleExpand != null && lyrics.isEmpty()) {
+                    LyricsExpandButton(isExpanded, onToggleExpand)
                 }
             }
         }
@@ -1244,4 +1239,25 @@ private fun interpolateCharPosition(
 
     val activeX = startX + (endX - startX) * charFrac
     return Pair(line, activeX)
+}
+
+
+/** Full screen lyrics button. Shown and hidden together with the other lyric icons. */
+@Composable
+private fun LyricsExpandButton(isExpanded: Boolean, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(34.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color.White)
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            if (isExpanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+            contentDescription = if (isExpanded) "Exit full screen lyrics" else "Expand lyrics",
+            tint = Color.Black,
+            modifier = Modifier.size(16.dp)
+        )
+    }
 }

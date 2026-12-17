@@ -45,6 +45,7 @@ class AppearancePreferences(context: Context) {
             nowPlayingBlurDarkness = preferences[BLUR_DARKNESS] ?: 0.3f,
             nowPlayingFullCoverArt = preferences[NOW_PLAYING_FULL_COVER_ART] ?: true,
             nowPlayingHdCover = preferences[NOW_PLAYING_HD_COVER] ?: true,
+            nowPlayingAlwaysExpandLyrics = preferences[NOW_PLAYING_ALWAYS_EXPAND_LYRICS] ?: false,
             nowPlayingHideTopBar = preferences[NOW_PLAYING_HIDE_TOP_BAR] ?: true,
             // On by default, except on classic (low-end) devices, which already default to plain backgrounds.
             nowPlayingAnimatedBackground = preferences[NOW_PLAYING_ANIMATED_BG] ?: !isClassic,
@@ -413,6 +414,10 @@ class AppearancePreferences(context: Context) {
         dataStore.edit { it[NOW_PLAYING_HD_COVER] = enabled }
     }
 
+    suspend fun setNowPlayingAlwaysExpandLyrics(enabled: Boolean) {
+        dataStore.edit { it[NOW_PLAYING_ALWAYS_EXPAND_LYRICS] = enabled }
+    }
+
     suspend fun setNowPlayingHideTopBar(enabled: Boolean) {
         dataStore.edit { it[NOW_PLAYING_HIDE_TOP_BAR] = enabled }
     }
@@ -753,6 +758,7 @@ class AppearancePreferences(context: Context) {
         private val ALBUM_ART_TRANSFORM = stringPreferencesKey("album_art_transform")
         private val NOW_PLAYING_FULL_COVER_ART = booleanPreferencesKey("now_playing_full_cover_art")
         private val NOW_PLAYING_HD_COVER = booleanPreferencesKey("now_playing_hd_cover")
+        private val NOW_PLAYING_ALWAYS_EXPAND_LYRICS = booleanPreferencesKey("now_playing_always_expand_lyrics")
         private val NOW_PLAYING_HIDE_TOP_BAR = booleanPreferencesKey("now_playing_hide_top_bar")
         private val NOW_PLAYING_ANIMATED_BG = booleanPreferencesKey("now_playing_animated_bg")
         private val MINI_PLAYER_ANIMATED_BG = booleanPreferencesKey("mini_player_animated_bg")

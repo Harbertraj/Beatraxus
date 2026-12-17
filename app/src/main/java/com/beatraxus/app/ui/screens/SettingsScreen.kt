@@ -1632,6 +1632,23 @@ fun NowPlayingAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
                 onCheckedChange = { playerViewModel.setNowPlayingHdCover(it) }
             )
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Always expand lyrics", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(
+                    "Opening the lyrics goes straight to full screen lyrics. Off by default",
+                    color = Color.White.copy(0.6f), fontSize = 12.sp
+                )
+            }
+            PremiumSwitch(
+                checked = appearance.nowPlayingAlwaysExpandLyrics,
+                onCheckedChange = { playerViewModel.setNowPlayingAlwaysExpandLyrics(it) }
+            )
+        }
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
@@ -5884,7 +5901,7 @@ fun AboutContent() {
             }
         }
 
-        // Last item on the page: opt in to beta updates (off by default).
+        // Last item on the page: join the beta program to get beta updates (not joined by default).
         var betaTester by remember { mutableStateOf(com.beatraxus.app.util.UpdateChecker.isBetaTester(context)) }
         val betaShape = RoundedCornerShape(BxRadius.Xl)
         Box(
@@ -5895,15 +5912,47 @@ fun AboutContent() {
                 .border(0.6.dp, Color.White.copy(0.08f), betaShape)
                 .padding(horizontal = 24.dp, vertical = 16.dp)
         ) {
-            AppearanceToggleRow(
-                title = "Beta tester",
-                subtitle = if (betaTester) "You get beta and stable updates" else "You get stable updates only",
-                checked = betaTester,
-                onCheckedChange = {
-                    betaTester = it
-                    com.beatraxus.app.util.UpdateChecker.setBetaTester(context, it)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        "Join beta program",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (betaTester) "You are in the beta program: you get beta and stable updates"
+                        else "You get stable updates only",
+                        color = Color.White.copy(0.5f),
+                        fontSize = 11.sp
+                    )
                 }
-            )
+                val haptic = LocalHapticFeedback.current
+                if (betaTester) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            betaTester = false
+                            com.beatraxus.app.util.UpdateChecker.setBetaTester(context, false)
+                        },
+                        border = BorderStroke(1.dp, Color.White.copy(0.3f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    ) { Text("Unjoin", fontWeight = FontWeight.Bold) }
+                } else {
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            betaTester = true
+                            com.beatraxus.app.util.UpdateChecker.setBetaTester(context, true)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+                    ) { Text("Join", fontWeight = FontWeight.Bold) }
+                }
+            }
         }
     }
 }

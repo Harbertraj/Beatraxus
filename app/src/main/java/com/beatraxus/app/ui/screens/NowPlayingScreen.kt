@@ -241,11 +241,36 @@ fun NowPlayingScreen(
     // every size below, so opening and closing move together.
     var lyricsExpandRequested by rememberSaveable { mutableStateOf(false) }
     val lyricsExpanded = lyricsExpandRequested && showLyrics && !showQueue
-    LaunchedEffect(showLyrics) { if (!showLyrics) lyricsExpandRequested = false }
+    val alwaysExpandLyrics = uiState.appearance.nowPlayingAlwaysExpandLyrics
+    // Opening the lyrics goes straight to full screen when the setting is on; closing them resets it.
+    LaunchedEffect(showLyrics) {
+        lyricsExpandRequested = showLyrics && alwaysExpandLyrics
+    }
     val expand by animateFloatAsState(
         targetValue = if (lyricsExpanded) 1f else 0f,
         animationSpec = tween(500, easing = FastOutSlowInEasing),
         label = "lyricsExpand"
+    )
+    // The glass pills behind the controls dissolve first when full screen opens and return last when it closes
+    // (after the controls have grown back), each one slightly later than the one before: a fade with a soft
+    // shrink, rather than the shape being squeezed with the layout. 1 = pill fully shown.
+    val transportPillFade by animateFloatAsState(
+        targetValue = if (lyricsExpanded) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (lyricsExpanded) 260 else 420,
+            delayMillis = if (lyricsExpanded) 0 else 260,
+            easing = FastOutSlowInEasing
+        ),
+        label = "transportPillFade"
+    )
+    val utilityPillFade by animateFloatAsState(
+        targetValue = if (lyricsExpanded) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (lyricsExpanded) 260 else 420,
+            delayMillis = if (lyricsExpanded) 90 else 380,
+            easing = FastOutSlowInEasing
+        ),
+        label = "utilityPillFade"
     )
     // Back leaves full screen first, then behaves as before.
     androidx.activity.compose.BackHandler(enabled = lyricsExpanded) { lyricsExpandRequested = false }
@@ -1346,13 +1371,37 @@ fun NowPlayingScreen(
                                 )
                             }
 
+                            // In full screen lyrics only the times show; tapping the row reveals the audio details
+                            // (16BIT | 96KHZ | FLAC ...) for a few seconds, then they fade out again.
+                            var techInfoTapped by remember { mutableStateOf(false) }
+                            LaunchedEffect(techInfoTapped, lyricsExpanded) {
+                                if (techInfoTapped) {
+                                    delay(3000)
+                                    techInfoTapped = false
+                                }
+                            }
+                            LaunchedEffect(lyricsExpanded) { if (!lyricsExpanded) techInfoTapped = false }
+                            val techInfoAlpha by animateFloatAsState(
+                                targetValue = if (!lyricsExpanded || techInfoTapped) 1f else 0f,
+                                animationSpec = tween(300),
+                                label = "techInfoAlpha"
+                            )
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        enabled = lyricsExpanded
+                                    ) { techInfoTapped = !techInfoTapped }
+                                    .padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 PlaybackTimerText(progressMs, true)
-                                TechnicalInfo(song, uiState)
+                                Box(modifier = Modifier.graphicsLayer { alpha = techInfoAlpha }) {
+                                    TechnicalInfo(song, uiState)
+                                }
                                 Text(fmtTime(durationMs), color = Color.White.copy(0.5f), fontSize = 12.sp, modifier = Modifier.width(45.dp), textAlign = TextAlign.End)
                             }
                         }
@@ -1368,15 +1417,27 @@ fun NowPlayingScreen(
                             .height((84f - 16f * expand).dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        // The Pill Background
+                        // The Pill Background: its own layer so it can fade and scale on its own timing.
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.95f)
                                 .height((68f - 12f * expand).dp)
                                 .align(Alignment.Center)
-                                .shadow(8.dp * (1f - expand), RoundedCornerShape(34.dp))
-                                .background(Color.White.copy(alpha = 0.08f * (1f - expand)), RoundedCornerShape(34.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.15f * (1f - expand)), RoundedCornerShape(34.dp))
+                                .graphicsLayer {
+                                    alpha = transportPillFade
+                                    val sc = 0.92f + 0.08f * transportPillFade
+                                    scaleX = sc
+                                    scaleY = sc
+                                }
+                                .shadow(8.dp, RoundedCornerShape(34.dp))
+                                .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(34.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(34.dp))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.95f)
+                                .height((68f - 12f * expand).dp)
+                                .align(Alignment.Center)
                                 .clip(RoundedCornerShape(34.dp))
                         ) {
                             Row(
@@ -1455,10 +1516,20 @@ fun NowPlayingScreen(
                             .padding(top = (8f - 4f * expand).dp, bottom = (24f - 18f * expand).dp)
                             .fillMaxWidth(0.95f)
                             .height((90f - 34f * expand).dp)
-                            .background(Color.White.copy(alpha = 0.08f * (1f - expand)), RoundedCornerShape(BxRadius.Lg))
-                            .border(1.dp, Color.White.copy(alpha = 0.15f * (1f - expand)), RoundedCornerShape(BxRadius.Lg))
-                            .clip(RoundedCornerShape(BxRadius.Lg))
                     ) {
+                        // Background layer: fades and scales on its own timing (see utilityPillFade).
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    alpha = utilityPillFade
+                                    val sc = 0.92f + 0.08f * utilityPillFade
+                                    scaleX = sc
+                                    scaleY = sc
+                                }
+                                .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(BxRadius.Lg))
+                                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(BxRadius.Lg))
+                        )
                         Row(
                             modifier = Modifier.fillMaxSize().padding(vertical = (8f * (1f - expand)).dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,

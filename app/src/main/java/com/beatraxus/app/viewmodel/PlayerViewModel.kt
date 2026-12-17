@@ -6942,6 +6942,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setNowPlayingAlwaysExpandLyrics(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingAlwaysExpandLyrics(enabled)
+        }
+    }
+
     fun setNowPlayingHideTopBar(enabled: Boolean) {
         viewModelScope.launch {
             appearancePreferences.setNowPlayingHideTopBar(enabled)
