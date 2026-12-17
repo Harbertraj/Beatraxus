@@ -1,4 +1,4 @@
-### What's new in 3.4.3.4-beta
+### What's new in 3.4.3.3-beta
 
 Includes all changes since 3.4.3.2-beta.
 
