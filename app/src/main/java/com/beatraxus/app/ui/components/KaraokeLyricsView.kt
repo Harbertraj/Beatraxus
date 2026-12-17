@@ -300,9 +300,9 @@ fun KaraokeLyricsView(
 
                         val lineAlpha = when {
                             isCurrent -> 1.0f
-                            distance == 1 -> 0.45f
-                            distance == 2 -> 0.25f
-                            else -> 0.12f
+                            distance == 1 -> 0.75f
+                            distance == 2 -> 0.55f
+                            else -> 0.35f
                         }
 
                         SyncedLyricLine(
@@ -974,7 +974,7 @@ fun SyncedLyricLine(
             Text(
                 text = line.text,
                 style = baseStyle,
-                color = Color.White.copy(alpha = 0.35f),
+                color = Color.White.copy(alpha = 0.6f),
                 modifier = Modifier.fillMaxWidth(),
                 onTextLayout = { baseLayout = it }
             )

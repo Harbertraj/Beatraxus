@@ -253,6 +253,9 @@ fun NowPlayingScreen(
         animationSpec = tween(500, easing = FastOutSlowInEasing),
         label = "lyricsExpand"
     )
+    // The floating dock fades in over the first part of the transition, faster than the old
+    // per-button backgrounds fade out, so the controls never flash empty while expanding.
+    val dockFade = (expand / 0.6f).coerceIn(0f, 1f)
     // Back leaves full screen first, then behaves as before.
     androidx.activity.compose.BackHandler(enabled = lyricsExpanded) { lyricsExpandRequested = false }
     // The screen stays on while full-screen lyrics are playing.
@@ -1123,13 +1126,13 @@ fun NowPlayingScreen(
                                     val radius = androidx.compose.ui.geometry.CornerRadius(38.dp.toPx())
                                     drawRoundRect(
                                         brush = Brush.verticalGradient(
-                                            listOf(Color.White.copy(alpha = 0.11f * expand), Color.White.copy(alpha = 0.045f * expand))
+                                            listOf(Color.White.copy(alpha = 0.11f * dockFade), Color.White.copy(alpha = 0.045f * dockFade))
                                         ),
                                         cornerRadius = radius
                                     )
                                     drawRoundRect(
                                         brush = Brush.verticalGradient(
-                                            listOf(Color.White.copy(alpha = 0.26f * expand), Color.White.copy(alpha = 0.04f * expand))
+                                            listOf(Color.White.copy(alpha = 0.26f * dockFade), Color.White.copy(alpha = 0.04f * dockFade))
                                         ),
                                         cornerRadius = radius,
                                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
