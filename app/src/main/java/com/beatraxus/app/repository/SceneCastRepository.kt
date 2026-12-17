@@ -3,6 +3,7 @@ package com.beatraxus.app.repository
 import android.content.Context
 import com.beatraxus.app.xray.InFlight
 import com.beatraxus.app.xray.MatchOutcome
+import com.beatraxus.app.xray.PersonDetails
 import com.beatraxus.app.xray.TmdbCandidate
 import com.beatraxus.app.xray.XRayMatch
 import com.beatraxus.app.xray.XRayServices
@@ -39,6 +40,11 @@ class SceneCastRepository(context: Context) {
     /** "Search again": a fresh, wider TMDB search. Empty when TMDB cannot be reached. */
     suspend fun searchMore(rawTitle: String): List<TmdbCandidate> = withContext(Dispatchers.IO) {
         runCatching { XRayServices.matchingService(app).searchMore(rawTitle) }.getOrDefault(emptyList())
+    }
+
+    /** TMDB cast-sheet details for one person (photo, bio, birth, known-for); null when unavailable. Cached on disk. */
+    suspend fun personDetails(actorName: String, personId: Long): PersonDetails? = withContext(Dispatchers.IO) {
+        XRayServices.matchingService(app).personDetails(actorName, personId)
     }
 
     /** Backwards-compatible entry point: null unless a verified match with cast credits exists. */

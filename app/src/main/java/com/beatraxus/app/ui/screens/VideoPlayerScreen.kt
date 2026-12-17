@@ -940,6 +940,7 @@ fun VideoPlayerScreen(
                         onRetry = { viewModel.retrySceneIntelligence() },
                         onChooseTitle = { viewModel.chooseSceneCastCandidate(it) },
                         onSearchAgain = { viewModel.searchSceneCastAgain() },
+                        loadPerson = { name, id -> viewModel.loadPersonDetails(name, id) },
                         modifier = if (landscape) {
                             Modifier.width(panelWidth + SheetFadeSize).fillMaxHeight()
                         } else {

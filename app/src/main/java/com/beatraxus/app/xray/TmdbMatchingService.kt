@@ -113,11 +113,15 @@ class TmdbMatchingService(
     private fun load(kind: MediaKind, id: Long, details: TitleDetails, parsed: ParsedTitle, confidence: Double): MatchOutcome {
         val credits = api.credits(kind, id, parsed.season, parsed.episode)
         val c = details.candidate
+        // Best effort: the episode name only decorates scene titles, so a failure here never fails the match.
+        val episodeTitle = if (kind == MediaKind.TV && parsed.season != null && parsed.episode != null) {
+            try { api.episodeTitle(id, parsed.season, parsed.episode) } catch (e: XRayException) { null }
+        } else null
         val match = XRayMatch(
             tmdbId = c.id, kind = kind, title = c.title, originalTitle = c.originalTitle, originalLanguage = c.originalLanguage,
             year = c.year, overview = details.overview, runtimeMinutes = details.runtimeMinutes, posterUrl = details.posterUrl,
             director = credits.director, aliases = c.aliases, cast = credits.cast, confidence = confidence,
-            season = parsed.season, episode = parsed.episode
+            season = parsed.season, episode = parsed.episode, episodeTitle = episodeTitle
         )
         return if (credits.cast.isEmpty()) MatchOutcome(match, XRayFailure.NO_CAST_CREDITS) else MatchOutcome.success(match)
     }
@@ -138,6 +142,28 @@ class TmdbMatchingService(
             throw e
         } catch (e: Exception) {
             MatchOutcome.failed(XRayFailure.UNKNOWN)
+        }
+    }
+
+    /**
+     * Cast-sheet details for one person. [knownId] is the TMDB person id from the title's credits when the actor is in them
+     * (0 otherwise); without it the person is looked up by exact name only. Returns null when nothing trustworthy is found or
+     * TMDB cannot be reached; successful lookups are cached on disk.
+     */
+    fun personDetails(actorName: String, knownId: Long): PersonDetails? {
+        return try {
+            val id = knownId.takeIf { it > 0L } ?: api.searchPerson(actorName) ?: return null
+            val key = "person1|$id"
+            cache?.get(key, PERSON_TTL_MS)?.let { raw -> decodePerson(raw)?.let { return it } }
+            val person = api.person(id) ?: return null
+            cache?.put(key, encodePerson(person).toString())
+            person
+        } catch (e: XRayException) {
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -210,8 +236,26 @@ class TmdbMatchingService(
     private fun jsonStrings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
 
     companion object {
-        const val CODEC_VERSION = 3
+        const val CODEC_VERSION = 4
         const val MATCH_TTL_MS = 14L * 24 * 60 * 60 * 1000
+        const val PERSON_TTL_MS = 30L * 24 * 60 * 60 * 1000
+
+        fun encodePerson(p: PersonDetails): JSONObject = JSONObject()
+            .put("id", p.personId).put("name", p.name).put("bio", p.biography ?: JSONObject.NULL)
+            .put("born", p.birthday ?: JSONObject.NULL).put("died", p.deathday ?: JSONObject.NULL)
+            .put("place", p.placeOfBirth ?: JSONObject.NULL).put("dept", p.knownForDepartment ?: JSONObject.NULL)
+            .put("known", JSONArray(p.knownFor)).put("photo", p.profileUrl ?: JSONObject.NULL)
+
+        fun decodePerson(raw: String): PersonDetails? = try {
+            val o = JSONObject(raw)
+            fun s(k: String): String? = if (o.isNull(k)) null else o.optString(k).takeIf { it.isNotBlank() }
+            val known = o.optJSONArray("known") ?: JSONArray()
+            PersonDetails(
+                personId = o.optLong("id"), name = o.getString("name"), biography = s("bio"), birthday = s("born"),
+                deathday = s("died"), placeOfBirth = s("place"), knownForDepartment = s("dept"),
+                knownFor = (0 until known.length()).map { known.optString(it) }.filter { it.isNotBlank() }, profileUrl = s("photo")
+            )
+        } catch (e: Exception) { null }
         const val NEGATIVE_TTL_MS = 60L * 60 * 1000
 
         fun encode(m: XRayMatch): JSONObject = JSONObject()
@@ -220,8 +264,14 @@ class TmdbMatchingService(
             .put("runtime", m.runtimeMinutes ?: JSONObject.NULL).put("poster", m.posterUrl ?: JSONObject.NULL)
             .put("director", m.director ?: JSONObject.NULL).put("aliases", JSONArray(m.aliases)).put("confidence", m.confidence)
             .put("season", m.season ?: JSONObject.NULL).put("episode", m.episode ?: JSONObject.NULL)
+            .put("episodeTitle", m.episodeTitle ?: JSONObject.NULL)
             .put("cast", JSONArray().also { arr ->
-                m.cast.forEach { arr.put(JSONObject().put("c", it.characterName).put("a", it.actorName).put("p", it.profileUrl ?: JSONObject.NULL).put("o", it.order)) }
+                m.cast.forEach {
+                    arr.put(
+                        JSONObject().put("c", it.characterName).put("a", it.actorName).put("p", it.profileUrl ?: JSONObject.NULL)
+                            .put("o", it.order).put("i", it.personId)
+                    )
+                }
             })
 
         fun decode(o: JSONObject): XRayMatch {
@@ -229,7 +279,10 @@ class TmdbMatchingService(
             fun i(k: String): Int? = if (o.isNull(k) || !o.has(k)) null else o.optInt(k)
             val castArr = o.optJSONArray("cast") ?: JSONArray()
             val cast = (0 until castArr.length()).mapNotNull { castArr.optJSONObject(it) }.map {
-                CastMember(it.optString("c"), it.optString("a"), if (it.isNull("p")) null else it.optString("p").takeIf { p -> p.isNotBlank() }, it.optInt("o"))
+                CastMember(
+                    it.optString("c"), it.optString("a"), if (it.isNull("p")) null else it.optString("p").takeIf { p -> p.isNotBlank() },
+                    it.optInt("o"), it.optLong("i", 0L)
+                )
             }
             val aliasArr = o.optJSONArray("aliases") ?: JSONArray()
             return XRayMatch(
@@ -237,7 +290,8 @@ class TmdbMatchingService(
                 originalTitle = o.optString("originalTitle"), originalLanguage = o.optString("lang"), year = i("year"),
                 overview = s("overview"), runtimeMinutes = i("runtime"), posterUrl = s("poster"), director = s("director"),
                 aliases = (0 until aliasArr.length()).map { aliasArr.optString(it) }, cast = cast,
-                confidence = o.optDouble("confidence", 0.0), season = i("season"), episode = i("episode")
+                confidence = o.optDouble("confidence", 0.0), season = i("season"), episode = i("episode"),
+                episodeTitle = s("episodeTitle")
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -43,6 +44,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,6 +53,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,8 +73,10 @@ import coil.compose.AsyncImage
 import com.beatraxus.app.ui.theme.themeAccentSoftOr
 import com.beatraxus.app.viewmodel.VideoPlayerUiState
 import com.beatraxus.app.xray.Evidence
+import com.beatraxus.app.xray.PersonDetails
 import com.beatraxus.app.xray.SceneCharacterAssociator
 import com.beatraxus.app.xray.SceneTimeline
+import com.beatraxus.app.xray.SceneTitles
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -112,9 +117,11 @@ fun CinematicSceneNavigatorPanel(
     onRetry: () -> Unit,
     onChooseTitle: (com.beatraxus.app.xray.TmdbCandidate) -> Unit,
     onSearchAgain: () -> Unit,
+    /** Loads TMDB cast-sheet details for a tapped person (actor name, TMDB person id or 0). */
+    loadPerson: suspend (String, Long) -> PersonDetails? = { _, _ -> null },
     modifier: Modifier = Modifier
 ) {
-    val scenes = remember(uiState.onlineScenes, uiState.chapters, uiState.duration) {
+    val scenes = remember(uiState.onlineScenes, uiState.chapters, uiState.duration, uiState.xrayMovie) {
         buildNavScenes(uiState)
     }
     val timeline = remember(scenes) {
@@ -161,17 +168,19 @@ fun CinematicSceneNavigatorPanel(
                 tab != XRayTab.SCENES -> listState.scrollToItem(0)
             }
         }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            when (tab) {
-                XRayTab.IN_SCENE -> inSceneTab(uiState, scenes, activeIndex, positionFlow, onRetry, onChooseTitle, onSearchAgain)
-                XRayTab.SCENES -> scenesTab(uiState, scenes, activeIndex, positionFlow, onSeek)
-                XRayTab.CAST -> castTab(uiState, onRetry, onChooseTitle, onSearchAgain)
-                XRayTab.ABOUT -> aboutTab(uiState, onRetry, onChooseTitle, onSearchAgain)
+        CompositionLocalProvider(LocalPersonLoader provides loadPerson) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when (tab) {
+                    XRayTab.IN_SCENE -> inSceneTab(uiState, scenes, activeIndex, positionFlow, onRetry, onChooseTitle, onSearchAgain)
+                    XRayTab.SCENES -> scenesTab(uiState, scenes, activeIndex, positionFlow, onSeek)
+                    XRayTab.CAST -> castTab(uiState, onRetry, onChooseTitle, onSearchAgain)
+                    XRayTab.ABOUT -> aboutTab(uiState, onRetry, onChooseTitle, onSearchAgain)
+                }
             }
         }
     }
@@ -179,6 +188,7 @@ fun CinematicSceneNavigatorPanel(
 
 private fun buildNavScenes(ui: VideoPlayerUiState): List<NavScene> {
     val chapters = ui.chapters
+    val episodeTitle = ui.xrayMovie?.episodeTitle
     if (ui.onlineScenes.isNotEmpty()) {
         // Chapters sorted once, then a binary search per scene: opening the panel no longer does scenes x chapters
         // work on the main thread.
@@ -193,7 +203,10 @@ private fun buildNavScenes(ui: VideoPlayerUiState): List<NavScene> {
                 if (times[mid] < s.startMs) lo = mid + 1 else hi = mid
             }
             val frame = if (lo < times.size && times[lo] < s.endMs) byTime[lo].thumbnailPath else null
-            NavScene(s.startMs, s.endMs, "Scene ${s.sceneNumber}", frame, s.characters, s.description, s.location, true)
+            // TMDB has no scene titles: the title is built from the dataset's location/description, the scene's characters,
+            // or the TMDB episode name, in that order (see SceneTitles).
+            val title = SceneTitles.title(s.sceneNumber, s.location, s.description, s.characters.map { it.characterName }, episodeTitle)
+            NavScene(s.startMs, s.endMs, title, frame, s.characters, s.description, s.location, true)
         }
     }
     if (chapters.isEmpty()) return emptyList()
@@ -327,8 +340,13 @@ private fun LazyListScope.inSceneTab(
     val characters = active?.characters.orEmpty()
     if (characters.isNotEmpty()) {
         item(key = "in-scene-label") { SectionLabel("In this scene") }
+        // The scene dataset has no TMDB person ids; the id comes from the title's credits when the actor is listed there.
+        val idsByActor = ui.xrayMovie?.cast.orEmpty().filter { it.personId > 0L }.associate { it.actorName.trim().lowercase() to it.personId }
         items(characters.take(12)) { c ->
-            PersonRow(c.actorName, c.characterName, c.profileUrl, SceneCharacterAssociator.label(c.evidence), c.evidence == Evidence.VERIFIED_SCENE)
+            PersonRow(
+                c.actorName, c.characterName, c.profileUrl, SceneCharacterAssociator.label(c.evidence), c.evidence == Evidence.VERIFIED_SCENE,
+                idsByActor[c.actorName.trim().lowercase()] ?: 0L
+            )
         }
     } else {
         val cast = ui.xrayMovie?.cast.orEmpty()
@@ -342,7 +360,7 @@ private fun LazyListScope.inSceneTab(
         }
         if (cast.isNotEmpty()) {
             item(key = "top-cast-label") { SectionLabel("Top cast of the title") }
-            items(cast.take(8)) { PersonRow(it.actorName, it.characterName, it.profileUrl, null, false) }
+            items(cast.take(8)) { PersonRow(it.actorName, it.characterName, it.profileUrl, null, false, it.personId) }
         }
     }
 }
@@ -375,7 +393,7 @@ private fun LazyListScope.castTab(
         if (!ui.isSceneCastLoading) item(key = "no-cast") { Hint("No cast information is available for this video.") }
         return
     }
-    items(cast) { PersonRow(it.actorName, it.characterName, it.profileUrl, null, false) }
+    items(cast) { PersonRow(it.actorName, it.characterName, it.profileUrl, null, false, it.personId) }
 }
 
 private fun LazyListScope.aboutTab(
@@ -504,11 +522,93 @@ private fun SceneRow(scene: NavScene, active: Boolean, positionFlow: StateFlow<L
     }
 }
 
-/** Actor first, character under it, with a portrait: the way Prime Video lists cast. */
+/** Loads TMDB cast-sheet details on demand; provided by the panel so rows do not need the player's view model. */
+private val LocalPersonLoader = staticCompositionLocalOf<suspend (String, Long) -> PersonDetails?> { { _, _ -> null } }
+
+private sealed interface PersonLoad {
+    object Loading : PersonLoad
+    object Missing : PersonLoad
+    class Ready(val person: PersonDetails) : PersonLoad
+}
+
+/**
+ * Actor first, character under it, with a portrait: the way Prime Video lists cast. Tapping the row opens the cast sheet
+ * (TMDB photo, bio, birth, known-for); nothing is requested until the person taps.
+ */
 @Composable
-private fun PersonRow(actor: String, character: String, photoUrl: String?, badge: String?, verified: Boolean) {
+private fun PersonRow(actor: String, character: String, photoUrl: String?, badge: String?, verified: Boolean, personId: Long = 0L) {
+    var expanded by remember(actor, character) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(0.055f)).animateContentSize()
+    ) {
+        PersonHeader(actor, character, photoUrl, badge, verified, Modifier.clickable(role = Role.Button) { expanded = !expanded })
+        if (expanded) PersonSheet(actor, personId)
+    }
+}
+
+@Composable
+private fun PersonSheet(actor: String, personId: Long) {
+    val loader = LocalPersonLoader.current
+    val state by produceState<PersonLoad>(PersonLoad.Loading, actor, personId) {
+        value = loader(actor, personId)?.let { PersonLoad.Ready(it) } ?: PersonLoad.Missing
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        when (val s = state) {
+            is PersonLoad.Loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Accent)
+                Text("Loading details from TMDB…", color = Color.White.copy(0.65f), fontSize = 12.sp)
+            }
+            is PersonLoad.Missing -> Text(
+                "No TMDB details are available for this person right now.",
+                color = Color.White.copy(0.55f), fontSize = 12.sp
+            )
+            is PersonLoad.Ready -> PersonFacts(s.person)
+        }
+    }
+}
+
+@Composable
+private fun PersonFacts(p: PersonDetails) {
+    var fullBio by remember(p.personId) { mutableStateOf(false) }
+    val born = formatDate(p.birthday)
+    val bornLine = when {
+        born != null -> "Born $born" + (p.placeOfBirth?.let { "  \u00B7  $it" } ?: "")
+        p.placeOfBirth != null -> "Born in ${p.placeOfBirth}"
+        else -> null
+    }
+    p.knownForDepartment?.let { Text(it.uppercase(), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp) }
+    bornLine?.let { Text(it, color = Color.White.copy(0.75f), fontSize = 12.sp) }
+    formatDate(p.deathday)?.let { Text("Died $it", color = Color.White.copy(0.75f), fontSize = 12.sp) }
+    if (p.knownFor.isNotEmpty()) {
+        Text("Known for: " + p.knownFor.joinToString("  \u00B7  "), color = Color.White.copy(0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+    p.biography?.let { bio ->
+        Text(
+            bio, color = Color.White.copy(0.66f), fontSize = 12.sp, lineHeight = 17.sp,
+            maxLines = if (fullBio) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clickable(role = Role.Button) { fullBio = !fullBio }
+        )
+    }
+    if (bornLine == null && p.knownFor.isEmpty() && p.biography == null) {
+        Text("TMDB has no further details for ${p.name}.", color = Color.White.copy(0.55f), fontSize = 12.sp)
+    }
+}
+
+private fun formatDate(iso: String?): String? = iso?.let {
+    try {
+        java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM))
+    } catch (e: Exception) {
+        it
+    }
+}
+
+@Composable
+private fun PersonHeader(actor: String, character: String, photoUrl: String?, badge: String?, verified: Boolean, modifier: Modifier) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(0.055f)),
+        modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(Modifier.width(58.dp).height(72.dp).background(Color.White.copy(0.08f)), contentAlignment = Alignment.Center) {

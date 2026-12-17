@@ -1246,6 +1246,10 @@ class VideoPlayerViewModel(
         loadSceneCast(video) { sceneCastRepository.identifyChosen(video.title, candidate) }
     }
 
+    /** Cast-sheet details for a person tapped in the Scenes & Cast panel. Runs only on demand, never in the background. */
+    suspend fun loadPersonDetails(actorName: String, personId: Long): com.beatraxus.app.xray.PersonDetails? =
+        sceneCastRepository.personDetails(actorName, personId)
+
     /** "Search again": asks TMDB again and offers up to ten titles, not only the first three. */
     fun searchSceneCastAgain() {
         val video = _uiState.value.currentVideo ?: return
