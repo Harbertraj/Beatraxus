@@ -960,6 +960,16 @@ fun SyncedLyricLine(
                 onLongClick = onLongClick
             )
     ) {
+        // The current line is scaled up (1.08x). Wrap the text at a narrower width so that, once
+        // scaled, it still fits inside the list instead of having its last word clipped.
+        Column(
+            modifier = Modifier.fillMaxWidth(0.91f),
+            horizontalAlignment = when (speaker) {
+                LyricSpeaker.FEMALE -> Alignment.End
+                LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> Alignment.CenterHorizontally
+                else -> Alignment.Start
+            }
+        ) {
         Box(modifier = Modifier.fillMaxWidth().onSizeChanged { lineWidthPx = it.width }) {
             Text(
                 text = line.text,
@@ -983,6 +993,7 @@ fun SyncedLyricLine(
         }
         if (!line.translation.isNullOrBlank()) {
             TranslationText(line.translation, lineTextAlign)
+        }
         }
     }
 }
