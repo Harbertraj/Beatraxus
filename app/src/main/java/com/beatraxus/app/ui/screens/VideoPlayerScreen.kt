@@ -309,8 +309,8 @@ fun VideoPlayerScreen(
     LaunchedEffect(showGestureOverlay) {
         if (showGestureOverlay) {
             delay(800)
+            // gestureType is left as it is: the pill is still on screen while it fades out.
             showGestureOverlay = false
-            gestureType = GestureType.NONE
         }
     }
 
@@ -421,7 +421,6 @@ fun VideoPlayerScreen(
                         if (event.changes.all { !it.pressed }) {
                             // Release - hide overlays
                             showGestureOverlay = false
-                            gestureType = GestureType.NONE
                             
                             if (initialDragIntent == GestureType.SEEK) {
                                 val dur = uiState.duration.coerceAtLeast(0L)
@@ -1395,7 +1394,8 @@ private fun VpPanelTool(item: VpToolItem, width: Dp) {
 
 /**
  * All player tools, always visible, in one glass panel under the seek bar: PLAYBACK | AUDIO | PICTURE.
- * The tools share the available width; on a narrow screen (portrait) the panel scrolls sideways instead.
+ * The tools share the available width and the panel stays still. On a narrow screen (portrait) the three sections
+ * split the width, and only a section whose tools do not fit scrolls sideways under its fixed title.
  */
 @Composable
 fun VpToolPanel(
@@ -1460,12 +1460,13 @@ fun VpToolPanel(
     ) {
         val count = groups.sumOf { it.second.size }
         val dividersAndPadding = 30.dp
-        val toolWidth = ((maxWidth - dividersAndPadding) / count).coerceIn(44.dp, 62.dp)
-        val contentWidth = toolWidth * count + dividersAndPadding
+        val fitWidth = (maxWidth - dividersAndPadding) / count
+        val allFit = fitWidth >= 40.dp
+        val toolWidth = if (allFit) fitWidth.coerceAtMost(62.dp) else 44.dp
+        val sectionWidth = (maxWidth - dividersAndPadding) / groups.size
         Row(
             modifier = Modifier
                 .align(Alignment.Center)
-                .then(if (contentWidth > maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1479,7 +1480,10 @@ fun VpToolPanel(
                             .background(Color.White.copy(alpha = 0.16f))
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = if (allFit) Modifier else Modifier.width(sectionWidth),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         title,
                         color = VpAmberSoft,
@@ -1488,7 +1492,11 @@ fun VpToolPanel(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.6.sp
                     )
-                    Row { tools.forEach { VpPanelTool(it, toolWidth) } }
+                    // No scroll modifier at all when the tools fit, so there is no drag or stretch animation.
+                    val scrolls = !allFit && toolWidth * tools.size > sectionWidth
+                    Row(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier) {
+                        tools.forEach { VpPanelTool(it, toolWidth) }
+                    }
                 }
             }
         }
