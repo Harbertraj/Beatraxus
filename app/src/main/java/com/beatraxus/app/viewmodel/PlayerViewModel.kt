@@ -6948,6 +6948,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setNowPlayingSwipeChangeTrack(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingSwipeChangeTrack(enabled)
+        }
+    }
+
     fun setNowPlayingHideTopBar(enabled: Boolean) {
         viewModelScope.launch {
             appearancePreferences.setNowPlayingHideTopBar(enabled)

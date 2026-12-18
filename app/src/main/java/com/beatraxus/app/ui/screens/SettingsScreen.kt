@@ -1652,6 +1652,26 @@ fun NowPlayingAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Swipe to change track", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(
+                    "Swipe left or right on the Now Playing screen to play the next or previous track. On by default",
+                    color = Color.White.copy(0.6f), fontSize = 12.sp
+                )
+            }
+            PremiumSwitch(
+                checked = appearance.nowPlayingSwipeChangeTrack,
+                onCheckedChange = { playerViewModel.setNowPlayingSwipeChangeTrack(it) }
+            )
+        }
+
+        HorizontalDivider(color = Color.White.copy(0.05f))
+
         AlbumArtAnimationSection(
             selected = appearance.albumArtTransform,
             onSelect = { playerViewModel.setAlbumArtTransform(it) }

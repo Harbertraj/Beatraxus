@@ -9,3 +9,6 @@ Includes all changes since 3.4.3.3-beta.
 - Full screen lyrics: opening the queue and coming back no longer replays the expand animation. The controls stay compact until you leave the lyrics.
 - Back in full screen lyrics: with "Always expand lyrics" on, Back goes straight to the main screen. With it off, Back first returns to the normal lyrics and then to the main screen.
 - The dark shade behind the playback buttons now fades out smoothly while the controls shrink, instead of vanishing at the end.
+
+#### Settings
+- New "Swipe to change track" switch in Settings > Appearance > Now Playing Interface. When on (default), swiping left or right on the Now Playing screen plays the next or previous track.

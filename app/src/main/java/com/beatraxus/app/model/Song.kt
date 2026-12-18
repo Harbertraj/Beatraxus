@@ -302,6 +302,8 @@ data class AppearanceConfig(
     val nowPlayingHdCover: Boolean = true,
     // Opening the lyrics goes straight to full screen lyrics. Off by default.
     val nowPlayingAlwaysExpandLyrics: Boolean = false,
+    // Swipe left / right on the Now Playing screen to change the track. On by default.
+    val nowPlayingSwipeChangeTrack: Boolean = true,
     /** Full Cover Art: hide the "Now Playing" title, info icon and close arrow on the main player (not on queue / lyrics). */
     val nowPlayingHideTopBar: Boolean = true,
     /** Animated (moving, blurred cover-art) Now Playing background. With Full Cover Art on it replaces the bottom backdrop; off, it fills the whole screen. */

@@ -683,8 +683,28 @@ fun NowPlayingScreen(
             label = "topBarAlpha"
         )
 
+        val swipeChangeTrack = appearance.nowPlayingSwipeChangeTrack && !showQueue
         Scaffold(
             modifier = Modifier
+                .pointerInput(swipeChangeTrack) {
+                    // Settings > Now Playing Interface > Swipe to change track: swipe left for the next track, right
+                    // for the previous one. Sliders, lists and lyrics consume their own drags first.
+                    if (!swipeChangeTrack) return@pointerInput
+                    val threshold = 72.dp.toPx()
+                    var totalX = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { totalX = 0f },
+                        onDragEnd = {
+                            if (totalX <= -threshold) { coverNav.markTap(1); onNext() }
+                            else if (totalX >= threshold) { coverNav.markTap(-1); onPrevious() }
+                        },
+                        onDragCancel = { totalX = 0f },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            totalX += dragAmount
+                        }
+                    )
+                }
                 .pointerInput(Unit) {
                     // Pull down anywhere that doesn't scroll: the screen follows the finger and, on release, either
                     // settles closed (past halfway or flicked) or springs back. Scrollable children consume their own
