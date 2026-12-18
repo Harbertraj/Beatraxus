@@ -248,16 +248,21 @@ fun NowPlayingScreen(
     LaunchedEffect(showLyrics) {
         lyricsExpandRequested = showLyrics && alwaysExpandLyrics
     }
+    // The controls stay compact while the queue is open on top of full screen lyrics, so closing the queue does not
+    // replay the expand animation. They only grow back once the lyrics themselves are left.
+    val controlsCompact = lyricsExpandRequested && showLyrics
     val expand by animateFloatAsState(
-        targetValue = if (lyricsExpanded) 1f else 0f,
+        targetValue = if (controlsCompact) 1f else 0f,
         animationSpec = tween(500, easing = FastOutSlowInEasing),
         label = "lyricsExpand"
     )
     // The floating dock fades in over the first part of the transition, faster than the old
     // per-button backgrounds fade out, so the controls never flash empty while expanding.
     val dockFade = (expand / 0.6f).coerceIn(0f, 1f)
-    // Back leaves full screen first, then behaves as before.
-    androidx.activity.compose.BackHandler(enabled = lyricsExpanded) { lyricsExpandRequested = false }
+    // With "Always expand lyrics" on, full screen lyrics are the normal state, so Back goes straight to the main
+    // screen. With it off, Back first returns from full screen to the normal lyrics, then to the main screen.
+    // (Not while the queue is open: Back closes the queue first.)
+    androidx.activity.compose.BackHandler(enabled = lyricsExpanded && !alwaysExpandLyrics) { lyricsExpandRequested = false }
     // The screen stays on while full-screen lyrics are playing.
     val hostView = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(lyricsExpanded && isPlaying) {
@@ -1419,7 +1424,13 @@ fun NowPlayingScreen(
                                 .fillMaxWidth(0.95f - 0.07f * expand)
                                 .height((68f - 12f * expand).dp)
                                 .align(Alignment.Center)
-                                .shadow(((if (look.transportPill) 8f else 0f) * (1f - expand)).dp, RoundedCornerShape(34.dp))
+                                .shadow(
+                                    elevation = ((if (look.transportPill) 8f else 0f) * (1f - expand)).dp,
+                                    shape = RoundedCornerShape(34.dp),
+                                    // The dark shade fades out with the shrinking controls instead of lingering until the end.
+                                    ambientColor = Color.Black.copy(alpha = 1f - expand),
+                                    spotColor = Color.Black.copy(alpha = 1f - expand)
+                                )
                                 .background(Color.White.copy(alpha = (if (look.transportPill) 0.08f else 0f) * (1f - expand)), RoundedCornerShape(34.dp))
                                 .border(1.dp, Color.White.copy(alpha = (if (look.transportPill) 0.15f else 0f) * (1f - expand)), RoundedCornerShape(34.dp))
                                 .clip(RoundedCornerShape(34.dp))

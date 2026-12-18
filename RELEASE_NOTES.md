@@ -6,3 +6,6 @@ Includes all changes since 3.4.3.3-beta.
 - Full screen lyrics: the four bottom icons (sleep timer, lyrics, queue, equalizer) no longer slide sideways while the screen opens. They stay in place, move together and shrink smoothly.
 - The full screen button is now hidden while lyrics are being searched or when no lyrics are found, just like the other lyric icons (offset, sources, translate). Press Back or the Lyrics button to leave full screen.
 - Every lyric line now has the same text size. Before, lines changed size depending on how far they were from the current line, and Tamil, English and mixed lines were drawn at different sizes. The current line is now marked by brightness and glow only.
+- Full screen lyrics: opening the queue and coming back no longer replays the expand animation. The controls stay compact until you leave the lyrics.
+- Back in full screen lyrics: with "Always expand lyrics" on, Back goes straight to the main screen. With it off, Back first returns to the normal lyrics and then to the main screen.
+- The dark shade behind the playback buttons now fades out smoothly while the controls shrink, instead of vanishing at the end.
