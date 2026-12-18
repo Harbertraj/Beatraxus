@@ -18,6 +18,8 @@ import androidx.compose.animation.core.*
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1021,6 +1023,21 @@ fun MainScreen(
         }
     }
 
+    // Picking a library view or switching audio/video or the library source rebuilds the whole page. Doing that on the
+    // same frame the drawer starts to close made the close animation stutter (the "lag" when switching). The switch now
+    // waits until the page has almost settled back, so the close plays smoothly first and the new page appears right
+    // after it. The timeout is only a safety net so a selection can never be lost.
+    val runWhenDrawerClosed: (() -> Unit) -> Unit = remember {
+        { action ->
+            scope.launch {
+                withTimeoutOrNull(1200) {
+                    snapshotFlow { drawerProgressState.value }.first { it <= 0.08f }
+                }
+                action()
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         // 1. Static Full-Screen Background - This will be revealed behind the drawer
         Box(Modifier.fillMaxSize().background(Color.Black))
@@ -1060,14 +1077,14 @@ fun MainScreen(
                     currentView = uiState.currentView,
                     libraryMode = uiState.libraryMode,
                     playbackMode = uiState.playbackMode,
-                    onSelectView = { view -> viewModel.setLibraryView(view) },
+                    onSelectView = { view -> runWhenDrawerClosed { viewModel.setLibraryView(view) } },
                     onSetLibraryMode = { mode ->
                         showDrawer = false
-                        if (uiState.libraryMode != mode) viewModel.setLibraryMode(mode)
+                        if (uiState.libraryMode != mode) runWhenDrawerClosed { viewModel.setLibraryMode(mode) }
                     },
                     onSetPlaybackMode = { mode ->
                         showDrawer = false
-                        if (uiState.playbackMode != mode) {
+                        if (uiState.playbackMode != mode) runWhenDrawerClosed {
                             if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
                                 onRequestPermissions { viewModel.setPlaybackMode(mode) }
                             } else viewModel.setPlaybackMode(mode)
@@ -1087,23 +1104,25 @@ fun MainScreen(
                     isPlaying = uiState.isPlaying,
                     visible = drawerMenuVisible,
                     onSelectView = { view ->
-                        viewModel.setLibraryView(view)
+                        runWhenDrawerClosed { viewModel.setLibraryView(view) }
                     },
                     onSetLibraryMode = { mode ->
                         showDrawer = false // Auto close when library mode changes
                         if (uiState.libraryMode != mode) {
-                            viewModel.setLibraryMode(mode)
+                            runWhenDrawerClosed { viewModel.setLibraryMode(mode) }
                         }
                     },
                     onSetPlaybackMode = { mode ->
                         showDrawer = false
                         if (uiState.playbackMode != mode) {
-                            if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
-                                onRequestPermissions {
+                            runWhenDrawerClosed {
+                                if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
+                                    onRequestPermissions {
+                                        viewModel.setPlaybackMode(mode)
+                                    }
+                                } else {
                                     viewModel.setPlaybackMode(mode)
                                 }
-                            } else {
-                                viewModel.setPlaybackMode(mode)
                             }
                         }
                     },
