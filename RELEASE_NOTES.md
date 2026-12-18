@@ -11,4 +11,4 @@ Includes all changes since 3.4.3.4-beta.
   - **3D Soundstage**: lines sit in a 3D room. The current line sways side to side and the others tilt away.
   - **Waveform Ribbon**: the current line rides a gentle wave, as if printed on a vibrating string.
 - The designs follow the song's line and word timing. They do not react to the audio itself.
-- The "Lyrics Database" menu is now called "Lyrics Subtitle". It holds the lyric design picker and, below it, the lyric providers with their priority order.
+- Settings > Appearance > Now Playing Interface now has two separate lyric menus: "Lyrics Subtitle" for the lyric design, and "Lyrics" (renamed from "Lyrics Database") for the lyric providers and their priority order.
