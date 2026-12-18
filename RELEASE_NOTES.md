@@ -20,3 +20,6 @@ Includes all changes since 3.4.3.3-beta.
 - Casting music: when a song ends on the TV, the next song in the queue now plays on the TV (repeat one and repeat all are respected). Before, the queue stopped after the first song.
 - After a Cast session ends, the music player no longer keeps showing "playing" while nothing is playing.
 - After a short connection drop (Wi-Fi blip, screen off) or reopening the app, the play / pause state and progress of the TV keep updating, and the song or video is no longer restarted from an old position.
+
+#### Now Playing
+- Full Cover Art: the cover is no longer zoomed or cropped. The whole picture is shown, fitted to the screen width (very tall covers are shown whole with blurred sides), including after reopening Now Playing and closing the lyrics.
