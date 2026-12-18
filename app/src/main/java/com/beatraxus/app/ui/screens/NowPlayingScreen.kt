@@ -152,6 +152,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.beatraxus.app.ui.theme.Icon
 
+/** Window-Y of the bottom of the quality badge as last measured; survives Now Playing being closed and reopened. */
+private var lastBadgeBottomWindowPx = 0f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(
@@ -521,7 +524,10 @@ fun NowPlayingScreen(
         val isFullCoverArtBlurred = showLyrics || showQueue || showSleepTimerSheet || showLyricsSourcesSheet || showLyricsTranslateSheet || showSongInfo || showPipelineOverlay || showStereoFieldVisualizer
         // Full Cover Art: window-Y of the bottom of the audio-quality badge row. The cover is sized to end
         // there, so it touches the badge instead of leaving an empty band above it.
-        var badgeBottomWindowPx by remember { mutableStateOf(0f) }
+        // Starts from the last measured position (kept for the whole app session): reopening Now Playing with the
+        // lyrics on used to size the cover with a default height first and only jump to the final (zoomed) size
+        // once the badge had been measured again after the lyrics closed.
+        var badgeBottomWindowPx by remember { mutableStateOf(lastBadgeBottomWindowPx) }
 
         // Same background as with Full Cover Art off (black / solid / blurred cover, per setting).
         // With Full Cover Art on, the cover is simply drawn over its top part and fades into it.
@@ -1210,6 +1216,7 @@ fun NowPlayingScreen(
                                                 // re-expands moved the cover height every frame (late album art).
                                                 if (fullCoverArt && !showLyrics && metadataHeight == 90.dp) {
                                                     badgeBottomWindowPx = coords.positionInWindow().y + coords.size.height
+                                                    lastBadgeBottomWindowPx = badgeBottomWindowPx
                                                 }
                                             },
                                         contentAlignment = Alignment.BottomCenter
