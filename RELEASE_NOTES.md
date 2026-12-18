@@ -12,3 +12,6 @@ Includes all changes since 3.4.3.3-beta.
 
 #### Settings
 - New "Swipe to change track" switch in Settings > Appearance > Now Playing Interface. When on (default), swiping left or right on the Now Playing screen plays the next or previous track.
+
+#### Themes
+- The Apply, Update and Get buttons on the Themes screen now use black text so they are easy to read on the yellow button.

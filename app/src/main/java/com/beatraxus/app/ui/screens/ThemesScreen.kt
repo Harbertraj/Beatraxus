@@ -508,7 +508,7 @@ private fun Swatches(colors: List<Int>) {
 private fun SmallButton(label: String, onClick: () -> Unit) {
     Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Color.Black),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
-        Text(label, fontWeight = FontWeight.Bold)
+        Text(label, color = Color.Black, fontWeight = FontWeight.Bold)
     }
 }
 
