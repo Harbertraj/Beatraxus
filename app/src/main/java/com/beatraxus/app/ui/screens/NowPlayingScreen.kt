@@ -1524,13 +1524,21 @@ fun NowPlayingScreen(
                             .border(1.dp, Color.White.copy(alpha = if (look.utilityPill) 0.15f * (1f - expand) else 0f), RoundedCornerShape(BxRadius.Lg))
                             .clip(RoundedCornerShape(BxRadius.Lg))
                     ) {
+                        // Every icon gets a fixed equal slot, so its centre never depends on its label width (the wide
+                        // "Sleep Timer" label used to push the icons sideways while the labels collapsed). While expanding,
+                        // the row narrows so the icons gather together in place as they shrink.
                         Row(
-                            modifier = Modifier.fillMaxSize().padding(vertical = (8f * (1f - expand)).dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .fillMaxWidth(1f - 0.24f * expand)
+                                .fillMaxHeight()
+                                .padding(vertical = (8f * (1f - expand)).dp),
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // Sleep Timer
                             UtilityItem(
+                                modifier = Modifier.weight(1f),
                                 icon = Icons.Rounded.Timer,
                                 iconSize = (28f - 6f * expand).dp,
                                 labelFraction = 1f - expand,
@@ -1541,6 +1549,7 @@ fun NowPlayingScreen(
 
                             // Lyrics
                             UtilityItem(
+                                modifier = Modifier.weight(1f),
                                 icon = Icons.Rounded.Lyrics,
                                 iconSize = (28f - 6f * expand).dp,
                                 labelFraction = 1f - expand,
@@ -1551,6 +1560,7 @@ fun NowPlayingScreen(
 
                             // Queue
                             UtilityItem(
+                                modifier = Modifier.weight(1f),
                                 icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                                 label = "Queue",
                                 isActive = showQueue,
@@ -1563,6 +1573,7 @@ fun NowPlayingScreen(
                             // Spatial) is switched on, outlined otherwise.
                             val dspOn = remember(uiState.dsp.config) { uiState.dsp.config.anyDspStageOn() }
                             UtilityItem(
+                                modifier = Modifier.weight(1f),
                                 icon = if (dspOn) Icons.Rounded.Equalizer else Icons.Outlined.Equalizer,
                                 label = "Equalizer",
                                 iconSize = (28f - 6f * expand).dp,
@@ -2868,10 +2879,11 @@ internal fun UtilityItem(
     onClick: () -> Unit,
     iconSize: androidx.compose.ui.unit.Dp = 28.dp,
     // 1 = icon with label, 0 = icon only.
-    labelFraction: Float = 1f
+    labelFraction: Float = 1f,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(BxRadius.Md))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
