@@ -180,9 +180,18 @@ object CastManager {
                     Log.d(TAG, "onSessionResumed: wasSuspended=$wasSuspended, device=${session.castDevice?.friendlyName}")
                     isConnected = true
                     connectedDeviceName = session.castDevice?.friendlyName
-                    
+
+                    // A resumed session needs the status callback again too, or the play / pause state and the
+                    // progress of the TV stop reaching the app after a reconnect or an app restart.
+                    session.remoteMediaClient?.unregisterCallback(mediaClientCallback)
+                    session.remoteMediaClient?.registerCallback(mediaClientCallback)
+                    _castMediaStatus.value = session.remoteMediaClient?.mediaStatus
+
                     LocalCastServer.start(context)
 
+                    // Only a short drop (Wi-Fi blip, screen off): the TV kept playing, so carry on with what it has
+                    // instead of reloading the media from the phone's old position.
+                    if (wasSuspended) return
                     if (handleVideoSession(context, session)) return
 
                     val explicitPending = pendingSongToCast?.first

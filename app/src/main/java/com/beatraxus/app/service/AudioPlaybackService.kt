@@ -277,12 +277,38 @@ class AudioPlaybackService : Service() {
         }
 
         serviceScope.launch {
+            var wasConnected = false
             androidx.compose.runtime.snapshotFlow { com.beatraxus.app.cast.CastManager.isConnected }
                 .collect { connected ->
                     if (connected && engine.playbackStateFlow.value.isPlaying) {
                         engine.pause()
                     }
+                    // The TV session ended: the play state mirrored from the TV must not stay "playing" while the
+                    // local player is paused.
+                    if (!connected && wasConnected) {
+                        _playbackStateFlow.update { it.copy(isPlaying = engine.playbackStateFlow.value.isPlaying) }
+                    }
+                    wasConnected = connected
                 }
+        }
+
+        serviceScope.launch {
+            var castFinishHandled = false
+            com.beatraxus.app.cast.CastManager.castMediaStatus.collect { status ->
+                if (status == null || !com.beatraxus.app.cast.CastManager.isConnected ||
+                    com.beatraxus.app.cast.CastManager.isVideoCasting) return@collect
+                when (status.playerState) {
+                    MediaStatus.PLAYER_STATE_PLAYING, MediaStatus.PLAYER_STATE_BUFFERING,
+                    MediaStatus.PLAYER_STATE_LOADING -> castFinishHandled = false
+                    MediaStatus.PLAYER_STATE_IDLE ->
+                        // The song finished on the TV: carry on with the queue, like local playback does.
+                        if (status.idleReason == MediaStatus.IDLE_REASON_FINISHED && !castFinishHandled) {
+                            castFinishHandled = true
+                            handleCastCompletion()
+                        }
+                    else -> Unit
+                }
+            }
         }
 
         serviceScope.launch {
@@ -470,6 +496,20 @@ class AudioPlaybackService : Service() {
             } catch (e: Exception) {
                 // Ignore preloading errors
             }
+        }
+    }
+
+    /** A song finished playing on the Cast device (the local engine is paused then, so [handleCompletion] can't be used). */
+    private fun handleCastCompletion() {
+        if (playlist.isEmpty()) return
+        when (engine.playbackStateFlow.value.repeatMode) {
+            RepeatMode.ONE -> {
+                val song = playlist.getOrNull(currentIndex) ?: return
+                val route = androidx.mediarouter.media.MediaRouter.getInstance(this).selectedRoute
+                com.beatraxus.app.cast.CastManager.castSong(this, route, song, song.uri.toString())
+            }
+            RepeatMode.ALL -> next(isAutoAdvance = true)
+            RepeatMode.OFF -> if (currentIndex < playlist.size - 1) next(isAutoAdvance = true)
         }
     }
 

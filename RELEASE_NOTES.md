@@ -15,3 +15,8 @@ Includes all changes since 3.4.3.3-beta.
 
 #### Themes
 - The Apply, Update and Get buttons on the Themes screen now use black text so they are easy to read on the yellow button.
+
+#### Cast
+- Casting music: when a song ends on the TV, the next song in the queue now plays on the TV (repeat one and repeat all are respected). Before, the queue stopped after the first song.
+- After a Cast session ends, the music player no longer keeps showing "playing" while nothing is playing.
+- After a short connection drop (Wi-Fi blip, screen off) or reopening the app, the play / pause state and progress of the TV keep updating, and the song or video is no longer restarted from an old position.
