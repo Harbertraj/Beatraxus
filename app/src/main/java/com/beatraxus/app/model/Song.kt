@@ -185,6 +185,9 @@ enum class NowPlayingLayout { CLASSIC, VINYL, POSTER, AURA }
 /** Home screen structure a theme can ask for (`layout.home`). CLASSIC = the user's own Home settings. */
 enum class HomeLayout { CLASSIC, VINYL, PRO }
 
+/** How the current lyric line looks and moves on the Now Playing lyrics view. CLASSIC = the original look. */
+enum class LyricDesign { CLASSIC, SPECTRAL_INK, SHOCKWAVE, SUSTAIN_STRETCH, SOUNDSTAGE, WAVEFORM_RIBBON }
+
 enum class AlbumArtTransform {
     NONE, SOFT_FADE, SLIDE, DEPTH, POP,
     CUBE, FLIP, FLIP_UP, SPIN, CARD_STACK, DOOR, SWING, DROP, ZOOM, ROLL, COVER_FLOW
@@ -302,6 +305,8 @@ data class AppearanceConfig(
     val nowPlayingHdCover: Boolean = true,
     // Opening the lyrics goes straight to full screen lyrics. Off by default.
     val nowPlayingAlwaysExpandLyrics: Boolean = false,
+    /** Lyric design (Settings > Appearance > Now Playing > Lyrics Subtitle). */
+    val lyricDesign: LyricDesign = LyricDesign.CLASSIC,
     // Swipe left / right on the Now Playing screen to change the track. On by default.
     val nowPlayingSwipeChangeTrack: Boolean = true,
     /** Full Cover Art: hide the "Now Playing" title, info icon and close arrow on the main player (not on queue / lyrics). */

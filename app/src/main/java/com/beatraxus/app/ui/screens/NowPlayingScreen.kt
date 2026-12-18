@@ -1144,6 +1144,7 @@ fun NowPlayingScreen(
                                         }
                                     },
                                     alignBySinger = uiState.appearance.alignLyricsBySinger,
+                                    lyricDesign = uiState.appearance.lyricDesign,
                                     translateEnabled = uiState.appearance.lyricsTranslateEnabled,
                                     translateLanguage = uiState.appearance.lyricsTranslateLanguage,
                                     translationStatus = lyricsTranslationStatus,

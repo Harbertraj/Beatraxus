@@ -558,7 +558,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .imePadding()
-                        .then(if (section != "Appearance: Home Screen Layout" && section != "Appearance: Lyrics Database") Modifier.verticalScroll(scrollState) else Modifier)
+                        .then(if (section != "Appearance: Home Screen Layout" && section != "Appearance: Lyrics Subtitle") Modifier.verticalScroll(scrollState) else Modifier)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -652,7 +652,7 @@ fun SettingsScreen(
                             "Appearance: Surround Screen" -> SurroundAppearanceContent(uiState, playerViewModel)
                             "Appearance: Fonts" -> FontsAppearanceContent(uiState, playerViewModel)
                             "Appearance: Refresh Rate" -> RefreshRateAppearanceContent()
-                            "Appearance: Lyrics Database" -> LyricsDatabaseContent(uiState, playerViewModel)
+                            "Appearance: Lyrics Subtitle" -> LyricsSubtitleContent(uiState, playerViewModel)
                             "Replay Gain" -> ReplayGainContent(uiState, playerViewModel, onEditValue = { editingValue = it })
                             "Library" -> LibraryContent(uiState, playerViewModel, onShowInfo = { showInfoPopup = true })
                             "Video Settings" -> VideoSettingsContent(sectionStack)
@@ -1721,11 +1721,11 @@ fun NowPlayingAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
         HorizontalDivider(color = Color.White.copy(0.05f))
 
         SettingMenuItem(
-            title = "Lyrics Database",
-            subtitle = "Choose lyrics sources and change priority order",
+            title = "Lyrics Subtitle",
+            subtitle = "Lyric design, lyric providers and their priority order",
             icon = Icons.Rounded.Lyrics,
             iconColor = PrimaryCyan,
-            onClick = { sectionStack.add("Appearance: Lyrics Database") }
+            onClick = { sectionStack.add("Appearance: Lyrics Subtitle") }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
@@ -7508,6 +7508,20 @@ fun TelegramCloudContent(
                 TelegramLoginCard(uiState, viewModel)
             }
         }
+    }
+}
+
+/** Lyrics Subtitle: the lyric design, then the lyric providers (sources) and their priority order. */
+@Composable
+fun LyricsSubtitleContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) {
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        com.beatraxus.app.ui.components.LyricDesignPicker(
+            selected = uiState.appearance.lyricDesign,
+            onSelect = { playerViewModel.setLyricDesign(it) }
+        )
+        HorizontalDivider(color = Color.White.copy(0.05f))
+        Text("Lyric providers", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        LyricsDatabaseContent(uiState, playerViewModel)
     }
 }
 

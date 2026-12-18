@@ -6948,6 +6948,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setLyricDesign(design: com.beatraxus.app.model.LyricDesign) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricDesign(design)
+        }
+    }
+
     fun setNowPlayingSwipeChangeTrack(enabled: Boolean) {
         viewModelScope.launch {
             appearancePreferences.setNowPlayingSwipeChangeTrack(enabled)

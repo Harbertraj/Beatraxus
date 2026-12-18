@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatraxus.app.model.LrcLine
+import com.beatraxus.app.model.LyricDesign
 import com.beatraxus.app.model.LyricSpeaker
 import com.beatraxus.app.model.WordTiming
 import com.beatraxus.app.repository.LyricsSource
@@ -156,7 +157,9 @@ fun KaraokeLyricsView(
     /** Extra text scale for the lyric lines (full screen reads larger). */
     textScale: Float = 1f,
     /** 0 = normal, 1 = full screen. Full screen drops the list's side inset so lines align with the header. */
-    expandFraction: Float = 0f
+    expandFraction: Float = 0f,
+    /** Lyric design for the current line (Settings > Lyrics Subtitle). */
+    lyricDesign: LyricDesign = LyricDesign.CLASSIC
 ) {
     val listState = rememberLazyListState()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
@@ -323,7 +326,8 @@ fun KaraokeLyricsView(
                             onLongClick = {
                                 onSearchOnline?.invoke()
                             },
-                            speaker = speakerToUse
+                            speaker = speakerToUse,
+                            design = lyricDesign
                         )
                     }
                 }
@@ -837,7 +841,8 @@ fun SyncedLyricLine(
     progressMs: () -> Long,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
-    speaker: LyricSpeaker = LyricSpeaker.NONE
+    speaker: LyricSpeaker = LyricSpeaker.NONE,
+    design: LyricDesign = LyricDesign.CLASSIC
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "ambient")
     val ambientSway by infiniteTransition.animateFloat(
@@ -927,6 +932,7 @@ fun SyncedLyricLine(
                 }
                 transformOrigin = lineTransformOrigin
             }
+            .lyricDesignMotion(design, isCurrent, distance, line, progressMs)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -959,7 +965,8 @@ fun SyncedLyricLine(
                     style = baseStyle,
                     baseLayout = baseLayout,
                     filledAlpha = filledAlpha,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    fillColor = design.fillColor()
                 )
             }
         }
@@ -985,7 +992,8 @@ fun KaraokeText(
     style: TextStyle,
     filledAlpha: Float,
     modifier: Modifier = Modifier,
-    baseLayout: TextLayoutResult? = null
+    baseLayout: TextLayoutResult? = null,
+    fillColor: Color = Color.White
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -993,9 +1001,9 @@ fun KaraokeText(
     val featherPx = remember(density) { with(density) { 32.dp.toPx() } }
     val glowRadiusPx = remember(density) { with(density) { 10.dp.toPx() } }
 
-    val glowShadow = remember(glowRadiusPx, filledAlpha) {
+    val glowShadow = remember(glowRadiusPx, filledAlpha, fillColor) {
         Shadow(
-            color = Color.White.copy(alpha = 0.35f * filledAlpha),
+            color = fillColor.copy(alpha = 0.35f * filledAlpha),
             blurRadius = glowRadiusPx
         )
     }
@@ -1090,7 +1098,7 @@ fun KaraokeText(
                     ) {
                         drawText(
                             textLayoutResult = mini,
-                            color = Color.White.copy(alpha = filledAlpha),
+                            color = fillColor.copy(alpha = filledAlpha),
                             topLeft = Offset(lLeft, lTop),
                             shadow = glowShadow
                         )
@@ -1106,9 +1114,9 @@ fun KaraokeText(
                             val startX = activeX - featherPx
                             val endX = activeX
                             Brush.horizontalGradient(
-                                0.0f to Color.White.copy(alpha = filledAlpha),
-                                0.65f to Color.White.copy(alpha = filledAlpha),
-                                1.0f to Color.White.copy(alpha = 0f),
+                                0.0f to fillColor.copy(alpha = filledAlpha),
+                                0.65f to fillColor.copy(alpha = filledAlpha),
+                                1.0f to fillColor.copy(alpha = 0f),
                                 startX = startX,
                                 endX = endX
                             )
@@ -1116,9 +1124,9 @@ fun KaraokeText(
                             val startX = activeX
                             val endX = activeX + featherPx
                             Brush.horizontalGradient(
-                                0.0f to Color.White.copy(alpha = 0f),
-                                0.35f to Color.White.copy(alpha = filledAlpha),
-                                1.0f to Color.White.copy(alpha = filledAlpha),
+                                0.0f to fillColor.copy(alpha = 0f),
+                                0.35f to fillColor.copy(alpha = filledAlpha),
+                                1.0f to fillColor.copy(alpha = filledAlpha),
                                 startX = startX,
                                 endX = endX
                             )
