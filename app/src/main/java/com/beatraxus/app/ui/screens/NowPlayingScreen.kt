@@ -2948,6 +2948,11 @@ internal fun UtilityItem(
                     layout(placeable.width, (placeable.height * labelFraction).toInt()) { placeable.place(0, 0) }
                 }
                 .graphicsLayer { alpha = labelFraction },
+            // One line only: while the screen expands the slot gets narrower than "Sleep Timer", and a wrapped label
+            // changed the item's height every frame, which made the icon shake.
+            maxLines = 1,
+            softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium

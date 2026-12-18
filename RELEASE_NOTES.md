@@ -23,3 +23,4 @@ Includes all changes since 3.4.3.3-beta.
 
 #### Now Playing
 - Full Cover Art: after reopening Now Playing with the lyrics on and closing them, the cover no longer starts smaller and then jumps to its zoomed size. It appears at its final size straight away.
+- Full screen lyrics: the Sleep Timer icon no longer shakes while the lyrics expand. Its label stays on one line while the controls shrink.
