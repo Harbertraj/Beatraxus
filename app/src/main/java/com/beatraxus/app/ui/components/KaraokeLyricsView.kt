@@ -532,9 +532,10 @@ fun PlainLyricLine(
     onLongClick: () -> Unit
 ) {
     val lineTextAlign = when (speaker) {
-        LyricSpeaker.NONE, LyricSpeaker.MALE -> TextAlign.Start
+        // No singer info -> centred. With singer info: male left, female right, duet/chorus centre.
+        LyricSpeaker.MALE -> TextAlign.Start
         LyricSpeaker.FEMALE -> TextAlign.End
-        LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> TextAlign.Center
+        LyricSpeaker.NONE, LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> TextAlign.Center
     }
 
     val linePadding = when (speaker) {
@@ -877,15 +878,16 @@ fun SyncedLyricLine(
     )
 
     val lineTextAlign = when (speaker) {
-        LyricSpeaker.NONE, LyricSpeaker.MALE -> TextAlign.Start
+        // No singer info -> centred. With singer info: male left, female right, duet/chorus centre.
+        LyricSpeaker.MALE -> TextAlign.Start
         LyricSpeaker.FEMALE -> TextAlign.End
-        LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> TextAlign.Center
+        LyricSpeaker.NONE, LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> TextAlign.Center
     }
 
     val lineTransformOrigin = when (speaker) {
-        LyricSpeaker.NONE, LyricSpeaker.MALE -> TransformOrigin(0f, 0.5f)
+        LyricSpeaker.MALE -> TransformOrigin(0f, 0.5f)
         LyricSpeaker.FEMALE -> TransformOrigin(1f, 0.5f)
-        LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> TransformOrigin(0.5f, 0.5f)
+        LyricSpeaker.NONE, LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> TransformOrigin(0.5f, 0.5f)
     }
 
     val linePadding = when (speaker) {
@@ -920,8 +922,8 @@ fun SyncedLyricLine(
                 translationY = verticalOffset
                 translationX = when (speaker) {
                     LyricSpeaker.FEMALE -> if (isCurrent) -ambientSway else 0f
-                    LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> if (isCurrent) ambientSway * 0.5f else 0f
-                    else -> if (isCurrent) ambientSway else 0f
+                    LyricSpeaker.MALE -> if (isCurrent) ambientSway else 0f
+                    else -> if (isCurrent) ambientSway * 0.5f else 0f
                 }
                 transformOrigin = lineTransformOrigin
             }
@@ -936,8 +938,8 @@ fun SyncedLyricLine(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = when (speaker) {
                 LyricSpeaker.FEMALE -> Alignment.End
-                LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> Alignment.CenterHorizontally
-                else -> Alignment.Start
+                LyricSpeaker.MALE -> Alignment.Start
+                else -> Alignment.CenterHorizontally
             }
         ) {
         Box(modifier = Modifier.fillMaxWidth()) {

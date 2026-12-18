@@ -2920,36 +2920,50 @@ internal fun UtilityItem(
     labelFraction: Float = 1f,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val tint = if (isActive) Color.White else Color.White.copy(alpha = 0.6f)
+    // The item has a FIXED layout size and the icon / label never change their measured size while the screen
+    // expands. Icon size, label fade and icon lift are all drawn with graphicsLayer, so nothing is re-measured or
+    // rounded to whole pixels frame by frame (that integer rounding was what made the icons shake).
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(BxRadius.Md))
+            .height(56.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 6.dp, vertical = (2f + 6f * labelFraction).dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (isActive) Color.White else Color.White.copy(alpha = 0.6f),
-            modifier = Modifier.size(iconSize)
+            tint = tint,
+            modifier = Modifier
+                .size(UTILITY_ICON_LAYOUT_SIZE)
+                .graphicsLayer {
+                    val scale = iconSize.value / UTILITY_ICON_LAYOUT_SIZE.value
+                    scaleX = scale
+                    scaleY = scale
+                    // Icon sits above the label while it is visible, and slides to the centre as the label fades.
+                    translationY = -8.dp.toPx() * labelFraction
+                }
         )
-        if (labelFraction > 0.01f) Spacer(Modifier.height((4f * labelFraction).dp))
         if (labelFraction > 0.01f) Text(
             text = label,
             modifier = Modifier
-                .clipToBounds()
+                // Contributes its width (so a standalone item is as wide as its label) but zero height, so the
+                // label never changes the item's vertical layout.
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    layout(placeable.width, (placeable.height * labelFraction).toInt()) { placeable.place(0, 0) }
+                    layout(placeable.width, 0) { placeable.place(0, 0) }
                 }
-                .graphicsLayer { alpha = labelFraction },
-            // One line only: while the screen expands the slot gets narrower than "Sleep Timer", and a wrapped label
-            // changed the item's height every frame, which made the icon shake.
+                .graphicsLayer {
+                    alpha = labelFraction
+                    // Label centre sits 16dp below the item centre (text is ~12dp tall, placed from the centre down).
+                    translationY = 10.dp.toPx()
+                },
+            // One line only; the label is just faded (never re-measured) while the screen expands.
             maxLines = 1,
             softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
@@ -2957,10 +2971,12 @@ internal fun UtilityItem(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium
             ),
-            color = if (isActive) Color.White else Color.White.copy(alpha = 0.6f)
+            color = tint
         )
     }
 }
+
+private val UTILITY_ICON_LAYOUT_SIZE = 34.dp
 
 private fun fmtTime(ms: Long): String {
     val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60)
