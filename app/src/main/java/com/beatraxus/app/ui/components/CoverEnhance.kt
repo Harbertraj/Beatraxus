@@ -482,10 +482,14 @@ internal fun FullCoverLayer(
         // (under the status bar) and its lower part melts into the full-screen blurred backdrop.
         val aspect = info.aspect.coerceIn(0.3f, 4f)
         val fitH = wPx / aspect // height when the cover is fitted to the full width
-        // The whole cover is always shown: nothing is cropped or zoomed. A cover shorter than the box is fitted to
-        // the full width (the blurred backdrop fills what is left under it); a taller one is shown whole with
-        // blurred sides.
-        val fit = if (fitH <= hPx) CoverFit.FIT_WIDTH else CoverFit.FIT_INSIDE
+        val fit = when {
+            // Cover shorter than the box: scale it up to the box bottom (small side crop) so there is
+            // no empty band between the cover and the quality badge. Very wide covers stay whole.
+            fitH <= hPx ->
+                if ((hPx - fitH) / hPx <= REACH_BOTTOM_MAX_GAP) CoverFit.CROP else CoverFit.FIT_WIDTH
+            (fitH - hPx) / fitH <= 0.30f -> CoverFit.CROP     // tall poster: crop the bottom, keep faces
+            else -> CoverFit.FIT_INSIDE                       // very tall: show whole, blurred sides
+        }
         val artHeightPx = if (fit == CoverFit.FIT_WIDTH) fitH.coerceAtMost(hPx) else hPx
 
         // Vertical focus for the crop: keep faces in view, otherwise show the top.
