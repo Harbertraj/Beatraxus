@@ -1508,22 +1508,14 @@ fun NowPlayingScreen(
                         }
 
                         // Full-screen lyrics: song progress as a ring around play (replaces the runtime row).
+                        // Drag along the ring (or tap it) to change the runtime.
                         if (expand > 0f) {
-                            androidx.compose.foundation.Canvas(Modifier.size(68.dp)) {
-                                val stroke = 2.5.dp.toPx()
-                                val inset = stroke / 2
-                                val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
-                                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
-                                val fraction = if (durationMs > 0) (progressMs().toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-                                drawArc(
-                                    Color.White.copy(alpha = 0.16f * expand), 0f, 360f, false, topLeft, arcSize,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke)
-                                )
-                                drawArc(
-                                    Color.White.copy(alpha = expand), -90f, 360f * fraction, false, topLeft, arcSize,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                                )
-                            }
+                            LyricsProgressRing(
+                                progressMs = progressMs,
+                                durationMs = durationMs,
+                                onSeek = onSeek,
+                                expand = expand
+                            )
                         }
 
                         // Elevated Play/Pause Button
@@ -2173,6 +2165,123 @@ fun AudioPipelineOverlay(
         onDismiss = onDismiss,
         modifier = modifier
     )
+}
+
+/** Position of [p] around [center] as 0..1, starting at 12 o'clock and running clockwise. */
+private fun ringFraction(p: androidx.compose.ui.geometry.Offset, center: androidx.compose.ui.geometry.Offset): Float {
+    val degrees = Math.toDegrees(kotlin.math.atan2((p.y - center.y).toDouble(), (p.x - center.x).toDouble())).toFloat()
+    return (((degrees + 90f) % 360f + 360f) % 360f) / 360f
+}
+
+/**
+ * Full-screen lyrics: song progress drawn as a ring around the play button. Press and drag along the ring, or tap it,
+ * to scrub; the song seeks when the finger lifts. Only the band outside the play button reacts, so the button in the
+ * middle keeps its own tap.
+ */
+@Composable
+private fun LyricsProgressRing(
+    progressMs: () -> Long,
+    durationMs: Long,
+    onSeek: (Long) -> Unit,
+    expand: Float
+) {
+    val haptic = LocalHapticFeedback.current
+    val latestDuration by rememberUpdatedState(durationMs)
+    val latestOnSeek by rememberUpdatedState(onSeek)
+    // Where the finger is while scrubbing, and the spot just seeked to until the player has caught up with it.
+    var scrubFraction by remember { mutableStateOf<Float?>(null) }
+    var settleFraction by remember { mutableStateOf<Float?>(null) }
+
+    LaunchedEffect(settleFraction) {
+        if (settleFraction != null) {
+            delay(800)
+            settleFraction = null
+        }
+    }
+    // A new song starts from its own progress, not from a leftover scrub position.
+    LaunchedEffect(durationMs) {
+        scrubFraction = null
+        settleFraction = null
+    }
+
+    val interactive = expand > 0.95f && durationMs > 0
+
+    Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(interactive) {
+                    if (!interactive) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                        // Inside the play button (radius 28dp) is the button's own touch area.
+                        if ((down.position - center).getDistance() < 29.dp.toPx()) return@awaitEachGesture
+                        down.consume()
+                        var last = ringFraction(down.position, center)
+                        scrubFraction = last
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        drag(down.id) { change ->
+                            change.consume()
+                            val raw = ringFraction(change.position, center)
+                            // Crossing 12 o'clock sticks to the start or end instead of jumping across the song.
+                            last = when {
+                                last > 0.75f && raw < 0.25f -> 1f
+                                last < 0.25f && raw > 0.75f -> 0f
+                                else -> raw
+                            }
+                            scrubFraction = last
+                        }
+                        val target = last
+                        scrubFraction = null
+                        settleFraction = target
+                        latestOnSeek((target * latestDuration).toLong())
+                    }
+                }
+        ) {
+            val scrubbing = scrubFraction != null
+            val fraction = scrubFraction ?: settleFraction
+                ?: if (durationMs > 0) (progressMs().toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+            val baseStroke = 2.5.dp.toPx()
+            val stroke = if (scrubbing) 4.5.dp.toPx() else baseStroke
+            // The ring's radius stays fixed; only its thickness grows while scrubbing.
+            val inset = baseStroke / 2
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - baseStroke, size.height - baseStroke)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(
+                Color.White.copy(alpha = 0.16f * expand), 0f, 360f, false, topLeft, arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke)
+            )
+            drawArc(
+                Color.White.copy(alpha = expand), -90f, 360f * fraction, false, topLeft, arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            )
+            if (scrubbing) {
+                val radius = arcSize.width / 2f
+                val angle = Math.toRadians((-90f + 360f * fraction).toDouble())
+                drawCircle(
+                    Color.White,
+                    radius = 6.dp.toPx(),
+                    center = androidx.compose.ui.geometry.Offset(
+                        size.width / 2f + radius * kotlin.math.cos(angle).toFloat(),
+                        size.height / 2f + radius * kotlin.math.sin(angle).toFloat()
+                    )
+                )
+            }
+        }
+        // Time of the spot being scrubbed to, floating above the ring.
+        scrubFraction?.let { s ->
+            Text(
+                text = fmtTime((s * durationMs).toLong()),
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .offset(y = (-52).dp)
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+    }
 }
 
 @Composable
