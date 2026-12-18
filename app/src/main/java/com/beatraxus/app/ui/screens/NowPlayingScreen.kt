@@ -663,6 +663,9 @@ fun NowPlayingScreen(
                 )
         )
 
+        // Structure chosen by the applied theme (cover shape/size, text alignment, control style).
+        val look = remember(uiState.appearance.activeTheme?.layout) { uiState.appearance.nowPlayingLayout.look() }
+
         val latestPlayerDrag by rememberUpdatedState(onPlayerDrag)
         val latestPlayerDragEnd by rememberUpdatedState(onPlayerDragEnd)
 
@@ -939,7 +942,7 @@ fun NowPlayingScreen(
                         DisposableEffect(Unit) { onDispose { onArtBounds(null) } }
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .fillMaxWidth(look.artWidthFraction)
                                 .aspectRatio(1f)
                                 // Reported before the layer below, so the lyrics scale never skews it.
                                 .onGloballyPositioned { c ->
@@ -958,7 +961,7 @@ fun NowPlayingScreen(
                         ) {
                             // No Surface fill / shadow / gradient here: those drew a dark rounded rectangle
                             // behind the art while it scaled back in after the lyrics closed.
-                            val artShape = RoundedCornerShape(BxRadius.Xl)
+                            val artShape = look.artShape
                             // Full Cover Art: the cover is already the background, so the framed art is not drawn.
                             if (!fullCoverArt) {
                                 // The next cover is shown only once its picture is loaded, so an empty card never moves in.
@@ -986,6 +989,18 @@ fun NowPlayingScreen(
                                     )
                                 }
 
+                                // Vinyl layout: the cover turns slowly while music plays and rests where it stopped.
+                                val spin = remember { Animatable(0f) }
+                                LaunchedEffect(look.artSpin, isPlaying) {
+                                    if (look.artSpin && isPlaying) {
+                                        while (true) {
+                                            spin.animateTo(
+                                                spin.value + 360f,
+                                                tween(24000, easing = androidx.compose.animation.core.LinearEasing)
+                                            )
+                                        }
+                                    }
+                                }
                                 AnimatedContent(
                                     targetState = shownArt,
                                     transitionSpec = {
@@ -999,6 +1014,7 @@ fun NowPlayingScreen(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .then(albumArtMotion(uiState.appearance.albumArtTransform, coverDirection))
+                                            .then(if (look.artSpin) Modifier.graphicsLayer { rotationZ = spin.value } else Modifier)
                                             .clip(artShape)
                                             .border(1.dp, Color.White.copy(alpha = 0.10f), artShape)
                                     ) {
@@ -1209,7 +1225,7 @@ fun NowPlayingScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(end = 8.dp),
-                                    contentAlignment = Alignment.CenterStart
+                                    contentAlignment = if (look.centerText) Alignment.Center else Alignment.CenterStart
                                 ) {
                                     androidx.compose.animation.AnimatedVisibility(
                                         visible = !showLyrics,
@@ -1218,7 +1234,7 @@ fun NowPlayingScreen(
                                     ) {
                                         Column(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalAlignment = Alignment.Start,
+                                            horizontalAlignment = if (look.centerText) Alignment.CenterHorizontally else Alignment.Start,
                                             verticalArrangement = Arrangement.Center
                                         ) {
                                             DisposableEffect(Unit) {
@@ -1236,12 +1252,12 @@ fun NowPlayingScreen(
                                                     .graphicsLayer { alpha = if (metaHidden()) 0f else 1f },
                                                 text = song.title,
                                                 style = MaterialTheme.typography.headlineSmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 24.sp,
+                                                    fontWeight = look.titleWeight,
+                                                    fontSize = look.titleSizeSp.sp,
                                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                                 ),
                                                 color = Color.White,
-                                                textAlign = TextAlign.Start,
+                                                textAlign = if (look.centerText) TextAlign.Center else TextAlign.Start,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1259,7 +1275,7 @@ fun NowPlayingScreen(
                                                     lineHeight = 22.sp,
                                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                                 ),
-                                                textAlign = TextAlign.Start,
+                                                textAlign = if (look.centerText) TextAlign.Center else TextAlign.Start,
                                                 maxLines = 1,
                                                 modifier = Modifier
                                                     .offset(y = (3).dp)
@@ -1403,9 +1419,9 @@ fun NowPlayingScreen(
                                 .fillMaxWidth(0.95f - 0.07f * expand)
                                 .height((68f - 12f * expand).dp)
                                 .align(Alignment.Center)
-                                .shadow((8f * (1f - expand)).dp, RoundedCornerShape(34.dp))
-                                .background(Color.White.copy(alpha = 0.08f * (1f - expand)), RoundedCornerShape(34.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.15f * (1f - expand)), RoundedCornerShape(34.dp))
+                                .shadow(((if (look.transportPill) 8f else 0f) * (1f - expand)).dp, RoundedCornerShape(34.dp))
+                                .background(Color.White.copy(alpha = (if (look.transportPill) 0.08f else 0f) * (1f - expand)), RoundedCornerShape(34.dp))
+                                .border(1.dp, Color.White.copy(alpha = (if (look.transportPill) 0.15f else 0f) * (1f - expand)), RoundedCornerShape(34.dp))
                                 .clip(RoundedCornerShape(34.dp))
                         ) {
                             Row(
@@ -1482,15 +1498,15 @@ fun NowPlayingScreen(
                                 }
                                 // Inside the layer, so the shadow disappears with the button while its copy flies.
                                 .graphicsLayer { alpha = if (metaHidden()) 0f else 1f }
-                                .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(0.5f)),
-                            shape = CircleShape,
-                            color = Color.White
+                                .shadow(16.dp, look.playShape, ambientColor = Color.Black.copy(0.5f)),
+                            shape = look.playShape,
+                            color = if (look.playUsesAccent) MaterialTheme.colorScheme.primary else Color.White
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     if (isPlaying) pauseIcon else playIcon,
                                     null,
-                                    tint = Color.Black,
+                                    tint = if (look.playUsesAccent) MaterialTheme.colorScheme.onPrimary else Color.Black,
                                     modifier = Modifier.size((36f - 6f * expand).dp)
                                 )
                             }
@@ -1504,8 +1520,8 @@ fun NowPlayingScreen(
                             .padding(top = (8f - 6f * expand).dp, bottom = (24f - 16f * expand).dp)
                             .fillMaxWidth(0.95f - 0.11f * expand)
                             .height((90f - 46f * expand).dp)
-                            .background(Color.White.copy(alpha = 0.08f - 0.02f * expand), RoundedCornerShape(BxRadius.Lg))
-                            .border(1.dp, Color.White.copy(alpha = 0.15f * (1f - expand)), RoundedCornerShape(BxRadius.Lg))
+                            .background(Color.White.copy(alpha = if (look.utilityPill) 0.08f - 0.02f * expand else 0f), RoundedCornerShape(BxRadius.Lg))
+                            .border(1.dp, Color.White.copy(alpha = if (look.utilityPill) 0.15f * (1f - expand) else 0f), RoundedCornerShape(BxRadius.Lg))
                             .clip(RoundedCornerShape(BxRadius.Lg))
                     ) {
                         Row(

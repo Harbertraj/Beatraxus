@@ -176,6 +176,15 @@ enum class NowPlayingBackgroundMode { BLACK, SOLID, BLUR }
 /** Layout of the bottom now-playing (mini player) bar. */
 enum class MiniPlayerStyle { PILL, CLASSIC }
 
+/**
+ * Structure of the full Now Playing screen, chosen by a theme (`layout.nowPlaying`). CLASSIC is the
+ * original layout and what every theme without a layout gets.
+ */
+enum class NowPlayingLayout { CLASSIC, VINYL, POSTER, AURA }
+
+/** Home screen structure a theme can ask for (`layout.home`). CLASSIC = the user's own Home settings. */
+enum class HomeLayout { CLASSIC, VINYL, PRO }
+
 enum class AlbumArtTransform {
     NONE, SOFT_FADE, SLIDE, DEPTH, POP,
     CUBE, FLIP, FLIP_UP, SPIN, CARD_STACK, DOOR, SWING, DROP, ZOOM, ROLL, COVER_FLOW

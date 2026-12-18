@@ -584,7 +584,9 @@ private fun themeFromCurrentLook(a: AppearanceConfig, name: String): ThemeSpec {
             arcs = a.surroundShowArcs, screen = a.surroundShowScreen
         ),
         // Icon recolour/size travel with the share link; icon images are fetched from the store by theme id.
-        icons = a.activeTheme?.icons
+        icons = a.activeTheme?.icons,
+        // The layout travels with the share link, so a shared theme keeps its structure.
+        layout = a.activeTheme?.layout
     )
 }
 

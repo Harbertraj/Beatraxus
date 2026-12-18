@@ -71,8 +71,9 @@ import java.util.Locale
 
 const val VINYL_THEME_ID = "vinyl-lounge"
 
-/** True while the built-in "Vinyl Lounge" theme is applied. */
-val AppearanceConfig.isVinyl: Boolean get() = activeTheme?.id == VINYL_THEME_ID
+/** True while "Vinyl Lounge" is applied, or any theme whose `layout.home` is VINYL. */
+val AppearanceConfig.isVinyl: Boolean
+    get() = activeTheme?.id == VINYL_THEME_ID || activeTheme?.layout?.home == com.beatraxus.app.model.HomeLayout.VINYL.name
 
 private val vinylMoods = listOf("Calm", "Focus", "Workout", "Romantic", "Late Night", "Road Trip")
 

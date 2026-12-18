@@ -35,7 +35,18 @@ data class ThemeSpec(
     val shape: ThemeShape? = null,
     val player: ThemePlayer? = null,
     val surround: ThemeSurround? = null,
-    val icons: ThemeIcons? = null
+    val icons: ThemeIcons? = null,
+    val layout: ThemeLayout? = null
+)
+
+/**
+ * Screen structure, not just colour. Each field is the name of a [com.beatraxus.app.model.NowPlayingLayout] /
+ * [com.beatraxus.app.model.HomeLayout]. Null means "CLASSIC": the app's own layout. Still data only:
+ * a theme can only pick among layouts the app already contains.
+ */
+data class ThemeLayout(
+    val nowPlaying: String? = null,
+    val home: String? = null
 )
 
 /** Optional colours for Material components (dialogs, sheets, cards, menus, text fields). ARGB or null. */

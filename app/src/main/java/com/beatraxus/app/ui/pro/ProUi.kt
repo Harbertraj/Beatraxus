@@ -62,7 +62,8 @@ import java.util.Locale
 const val PRO_THEME_ID = "graphite-pro"
 
 /** True while the built-in "Graphite Pro" theme is applied. */
-val AppearanceConfig.isPro: Boolean get() = activeTheme?.id == PRO_THEME_ID
+val AppearanceConfig.isPro: Boolean
+    get() = activeTheme?.id == PRO_THEME_ID || activeTheme?.layout?.home == com.beatraxus.app.model.HomeLayout.PRO.name
 
 /** Moods on the Home screen. The labels match the ones the main screen resolves (unknown label = open the full list). */
 private val proMoods = listOf("Calm", "Focus", "Workout", "Romantic", "Late Night", "Road Trip")

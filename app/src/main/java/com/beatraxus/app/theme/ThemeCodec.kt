@@ -4,7 +4,9 @@ import android.net.Uri
 import android.util.Base64
 import androidx.compose.ui.graphics.toArgb
 import com.beatraxus.app.model.AlbumArtTransform
+import com.beatraxus.app.model.HomeLayout
 import com.beatraxus.app.model.MiniPlayerStyle
+import com.beatraxus.app.model.NowPlayingLayout
 import com.beatraxus.app.model.NowPlayingBackgroundMode
 import com.beatraxus.app.model.QualityBadgeStyle
 import com.beatraxus.app.model.SeekbarStyle
@@ -56,8 +58,10 @@ import java.util.zip.Inflater
  *   "surround": { "room": "dark", "visualizer": "wave", "visualizerEnabled": true, "speakerIcons": true,
  *                 "labels": true, "beams": true, "animated": true, "arcs": true, "screen": true },
  *   "icons":    { "color": "#FFFFFF", "scale": 1.0, "packTint": true,
- *                 "pack": { "play": "play.png", "pause": "pause.png" } }
+ *                 "pack": { "play": "play.png", "pause": "pause.png" } },
+ *   "layout":   { "nowPlaying": "VINYL", "home": "VINYL" }
  * ```
+ * `layout.nowPlaying` is CLASSIC | VINYL | POSTER | AURA, `layout.home` is CLASSIC | VINYL | PRO.
  * Icon pack images live in the theme repo at `icons/<theme id>/<file>` (PNG or WebP, see [MAX_ICON_BYTES]).
  */
 object ThemeCodec {
@@ -170,8 +174,18 @@ object ThemeCodec {
                 ?.let { ThemeShape(number(it, "cornerScale", 1f, 0.2f, 2f)) },
             player = parsePlayer(o.optJSONObject("player")),
             surround = parseSurround(o.optJSONObject("surround")),
-            icons = parseIcons(o.optJSONObject("icons"))
+            icons = parseIcons(o.optJSONObject("icons")),
+            layout = parseLayout(o.optJSONObject("layout"))
         )
+    }
+
+    private fun parseLayout(l: JSONObject?): ThemeLayout? {
+        if (l == null) return null
+        val out = ThemeLayout(
+            nowPlaying = enumName(l, "nowPlaying", NowPlayingLayout.entries.map { it.name }),
+            home = enumName(l, "home", HomeLayout.entries.map { it.name })
+        )
+        return out.takeIf { it != ThemeLayout() }
     }
 
     private fun parsePlayer(p: JSONObject?): ThemePlayer? {
@@ -297,6 +311,12 @@ object ThemeCodec {
             o.put("packTint", i.packTint)
             if (i.pack.isNotEmpty()) o.put("pack", JSONObject(i.pack as Map<*, *>))
             root.put("icons", o)
+        }
+        spec.layout?.let { l ->
+            val o = JSONObject()
+            l.nowPlaying?.let { o.put("nowPlaying", it) }
+            l.home?.let { o.put("home", it) }
+            root.put("layout", o)
         }
         return root.toString()
     }
