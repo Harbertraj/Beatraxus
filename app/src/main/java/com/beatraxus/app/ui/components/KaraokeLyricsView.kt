@@ -342,8 +342,10 @@ fun KaraokeLyricsView(
 
         }
 
-        // Top controls: offset stepper, sources and translate appear while browsing; full screen is always there.
-        if (lyrics.isNotEmpty() || isExpanded) {
+        // Top controls: offset stepper, sources, translate and full screen appear while browsing and hide again.
+        // While searching / with no lyrics there is nothing to browse, so none of them show (Back or the Lyrics
+        // button leaves full screen).
+        if (lyrics.isNotEmpty()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -462,10 +464,6 @@ fun KaraokeLyricsView(
                             }
                         }
                     }
-                }
-                // Nothing to hide with (no lyrics): the full screen button stays so the view can be left again.
-                if (onToggleExpand != null && lyrics.isEmpty()) {
-                    LyricsExpandButton(isExpanded, onToggleExpand)
                 }
             }
         }
