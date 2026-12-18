@@ -88,6 +88,11 @@ import com.beatraxus.app.ui.theme.Icon
 /** Devanagari through Sinhala (Hindi, Bengali, Gujarati, Tamil, Telugu, Kannada, Malayalam...). */
 private fun isIndicScript(text: String): Boolean = text.any { it in '\u0900'..'\u0DFF' }
 
+private val LYRIC_LINE_FONT_SIZE = 22.sp
+private val LYRIC_LINE_HEIGHT = 34.sp
+private val PLAIN_LYRIC_FONT_SIZE = 19.sp
+private val PLAIN_LYRIC_LINE_HEIGHT = 28.sp
+
 /** Full line box for Indic text so vowel signs above/below the line are not crushed. */
 private val IndicLineHeightStyle = LineHeightStyle(
     alignment = LineHeightStyle.Alignment.Center,
@@ -539,16 +544,15 @@ fun PlainLyricLine(
         LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> PaddingValues(horizontal = 16.dp)
     }
 
-    val isTamil = remember(text) { text.any { it in '\u0B80'..'\u0BFF' } }
-    // Plain lyrics: same compact size the word/line-synced lyrics show at rest
     val isIndic = remember(text) { isIndicScript(text) }
+    // Plain lyrics: one size for every line, whatever the script.
     val baseStyle = MaterialTheme.typography.headlineMedium.copy(
         fontWeight = FontWeight.Bold,
-        fontSize = if (isTamil) 18.sp else 20.sp,
-        lineHeight = if (isIndic) 30.sp else if (isTamil) 24.sp else 26.sp,
+        fontSize = PLAIN_LYRIC_FONT_SIZE,
+        lineHeight = PLAIN_LYRIC_LINE_HEIGHT,
         textAlign = lineTextAlign,
         letterSpacing = if (isIndic) 0.sp else (-0.3).sp,
-        lineHeightStyle = if (isIndic) IndicLineHeightStyle else null,
+        lineHeightStyle = IndicLineHeightStyle,
         shadow = Shadow(
             color = Color.White.copy(alpha = 0.35f),
             blurRadius = with(LocalDensity.current) { 10.dp.toPx() }
@@ -851,20 +855,7 @@ fun SyncedLyricLine(
         label = "alpha"
     )
 
-    val targetScale = when {
-        isCurrent -> 1.08f
-        distance == 1 -> 0.97f
-        distance == 2 -> 0.93f
-        else -> 0.90f
-    }
-    val animatedScale by animateFloatAsState(
-        targetValue = targetScale,
-        animationSpec = spring(
-            dampingRatio = if (isCurrent) Spring.DampingRatioMediumBouncy else Spring.DampingRatioLowBouncy,
-            stiffness = if (isCurrent) Spring.StiffnessVeryLow else Spring.StiffnessLow
-        ),
-        label = "lineScale"
-    )
+    // Every line is drawn at the same size; only brightness, glow and position tell the current line apart.
 
     val targetOffset = when {
         isCurrent -> 0f
@@ -904,31 +895,16 @@ fun SyncedLyricLine(
         LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> PaddingValues(horizontal = 16.dp)
     }
 
-    val isTamil = remember(line.text) { line.text.any { it in '\u0B80'..'\u0BFF' } }
     val isIndic = remember(line.text) { isIndicScript(line.text) }
-    val fullStyle = MaterialTheme.typography.headlineMedium.copy(
+    // One size and line height for every line, whatever the script (Tamil, English or mixed lines used to differ).
+    val baseStyle = MaterialTheme.typography.headlineMedium.copy(
         fontWeight = FontWeight.ExtraBold,
-        fontSize = if (isTamil) 22.sp else 24.sp,
-        lineHeight = if (isIndic) 36.sp else if (isTamil) 28.sp else 30.sp,
+        fontSize = LYRIC_LINE_FONT_SIZE,
+        lineHeight = LYRIC_LINE_HEIGHT,
         textAlign = lineTextAlign,
         letterSpacing = if (isIndic) 0.sp else (-0.5).sp,
-        lineHeightStyle = if (isIndic) IndicLineHeightStyle else null
+        lineHeightStyle = IndicLineHeightStyle
     )
-    // A long word (common in Tamil) that is wider than the line would be split in the middle.
-    // Shrink that line just enough for its longest word to fit.
-    val wordMeasurer = rememberTextMeasurer()
-    var lineWidthPx by remember { mutableIntStateOf(0) }
-    val lineDensity = LocalDensity.current
-    val baseStyle = remember(fullStyle, line.text, lineWidthPx, lineDensity) {
-        val widest = if (lineWidthPx <= 0) 0 else line.text.split(Regex("\\s+")).maxOfOrNull {
-            wordMeasurer.measure(it, fullStyle, softWrap = false, maxLines = 1).size.width
-        } ?: 0
-        if (widest <= lineWidthPx || widest == 0) fullStyle
-        else {
-            val fit = (lineWidthPx * 0.98f / widest).coerceAtLeast(0.7f)
-            fullStyle.copy(fontSize = fullStyle.fontSize * fit)
-        }
-    }
     // Line breaks come from the VISIBLE text. The highlight reuses its line boundaries
     // instead of measuring a second, independent layout that could wrap differently.
     var baseLayout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
@@ -941,8 +917,6 @@ fun SyncedLyricLine(
                 compositingStrategy = CompositingStrategy.ModulateAlpha
                 clip = false
                 alpha = animatedAlpha
-                scaleX = animatedScale
-                scaleY = animatedScale
                 translationY = verticalOffset
                 translationX = when (speaker) {
                     LyricSpeaker.FEMALE -> if (isCurrent) -ambientSway else 0f
@@ -958,17 +932,15 @@ fun SyncedLyricLine(
                 onLongClick = onLongClick
             )
     ) {
-        // The current line is scaled up (1.08x). Wrap the text at a narrower width so that, once
-        // scaled, it still fits inside the list instead of having its last word clipped.
         Column(
-            modifier = Modifier.fillMaxWidth(0.91f),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = when (speaker) {
                 LyricSpeaker.FEMALE -> Alignment.End
                 LyricSpeaker.DUET_BOTH, LyricSpeaker.CHORUS -> Alignment.CenterHorizontally
                 else -> Alignment.Start
             }
         ) {
-        Box(modifier = Modifier.fillMaxWidth().onSizeChanged { lineWidthPx = it.width }) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = line.text,
                 style = baseStyle,
