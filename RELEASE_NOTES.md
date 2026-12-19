@@ -14,4 +14,5 @@ Includes all changes since 3.4.3.8-beta.
 - **A rebuilt release of the same version is now offered**: when a release is replaced with a new build of the same version, phones that run the older build see the update card ("A new build of this version is ready") with the small patch when there is one for their build, and the full APK as the second choice. The app compares its installed APK with the published one, so the version number does not have to change. Needs this version installed once to start working.
 
 #### Fixes
+- **FPS Booster: sharper picture**: an output frame that falls right on a real video frame now shows that real frame untouched, and AI fusion keeps more fine detail instead of averaging it away.
 - **FPS Booster: steadier 60 FPS**: a new motion estimate is no longer started on the same vsync, ahead of the frame that is being shown. The GPU used to run that work first, so the output frame was sometimes finished a vsync late; the counter still read 60, but the motion was uneven. The next estimate now starts right after the frame has been handed to the display.

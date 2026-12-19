@@ -1394,7 +1394,8 @@ class OpticalFlowRenderer(
         val fp = fuseProg
         val aip = aiInterpProg
         val aiReady = fp != null && aip != null && fuseTex.size == 2
-        if (aiReady && warp) fusePass(fp!!, a, b, alpha)
+        // Near a real frame the shader shows that frame untouched (REAL_SNAP in flow_interp.frag): no fusion map needed.
+        if (aiReady && warp && minOf(alpha, 1f - alpha) >= 0.04f) fusePass(fp!!, a, b, alpha)
         val w = IntArray(1)
         val h = IntArray(1)
         EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL14.EGL_WIDTH, w, 0)

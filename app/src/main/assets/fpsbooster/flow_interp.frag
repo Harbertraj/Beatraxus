@@ -84,6 +84,8 @@ out vec4 o;
 
 const float STATIC_DIFF = 0.008;      // max channel difference (0..1) between A and B below which a pixel is "unchanged"
 const float STATIC_FLOW2 = 0.12;      // squared flow length (px^2) below which there is no motion around the pixel
+const float REAL_SNAP = 0.04;        // output phase within this share of a source interval of a real frame: show that real frame untouched
+const float AI_DOMINANT_PULL = 0.35;  // AI fusion: how far the average is pulled toward its strongest candidate (averaging misaligned samples softens detail)
 const float GLOBAL_MIN_SHARE = 0.30;  // dominant motion needs this share of the picture behind it (as in flow_search.frag)
 const float GLOBAL_MIN_SPEED = 1.0;   // below this (px) the nearest frame is as good as a warp
 // Regional safeguard (risk_map.frag): where the forward and the backward field predict different pictures over a whole
@@ -382,6 +384,10 @@ void main() {
   }
   vec3 rgb = nearest;
 
+  // A phase this close to a real frame needs no generated picture: show the real frame itself (no warp, no fusion, no
+  // blend), so it is as sharp as normal playback. The time error is under REAL_SNAP of one source interval.
+  if (min(uT, 1.0 - uT) < REAL_SNAP) { o = finish(nearest); return; }
+
   if (uWarp == 1 && texture(uCut, vec2(0.5)).b < 0.5) {
     vec4 f0 = fw(vUv);
     vec3 dab = abs(pa - pb);
@@ -407,39 +413,48 @@ void main() {
       bool nearA = uT < 0.5;
       vec3 acc = vec3(0.0);
       float wsum = 0.0;
+      vec3 bestC = nearest;
+      float bestW = 0.0;
       // 0: nearest real frame (already fetched above)
-      if (q0.x > AI_MIN_WEIGHT) { acc += q0.x * nearest; wsum += q0.x; }
+      if (q0.x > AI_MIN_WEIGHT) { acc += q0.x * nearest; wsum += q0.x; if (q0.x > bestW) { bestW = q0.x; bestC = nearest; } }
       // 1: forward-flow warp of the nearer frame
       if (q0.y > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uA, vUv + oFa) : sampleSharp(uB, vUv + oFb))
                                : (nearA ? texture(uA, vUv + oFa).rgb : texture(uB, vUv + oFb).rgb);
         acc += q0.y * c; wsum += q0.y;
+        if (q0.y > bestW) { bestW = q0.y; bestC = c; }
       }
       // 2: backward-flow warp of the nearer frame
       if (q0.z > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uA, vUv + oBa) : sampleSharp(uB, vUv + oBb))
                                : (nearA ? texture(uA, vUv + oBa).rgb : texture(uB, vUv + oBb).rgb);
         acc += q0.z * c; wsum += q0.z;
+        if (q0.z > bestW) { bestW = q0.z; bestC = c; }
       }
       // 3: dominant-motion warp of the nearer frame
       if (q0.w > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uA, vUv + oGa) : sampleSharp(uB, vUv + oGb))
                                : (nearA ? texture(uA, vUv + oGa).rgb : texture(uB, vUv + oGb).rgb);
         acc += q0.w * c; wsum += q0.w;
+        if (q0.w > bestW) { bestW = q0.w; bestC = c; }
       }
       // 4: forward-flow warp of the FARTHER frame (content that only the far frame shows)
       if (q1.x > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uB, vUv + oFb) : sampleSharp(uA, vUv + oFa))
                                : (nearA ? texture(uB, vUv + oFb).rgb : texture(uA, vUv + oFa).rgb);
         acc += q1.x * c; wsum += q1.x;
+        if (q1.x > bestW) { bestW = q1.x; bestC = c; }
       }
       // 5: backward-flow warp of the farther frame
       if (q1.y > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uB, vUv + oBb) : sampleSharp(uA, vUv + oBa))
                                : (nearA ? texture(uB, vUv + oBb).rgb : texture(uA, vUv + oBa).rgb);
         acc += q1.y * c; wsum += q1.y;
+        if (q1.y > bestW) { bestW = q1.y; bestC = c; }
       }
       rgb = acc / max(wsum, 1e-4);
+      // Averaging candidates that sit a fraction of a pixel apart is a low-pass: pull toward the strongest one to keep detail.
+      rgb = mix(rgb, bestC, AI_DOMINANT_PULL);
 #else
       // --- forward-field warp: refine the vector where the content was at time t ---
       vec4 f = fwR(vUv, f0.xy, uT);
