@@ -1059,12 +1059,12 @@ fun KaraokeText(
             var currentIdx = 0
             for (w in wordTimings) {
                 val wordLen = w.text.length
-                val start = line.text.indexOf(w.text, currentIdx).let {
-                    if (it != -1) it else currentIdx
-                }
+                // Search from exactly where the previous word ended; one character later can skip the real start and land
+                // on a later repeat of the same letters (see locateWordStart).
+                val start = locateWordStart(line.text, w.text, currentIdx)
                 val end = (start + wordLen).coerceAtMost(line.text.length)
                 ranges.add(WordCharRange(w.startTime, w.duration, start, end))
-                currentIdx = (end + 1).coerceAtMost(line.text.length)
+                currentIdx = end
             }
             ranges
         }

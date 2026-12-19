@@ -12,3 +12,6 @@ Includes all changes since 3.4.3.6-beta.
 - Redesigned: the designs are cards in a grid, the selected design has a description panel, and its options sit together in one card.
 - **Better live preview**: now a small Now Playing card with a pulsing LIVE badge, a sample song and cover, and the lyric line drawn by the real renderer.
 - **Try a cover**: for Spectral Ink, tap sample covers (including "no cover") to see the ink colour change, with a line saying why it is that colour (opposite of the cover, white with no cover, or white because the setting is off).
+
+#### Fixes
+- **Repeated letters pre-filled in the playing lyric line** (Spectral Ink, Waveform Ribbon and the other letter-by-letter designs): when a line repeated the same word, for example "பரவசமாக-பரவசமாக", the second copy lit up before it was sung. Timed words are now matched to the right place in the line, and any letter no timed word covers fills together with its neighbouring word instead of lighting early. The same fix applies to the normal whole-line fill.

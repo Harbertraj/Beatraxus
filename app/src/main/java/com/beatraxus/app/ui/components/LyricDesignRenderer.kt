@@ -130,6 +130,28 @@ private class DCtx(
     val inkSat: Float = 1f
 )
 
+/**
+ * Where the timed word [word] starts in [text], searching from [from], the place the previous word ended.
+ *
+ * Timed words are not always separated by a space: "paravasamaaga-paravasamaaga" can be timed as paravasa / maaga / - /
+ * paravasa / maaga. The search therefore has to start exactly where the previous word ended. Starting one character
+ * later (to step over a space that is not there) skips the real start and lands on a LATER repeat of the same letters,
+ * and that repeat then lights up before it is sung.
+ */
+internal fun locateWordStart(text: String, word: String, from: Int): Int {
+    val i = text.indexOf(word, from.coerceIn(0, text.length))
+    return if (i != -1) i else from
+}
+
+/** Spaces and punctuation: the characters that sit between words and are not part of any of them. */
+private fun isWordGap(c: Char): Boolean = c.isWhitespace() || Character.getType(c) in WORD_GAP_TYPES
+
+private val WORD_GAP_TYPES: Set<Int> = setOf(
+    Character.DASH_PUNCTUATION, Character.START_PUNCTUATION, Character.END_PUNCTUATION,
+    Character.CONNECTOR_PUNCTUATION, Character.OTHER_PUNCTUATION,
+    Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION
+).map { it.toInt() }.toSet()
+
 private fun buildWords(line: LrcLine, units: List<IntRange>): List<DWord> {
     val text = line.text
     val wt = line.wordTimings
@@ -137,7 +159,7 @@ private fun buildWords(line: LrcLine, units: List<IntRange>): List<DWord> {
     if (!wt.isNullOrEmpty()) {
         var idx = 0
         for (w in wt) {
-            val start = text.indexOf(w.text, idx).let { if (it != -1) it else idx }
+            val start = locateWordStart(text, w.text, idx)
             val end = (start + w.text.length).coerceAtMost(text.length)
             if (end > start) {
                 // A word with no length (the last word of some lyric files) would light up all at once; give it the
@@ -163,7 +185,8 @@ private fun buildWords(line: LrcLine, units: List<IntRange>): List<DWord> {
                     }
                 }
             }
-            idx = (end + 1).coerceAtMost(text.length)
+            // The next word starts at or after this word's end (not one later, see locateWordStart).
+            idx = end
         }
     } else {
         // Line-synced lyrics: split on spaces and share the line time by word length, like the preview does.
@@ -180,11 +203,33 @@ private fun buildWords(line: LrcLine, units: List<IntRange>): List<DWord> {
         }
     }
     // Character ranges -> cluster (unit) ranges.
-    return out.mapNotNull { w ->
+    val mapped = out.mapNotNull { w ->
         val us = units.indexOfFirst { it.first >= w.s }
         val ue = units.indexOfLast { it.first < w.e } + 1
         if (us < 0 || ue <= us) null else DWord(w.start, w.dur, us, ue)
+    }.toMutableList()
+    if (mapped.isEmpty()) return mapped
+
+    // Safety net: a letter that no timed word covers (the timings and the text disagree) used to be treated like a space
+    // and lit as soon as the word before it finished, so it looked pre-filled. Let the nearest earlier word carry it
+    // instead (the first word, for a letter in front of it), so it fills together with its neighbours.
+    val covered = BooleanArray(units.size)
+    for (w in mapped) for (k in w.s until w.e.coerceAtMost(units.size)) covered[k] = true
+    for (i in units.indices) {
+        if (covered[i]) continue
+        val piece = text.substring(units[i].first, (units[i].last + 1).coerceAtMost(text.length))
+        if (piece.all { isWordGap(it) }) continue
+        val prev = mapped.indexOfLast { it.e <= i }
+        if (prev >= 0) {
+            val p = mapped[prev]
+            mapped[prev] = DWord(p.start, p.dur, p.s, i + 1)
+        } else {
+            val f = mapped[0]
+            mapped[0] = DWord(f.start, f.dur, minOf(f.s, i), f.e)
+        }
+        covered[i] = true
     }
+    return mapped
 }
 
 private fun charProg(i: Int, t: Long, words: List<DWord>): Float {
