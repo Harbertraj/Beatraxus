@@ -1,9 +1,14 @@
-### What's new in 3.4.3.6-beta
+### What's new in 3.4.3.7-beta
 
-Includes all changes since 3.4.3.5-beta.
+Includes all changes since 3.4.3.6-beta.
 
 #### Lyrics Subtitle
-- **Spectral Ink**: redesigned as liquid filling each letter. The surface waves with the music and has a bright highlight line, and the colour shifts from deep at the bottom to light at the top. Fixed colour showing at the bottom of the active line before the ink began.
-- **Sustain Stretch**: stretched words now stay inside the screen. Rows are laid out again as words stretch, so neighbouring words move aside and nothing is cut off at the edges. The wire under a held word now follows every row of a wrapped line, not just the top one.
-- **3D Soundstage**: fixed the first and last letters of lines being cut off. Lines now keep a side margin, with a smaller scale and slide and a narrower echo spread.
-- **3D Soundstage sound source**: the ball is now a glass-like sphere that glides with the stereo position, leaves a short trail, swells with the bass, sends ripples across the floor on every kick, casts a shadow, shows a stereo-position line under it and has sparks orbiting it that follow the treble.
+- **Spectral Ink uses the album art**: the ink is now the exact opposite colour of the album art (the same colour turned 180 degrees round the colour wheel) instead of a rainbow, so the lyrics always contrast with the cover behind them. The liquid, its glow and the bright surface line all use that one colour, and the letters still fill with the live spectrum.
+- **White ink**: a song with no album art gets plain white ink, drawn as bright white rather than grey.
+- **New setting "Ink from album art"**: under the Spectral Ink design, on by default. Turn it off and the ink is white for every song.
+- **Whole-line and flat fills follow the same colour**: right-to-left scripts, past lines and the flat fill used when "React to the music" is off now use the album-art colour (or white) too.
+
+#### Lyrics Subtitle settings screen
+- Redesigned: the designs are cards in a grid, the selected design has a description panel, and its options sit together in one card.
+- **Better live preview**: now a small Now Playing card with a pulsing LIVE badge, a sample song and cover, and the lyric line drawn by the real renderer.
+- **Try a cover**: for Spectral Ink, tap sample covers (including "no cover") to see the ink colour change, with a line saying why it is that colour (opposite of the cover, white with no cover, or white because the setting is off).
