@@ -104,6 +104,7 @@ private class FxState {
     val sparks = ArrayList<Spark>()
     var lvl = FloatArray(0) // smoothed per-letter fill level (Spectral Ink)
     var wave = 0f // smoothed energy that sets how tall the Waveform Ribbon is
+    var prog = FloatArray(0) // this frame's fill (0..1) of every letter, filled left to right (see gateFill)
     // Reused every frame (rewind keeps the buffers) so drawing allocates no paths.
     val inkPath = Path()
     val inkBand = Path()
@@ -127,7 +128,9 @@ private class DCtx(
     val ns: Long,
     /** Album-art ink colour as hue (0..360) and saturation; a negative hue means no art colour (rainbow ink). */
     val inkHue: Float = -1f,
-    val inkSat: Float = 1f
+    val inkSat: Float = 1f,
+    /** Fill of every letter at [t], already gated so letters fill strictly left to right. Read it, do not call charProg. */
+    val prog: FloatArray = FloatArray(0)
 )
 
 /**
@@ -246,6 +249,25 @@ private fun charProg(i: Int, t: Long, words: List<DWord>): Float {
     return if (done) 1f else 0f
 }
 
+/**
+ * Makes the fill run strictly left to right, in place. [p] holds each letter's own fill (0..1) and [gap] marks spaces and
+ * punctuation. A letter stays empty until every letter before it is completely filled, so only one letter is ever
+ * part-filled and nothing after it shows any colour.
+ *
+ * Each letter's own timing can run ahead of the letters before it: timed words can overlap, and a repeated word (for
+ * example "paravasamaaga-paravasamaaga") can be timed to start before the first copy has finished. Drawn straight from
+ * those timings, the second copy started to colour while the first was still being sung. Spaces and punctuation never
+ * hold the fill back (a line that starts with a bracket would otherwise never fill).
+ */
+internal fun gateFill(p: FloatArray, gap: BooleanArray) {
+    var open = true
+    for (i in p.indices) {
+        val own = p[i]
+        if (!open) p[i] = 0f
+        if (!gap[i] && own < 1f) open = false
+    }
+}
+
 /** The current lyric line drawn letter by letter in one of the audio-reactive designs. */
 @Composable
 fun DesignLyricText(
@@ -279,6 +301,13 @@ fun DesignLyricText(
             b
         }
     }
+    // Spaces and punctuation: they take no part in deciding which letter is next to fill.
+    val gap = remember(line.text, units) {
+        BooleanArray(units.size) { k ->
+            val r = units[k]
+            line.text.substring(r.first, (r.last + 1).coerceAtMost(line.text.length)).all { isWordGap(it) }
+        }
+    }
     val fx = remember(line) { FxState() }
     // Spectral Ink takes its colour from the album art; hue and saturation are worked out once, not per frame.
     val inkColor = LocalLyricInkColor.current
@@ -288,10 +317,16 @@ fun DesignLyricText(
         signal?.frame?.floatValue // new audio frame -> redraw
         val ns = System.nanoTime()
         val fsPx = style.fontSize.toPx()
+        val now = progressMs()
+        // One fill value per letter for this frame, filled strictly left to right.
+        if (fx.prog.size != units.size) fx.prog = FloatArray(units.size)
+        for (i in units.indices) fx.prog[i] = charProg(i, now, words)
+        gateFill(fx.prog, gap)
         val c = DCtx(
-            line, words, glyphs, boxes, baseLayout, units, progressMs(), signal, filledAlpha,
+            line, words, glyphs, boxes, baseLayout, units, now, signal, filledAlpha,
             fsPx / 30f, fsPx, (ns - T0) / 1e9f, fx, ns,
-            inkHue = inkHs?.get(0) ?: -1f, inkSat = inkHs?.get(1) ?: 1f
+            inkHue = inkHs?.get(0) ?: -1f, inkSat = inkHs?.get(1) ?: 1f,
+            prog = fx.prog
         )
         withTransform({ translate(0f, topOffsetPx) }) {
             when (design) {
@@ -372,7 +407,7 @@ private fun DrawScope.drawInk(c: DCtx) {
         val bx = c.boxes[i]
         val f = i / max(1, n - 1).toFloat()
         val e = c.signal?.bandAt(f) ?: 0.5f
-        val p = charProg(i, c.t, c.words)
+        val p = c.prog[i]
         val on = lyLit(p)
         // Album-art ink: one hue, the exact opposite of the cover. Without art colour it is the original rainbow.
         val fromArt = c.inkHue >= 0f
@@ -472,7 +507,7 @@ private fun DrawScope.drawShock(c: DCtx) {
             val k = exp(-z * z) * kk * (if (beat > 0.01f) 1f else 0f)
             val off = -k * 24f * c.u
             val sc = 1f + k * 0.35f
-            val p = charProg(i, c.t, c.words)
+            val p = c.prog[i]
             if (k > 0.03f) {
                 val ka = ((k - 0.03f) / 0.1f).coerceIn(0f, 1f) * 0.8f * c.a
                 glyph(c, i, dx = -k * 7f * c.u, dy = off, sx = sc, sy = sc, color = Color(0xFFFF2864), alpha = ka)
@@ -616,13 +651,13 @@ private fun DrawScope.drawStretch(c: DCtx) {
     for (i in 0 until n) {
         if (c.glyphs[i] == null) continue
         if (!assigned[i]) {
-            val on = lyLit(charProg(i, c.t, c.words))
+            val on = lyLit(c.prog[i])
             glyph(c, i, dx = dxArr[i], color = lyMix(Color.White, Color(0xFF7EF7DC), on), alpha = (DIM + (1f - DIM) * on) * c.a)
             continue
         }
         val s = sK[i]
         val dy = sin(c.nowS * 22f + i * 0.7f) * ampArr[i]
-        val p = charProg(i, c.t, c.words)
+        val p = c.prog[i]
         val glowK = glowArr[i]
         glyph(c, i, dx = dxArr[i], dy = dy, sx = 1f + s, sy = 1f + s * 0.25f, color = Color.White, alpha = DIM * c.a)
         if (p > 0f) {
@@ -711,7 +746,7 @@ private fun DrawScope.drawRibbon(c: DCtx) {
         val x = (b.left + b.right) / 2f
         val dy = wv(x, row)
         val ang = atan2(wv(x + 7f * c.u, row) - wv(x - 7f * c.u, row), 14f * c.u) * (180f / PI.toFloat())
-        val p = charProg(i, c.t, c.words)
+        val p = c.prog[i]
         val on = lyLit(p)
         val blur = (24f - 16f * lyEase(p)) * on * c.u
         glyph(
