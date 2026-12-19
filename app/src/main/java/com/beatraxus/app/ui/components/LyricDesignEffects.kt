@@ -111,7 +111,7 @@ fun Modifier.lyricDesignMotion(
                 // Real stereo position when the music is analysed, a slow sway otherwise.
                 val p = if (signal != null) signal.pan.floatValue else sin(t / 1800f)
                 if (isCurrent) {
-                    translationX += p * 26f * density
+                    translationX += p * 16f * density
                     rotationY = p * 12f
                     val s = 1f + 0.02f * bass
                     scaleX = s
@@ -120,13 +120,13 @@ fun Modifier.lyricDesignMotion(
                     // Every line that is not playing, above or below, is the same size and brightness (the list sets
                     // the brightness); only a light tilt and sway tell the room's depth.
                     val d = distance.coerceIn(1, 4)
-                    scaleX = 1.12f
-                    scaleY = 1.12f
+                    scaleX = 1.08f
+                    scaleY = 1.08f
                     if (isPast) {
                         translationY = -6f * density
                     } else {
                         rotationX = -3f * d
-                        translationX += -p * 6f * density * d.coerceAtMost(3)
+                        translationX += -p * 4f * density * d.coerceAtMost(3)
                     }
                 }
             }

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +58,9 @@ import kotlin.random.Random
 fun LyricDesign.isPerLetter(): Boolean =
     this == LyricDesign.SPECTRAL_INK || this == LyricDesign.SHOCKWAVE ||
         this == LyricDesign.SUSTAIN_STRETCH || this == LyricDesign.WAVEFORM_RIBBON
+
+/** Side room a 3D Soundstage line keeps free so its scale, pan slide and echoes are never cut off at the edges. */
+internal val STAGE_SIDE_MARGIN: Dp = 28.dp
 
 private const val LONG_WORD_MS = 1100L
 private const val DIM = 0.2f // brightness of the words not sung yet, same as the preview
@@ -100,6 +104,10 @@ private class FxState {
     val sparks = ArrayList<Spark>()
     var lvl = FloatArray(0) // smoothed per-letter fill level (Spectral Ink)
     var wave = 0f // smoothed energy that sets how tall the Waveform Ribbon is
+    // Reused every frame (rewind keeps the buffers) so drawing allocates no paths.
+    val inkPath = Path()
+    val inkBand = Path()
+    val wire = Path()
 }
 
 private class DCtx(
@@ -229,7 +237,8 @@ private fun DrawScope.glyph(
     c: DCtx, i: Int,
     dx: Float = 0f, dy: Float = 0f, sx: Float = 1f, sy: Float = 1f, rot: Float = 0f,
     color: Color = Color.White, brush: Brush? = null, alpha: Float = 1f,
-    shadow: Shadow? = null, clipFrac: Float = 1f, drawStyle: DrawStyle? = null
+    shadow: Shadow? = null, clipFrac: Float = 1f, drawStyle: DrawStyle? = null,
+    clip: Path? = null
 ) {
     val gl = c.glyphs[i] ?: return
     val b = c.boxes[i]
@@ -250,9 +259,19 @@ private fun DrawScope.glyph(
         if (rot != 0f) rotate(rot, pivot)
         if (sx != 1f || sy != 1f) scale(sx, sy, pivot)
     }) {
-        if (fillBrush != null) drawText(gl, brush = fillBrush, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
-        else drawText(gl, color = color, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
+        if (clip != null) {
+            clipPath(clip) { paintGlyph(gl, b, fillBrush, color, alpha, shadow, drawStyle) }
+        } else {
+            paintGlyph(gl, b, fillBrush, color, alpha, shadow, drawStyle)
+        }
     }
+}
+
+private fun DrawScope.paintGlyph(
+    gl: TextLayoutResult, b: Rect, fillBrush: Brush?, color: Color, alpha: Float, shadow: Shadow?, drawStyle: DrawStyle?
+) {
+    if (fillBrush != null) drawText(gl, brush = fillBrush, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
+    else drawText(gl, color = color, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
 }
 
 /** Smoothstep 0..1. */
@@ -266,43 +285,75 @@ private fun lyMix(a: Color, b: Color, t: Float): Color = androidx.compose.ui.gra
 private fun hsl(h: Float, s: Float, l: Float, a: Float = 1f) =
     Color.hsl(((h % 360f) + 360f) % 360f, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f), a.coerceIn(0f, 1f))
 
-/* ---------- Spectral Ink: each letter is a tank of colour filled by its own slice of the spectrum ---------- */
+/* ---------- Spectral Ink: each letter is a glass tank of liquid colour, filled by its own slice of the spectrum ---------- */
 private fun DrawScope.drawInk(c: DCtx) {
     val n = c.glyphs.size
     val fx = c.fx
     if (fx.lvl.size != n) fx.lvl = FloatArray(n)
     val dt = if (fx.lastNs == 0L) 0.016f else ((c.ns - fx.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
+    val fs = c.fsPx
     for (i in 0 until n) {
-        if (c.glyphs[i] == null) continue
+        val gl = c.glyphs[i] ?: continue
+        val bx = c.boxes[i]
         val f = i / max(1, n - 1).toFloat()
         val e = c.signal?.bandAt(f) ?: 0.5f
         val p = charProg(i, c.t, c.words)
         val on = lyLit(p)
-        // The gradient lives in the letter's own space (see glyph()); canvas coordinates only matched on row one.
-        val gl = c.glyphs[i]!!
-        val cx = gl.size.width / 2f
-        val cy = gl.size.height / 2f
         val hue = 190f + f * 170f + (c.t / 1000f) * 18f
         // The raw spectrum jumps every frame; follow it with a fast attack and a slow release so the ink flows.
         val target = on * min(1f, 0.22f + e * 0.95f + 0.15f * (1f - p))
         val cur = fx.lvl[i]
         val lvl = cur + (target - cur) * (1f - exp(-(if (target > cur) 20f else 5f) * dt))
         fx.lvl[i] = lvl
-        val lift = lvl * 6f * c.u
-        val soft = 0.16f // soft edge on top of the ink, not a hard line
-        val g = Brush.linearGradient(
-            colorStops = arrayOf(
-                0f to hsl(hue, 1f, 0.58f),
-                max(0f, lvl - soft) to hsl(hue + 40f, 1f, 0.74f),
-                lvl to Color.White.copy(alpha = DIM),
-                1f to Color.White.copy(alpha = DIM)
-            ),
-            start = Offset(cx, cy + c.fsPx * 0.45f),
-            end = Offset(cx, cy - c.fsPx * 0.55f)
+        val lift = lvl * 5f * c.u
+        // The unsung letter is always plain and dim. Nothing coloured is drawn until its ink really starts to rise,
+        // so no colour shows at the bottom of a letter before the effect begins.
+        glyph(c, i, dy = -lift, color = Color.White, alpha = DIM * c.a)
+        if (lvl < 0.015f) continue
+
+        // The tank spans the ink area of the letter: a little under the baseline up to above the tallest sign.
+        val baseline = bx.top + gl.firstBaseline
+        val bottomY = baseline + fs * 0.30f
+        val topY = baseline - fs * 1.10f
+        val surfaceY = bottomY - lvl * (bottomY - topY)
+        // Waves are biggest mid-fill and loud; they die out when the tank is empty or full.
+        val amp = fs * 0.075f * (0.35f + e) * sqrt(sin(PI.toFloat() * lvl.coerceIn(0f, 1f)))
+        val x0 = bx.left - fs * 0.5f
+        val x1 = bx.left + gl.size.width + fs * 0.5f
+        val step = max(3f, (x1 - x0) / 10f)
+        val k = 0.06f / c.u.coerceAtLeast(0.5f)
+        val ph = c.nowS * 3.4f
+        val low = bottomY + fs
+        val body = fx.inkPath
+        body.rewind()
+        var x = x0
+        body.moveTo(x, surfaceY + amp * sin(x * k + ph))
+        while (x < x1) { x = min(x + step, x1); body.lineTo(x, surfaceY + amp * sin(x * k + ph)) }
+        body.lineTo(x1, low); body.lineTo(x0, low); body.close()
+
+        val lb = gl.firstBaseline + fs * 0.30f
+        val lt = gl.firstBaseline - fs * 1.10f
+        val liquid = Brush.linearGradient(
+            listOf(hsl(hue, 1f, 0.46f), hsl(hue + 25f, 1f, 0.58f), hsl(hue + 50f, 1f, 0.72f)),
+            start = Offset(0f, lb), end = Offset(0f, lt)
         )
-        val blur = (22f - 16f * lyEase(p)) * on * c.u
+        val blur = (22f - 14f * lyEase(p)) * on * c.u
         val glow = if (blur > 0.5f) Shadow(hsl(hue, 1f, 0.6f), blurRadius = blur) else null
-        glyph(c, i, dy = -lift, brush = g, alpha = c.a, shadow = glow)
+        glyph(c, i, dy = -lift, brush = liquid, alpha = c.a, shadow = glow, clip = body)
+
+        // A bright meniscus along the liquid surface.
+        if (lvl < 0.97f) {
+            val band = fx.inkBand
+            band.rewind()
+            val bw = fs * 0.16f
+            x = x0
+            band.moveTo(x, surfaceY + amp * sin(x * k + ph))
+            while (x < x1) { x = min(x + step, x1); band.lineTo(x, surfaceY + amp * sin(x * k + ph)) }
+            while (x > x0) { band.lineTo(x, surfaceY + amp * sin(x * k + ph) + bw); x = max(x - step, x0) }
+            band.lineTo(x0, surfaceY + amp * sin(x0 * k + ph) + bw)
+            band.close()
+            glyph(c, i, dy = -lift, color = hsl(hue + 40f, 1f, 0.92f), alpha = c.a * min(1f, lvl * 5f) * 0.9f, clip = band)
+        }
     }
 }
 
@@ -379,12 +430,22 @@ private fun DrawScope.sparks(c: DCtx, ws: Float) {
 
 /* ---------- Sustain Stretch: held words stretch and wobble, with a live wire growing under them ---------- */
 private fun DrawScope.drawStretch(c: DCtx) {
+    val n = c.glyphs.size
+    if (n == 0) return
     val mid = c.signal?.mid?.floatValue ?: 0f
     val wob = 0.3f + mid * 1.6f
-    val assigned = BooleanArray(c.glyphs.size)
     val margin = c.fsPx * 0.12f
-    for (w in c.words) {
-        if (w.e <= w.s) continue
+
+    // 1. How much each letter stretches (all letters of a word share it), plus its wobble and glow.
+    val sArr = FloatArray(n)
+    val ampArr = FloatArray(n)
+    val glowArr = FloatArray(n)
+    val assigned = BooleanArray(n)
+    val wpArr = FloatArray(c.words.size)
+    val liveArr = FloatArray(c.words.size)
+    val ampW = FloatArray(c.words.size)
+    c.words.forEachIndexed { wi, w ->
+        if (w.e <= w.s) return@forEachIndexed
         val end = w.start + w.dur
         val wp = if (w.dur <= 0L) 1f else ((c.t - w.start).toFloat() / w.dur).coerceIn(0f, 1f)
         val act = c.t >= w.start && c.t <= end
@@ -396,63 +457,130 @@ private fun DrawScope.drawStretch(c: DCtx) {
             w.isLong -> 0.45f * sqrt(wp)
             else -> 0.1f * sin(PI.toFloat() * wp)
         }
-        var s = sRaw * live
         val amp = (if (w.isLong) 7f else 2f) * wob * c.u * live
-        val firstB = c.boxes[w.s]
-        val lastB = c.boxes[(w.e - 1).coerceAtMost(c.boxes.lastIndex)]
-        val wcx = (firstB.left + lastB.right) / 2f
-        // Keep the stretched word inside the line: it may not be wider than the line, and a word at the start or end
-        // of a line is nudged inward rather than being cut off by the edge.
-        val leftSpan = wcx - firstB.left
-        val rightSpan = lastB.right - wcx
-        val maxS = max(0f, (size.width - 2f * margin) / (leftSpan + rightSpan).coerceAtLeast(1f) - 1f)
-        s = min(s, maxS)
-        val l2 = wcx - leftSpan * (1f + s)
-        val r2 = wcx + rightSpan * (1f + s)
-        val shift = when {
-            l2 < min(firstB.left, margin) -> min(firstB.left, margin) - l2
-            r2 > max(lastB.right, size.width - margin) -> max(lastB.right, size.width - margin) - r2
-            else -> 0f
-        }
         val glowK = if (c.t < w.start) 0f else if (act) 1f else relax
-        val fillColor = lyMix(Color(0xFF7EF7DC), Color(0xFFE6FFF9), glowK)
-        for (i in w.s until w.e) {
+        wpArr[wi] = wp; liveArr[wi] = live; ampW[wi] = amp
+        for (i in w.s until min(w.e, n)) {
             assigned[i] = true
-            if (c.glyphs[i] == null) continue
-            val b = c.boxes[i]
-            val cx = (b.left + b.right) / 2f
-            val dx = (cx - wcx) * s + shift
-            val dy = sin(c.nowS * 22f + (i - w.s) * 0.7f) * amp
-            val p = charProg(i, c.t, c.words)
-            glyph(c, i, dx = dx, dy = dy, sx = 1f + s, sy = 1f + s * 0.25f, color = Color.White, alpha = DIM * c.a)
-            if (p > 0f) {
-                glyph(
-                    c, i, dx = dx, dy = dy, sx = 1f + s, sy = 1f + s * 0.25f,
-                    color = fillColor, alpha = c.a,
-                    shadow = if (glowK > 0.02f) Shadow(Color(0xFF2EF2C9), blurRadius = 24f * c.u * glowK) else null,
-                    clipFrac = p
-                )
-            }
-        }
-        if (w.isLong && live > 0.01f && c.t >= w.start) {
-            val x0 = firstB.left + (firstB.left - wcx) * s + shift
-            val len = (lastB.right - firstB.left) * (1f + s) * wp
-            val y0 = (firstB.top + firstB.bottom) / 2f + c.fsPx * 0.68f
-            val path = Path()
-            var xx = 0f
-            while (xx <= len) {
-                val yy = y0 + sin(xx * 0.25f - c.nowS * 26f) * amp * 0.7f
-                if (xx == 0f) path.moveTo(x0, yy) else path.lineTo(x0 + xx, yy)
-                xx += 3f * c.u
-            }
-            drawPath(path, Color(0xFF2EF2C9).copy(alpha = 0.25f * c.a * live), style = Stroke(9f * c.u))
-            drawPath(path, Color(0xFF2EF2C9).copy(alpha = c.a * live), style = Stroke(3f * c.u))
+            sArr[i] = sRaw * live
+            ampArr[i] = amp
+            glowArr[i] = glowK
         }
     }
-    for (i in assigned.indices) {
-        if (assigned[i] || c.glyphs[i] == null) continue
-        val on = lyLit(charProg(i, c.t, c.words))
-        glyph(c, i, color = lyMix(Color.White, Color(0xFF7EF7DC), on), alpha = (DIM + (1f - DIM) * on) * c.a)
+
+    // 2. Lay every text row out again with the stretched widths. Letters beside a stretched word are pushed aside
+    // instead of being overlapped, and a row that would be wider than the view is eased back so that nothing is ever
+    // cut off at the left or right edge (words that wrap onto a second row are handled row by row).
+    val maxOff = (c.layout.layoutInput.text.length - 1).coerceAtLeast(0)
+    val rowOf = IntArray(n) { c.layout.getLineForOffset(c.units[it].first.coerceAtMost(maxOff)) }
+    val align = c.layout.layoutInput.style.textAlign
+    val sK = FloatArray(n)
+    val dxArr = FloatArray(n)
+    val nl = FloatArray(n)
+    val nr = FloatArray(n)
+    val off = FloatArray(n)
+    var r0 = 0
+    while (r0 < n) {
+        var r1 = r0
+        while (r1 + 1 < n && rowOf[r1 + 1] == rowOf[r0]) r1++
+        var rowLeft0 = Float.MAX_VALUE
+        var rowRight0 = -Float.MAX_VALUE
+        for (j in r0..r1) { rowLeft0 = min(rowLeft0, c.boxes[j].left); rowRight0 = max(rowRight0, c.boxes[j].right) }
+        val w0 = rowRight0 - rowLeft0
+        fun rowWidth(k: Float): Float {
+            var wMax = 0f
+            for (j in r0..r1) {
+                off[j] = if (j == r0) c.boxes[j].left - rowLeft0
+                else off[j - 1] + (c.boxes[j].left - c.boxes[j - 1].left) * (1f + k * sArr[j - 1])
+                wMax = max(wMax, off[j] + (c.boxes[j].right - c.boxes[j].left).coerceAtLeast(0f) * (1f + k * sArr[j]))
+            }
+            return wMax
+        }
+        val wFull = rowWidth(1f)
+        val avail = max(size.width - 2f * margin, w0)
+        val k = when {
+            wFull <= avail -> 1f
+            wFull - w0 < 0.001f -> 0f
+            else -> ((avail - w0) / (wFull - w0)).coerceIn(0f, 1f)
+        }
+        val wk = rowWidth(k)
+        var left = when (align) {
+            TextAlign.Center -> rowLeft0 + w0 / 2f - wk / 2f
+            TextAlign.End, TextAlign.Right -> rowLeft0 + w0 - wk
+            else -> rowLeft0
+        }
+        val lo = min(margin, rowLeft0)
+        val hi = max(size.width - margin, rowRight0) - wk
+        left = if (hi < lo) lo else left.coerceIn(lo, hi)
+        for (j in r0..r1) {
+            sK[j] = k * sArr[j]
+            val wj = (c.boxes[j].right - c.boxes[j].left).coerceAtLeast(0f) * (1f + sK[j])
+            nl[j] = left + off[j]
+            nr[j] = nl[j] + wj
+            dxArr[j] = (nl[j] + nr[j]) / 2f - (c.boxes[j].left + c.boxes[j].right) / 2f
+        }
+        r0 = r1 + 1
+    }
+
+    // 3. Letters: dim base, then the lit part filling left to right.
+    for (i in 0 until n) {
+        if (c.glyphs[i] == null) continue
+        if (!assigned[i]) {
+            val on = lyLit(charProg(i, c.t, c.words))
+            glyph(c, i, dx = dxArr[i], color = lyMix(Color.White, Color(0xFF7EF7DC), on), alpha = (DIM + (1f - DIM) * on) * c.a)
+            continue
+        }
+        val s = sK[i]
+        val dy = sin(c.nowS * 22f + i * 0.7f) * ampArr[i]
+        val p = charProg(i, c.t, c.words)
+        val glowK = glowArr[i]
+        glyph(c, i, dx = dxArr[i], dy = dy, sx = 1f + s, sy = 1f + s * 0.25f, color = Color.White, alpha = DIM * c.a)
+        if (p > 0f) {
+            glyph(
+                c, i, dx = dxArr[i], dy = dy, sx = 1f + s, sy = 1f + s * 0.25f,
+                color = lyMix(Color(0xFF7EF7DC), Color(0xFFE6FFF9), glowK), alpha = c.a,
+                shadow = if (glowK > 0.02f) Shadow(Color(0xFF2EF2C9), blurRadius = 24f * c.u * glowK) else null,
+                clipFrac = p
+            )
+        }
+    }
+
+    // 4. The live wire under a held word: one piece under every row the word touches, each kept inside its row.
+    c.words.forEachIndexed { wi, w ->
+        if (!w.isLong || w.e <= w.s || liveArr[wi] <= 0.01f || c.t < w.start) return@forEachIndexed
+        val last = min(w.e, n) - 1
+        if (last < w.s) return@forEachIndexed
+        var total = 0f
+        var a = w.s
+        while (a <= last) {
+            var z = a
+            while (z + 1 <= last && rowOf[z + 1] == rowOf[a]) z++
+            total += (nr[z] - nl[a]).coerceAtLeast(0f)
+            a = z + 1
+        }
+        var remaining = total * wpArr[wi]
+        a = w.s
+        while (a <= last && remaining > 0f) {
+            var z = a
+            while (z + 1 <= last && rowOf[z + 1] == rowOf[a]) z++
+            val seg = (nr[z] - nl[a]).coerceAtLeast(0f)
+            val len = min(seg, remaining)
+            remaining -= seg
+            val row = rowOf[a]
+            val rowMid = (c.layout.getLineTop(row) + c.layout.getLineBottom(row)) / 2f
+            val y0 = min(rowMid + c.fsPx * 0.68f, c.layout.getLineBottom(row) - 2f * c.u)
+            val path = c.fx.wire
+            path.rewind()
+            var xx = 0f
+            while (xx <= len) {
+                val yy = y0 + sin(xx * 0.25f - c.nowS * 26f) * ampW[wi] * 0.7f
+                if (xx == 0f) path.moveTo(nl[a], yy) else path.lineTo(nl[a] + xx, yy)
+                xx += 3f * c.u
+            }
+            drawPath(path, Color(0xFF2EF2C9).copy(alpha = 0.25f * c.a * liveArr[wi]), style = Stroke(9f * c.u))
+            drawPath(path, Color(0xFF2EF2C9).copy(alpha = c.a * liveArr[wi]), style = Stroke(3f * c.u))
+            a = z + 1
+        }
     }
 }
 
@@ -519,7 +647,7 @@ fun StageEchoes(baseLayout: TextLayoutResult, signal: LyricSignal?, filledAlpha:
         val panSpreadPx = 26.dp.toPx()
         for (k in 4 downTo 1) {
             withTransform({
-                translate(pan * panSpreadPx * 0.35f * k, -9f * k * u)
+                translate(pan * panSpreadPx * 0.2f * k, -9f * k * u)
                 scale(1f - 0.06f * k, 1f - 0.06f * k, pivot)
             }) {
                 drawText(
@@ -531,16 +659,38 @@ fun StageEchoes(baseLayout: TextLayoutResult, signal: LyricSignal?, filledAlpha:
     }
 }
 
-/** A perspective floor grid and a glowing "sound source" that slides left and right with the stereo position. */
+/** Motion state of the sound-source ball; plain fields, only touched while drawing. */
+private class OrbState {
+    var x = 0f              // smoothed stereo position, -1..1
+    var lastNs = 0L
+    var lastBeat = 0f
+    val trail = FloatArray(12)   // recent x positions (px), newest first
+    var trailClock = 0f
+    val ripple = FloatArray(3) { -1f } // age in seconds of each floor ripple, -1 = idle
+}
+
+/**
+ * A perspective floor grid and the "sound source": a lit glass ball hovering above the floor. It glides with the
+ * stereo position (springy, leaves a short comet trail), swells with the bass, sends a ripple across the floor on every
+ * kick, throws a reflection and shadow on the floor and has sparks orbiting it that follow the treble. A thin stereo
+ * field line under it shows where the sound sits between left and right.
+ */
 @Composable
 fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modifier: Modifier = Modifier) {
+    val orb = remember { OrbState() }
     Canvas(modifier) {
         signal?.frame?.floatValue
         val bass = signal?.bass?.floatValue ?: 0f
+        val high = signal?.high?.floatValue ?: 0f
+        val beat = signal?.beat?.floatValue ?: 0f
         val pan = signal?.pan?.floatValue ?: 0f
         val w = size.width
         val h = size.height
         val cx = w / 2f
+        val now = System.nanoTime()
+        val tS = (now - T0) / 1e9f
+        val dt = if (orb.lastNs == 0L) 0.016f else ((now - orb.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
+        orb.lastNs = now
         // The room sits right under the current line (which the list keeps at [anchorFraction] of its height),
         // so the grid and the sound source stay clear of the player controls at the bottom.
         val orbY = min(h - 26.dp.toPx(), h * anchorFraction + 170.dp.toPx())
@@ -548,19 +698,93 @@ fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modi
         val gridColor = hsl(30f, 1f, 0.6f, 0.12f + bass * 0.2f)
         val floorEnd = min(h, orbY + 40.dp.toPx())
         for (i in -8..8) drawLine(gridColor, Offset(cx + i * w * 0.04f, vy), Offset(cx + i * w * 0.34f, floorEnd), strokeWidth = 1f)
-        val phase = ((System.nanoTime() - T0) / 1e9f * 0.8f) % 1f
+        val phase = tS * 0.8f % 1f
         for (j in 0 until 7) {
             val q = (j + phase) / 7f
             val y = vy + Math.pow(q.toDouble(), 2.1).toFloat() * (floorEnd - vy)
             drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
         }
-        val ox = cx + pan * w * 0.38f
-        val oy = orbY
-        val r = 7.dp.toPx() + bass * 14.dp.toPx()
+
+        // --- motion ---
+        orb.x += (pan - orb.x) * (1f - exp(-7f * dt))
+        orb.trailClock += dt
+        if (orb.trailClock >= 0.035f) {
+            orb.trailClock = 0f
+            for (k in orb.trail.size - 1 downTo 1) orb.trail[k] = orb.trail[k - 1]
+            orb.trail[0] = cx + orb.x * w * 0.38f
+        }
+        if (beat > 0.6f && orb.lastBeat <= 0.6f) {
+            val free = orb.ripple.indexOfFirst { it < 0f }
+            orb.ripple[if (free >= 0) free else orb.ripple.indices.minByOrNull { -orb.ripple[it] }!!] = 0f
+        }
+        orb.lastBeat = beat
+
+        val bob = sin(tS * 2.1f) * 3.dp.toPx()
+        val ox = cx + orb.x * w * 0.38f
+        val hover = 24.dp.toPx() + bass * 6.dp.toPx()
+        val floorY = orbY + 20.dp.toPx()
+        val oy = floorY - hover + bob
+        val r = 9.dp.toPx() + bass * 11.dp.toPx() + beat * 4.dp.toPx()
+
+        // --- floor: stereo line, ripples, shadow and reflection ---
+        val lineY = floorY + 12.dp.toPx()
+        if (lineY < h) {
+            drawLine(Color(0xFFFFC878).copy(alpha = 0.16f), Offset(w * 0.1f, lineY), Offset(w * 0.9f, lineY), strokeWidth = 1.5f)
+            for (t in -2..2) drawLine(Color(0xFFFFC878).copy(alpha = 0.22f), Offset(cx + t * w * 0.2f, lineY - 3.dp.toPx()), Offset(cx + t * w * 0.2f, lineY + 3.dp.toPx()), strokeWidth = 1.5f)
+            drawLine(Color(0xFFFFE2A8).copy(alpha = 0.7f), Offset(cx, lineY), Offset(ox, lineY), strokeWidth = 2.5f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        for (k in orb.ripple.indices) {
+            val age = orb.ripple[k]
+            if (age < 0f) continue
+            val life = age / 1.1f
+            if (life >= 1f) { orb.ripple[k] = -1f; continue }
+            orb.ripple[k] = age + dt
+            val rr = (r * 1.2f + life * 120.dp.toPx())
+            withTransform({ scale(1f, 0.28f, Offset(ox, floorY)) }) {
+                drawCircle(Color(0xFFFFC878).copy(alpha = (1f - life) * (1f - life) * 0.55f), radius = rr, center = Offset(ox, floorY), style = Stroke(2.dp.toPx() * (1f - life) + 0.5f))
+            }
+        }
+        val shadowR = r * (2.2f - hover / 80.dp.toPx())
+        withTransform({ scale(1f, 0.28f, Offset(ox, floorY)) }) {
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFFFFB45A).copy(alpha = 0.35f + 0.25f * bass), Color.Transparent), center = Offset(ox, floorY), radius = shadowR * 2.4f),
+                radius = shadowR * 2.4f, center = Offset(ox, floorY)
+            )
+        }
+
+        // --- comet trail ---
+        for (k in orb.trail.indices.reversed()) {
+            val tx = orb.trail[k]
+            if (tx == 0f) continue
+            val f = 1f - k / orb.trail.size.toFloat()
+            val ty = oy + (k * 0.6f)
+            drawCircle(Color(0xFFFFB45A).copy(alpha = 0.10f * f), radius = r * (0.45f + 0.5f * f), center = Offset(tx, ty))
+        }
+
+        // --- the ball: bloom, halo, glass body with a highlight ---
+        val bloom = r * (3.4f + 1.2f * beat)
         drawCircle(
-            Brush.radialGradient(listOf(Color(0xFFFFC878), Color.Transparent), center = Offset(ox, oy), radius = r * 2.6f),
-            radius = r * 2.6f, center = Offset(ox, oy)
+            Brush.radialGradient(listOf(Color(0xFFFFC878).copy(alpha = 0.45f + 0.3f * bass), Color.Transparent), center = Offset(ox, oy), radius = bloom),
+            radius = bloom, center = Offset(ox, oy)
         )
+        drawCircle(Color(0xFFFFD9A0).copy(alpha = 0.35f + 0.3f * beat), radius = r * 1.25f, center = Offset(ox, oy), style = Stroke(1.2f))
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color.White, Color(0xFFFFE0A6), Color(0xFFFF9A3C), Color(0xFFB4501A)),
+                center = Offset(ox - r * 0.35f, oy - r * 0.4f), radius = r * 1.5f
+            ),
+            radius = r, center = Offset(ox, oy)
+        )
+        drawCircle(Color.White.copy(alpha = 0.85f), radius = r * 0.22f, center = Offset(ox - r * 0.38f, oy - r * 0.42f))
+
+        // --- sparks orbiting the ball, faster and wider with the treble ---
+        for (k in 0 until 4) {
+            val ang = tS * (1.6f + high * 3f) + k * (PI.toFloat() / 2f)
+            val sx = ox + kotlin.math.cos(ang) * r * 2.1f
+            val sy = oy + sin(ang) * r * 0.7f
+            val front = if (sin(ang) > 0f) 1f else 0.5f
+            drawCircle(Color(0xFFFFE2A8).copy(alpha = (0.35f + 0.5f * high) * front), radius = (1.2.dp.toPx() + high * 1.5.dp.toPx()) * front, center = Offset(sx, sy), blendMode = BlendMode.Plus)
+        }
     }
 }
 
@@ -580,7 +804,7 @@ fun LyricDesignPreview(design: LyricDesign, modifier: Modifier = Modifier) {
     val perLetter = design.isPerLetter()
     val pad: Dp = if (design == LyricDesign.WAVEFORM_RIBBON) 16.dp else 0.dp
     val density = LocalDensity.current
-    Box(modifier.fillMaxWidth().lyricDesignMotion(design, true, 0, PREVIEW_LINE, elapsed, signal, perLetter)) {
+    Box(modifier.fillMaxWidth().padding(horizontal = if (design == LyricDesign.SOUNDSTAGE) STAGE_SIDE_MARGIN else 0.dp).lyricDesignMotion(design, true, 0, PREVIEW_LINE, elapsed, signal, perLetter)) {
         Text(
             text = PREVIEW_LINE.text,
             style = style,
