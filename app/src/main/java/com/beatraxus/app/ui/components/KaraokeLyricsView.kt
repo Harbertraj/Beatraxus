@@ -309,12 +309,8 @@ fun KaraokeLyricsView(
                         val isCurrent = index == currentIndex
                         val distance = abs(index - currentIndex)
 
-                        val lineAlpha = when {
-                            isCurrent -> 1.0f
-                            distance == 1 -> 0.75f
-                            distance == 2 -> 0.55f
-                            else -> 0.35f
-                        }
+                        // Every line that is not playing has the same brightness, including the ones right next to it.
+                        val lineAlpha = if (isCurrent) 1.0f else 0.35f
 
                         SyncedLyricLine(
                             line = line,
@@ -930,6 +926,9 @@ fun SyncedLyricLine(
         modifier = Modifier
             .fillMaxWidth()
             .padding(linePadding)
+            // The same breathing room between lines in every design: halfway between Classic (tight) and Waveform
+            // Ribbon (wide, because it used to add its own padding).
+            .padding(vertical = 8.dp)
             .graphicsLayer {
                 compositingStrategy = CompositingStrategy.ModulateAlpha
                 clip = false
@@ -958,7 +957,7 @@ fun SyncedLyricLine(
                 else -> Alignment.CenterHorizontally
             }
         ) {
-        val ribbonPad = if (perLetter && design == LyricDesign.WAVEFORM_RIBBON) 16.dp else 0.dp
+        val ribbonPad = 0.dp // line spacing is the same in every design now (see the padding above)
         Box(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = line.text,

@@ -99,6 +99,7 @@ private class FxState {
     var lastNs = 0L
     val sparks = ArrayList<Spark>()
     var lvl = FloatArray(0) // smoothed per-letter fill level (Spectral Ink)
+    var wave = 0f // smoothed energy that sets how tall the Waveform Ribbon is
 }
 
 private class DCtx(
@@ -237,7 +238,8 @@ private fun DrawScope.glyph(
     // which is what looked like glitching and cut-off text.
     val feather = c.fsPx * 0.18f
     val fillBrush = if (clipFrac < 1f && brush == null) {
-        val sweep = b.left - feather + ((b.right - b.left) + 3f * feather) * lyEase(clipFrac)
+        // drawText paints the brush in the letter's own coordinates (0 .. its width), not in canvas coordinates.
+        val sweep = -feather + (gl.size.width + 3f * feather) * lyEase(clipFrac)
         Brush.horizontalGradient(
             colorStops = arrayOf(0f to color, 1f to color.copy(alpha = 0f)),
             startX = sweep - feather, endX = sweep + feather
@@ -276,9 +278,10 @@ private fun DrawScope.drawInk(c: DCtx) {
         val e = c.signal?.bandAt(f) ?: 0.5f
         val p = charProg(i, c.t, c.words)
         val on = lyLit(p)
-        val b = c.boxes[i]
-        val cy = (b.top + b.bottom) / 2f
-        val cx = (b.left + b.right) / 2f
+        // The gradient lives in the letter's own space (see glyph()); canvas coordinates only matched on row one.
+        val gl = c.glyphs[i]!!
+        val cx = gl.size.width / 2f
+        val cy = gl.size.height / 2f
         val hue = 190f + f * 170f + (c.t / 1000f) * 18f
         // The raw spectrum jumps every frame; follow it with a fast attack and a slow release so the ink flows.
         val target = on * min(1f, 0.22f + e * 0.95f + 0.15f * (1f - p))
@@ -455,14 +458,18 @@ private fun DrawScope.drawStretch(c: DCtx) {
 
 /* ---------- Waveform Ribbon: the words ride the real waveform and tilt along its slope ---------- */
 private fun DrawScope.drawRibbon(c: DCtx) {
-    val beat = c.signal?.beat?.floatValue ?: 0f
-    val amp = c.fsPx * (0.7f + beat * 0.9f)
+    // A slow, gentle wave: two sine waves drifting at different speeds. The music only changes how tall it is, and
+    // that follows a smoothed level, so the line stays easy to read (the raw waveform was big and fast).
+    val fx = c.fx
+    val dt = if (fx.lastNs == 0L) 0.016f else ((c.ns - fx.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
+    val energy = (c.signal?.bass?.floatValue ?: 0f) * 0.6f + (c.signal?.mid?.floatValue ?: 0f) * 0.4f
+    fx.wave += (energy - fx.wave) * (1f - exp(-2.5f * dt))
+    val amp = c.fsPx * (0.2f + fx.wave.coerceIn(0f, 1f) * 0.25f)
     val w = size.width
     fun wv(x: Float, row: Int): Float {
-        val s = c.signal
-        val v = if (s != null) s.waveAt(x / w * 0.47f + row * 0.21f)
-        else sin(x * 0.03f + c.nowS * 4f) * 0.15f // no live audio: a calm wave
-        return v * amp
+        val a = sin(x * 0.011f + c.nowS * 0.9f + row * 1.7f)
+        val b = sin(x * 0.023f - c.nowS * 0.6f + row * 0.9f)
+        return (a * 0.7f + b * 0.3f) * amp
     }
     val rows = c.layout.lineCount
     val ribbon = Brush.horizontalGradient(listOf(Color(0xFF5EC8FF), Color(0xFF9B8CFF), Color(0xFF5EEAD4)), startX = 0f, endX = w)
