@@ -16,6 +16,7 @@ import androidx.compose.animation.*
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.*
 import kotlin.math.sqrt
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -840,10 +841,14 @@ fun MainScreen(
     }
 
     // Opening the side menu closes the keyboard (the search text and results stay as they are).
-    LaunchedEffect(showDrawer) {
-        if (showDrawer) {
-            keyboardController?.hide()
-            focusManager.clearFocus()
+    // Observed through snapshotFlow, NOT as a LaunchedEffect key: a key reads showDrawer during composition, which
+    // recomposed all of MainScreen on every tap, right before the slide animation began (the stutter on the first frames).
+    LaunchedEffect(Unit) {
+        snapshotFlow { showDrawer }.collect { open ->
+            if (open) {
+                keyboardController?.hide()
+                focusManager.clearFocus()
+            }
         }
     }
 
@@ -984,7 +989,10 @@ fun MainScreen(
 
     // Booleans that flip only when the drawer starts or finishes moving (twice per open/close), so reading them in
     // composition costs two recompositions in total instead of one per frame.
-    val drawerMenuVisible by remember { derivedStateOf { drawerProgressState.value > 0f || menuProgressState.value > 0.001f } }
+    val drawerMenuVisibleState = remember { derivedStateOf { drawerProgressState.value > 0f || menuProgressState.value > 0.001f } }
+    val drawerMenuVisible by drawerMenuVisibleState
+    // Handed to the menu as a lambda so the menu itself never recomposes when the drawer starts or stops moving.
+    val drawerMenuVisibleProvider: () -> Boolean = remember { { drawerMenuVisibleState.value } }
 
     // Building the menu (16+ rows, gradients, blurs) takes several frames. It used to happen on every open, while the
     // open animation was running. Now it is built once, a moment after the first screen is up, and then stays composed,
@@ -1102,7 +1110,7 @@ fun MainScreen(
                     accentColor = drawerAccent,
                     drawerProgress = menuProgressProvider,
                     isPlaying = uiState.isPlaying,
-                    visible = drawerMenuVisible,
+                    visible = drawerMenuVisibleProvider,
                     onSelectView = { view ->
                         runWhenDrawerClosed { viewModel.setLibraryView(view) }
                     },
@@ -1183,20 +1191,21 @@ fun MainScreen(
                                     )
                                 )
                             )
-                            .drawWithContent {
-                                drawContent()
-                                // diagonal glass sheen sweeping across the sheet
-                                drawRect(
-                                    brush = Brush.linearGradient(
-                                        colorStops = arrayOf(
-                                            0.0f to Color.White.copy(alpha = if (depth == 1) 0.12f else 0.07f),
-                                            0.38f to Color.Transparent,
-                                            1.0f to Color.Transparent
-                                        ),
-                                        start = Offset.Zero,
-                                        end = Offset(size.width, size.height)
-                                    )
+                            .drawWithCache {
+                                val sheen = Brush.linearGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color.White.copy(alpha = if (depth == 1) 0.12f else 0.07f),
+                                        0.38f to Color.Transparent,
+                                        1.0f to Color.Transparent
+                                    ),
+                                    start = Offset.Zero,
+                                    end = Offset(size.width, size.height)
                                 )
+                                onDrawWithContent {
+                                    drawContent()
+                                    // diagonal glass sheen sweeping across the sheet
+                                    drawRect(brush = sheen)
+                                }
                             }
                             // luminous rim: bright accent at the top edge fading to a faint white line
                             .border(
@@ -1244,39 +1253,43 @@ fun MainScreen(
                     ambientShadowColor = if (minimalDrawerStyle) Color.Black else drawerAccent
                     spotShadowColor = if (minimalDrawerStyle) Color.Black else drawerAccent
                 }
-                .drawWithContent {
-                    drawContent()
-                    val p = drawerEdgeState.value.coerceIn(0f, 1f)
-                    if (p > 0.001f && !minimalDrawerStyle) {
-                        val r = 38.dp.toPx() * drawerCornerState.value.coerceIn(0f, 1f) // same radius as the page clip
-                        // soft reflection across the top of the page, like light on a glass card
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.10f * p),
-                                    Color.Transparent
-                                ),
-                                startY = 0f,
-                                endY = size.height * 0.22f
-                            ),
-                            size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.22f)
-                        )
-                        // glassy rim that fades in with the drawer: library accent on the top edge,
-                        // a bright white catch-light, and a cool accent return on the bottom edge
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                colorStops = arrayOf(
-                                    0.0f to drawerAccent.copy(alpha = 0.95f * p),
-                                    0.25f to Color.White.copy(alpha = 0.30f * p),
-                                    0.60f to Color.Transparent,
-                                    1.0f to drawerAccent.copy(alpha = 0.45f * p)
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(size.width, size.height)
-                            ),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-                        )
+                .drawWithCache {
+                    // Shaders are built once per size/colour and faded with the draw alpha, instead of being rebuilt
+                    // every frame of the slide. Same pixels: a gradient's alpha scales linearly with the draw alpha.
+                    val sheenBrush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                        startY = 0f,
+                        endY = size.height * 0.22f
+                    )
+                    val rimBrush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.0f to drawerAccent.copy(alpha = 0.95f),
+                            0.25f to Color.White.copy(alpha = 0.30f),
+                            0.60f to Color.Transparent,
+                            1.0f to drawerAccent.copy(alpha = 0.45f)
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
+                    )
+                    val rimStroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                    val sheenSize = androidx.compose.ui.geometry.Size(size.width, size.height * 0.22f)
+                    val fullRadius = 38.dp.toPx()
+                    onDrawWithContent {
+                        drawContent()
+                        val p = drawerEdgeState.value.coerceIn(0f, 1f)
+                        if (p > 0.001f && !minimalDrawerStyle) {
+                            val r = fullRadius * drawerCornerState.value.coerceIn(0f, 1f) // same radius as the page clip
+                            // soft reflection across the top of the page, like light on a glass card
+                            drawRect(brush = sheenBrush, size = sheenSize, alpha = p)
+                            // glassy rim that fades in with the drawer: library accent on the top edge,
+                            // a bright white catch-light, and a cool accent return on the bottom edge
+                            drawRoundRect(
+                                brush = rimBrush,
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
+                                style = rimStroke,
+                                alpha = p
+                            )
+                        }
                     }
                 }
                 // The page gets its own layer: redrawing the rim above then reuses it instead of redrawing it all.
@@ -4588,26 +4601,20 @@ items(artistSongs, key = { it.id }) { song ->
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer { }
-                            .drawBehind {
-                                val p = drawerProgressState.value.coerceIn(0f, 1f)
-                                drawRect(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            Color.Black.copy(alpha = 0.04f * p),
-                                            Color.Black.copy(alpha = 0.42f * p)
-                                        )
-                                    )
+                            .drawWithCache {
+                                val shade = Brush.horizontalGradient(
+                                    listOf(Color.Black.copy(alpha = 0.04f), Color.Black.copy(alpha = 0.42f))
                                 )
-                                drawRect(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            drawerAccent.copy(alpha = 0.22f * p),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(size.width, size.height * 0.5f),
-                                        radius = size.height * 0.55f
-                                    )
+                                val glow = Brush.radialGradient(
+                                    colors = listOf(drawerAccent.copy(alpha = 0.22f), Color.Transparent),
+                                    center = Offset(size.width, size.height * 0.5f),
+                                    radius = size.height * 0.55f
                                 )
+                                onDrawBehind {
+                                    val p = drawerProgressState.value.coerceIn(0f, 1f)
+                                    drawRect(shade, alpha = p)
+                                    drawRect(glow, alpha = p)
+                                }
                             }
                             .clickable(
                                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -7761,7 +7768,7 @@ fun SlideDrawerMenu(
     accentColor: Color,
     drawerProgress: () -> Float = { 1f },
     isPlaying: Boolean = false,
-    visible: Boolean = true,
+    visible: () -> Boolean = { true },
     onSelectView: (LibraryView) -> Unit,
     onSetLibraryMode: (LibraryMode) -> Unit,
     onSetPlaybackMode: (com.beatraxus.app.model.PlaybackMode) -> Unit,
@@ -7773,17 +7780,20 @@ fun SlideDrawerMenu(
     // Kept as a State and only read while DRAWING (drawBehind below). Reading it with `by` in the body made the
     // whole drawer recompose on every frame for as long as it was open, which stole frame time from scrolling
     // the library list. Not running while the drawer is closed.
-    val gradientOffset: State<Float>? = if (visible) {
-        rememberInfiniteTransition(label = "menuBackground").animateFloat(
-            initialValue = 0f,
-            targetValue = 1000f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(15000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "gradientOffset"
-        )
-    } else null
+    // An Animatable run from a coroutine that watches [visible], instead of a rememberInfiniteTransition that was
+    // created or dropped in composition. That made the whole menu recompose on the very first frame of the slide.
+    val gradientAnim = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        snapshotFlow(visible).collectLatest { shown ->
+            if (shown) {
+                while (true) {
+                    gradientAnim.animateTo(1000f, tween(15000, easing = LinearEasing))
+                    gradientAnim.animateTo(0f, tween(15000, easing = LinearEasing))
+                }
+            }
+        }
+    }
+    val gradientOffset: State<Float> = gradientAnim.asState()
 
     val baseMenuItems = remember(libraryMode, playbackMode, PremiumTeal) {
         if (playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
@@ -7860,7 +7870,7 @@ fun SlideDrawerMenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .drawBehind {
-                            val o = gradientOffset?.value ?: 0f
+                            val o = gradientOffset.value
                             drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
@@ -7888,50 +7898,8 @@ fun SlideDrawerMenu(
                                 },
                             tint = themeTextOr(Color.White)
                         )
-                        if (isPlaying && visible) {
-                            val notesTransition = rememberInfiniteTransition(label = "notes")
-
-                            val note1X = notesTransition.animateFloat(
-                                initialValue = 0.1f, targetValue = 0.9f,
-                                animationSpec = infiniteRepeatable(tween(6000), RepeatMode.Reverse), label = "n1x"
-                            )
-                            val note1Y = notesTransition.animateFloat(
-                                initialValue = 0.2f, targetValue = 0.8f,
-                                animationSpec = infiniteRepeatable(tween(8000), RepeatMode.Reverse), label = "n1y"
-                            )
-                            val note2X = notesTransition.animateFloat(
-                                initialValue = 0.8f, targetValue = 0.2f,
-                                animationSpec = infiniteRepeatable(tween(7000), RepeatMode.Reverse), label = "n2x"
-                            )
-                            val note2Y = notesTransition.animateFloat(
-                                initialValue = 0.7f, targetValue = 0.3f,
-                                animationSpec = infiniteRepeatable(tween(9000), RepeatMode.Reverse), label = "n2y"
-                            )
-
-                            Icon(
-                                Icons.Rounded.MusicNote, null,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .graphicsLayer {
-                                        translationX = 180.dp.toPx() * note1X.value
-                                        translationY = 100.dp.toPx() * note1Y.value
-                                    }
-                                    .blur(8.dp)
-                                    .size(40.dp),
-                                tint = themeTextOr(Color.White).copy(0.2f)
-                            )
-                            Icon(
-                                Icons.Rounded.Audiotrack, null,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .graphicsLayer {
-                                        translationX = 180.dp.toPx() * note2X.value
-                                        translationY = 100.dp.toPx() * note2Y.value
-                                    }
-                                    .blur(6.dp)
-                                    .size(36.dp),
-                                tint = accentColor.copy(0.25f)
-                            )
+                        if (isPlaying) {
+                            DrawerFloatingNotes(visible = visible, accentColor = accentColor)
                         }
 
                         Column(
@@ -8173,6 +8141,60 @@ fun SlideDrawerMenu(
             }
         }
     }
+}
+
+/**
+ * The two blurred notes drifting about the menu header while music plays. Their four animations are driven by
+ * coroutines that only run while [visible] says the drawer is on screen, and they are read in graphicsLayer, so
+ * neither starting nor running them recomposes anything.
+ */
+@Composable
+private fun BoxScope.DrawerFloatingNotes(visible: () -> Boolean, accentColor: Color) {
+    val n1x = remember { Animatable(0.1f) }
+    val n1y = remember { Animatable(0.2f) }
+    val n2x = remember { Animatable(0.8f) }
+    val n2y = remember { Animatable(0.7f) }
+    LaunchedEffect(Unit) {
+        snapshotFlow(visible).collectLatest { shown ->
+            if (!shown) return@collectLatest
+            coroutineScope {
+                fun drift(a: Animatable<Float, AnimationVector1D>, from: Float, to: Float, ms: Int) = launch {
+                    while (true) {
+                        a.animateTo(to, tween(ms))
+                        a.animateTo(from, tween(ms))
+                    }
+                }
+                drift(n1x, 0.1f, 0.9f, 6000)
+                drift(n1y, 0.2f, 0.8f, 8000)
+                drift(n2x, 0.8f, 0.2f, 7000)
+                drift(n2y, 0.7f, 0.3f, 9000)
+            }
+        }
+    }
+    Icon(
+        Icons.Rounded.MusicNote, null,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .graphicsLayer {
+                translationX = 180.dp.toPx() * n1x.value
+                translationY = 100.dp.toPx() * n1y.value
+            }
+            .blur(8.dp)
+            .size(40.dp),
+        tint = themeTextOr(Color.White).copy(0.2f)
+    )
+    Icon(
+        Icons.Rounded.Audiotrack, null,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .graphicsLayer {
+                translationX = 180.dp.toPx() * n2x.value
+                translationY = 100.dp.toPx() * n2y.value
+            }
+            .blur(6.dp)
+            .size(36.dp),
+        tint = accentColor.copy(0.25f)
+    )
 }
 
 /**
