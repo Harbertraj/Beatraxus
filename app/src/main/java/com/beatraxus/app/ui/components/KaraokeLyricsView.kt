@@ -568,8 +568,6 @@ fun PlainLyricLine(
         modifier = Modifier
             .fillMaxWidth()
             .padding(linePadding)
-            // 3D Soundstage scales and slides lines; keep room at both sides so the first and last letters are not cut.
-            .padding(horizontal = if (design == LyricDesign.SOUNDSTAGE) STAGE_SIDE_MARGIN else 0.dp)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -929,6 +927,8 @@ fun SyncedLyricLine(
             .fillMaxWidth()
             .padding(linePadding)
             // The same breathing room between lines in every design: halfway between Classic (tight) and Waveform
+            // 3D Soundstage scales and slides lines; keep room at both sides so the first and last letters are not cut.
+            .padding(horizontal = if (design == LyricDesign.SOUNDSTAGE) STAGE_SIDE_MARGIN else 0.dp)
             // Ribbon (wide, because it used to add its own padding).
             .padding(vertical = 8.dp)
             .graphicsLayer {
