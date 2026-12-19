@@ -94,7 +94,10 @@ fun ProvideLyricSignal(
                 (2.0 * Math.pow(186.0, b.toDouble() / LyricSignal.BANDS)).toInt().coerceIn(2, n / 2 - 1)
             }
             var bass = 0f; var mid = 0f; var high = 0f; var beat = 0f; var pan = 0f
-            var bassAvg = 0.02f
+            var bassAvg = 0.1f
+            var prevBass = 0f
+            val fluxBuf = FloatArray(30)
+            var fluxPos = 0
             var ceiling = 20f
             var sinceBeat = 0
             var waveCeil = 0.2f
@@ -174,10 +177,21 @@ fun ProvideLyricSignal(
                         mid = if (mNow > mid) mid + (mNow - mid) * 0.6f else mid * 0.88f
                         high = if (hNow > high) high + (hNow - high) * 0.6f else high * 0.88f
 
-                        // Beat = bass jumping clearly above its own recent average (with a short refractory time).
+                        // Beat = a sudden rise of the bass (spectral flux) well above its own recent noise, while the
+                        // bass is above its slow average. Follows 70 to 130 BPM kicks and ignores a held bass note.
+                        val flux = max(0f, bNow - prevBass)
+                        prevBass = bNow
+                        fluxBuf[fluxPos] = flux
+                        fluxPos = (fluxPos + 1) % fluxBuf.size
+                        var fMean = 0f
+                        for (v in fluxBuf) fMean += v
+                        fMean /= fluxBuf.size
+                        var fVar = 0f
+                        for (v in fluxBuf) fVar += (v - fMean) * (v - fMean)
+                        val thr = max(0.08f, fMean + 1.6f * sqrt(fVar / fluxBuf.size))
                         bassAvg += (bNow - bassAvg) * 0.06f
                         sinceBeat++
-                        if (bNow > bassAvg * 1.35f && bNow > 0.18f && sinceBeat >= 7) {
+                        if (flux > thr && bNow > 0.15f && bNow > bassAvg * 1.25f && sinceBeat >= 8) {
                             beat = 1f
                             sinceBeat = 0
                         } else beat *= 0.84f

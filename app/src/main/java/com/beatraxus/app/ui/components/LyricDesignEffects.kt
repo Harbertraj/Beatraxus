@@ -71,7 +71,9 @@ fun Modifier.lyricDesignMotion(
     progressMs: () -> Long,
     signal: LyricSignal? = null,
     /** The design is drawn letter by letter by [DesignLyricText]; no whole-line motion on top. */
-    perLetter: Boolean = false
+    perLetter: Boolean = false,
+    /** The line comes before the current one. */
+    isPast: Boolean = false
 ): Modifier {
     if (design == LyricDesign.CLASSIC || perLetter) return this
     return graphicsLayer {
@@ -114,13 +116,22 @@ fun Modifier.lyricDesignMotion(
                     val s = 1f + 0.02f * bass
                     scaleX = s
                     scaleY = s
+                } else if (isPast) {
+                    // Gone past: it flies over the listener, bigger and fading out (as in the preview).
+                    scaleX = 1.12f
+                    scaleY = 1.12f
+                    alpha = 0.6f
+                    translationY = -6f * density
                 } else {
-                    val d = distance.coerceAtMost(4)
+                    // Coming up: it stands further back in the room, smaller and dimmer.
+                    val d = distance.coerceIn(1, 4)
+                    val s = 1f / (1f + 0.55f * d)
                     rotationX = -6f * d
-                    translationX += -p * 6f * density * d.coerceAtMost(3)
-                    val s = 1f - 0.03f * d
                     scaleX = s
                     scaleY = s
+                    alpha = 1f / (1f + 0.5f * d)
+                    translationY = -(1f - s) * d * 36f * density
+                    translationX += -p * 6f * density * d.coerceAtMost(3)
                 }
             }
             LyricDesign.WAVEFORM_RIBBON -> if (isCurrent) {

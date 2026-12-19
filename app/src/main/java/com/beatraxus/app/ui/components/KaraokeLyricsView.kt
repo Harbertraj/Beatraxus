@@ -330,7 +330,8 @@ fun KaraokeLyricsView(
                                 onSearchOnline?.invoke()
                             },
                             speaker = speakerToUse,
-                            design = lyricDesign
+                            design = lyricDesign,
+                            isPast = index < currentIndex
                         )
                     }
                 }
@@ -845,7 +846,9 @@ fun SyncedLyricLine(
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     speaker: LyricSpeaker = LyricSpeaker.NONE,
-    design: LyricDesign = LyricDesign.CLASSIC
+    design: LyricDesign = LyricDesign.CLASSIC,
+    /** The line is before the current one (3D Soundstage sends those over the listener's head). */
+    isPast: Boolean = false
 ) {
     val lyricSignal = LocalLyricSignal.current
     val infiniteTransition = rememberInfiniteTransition(label = "ambient")
@@ -907,6 +910,9 @@ fun SyncedLyricLine(
     }
 
     val isIndic = remember(line.text) { isIndicScript(line.text) }
+    // Letter-by-letter designs (Spectral Ink, Shockwave, Sustain Stretch, Waveform Ribbon). Indic syllables are drawn as
+    // whole clusters; only right-to-left scripts (joined letters) keep the whole-line version.
+    val perLetter = remember(line.text, design) { design.isPerLetter() && !hasRtlLetters(line.text) }
     // One size and line height for every line, whatever the script (Tamil, English or mixed lines used to differ).
     val baseStyle = MaterialTheme.typography.headlineMedium.copy(
         fontWeight = FontWeight.ExtraBold,
@@ -936,7 +942,7 @@ fun SyncedLyricLine(
                 }
                 transformOrigin = lineTransformOrigin
             }
-            .lyricDesignMotion(design, isCurrent, distance, line, progressMs, lyricSignal, design.isPerLetter() && !isIndic)
+            .lyricDesignMotion(design, isCurrent, distance, line, progressMs, lyricSignal, perLetter, isPast)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -952,9 +958,6 @@ fun SyncedLyricLine(
                 else -> Alignment.CenterHorizontally
             }
         ) {
-        // Letter-by-letter designs (Spectral Ink, Shockwave, Sustain Stretch, Waveform Ribbon). Indic scripts keep the
-        // whole-line version, because drawing joined letters one by one would break them.
-        val perLetter = design.isPerLetter() && !isIndic
         val ribbonPad = if (perLetter && design == LyricDesign.WAVEFORM_RIBBON) 16.dp else 0.dp
         Box(modifier = Modifier.fillMaxWidth()) {
             Text(

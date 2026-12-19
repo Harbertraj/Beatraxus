@@ -49,8 +49,9 @@ import kotlin.random.Random
 /*
  * Letter-by-letter renderers for the lyric designs. They are a port of the "Lyric FX Lab" preview, so the numbers
  * below (levels, ring speed, stretch, wobble, ribbon amplitude) match that preview. They draw the current line only;
- * other lines keep the normal look. Indic scripts are not drawn letter by letter (joined letters would break), so they
- * keep the older whole-line version of each design.
+ * other lines keep the normal look. A "letter" is a whole grapheme cluster, so Tamil, Hindi and other Indic syllables
+ * (consonant + vowel sign, conjuncts joined by a virama) are drawn as one piece and never split. Right-to-left scripts
+ * (Arabic, Hebrew) join their letters, so they keep the whole-line version of each design.
  */
 
 /** Designs drawn letter by letter by [DesignLyricText]. */
@@ -59,7 +60,32 @@ fun LyricDesign.isPerLetter(): Boolean =
         this == LyricDesign.SUSTAIN_STRETCH || this == LyricDesign.WAVEFORM_RIBBON
 
 private const val LONG_WORD_MS = 1100L
-private const val DIM = 0.3f // brightness of the words not sung yet (the preview uses 0.2 on a near-black page)
+private const val DIM = 0.2f // brightness of the words not sung yet, same as the preview
+
+/** True when the text has right-to-left letters, which are never drawn one at a time. */
+fun hasRtlLetters(text: String): Boolean = text.any {
+    val d = Character.getDirectionality(it)
+    d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+}
+
+/** Grapheme clusters of [text] as character ranges; a virama joins the next cluster to it (conjuncts stay whole). */
+private fun clusterRanges(text: String): List<IntRange> {
+    val out = ArrayList<IntRange>()
+    if (text.isEmpty()) return out
+    val bi = android.icu.text.BreakIterator.getCharacterInstance()
+    bi.setText(text)
+    var s = bi.first()
+    var e = bi.next()
+    while (e != android.icu.text.BreakIterator.DONE) {
+        val last = out.lastOrNull()
+        val prevEndsInVirama = last != null &&
+            android.icu.lang.UCharacter.getCombiningClass(text.codePointBefore(s)) == 9 && !text[s].isWhitespace()
+        if (prevEndsInVirama) out[out.lastIndex] = last!!.first until e else out.add(s until e)
+        s = e
+        e = bi.next()
+    }
+    return out
+}
 
 private class DWord(val start: Long, val dur: Long, val s: Int, val e: Int) {
     val isLong get() = dur >= LONG_WORD_MS
@@ -81,6 +107,7 @@ private class DCtx(
     val glyphs: List<TextLayoutResult?>,
     val boxes: List<Rect>,
     val layout: TextLayoutResult,
+    val units: List<IntRange>,
     val t: Long,
     val signal: LyricSignal?,
     val a: Float,
@@ -91,7 +118,7 @@ private class DCtx(
     val ns: Long
 )
 
-private fun buildWords(line: LrcLine): List<DWord> {
+private fun buildWords(line: LrcLine, units: List<IntRange>): List<DWord> {
     val text = line.text
     val wt = line.wordTimings
     val out = ArrayList<DWord>()
@@ -117,7 +144,12 @@ private fun buildWords(line: LrcLine): List<DWord> {
             t += d
         }
     }
-    return out
+    // Character ranges -> cluster (unit) ranges.
+    return out.mapNotNull { w ->
+        val us = units.indexOfFirst { it.first >= w.s }
+        val ue = units.indexOfLast { it.first < w.e } + 1
+        if (us < 0 || ue <= us) null else DWord(w.start, w.dur, us, ue)
+    }
 }
 
 private fun charProg(i: Int, t: Long, words: List<DWord>): Float {
@@ -148,16 +180,24 @@ fun DesignLyricText(
     topOffsetPx: Float = 0f
 ) {
     val measurer = rememberTextMeasurer()
-    val words = remember(line) { buildWords(line) }
+    val words = remember(line) { buildWords(line, clusterRanges(line.text)) }
+    val units = remember(line.text) { clusterRanges(line.text) }
     val glyphs = remember(baseLayout, line.text, style) {
-        List(line.text.length) { i ->
-            val c = line.text[i]
-            if (c.isWhitespace()) null else measurer.measure(c.toString(), style, softWrap = false, maxLines = 1)
+        units.map { r ->
+            val piece = line.text.substring(r.first, r.last + 1)
+            if (piece.isBlank()) null else measurer.measure(piece, style, softWrap = false, maxLines = 1)
         }
     }
     val boxes = remember(baseLayout, line.text) {
         val last = (baseLayout.layoutInput.text.length - 1).coerceAtLeast(0)
-        List(line.text.length) { i -> baseLayout.getBoundingBox(i.coerceAtMost(last)) }
+        units.map { r ->
+            var b = baseLayout.getBoundingBox(r.first.coerceAtMost(last))
+            for (k in r.first + 1..r.last) {
+                val o = baseLayout.getBoundingBox(k.coerceAtMost(last))
+                if (o.width > 0f) b = Rect(min(b.left, o.left), min(b.top, o.top), max(b.right, o.right), max(b.bottom, o.bottom))
+            }
+            b
+        }
     }
     val fx = remember(line) { FxState() }
 
@@ -166,7 +206,7 @@ fun DesignLyricText(
         val ns = System.nanoTime()
         val fsPx = style.fontSize.toPx()
         val c = DCtx(
-            line, words, glyphs, boxes, baseLayout, progressMs(), signal, filledAlpha,
+            line, words, glyphs, boxes, baseLayout, units, progressMs(), signal, filledAlpha,
             fsPx / 30f, fsPx, (ns - T0) / 1e9f, fx, ns
         )
         withTransform({ translate(0f, topOffsetPx) }) {
@@ -213,7 +253,7 @@ private fun hsl(h: Float, s: Float, l: Float, a: Float = 1f) =
 
 /* ---------- Spectral Ink: each letter is a tank of colour filled by its own slice of the spectrum ---------- */
 private fun DrawScope.drawInk(c: DCtx) {
-    val n = c.line.text.length
+    val n = c.glyphs.size
     for (i in 0 until n) {
         if (c.glyphs[i] == null) continue
         val f = i / max(1, n - 1).toFloat()
@@ -253,7 +293,7 @@ private fun DrawScope.drawShock(c: DCtx) {
         if (kk > 0.02f && beat > 0.01f) {
             drawCircle(hsl(330f, 1f, 0.7f, kk * 0.6f * c.a), radius = ringR, center = center, style = Stroke(2f * c.u))
         }
-        val n = c.line.text.length
+        val n = c.glyphs.size
         for (i in 0 until n) {
             if (c.glyphs[i] == null) continue
             val b = c.boxes[i]
@@ -311,7 +351,7 @@ private fun DrawScope.sparks(c: DCtx, ws: Float) {
 private fun DrawScope.drawStretch(c: DCtx) {
     val mid = c.signal?.mid?.floatValue ?: 0f
     val wob = 0.3f + mid * 1.6f
-    val assigned = BooleanArray(c.line.text.length)
+    val assigned = BooleanArray(c.glyphs.size)
     for (w in c.words) {
         if (w.e <= w.s) continue
         val wp = if (w.dur <= 0L) 1f else ((c.t - w.start).toFloat() / w.dur).coerceIn(0f, 1f)
@@ -390,11 +430,11 @@ private fun DrawScope.drawRibbon(c: DCtx) {
         drawPath(path, ribbon, alpha = 0.25f * c.a, style = Stroke(7f * c.u))
         drawPath(path, ribbon, alpha = c.a, style = Stroke(2.5f * c.u))
     }
-    val n = c.line.text.length
+    val n = c.glyphs.size
     for (i in 0 until n) {
         if (c.glyphs[i] == null) continue
         val b = c.boxes[i]
-        val row = c.layout.getLineForOffset(i)
+        val row = c.layout.getLineForOffset(c.units[i].first)
         val x = (b.left + b.right) / 2f
         val dy = wv(x, row)
         val ang = atan2(wv(x + 7f * c.u, row) - wv(x - 7f * c.u, row), 14f * c.u) * (180f / PI.toFloat())
@@ -436,7 +476,7 @@ fun StageEchoes(baseLayout: TextLayoutResult, signal: LyricSignal?, filledAlpha:
 
 /** A perspective floor grid and a glowing "sound source" that slides left and right with the stereo position. */
 @Composable
-fun LyricStageBackdrop(signal: LyricSignal?, modifier: Modifier = Modifier) {
+fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         signal?.frame?.floatValue
         val bass = signal?.bass?.floatValue ?: 0f
@@ -444,17 +484,21 @@ fun LyricStageBackdrop(signal: LyricSignal?, modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
-        val vy = h * 0.6f
+        // The room sits right under the current line (which the list keeps at [anchorFraction] of its height),
+        // so the grid and the sound source stay clear of the player controls at the bottom.
+        val orbY = min(h - 26.dp.toPx(), h * anchorFraction + 170.dp.toPx())
+        val vy = orbY - 90.dp.toPx()
         val gridColor = hsl(30f, 1f, 0.6f, 0.12f + bass * 0.2f)
-        for (i in -8..8) drawLine(gridColor, Offset(cx + i * w * 0.04f, vy), Offset(cx + i * w * 0.34f, h), strokeWidth = 1f)
+        val floorEnd = min(h, orbY + 40.dp.toPx())
+        for (i in -8..8) drawLine(gridColor, Offset(cx + i * w * 0.04f, vy), Offset(cx + i * w * 0.34f, floorEnd), strokeWidth = 1f)
         val phase = ((System.nanoTime() - T0) / 1e9f * 0.8f) % 1f
         for (j in 0 until 7) {
             val q = (j + phase) / 7f
-            val y = vy + Math.pow(q.toDouble(), 2.1).toFloat() * (h - vy)
+            val y = vy + Math.pow(q.toDouble(), 2.1).toFloat() * (floorEnd - vy)
             drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
         }
         val ox = cx + pan * w * 0.38f
-        val oy = h - 26.dp.toPx()
+        val oy = orbY
         val r = 7.dp.toPx() + bass * 14.dp.toPx()
         drawCircle(
             Brush.radialGradient(listOf(Color(0xFFFFC878), Color.Transparent), center = Offset(ox, oy), radius = r * 2.6f),

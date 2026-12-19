@@ -11,7 +11,8 @@ Includes all changes since 3.4.3.4-beta.
   - **Sustain Stretch**: held words stretch and wobble with the mids, with a live wire growing under them.
   - **3D Soundstage**: the line slides with the real stereo position of the sound and leaves reverb-style echoes, over a floor grid with a moving sound source.
   - **Waveform Ribbon**: the words ride the real waveform and tilt along its slope.
-- Tamil, Hindi and other Indic scripts keep a simpler whole-line version of each design, so joined letters never break.
+- Tamil, Hindi and other Indic lyrics are animated one syllable at a time, so joined letters never break. Arabic and Hebrew keep a simpler whole-line version of each design because their letters join.
+- 3D Soundstage: upcoming lines stand further back in the room, and past lines fly over you. Beat detection now adapts to the song, so it follows slow and fast kicks and ignores a held bass note.
 - A new "React to the music" switch turns the audio reaction off (the designs then only follow the song timing).
 - The design picker shows a live preview drawn by the same code as the lyrics view.
 - Settings > Appearance > Now Playing Interface now has two separate lyric menus: "Lyrics Subtitle" for the lyric design, and "Lyrics" (renamed from "Lyrics Database") for the lyric providers and their priority order.
