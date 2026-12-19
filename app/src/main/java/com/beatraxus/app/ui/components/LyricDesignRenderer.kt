@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -64,6 +65,9 @@ internal val STAGE_SIDE_MARGIN: Dp = 28.dp
 
 private const val LONG_WORD_MS = 1100L
 private const val DIM = 0.2f // brightness of the words not sung yet, same as the preview
+// Spectral Ink colour: light and not fully saturated. A deep saturated blue or purple is dark and harsh on the dark lyric screen.
+private const val INK_MAX_SAT = 0.78f
+private const val INK_LIGHTNESS = 0.72f
 
 /** True when the text has right-to-left letters, which are never drawn one at a time. */
 fun hasRtlLetters(text: String): Boolean = text.any {
@@ -102,12 +106,10 @@ private class FxState {
     var lastT = Long.MIN_VALUE
     var lastNs = 0L
     val sparks = ArrayList<Spark>()
-    var lvl = FloatArray(0) // smoothed per-letter fill level (Spectral Ink)
+    var lvl = FloatArray(0) // per-letter glow level, rises only after the letter is completely filled (Ink, Ribbon)
     var wave = 0f // smoothed energy that sets how tall the Waveform Ribbon is
     var prog = FloatArray(0) // this frame's fill (0..1) of every letter, filled left to right (see gateFill)
-    // Reused every frame (rewind keeps the buffers) so drawing allocates no paths.
-    val inkPath = Path()
-    val inkBand = Path()
+    // Reused every frame (rewind keeps the buffer) so drawing allocates no path.
     val wire = Path()
 }
 
@@ -395,89 +397,48 @@ private fun lyMix(a: Color, b: Color, t: Float): Color = androidx.compose.ui.gra
 private fun hsl(h: Float, s: Float, l: Float, a: Float = 1f) =
     Color.hsl(((h % 360f) + 360f) % 360f, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f), a.coerceIn(0f, 1f))
 
-/* ---------- Spectral Ink: each letter is a glass tank of liquid colour, filled by its own slice of the spectrum ---------- */
+/** Seconds since the last frame, kept between 1 ms and 50 ms. */
+private fun frameDt(c: DCtx): Float =
+    if (c.fx.lastNs == 0L) 0.016f else ((c.ns - c.fx.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
+
+/**
+ * Glow level of letter [i] (0..1). It stays 0 until the letter is COMPLETELY filled and then fades in, so no glow or
+ * colour is ever drawn ahead of the fill. Going back (a seek) drops it to 0 at once.
+ */
+private fun settledGlow(c: DCtx, i: Int, p: Float, dt: Float): Float {
+    val fx = c.fx
+    if (fx.lvl.size != c.glyphs.size) fx.lvl = FloatArray(c.glyphs.size)
+    val cur = fx.lvl[i]
+    val next = if (p >= 1f) cur + (1f - cur) * (1f - exp(-6f * dt)) else 0f
+    fx.lvl[i] = next
+    return next
+}
+
+/* ---------- Spectral Ink: each letter fills from left to right with one soft, light colour ---------- */
 private fun DrawScope.drawInk(c: DCtx) {
     val n = c.glyphs.size
-    val fx = c.fx
-    if (fx.lvl.size != n) fx.lvl = FloatArray(n)
-    val dt = if (fx.lastNs == 0L) 0.016f else ((c.ns - fx.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
-    val fs = c.fsPx
+    val dt = frameDt(c)
     for (i in 0 until n) {
-        val gl = c.glyphs[i] ?: continue
-        val bx = c.boxes[i]
+        if (c.glyphs[i] == null) continue
         val f = i / max(1, n - 1).toFloat()
         val e = c.signal?.bandAt(f) ?: 0.5f
         val p = c.prog[i]
-        val on = lyLit(p)
-        // Album-art ink: one hue, the exact opposite of the cover. Without art colour it is the original rainbow.
+        // Album-art ink: one hue, the exact opposite of the cover. Without art colour it is a soft violet-to-cyan sweep.
         val fromArt = c.inkHue >= 0f
-        val hue = if (fromArt) c.inkHue else 190f + f * 170f + (c.t / 1000f) * 18f
-        val sat = if (fromArt) c.inkSat else 1f
-        val hueMid = if (fromArt) 0f else 25f
-        val hueHigh = if (fromArt) 0f else 50f
-        val hueShine = if (fromArt) 0f else 40f
-        // White (or grey) ink has no hue: the usual 0.46..0.72 lightness would turn it grey, so it runs bright to pure white.
         val neutral = fromArt && c.inkSat < NEUTRAL_INK_SAT
-        val l1 = if (neutral) 0.80f else 0.46f
-        val l2 = if (neutral) 0.90f else 0.58f
-        val l3 = if (neutral) 1.00f else 0.72f
-        val lGlow = if (neutral) 0.97f else 0.60f
-        val lShine = if (neutral) 1.00f else 0.92f
-        // The raw spectrum jumps every frame; follow it with a fast attack and a slow release so the ink flows.
-        // The level follows the letter's own sweep (p) and then holds: a letter that is already filled stays filled and only
-        // ripples a little with the music, it never drains and refills.
-        val target = lyEase(p) * (0.8f + 0.2f * min(1f, e * 1.3f))
-        val cur = fx.lvl[i]
-        val lvl = cur + (target - cur) * (1f - exp(-(if (target > cur) 20f else 2f) * dt))
-        fx.lvl[i] = lvl
-        val lift = lvl * 5f * c.u
-        // The unsung letter is always plain and dim. Nothing coloured is drawn until its ink really starts to rise,
-        // so no colour shows at the bottom of a letter before the effect begins.
-        glyph(c, i, dy = -lift, color = Color.White, alpha = DIM * c.a)
-        if (lvl < 0.015f) continue
-
-        // The tank spans the ink area of the letter: a little under the baseline up to above the tallest sign.
-        val baseline = bx.top + gl.firstBaseline
-        val bottomY = baseline + fs * 0.30f
-        val topY = baseline - fs * 1.10f
-        val surfaceY = bottomY - lvl * (bottomY - topY)
-        // Waves are biggest mid-fill and loud; they die out when the tank is empty or full.
-        val amp = fs * 0.075f * (0.35f + e) * sqrt(sin(PI.toFloat() * lvl.coerceIn(0f, 1f)))
-        val x0 = bx.left - fs * 0.5f
-        val x1 = bx.left + gl.size.width + fs * 0.5f
-        val step = max(3f, (x1 - x0) / 10f)
-        val k = 0.06f / c.u.coerceAtLeast(0.5f)
-        val ph = c.nowS * 3.4f
-        val low = bottomY + fs
-        val body = fx.inkPath
-        body.rewind()
-        var x = x0
-        body.moveTo(x, surfaceY + amp * sin(x * k + ph))
-        while (x < x1) { x = min(x + step, x1); body.lineTo(x, surfaceY + amp * sin(x * k + ph)) }
-        body.lineTo(x1, low); body.lineTo(x0, low); body.close()
-
-        val lb = gl.firstBaseline + fs * 0.30f
-        val lt = gl.firstBaseline - fs * 1.10f
-        val liquid = Brush.linearGradient(
-            listOf(hsl(hue, sat, l1), hsl(hue + hueMid, sat, l2), hsl(hue + hueHigh, sat, l3)),
-            start = Offset(0f, lb), end = Offset(0f, lt)
-        )
-        val blur = (22f - 14f * lyEase(p)) * on * c.u
-        val glow = if (blur > 0.5f) Shadow(hsl(hue, sat, lGlow, lyEase(lvl * 2f)), blurRadius = blur) else null
-        glyph(c, i, dy = -lift, brush = liquid, alpha = c.a, shadow = glow, clip = body)
-
-        // A bright meniscus along the liquid surface.
-        if (lvl < 0.97f) {
-            val band = fx.inkBand
-            band.rewind()
-            val bw = fs * 0.16f
-            x = x0
-            band.moveTo(x, surfaceY + amp * sin(x * k + ph))
-            while (x < x1) { x = min(x + step, x1); band.lineTo(x, surfaceY + amp * sin(x * k + ph)) }
-            while (x > x0) { band.lineTo(x, surfaceY + amp * sin(x * k + ph) + bw); x = max(x - step, x0) }
-            band.lineTo(x0, surfaceY + amp * sin(x0 * k + ph) + bw)
-            band.close()
-            glyph(c, i, dy = -lift, color = hsl(hue + hueShine, sat, lShine), alpha = c.a * min(1f, lvl * 5f) * 0.9f, clip = band)
+        val hue = if (fromArt) c.inkHue else 190f + f * 170f + (c.t / 1000f) * 18f
+        val sat = if (fromArt) min(c.inkSat, INK_MAX_SAT) else INK_MAX_SAT
+        // The live spectrum only shimmers the brightness a little; the colour itself stays steady.
+        val ink = if (neutral) Color.White else hsl(hue, sat, INK_LIGHTNESS + 0.05f * min(1f, e * 1.3f))
+        // The part of a letter that is not sung yet is always plain and dim. Colour exists only where the fill has passed.
+        glyph(c, i, color = Color.White, alpha = DIM * c.a)
+        if (p <= 0f) continue
+        // The fill sweeps across the letter from left to right.
+        glyph(c, i, color = ink, alpha = c.a, clipFrac = p)
+        // A soft glow, only once the letter is completely filled (never ahead of the fill).
+        val glow = settledGlow(c, i, p, dt)
+        if (glow > 0.02f) {
+            glyph(c, i, color = ink, alpha = c.a, shadow = Shadow(ink.copy(alpha = 0.5f * glow), blurRadius = 10f * c.u))
         }
     }
 }
@@ -714,7 +675,7 @@ private fun DrawScope.drawRibbon(c: DCtx) {
     // A slow, gentle wave: two sine waves drifting at different speeds. The music only changes how tall it is, and
     // that follows a smoothed level, so the line stays easy to read (the raw waveform was big and fast).
     val fx = c.fx
-    val dt = if (fx.lastNs == 0L) 0.016f else ((c.ns - fx.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
+    val dt = frameDt(c)
     val energy = (c.signal?.bass?.floatValue ?: 0f) * 0.6f + (c.signal?.mid?.floatValue ?: 0f) * 0.4f
     fx.wave += (energy - fx.wave) * (1f - exp(-2.5f * dt))
     val amp = c.fsPx * (0.2f + fx.wave.coerceIn(0f, 1f) * 0.25f)
@@ -725,7 +686,23 @@ private fun DrawScope.drawRibbon(c: DCtx) {
         return (a * 0.7f + b * 0.3f) * amp
     }
     val rows = c.layout.lineCount
-    val ribbon = Brush.horizontalGradient(listOf(Color(0xFF5EC8FF), Color(0xFF9B8CFF), Color(0xFF5EEAD4)), startX = 0f, endX = w)
+    if (rows == 0) return
+    val n = c.glyphs.size
+
+    // How far the fill has got in each row of text: the wave line is coloured only up to there, so no colour shows
+    // ahead of the fill. A row that is completely filled is coloured along its whole width.
+    val fillTo = FloatArray(rows)
+    val rowDone = BooleanArray(rows) { true }
+    for (i in 0 until n) {
+        if (c.glyphs[i] == null) continue
+        val row = c.layout.getLineForOffset(c.units[i].first).coerceIn(0, rows - 1)
+        val b = c.boxes[i]
+        val p = c.prog[i]
+        if (p < 1f) rowDone[row] = false
+        if (p > 0f) fillTo[row] = max(fillTo[row], b.left + (b.right - b.left) * p)
+    }
+
+    val ribbon = Brush.horizontalGradient(listOf(Color(0xFF8ED6FF), Color(0xFFB4A8FF), Color(0xFF8EF0DC)), startX = 0f, endX = w)
     for (r in 0 until rows) {
         val ry = (c.layout.getLineTop(r) + c.layout.getLineBottom(r)) / 2f + c.fsPx * 0.62f
         val path = Path()
@@ -735,10 +712,17 @@ private fun DrawScope.drawRibbon(c: DCtx) {
             if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
             x += 4f * c.u
         }
-        drawPath(path, ribbon, alpha = 0.25f * c.a, style = Stroke(7f * c.u))
-        drawPath(path, ribbon, alpha = c.a, style = Stroke(2.5f * c.u))
+        // The wave itself is plain until the fill reaches it.
+        drawPath(path, Color.White, alpha = 0.08f * c.a, style = Stroke(7f * c.u))
+        drawPath(path, Color.White, alpha = 0.28f * c.a, style = Stroke(2.5f * c.u))
+        val to = if (rowDone[r] && fillTo[r] > 0f) w else fillTo[r]
+        if (to > 0f) {
+            clipRect(0f, -c.fsPx * 3f, to, size.height + c.fsPx * 3f) {
+                drawPath(path, ribbon, alpha = 0.25f * c.a, style = Stroke(7f * c.u))
+                drawPath(path, ribbon, alpha = c.a, style = Stroke(2.5f * c.u))
+            }
+        }
     }
-    val n = c.glyphs.size
     for (i in 0 until n) {
         if (c.glyphs[i] == null) continue
         val b = c.boxes[i]
@@ -747,14 +731,16 @@ private fun DrawScope.drawRibbon(c: DCtx) {
         val dy = wv(x, row)
         val ang = atan2(wv(x + 7f * c.u, row) - wv(x - 7f * c.u, row), 14f * c.u) * (180f / PI.toFloat())
         val p = c.prog[i]
-        val on = lyLit(p)
-        val blur = (24f - 16f * lyEase(p)) * on * c.u
-        glyph(
-            c, i, dy = dy, rot = ang,
-            color = lyMix(Color.White, hsl(200f + (x / w) * 80f, 1f, 0.8f), lyEase(p)),
-            alpha = (DIM + (1f - DIM) * on) * c.a,
-            shadow = if (blur > 0.5f) Shadow(Color(0xFF7AB8FF).copy(alpha = on), blurRadius = blur) else null
-        )
+        val tint = hsl(200f + (x / w) * 80f, 0.75f, 0.78f)
+        // The unsung part of a letter is plain and dim; colour exists only where the fill has passed, left to right.
+        glyph(c, i, dy = dy, rot = ang, color = Color.White, alpha = DIM * c.a)
+        if (p <= 0f) continue
+        glyph(c, i, dy = dy, rot = ang, color = tint, alpha = c.a, clipFrac = p)
+        // A soft glow, only once the letter is completely filled (never ahead of the fill).
+        val glow = settledGlow(c, i, p, dt)
+        if (glow > 0.02f) {
+            glyph(c, i, dy = dy, rot = ang, color = tint, alpha = c.a, shadow = Shadow(tint.copy(alpha = 0.5f * glow), blurRadius = 10f * c.u))
+        }
     }
 }
 

@@ -38,7 +38,7 @@ fun LyricDesign.info(): LyricDesignInfo = when (this) {
         "Classic", "The original look: white words fill in as they are sung.", Color.White
     )
     LyricDesign.SPECTRAL_INK -> LyricDesignInfo(
-        "Spectral Ink", "Every letter fills like liquid with its own slice of the live spectrum, so bass lights the first letters and treble the last. The ink is the exact opposite colour of the album art.", Color(0xFFB9A8FF)
+        "Spectral Ink", "Every letter fills from left to right in one soft, light colour that is the exact opposite of the album art, and it shimmers gently with the music. Nothing is coloured before it is sung.", Color(0xFFB9A8FF)
     )
     LyricDesign.SHOCKWAVE -> LyricDesignInfo(
         "Shockwave", "Each kick sends a ring through the line. Letters jump, split into red and cyan, and every sung word bursts into sparks.", Color(0xFFFF9EC7)
@@ -50,7 +50,7 @@ fun LyricDesign.info(): LyricDesignInfo = when (this) {
         "3D Soundstage", "Lyrics sit in a 3D room. The line slides with the stereo position of the sound, leaves reverb echoes and a glowing source moves along the floor.", Color(0xFFFFC38A)
     )
     LyricDesign.WAVEFORM_RIBBON -> LyricDesignInfo(
-        "Waveform Ribbon", "The words ride the real waveform of the song and tilt along its slope, as if printed on a vibrating string.", Color(0xFF9AD7FF)
+        "Waveform Ribbon", "The words ride the real waveform of the song and tilt along its slope, as if printed on a vibrating string. The wave and each letter take colour only as the fill reaches them.", Color(0xFF9AD7FF)
     )
 }
 
