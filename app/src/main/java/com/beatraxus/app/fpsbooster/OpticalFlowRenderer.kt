@@ -872,14 +872,14 @@ class OpticalFlowRenderer(
     }
 
     /** Every vsync: give up on mid frames that are late, and feed the GPU the next queued estimate. */
-    private fun serviceMid(nowNs: Long) {
+    private fun serviceMid(nowNs: Long, startChain: Boolean = true) {
         var i = 1
         while (i < queue.size) {
             val s = queue[i]
             if (s.midPending && nowNs > s.midDeadlineNs) giveUpMid(s)
             i++
         }
-        if (midChain.isNotEmpty() && !gpuBusy()) startNextChained()
+        if (startChain && midChain.isNotEmpty() && !gpuBusy()) startNextChained()
     }
 
     // =====================================================================
@@ -1123,16 +1123,20 @@ class OpticalFlowRenderer(
         lastVsyncNs = vsyncNs
         // Retire the finished motion estimate (records its latency) with one non-blocking check per vsync.
         if (fence != 0L) gpuBusy(vsyncPeriodNs / 2)
-        startDeferredEstimate(vsyncNs)
+        // On a vsync that presents a frame, NEW motion-estimation work must not be submitted before the output draw: the GPU
+        // runs commands in order, so the draw (and its swap) would finish behind that work and miss its vsync, which shows
+        // as isolated late frames: the counter reads 60 but the motion is uneven. The work is started right after the swap.
+        val presenting = queue.isNotEmpty() && MotionBoostTiming.isDue(vsyncNs, nextDueNs, vsyncPeriodNs)
+        if (!presenting) startDeferredEstimate(vsyncNs)
         rifeOverlayHook?.onTick()
         emitWindow(vsyncNs)
-        serviceMid(vsyncNs)
+        serviceMid(vsyncNs, startChain = !presenting)
 
         if (queue.isEmpty()) return
         // One output frame every n whole vsyncs: an even cadence, whatever target was asked for.
         val step = cadence.stepNs(targetFps, vsyncPeriodNs)
         acc.onCadence(cadence.vsyncsPerFrame, cadence.displayHz)
-        if (!MotionBoostTiming.isDue(vsyncNs, nextDueNs, vsyncPeriodNs)) {
+        if (!presenting) {
             // Not a presenting vsync (30 / 40 / 60 FPS on a faster panel): spend it on the analysis. The slice is
             // planned per vsync, so the estimate used to take n times longer than planned with n vsyncs per frame.
             pumpEstimate()
@@ -1209,6 +1213,8 @@ class OpticalFlowRenderer(
         ) {
             // paused / nothing new: leave the last presented frame; do not count the idle time as missed output
             nextDueNs = vsyncNs + step
+            startDeferredEstimate(vsyncNs)
+            serviceMid(vsyncNs, startChain = true)
             pumpEstimate()
             return
         }
@@ -1232,6 +1238,9 @@ class OpticalFlowRenderer(
         acc.onDrawMs(drawMs)
         // "slow" is judged against the OUTPUT step (2 vsyncs at 60 FPS on 120 Hz), not one panel vsync: 5 ms of draw+swap is normal there
         estimatePacer.onPresented(lateNs >= vsyncPeriodNs, drawMs, step / 1e6f)
+        // The output frame is submitted: now the GPU may take the next estimate.
+        startDeferredEstimate(vsyncNs)
+        serviceMid(vsyncNs, startChain = true)
         pumpEstimate()
         reportWorkDuration(System.nanoTime() - workStart, step)
         nextDueNs = MotionBoostTiming.nextDueCatchUp(dueBeforeDrawNs, vsyncNs, step, vsyncPeriodNs)

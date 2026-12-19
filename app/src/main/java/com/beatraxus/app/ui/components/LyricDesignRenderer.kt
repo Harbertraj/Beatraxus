@@ -379,6 +379,44 @@ private fun DrawScope.glyph(
     }
 }
 
+/**
+ * One letter filled like ink soaking into paper: the fill moves left to right, its front edge is a soft wobbling line
+ * (never a straight cut), and the freshly soaked part just behind the edge is a little deeper ([wet]) and dries to
+ * the settled [color] a short way behind it. Everything is clipped to the filled side, so nothing is coloured ahead.
+ */
+private fun DrawScope.inkGlyph(c: DCtx, i: Int, color: Color, wet: Color, p: Float) {
+    val gl = c.glyphs[i] ?: return
+    val b = c.boxes[i]
+    if (p >= 1f) {
+        drawText(gl, color = color, topLeft = Offset(b.left, b.top), alpha = c.a)
+        return
+    }
+    val w = max(1f, b.right - b.left)
+    val amp = c.fsPx * 0.07f
+    val edge = b.left - amp * 2f + (w + amp * 4f) * lyEase(p)
+    val top = b.top - c.fsPx * 0.3f
+    val bottom = b.bottom + c.fsPx * 0.3f
+    val ph = c.nowS
+    val clip = Path().apply {
+        moveTo(b.left - c.fsPx, top)
+        var y = top
+        while (y <= bottom) {
+            lineTo(edge + amp * sin(y * 0.30f / c.u + ph * 3.2f) + amp * 0.55f * sin(y * 0.71f / c.u - ph * 2.1f), y)
+            y += 3f * c.u
+        }
+        lineTo(b.left - c.fsPx, bottom)
+        close()
+    }
+    // drawText paints a brush in the letter's own coordinates (0 .. its width).
+    val local = edge - b.left
+    val wetW = c.fsPx * 0.55f
+    val brush = Brush.horizontalGradient(
+        colorStops = arrayOf(0f to color, 1f to wet),
+        startX = local - wetW, endX = local + amp
+    )
+    clipPath(clip) { drawText(gl, brush = brush, topLeft = Offset(b.left, b.top), alpha = c.a) }
+}
+
 private fun DrawScope.paintGlyph(
     gl: TextLayoutResult, b: Rect, fillBrush: Brush?, color: Color, alpha: Float, shadow: Shadow?, drawStyle: DrawStyle?
 ) {
@@ -433,8 +471,9 @@ private fun DrawScope.drawInk(c: DCtx) {
         // The part of a letter that is not sung yet is always plain and dim. Colour exists only where the fill has passed.
         glyph(c, i, color = Color.White, alpha = DIM * c.a)
         if (p <= 0f) continue
-        // The fill sweeps across the letter from left to right.
-        glyph(c, i, color = ink, alpha = c.a, clipFrac = p)
+        // The ink soaks across the letter from left to right: a wobbling edge with a slightly deeper wet front.
+        val wet = if (neutral) Color.White else hsl(hue, min(1f, sat + 0.14f), INK_LIGHTNESS - 0.09f)
+        inkGlyph(c, i, ink, wet, p)
         // A soft glow, only once the letter is completely filled (never ahead of the fill).
         val glow = settledGlow(c, i, p, dt)
         if (glow > 0.02f) {
