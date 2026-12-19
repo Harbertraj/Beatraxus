@@ -365,8 +365,14 @@ fun NowPlayingScreen(
         label = "lyricAccentColor"
     )
 
+    // Spectral Ink lyric colour: the exact opposite (180 degrees round the colour wheel) of the colour that tints this
+    // screen from the cover. A song with no usable cover has no entry, and Spectral Ink keeps its rainbow.
+    val lyricInkColorsCache = remember { mutableStateMapOf<String, Color>() }
+
     LaunchedEffect(song.id, song.albumArtUri) {
-        if (dominantColorsCache.containsKey(song.id) && lyricAccentColorsCache.containsKey(song.id)) return@LaunchedEffect
+        if (dominantColorsCache.containsKey(song.id) && lyricAccentColorsCache.containsKey(song.id) &&
+            lyricInkColorsCache.containsKey(song.id)
+        ) return@LaunchedEffect
 
         val loader = context.imageLoader
         val request = ImageRequest.Builder(context)
@@ -384,6 +390,7 @@ fun NowPlayingScreen(
                     ?: palette?.dominantSwatch?.rgb
                 if (color != null) {
                     dominantColorsCache[song.id] = Color(color)
+                    lyricInkColorsCache[song.id] = com.beatraxus.app.ui.components.complementaryInkColor(Color(color))
                 }
 
                 val swatch = palette?.lightVibrantSwatch
@@ -1116,6 +1123,9 @@ fun NowPlayingScreen(
                                     isPlaying = isPlaying,
                                     captureLiveWindow = captureLiveWindow
                                 ) {
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    com.beatraxus.app.ui.components.LocalLyricInkColor provides lyricInkColorsCache[song.id]
+                                ) {
                                 KaraokeLyricsView(
                                     lyrics = uiState.lyrics,
                                     isExpanded = lyricsExpanded,
@@ -1165,6 +1175,7 @@ fun NowPlayingScreen(
                                         }
                                     } else null
                                 )
+                                }
                                 }
                             }
                         }

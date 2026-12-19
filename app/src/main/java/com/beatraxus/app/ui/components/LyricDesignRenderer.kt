@@ -124,7 +124,10 @@ private class DCtx(
     val fsPx: Float,
     val nowS: Float,
     val fx: FxState,
-    val ns: Long
+    val ns: Long,
+    /** Album-art ink colour as hue (0..360) and saturation; a negative hue means no art colour (rainbow ink). */
+    val inkHue: Float = -1f,
+    val inkSat: Float = 1f
 )
 
 private fun buildWords(line: LrcLine, units: List<IntRange>): List<DWord> {
@@ -232,6 +235,9 @@ fun DesignLyricText(
         }
     }
     val fx = remember(line) { FxState() }
+    // Spectral Ink takes its colour from the album art; hue and saturation are worked out once, not per frame.
+    val inkColor = LocalLyricInkColor.current
+    val inkHs = remember(inkColor) { inkColor?.let { colorHsl(it) } }
 
     Canvas(modifier) {
         signal?.frame?.floatValue // new audio frame -> redraw
@@ -239,7 +245,8 @@ fun DesignLyricText(
         val fsPx = style.fontSize.toPx()
         val c = DCtx(
             line, words, glyphs, boxes, baseLayout, units, progressMs(), signal, filledAlpha,
-            fsPx / 30f, fsPx, (ns - T0) / 1e9f, fx, ns
+            fsPx / 30f, fsPx, (ns - T0) / 1e9f, fx, ns,
+            inkHue = inkHs?.get(0) ?: -1f, inkSat = inkHs?.get(1) ?: 1f
         )
         withTransform({ translate(0f, topOffsetPx) }) {
             when (design) {
@@ -322,7 +329,13 @@ private fun DrawScope.drawInk(c: DCtx) {
         val e = c.signal?.bandAt(f) ?: 0.5f
         val p = charProg(i, c.t, c.words)
         val on = lyLit(p)
-        val hue = 190f + f * 170f + (c.t / 1000f) * 18f
+        // Album-art ink: one hue, the exact opposite of the cover. Without art colour it is the original rainbow.
+        val fromArt = c.inkHue >= 0f
+        val hue = if (fromArt) c.inkHue else 190f + f * 170f + (c.t / 1000f) * 18f
+        val sat = if (fromArt) c.inkSat else 1f
+        val hueMid = if (fromArt) 0f else 25f
+        val hueHigh = if (fromArt) 0f else 50f
+        val hueShine = if (fromArt) 0f else 40f
         // The raw spectrum jumps every frame; follow it with a fast attack and a slow release so the ink flows.
         // The level follows the letter's own sweep (p) and then holds: a letter that is already filled stays filled and only
         // ripples a little with the music, it never drains and refills.
@@ -359,11 +372,11 @@ private fun DrawScope.drawInk(c: DCtx) {
         val lb = gl.firstBaseline + fs * 0.30f
         val lt = gl.firstBaseline - fs * 1.10f
         val liquid = Brush.linearGradient(
-            listOf(hsl(hue, 1f, 0.46f), hsl(hue + 25f, 1f, 0.58f), hsl(hue + 50f, 1f, 0.72f)),
+            listOf(hsl(hue, sat, 0.46f), hsl(hue + hueMid, sat, 0.58f), hsl(hue + hueHigh, sat, 0.72f)),
             start = Offset(0f, lb), end = Offset(0f, lt)
         )
         val blur = (22f - 14f * lyEase(p)) * on * c.u
-        val glow = if (blur > 0.5f) Shadow(hsl(hue, 1f, 0.6f, lyEase(lvl * 2f)), blurRadius = blur) else null
+        val glow = if (blur > 0.5f) Shadow(hsl(hue, sat, 0.6f, lyEase(lvl * 2f)), blurRadius = blur) else null
         glyph(c, i, dy = -lift, brush = liquid, alpha = c.a, shadow = glow, clip = body)
 
         // A bright meniscus along the liquid surface.
@@ -377,7 +390,7 @@ private fun DrawScope.drawInk(c: DCtx) {
             while (x > x0) { band.lineTo(x, surfaceY + amp * sin(x * k + ph) + bw); x = max(x - step, x0) }
             band.lineTo(x0, surfaceY + amp * sin(x0 * k + ph) + bw)
             band.close()
-            glyph(c, i, dy = -lift, color = hsl(hue + 40f, 1f, 0.92f), alpha = c.a * min(1f, lvl * 5f) * 0.9f, clip = band)
+            glyph(c, i, dy = -lift, color = hsl(hue + hueShine, sat, 0.92f), alpha = c.a * min(1f, lvl * 5f) * 0.9f, clip = band)
         }
     }
 }

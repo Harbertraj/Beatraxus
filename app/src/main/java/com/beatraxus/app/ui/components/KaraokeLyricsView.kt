@@ -1000,7 +1000,9 @@ fun SyncedLyricLine(
                     baseLayout = baseLayout,
                     filledAlpha = filledAlpha,
                     modifier = Modifier.fillMaxWidth(),
-                    fillColor = design.fillColor(),
+                    // Spectral Ink without the live signal is one flat colour: the album-art opposite, if there is one.
+                    fillColor = (if (design == LyricDesign.SPECTRAL_INK) LocalLyricInkColor.current else null)
+                        ?: design.fillColor(),
                     design = design,
                     signal = lyricSignal
                 )
@@ -1035,6 +1037,8 @@ fun KaraokeText(
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
+    // Spectral Ink's album-art colour (null = no art colour, keep the rainbow). Only that design uses it.
+    val inkColor = if (design == LyricDesign.SPECTRAL_INK) LocalLyricInkColor.current else null
 
     val featherPx = remember(density) { with(density) { 32.dp.toPx() } }
     val glowRadiusPx = remember(density) { with(density) { 10.dp.toPx() } }
@@ -1110,7 +1114,7 @@ fun KaraokeText(
             val bass = if (reactive) signal!!.bass.floatValue else 0f
             val lineShadow = if (reactive) {
                 Shadow(
-                    color = fillColor.copy(alpha = ((0.35f + 0.4f * beat) * filledAlpha).coerceAtMost(1f)),
+                    color = (inkColor ?: fillColor).copy(alpha = ((0.35f + 0.4f * beat) * filledAlpha).coerceAtMost(1f)),
                     blurRadius = glowRadiusPx * (1f + 1.6f * bass + 1.2f * beat)
                 )
             } else glowShadow
@@ -1157,7 +1161,7 @@ fun KaraokeText(
                             drawText(
                                 textLayoutResult = mini,
                                 brush = Brush.horizontalGradient(
-                                    spectralInkColors(signal, filledAlpha),
+                                    spectralInkColors(signal, filledAlpha, ink = inkColor),
                                     startX = lLeft,
                                     endX = lRight.coerceAtLeast(lLeft + 1f)
                                 ),
@@ -1186,7 +1190,7 @@ fun KaraokeText(
                             drawText(
                                 textLayoutResult = mini,
                                 brush = Brush.horizontalGradient(
-                                    spectralInkColors(signal, filledAlpha),
+                                    spectralInkColors(signal, filledAlpha, ink = inkColor),
                                     startX = lLeft,
                                     endX = lRight.coerceAtLeast(lLeft + 1f)
                                 ),

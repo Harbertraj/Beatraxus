@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,7 +24,10 @@ import androidx.compose.ui.unit.sp
 import com.beatraxus.app.model.LrcLine
 import com.beatraxus.app.model.WordTiming
 import com.beatraxus.app.model.LyricDesign
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /** Display text for each [LyricDesign], shown in Settings > Lyrics Subtitle. */
@@ -34,7 +38,7 @@ fun LyricDesign.info(): LyricDesignInfo = when (this) {
         "Classic", "The original look: white words fill in as they are sung.", Color.White
     )
     LyricDesign.SPECTRAL_INK -> LyricDesignInfo(
-        "Spectral Ink", "Every letter fills like liquid with its own slice of the live spectrum, so bass lights the first letters and treble the last.", Color(0xFFB9A8FF)
+        "Spectral Ink", "Every letter fills like liquid with its own slice of the live spectrum, so bass lights the first letters and treble the last. The ink is the exact opposite colour of the album art.", Color(0xFFB9A8FF)
     )
     LyricDesign.SHOCKWAVE -> LyricDesignInfo(
         "Shockwave", "Each kick sends a ring through the line. Letters jump, split into red and cyan, and every sung word bursts into sparks.", Color(0xFFFF9EC7)
@@ -142,13 +146,56 @@ fun Modifier.lyricDesignMotion(
     }
 }
 
-/** Spectral Ink colours across a line: a violet to cyan sweep whose brightness follows the live spectrum. */
-fun spectralInkColors(signal: LyricSignal?, alpha: Float, shift: Float = 0f): List<Color> =
-    List(6) { i ->
+/**
+ * Colour Spectral Ink fills with, taken from the playing song's album art (see [complementaryInkColor]).
+ * Null when the song has no usable art; Spectral Ink then keeps its original rainbow.
+ */
+val LocalLyricInkColor = compositionLocalOf<Color?> { null }
+
+/** Hue (0..360), saturation (0..1) and lightness (0..1) of [c]. Plain Kotlin, so it also runs in unit tests. */
+internal fun colorHsl(c: Color): FloatArray {
+    val r = c.red
+    val g = c.green
+    val b = c.blue
+    val mx = max(r, max(g, b))
+    val mn = min(r, min(g, b))
+    val l = (mx + mn) / 2f
+    val d = mx - mn
+    if (d < 1e-6f) return floatArrayOf(0f, 0f, l)
+    val s = (d / (1f - abs(2f * l - 1f))).coerceIn(0f, 1f)
+    val sector = when (mx) {
+        r -> ((g - b) / d) % 6f
+        g -> (b - r) / d + 2f
+        else -> (r - g) / d + 4f
+    }
+    return floatArrayOf(((sector * 60f) % 360f + 360f) % 360f, s, l)
+}
+
+/**
+ * The exact opposite of an album-art colour: the same colour turned 180 degrees round the colour wheel, so the lyric
+ * fill always contrasts with the cover it sits on. Saturation is kept high enough to stay vivid on the dark lyric
+ * background. A grey cover has no hue to oppose, so it stays neutral instead of getting an invented colour.
+ */
+fun complementaryInkColor(art: Color): Color {
+    val hsl = colorHsl(art)
+    val hue = (hsl[0] + 180f) % 360f
+    val sat = if (hsl[1] < 0.10f) hsl[1] else hsl[1].coerceIn(0.55f, 1f)
+    return Color.hsl(hue, sat, 0.58f)
+}
+
+/**
+ * Spectral Ink colours across a line. With an album-art [ink] colour it is one hue whose brightness follows the live
+ * spectrum; without it, the original violet to cyan sweep.
+ */
+fun spectralInkColors(signal: LyricSignal?, alpha: Float, shift: Float = 0f, ink: Color? = null): List<Color> {
+    val hs = ink?.let { colorHsl(it) }
+    return List(6) { i ->
         val f = i / 5f
         val b = signal?.bandAt(f) ?: 0.4f
-        Color.hsv(((255f + 105f * f + shift) % 360f + 360f) % 360f, 0.42f + 0.25f * b, 1f, alpha)
+        if (hs != null) Color.hsv(hs[0], hs[1].coerceIn(0f, 1f), 0.78f + 0.22f * b, alpha)
+        else Color.hsv(((255f + 105f * f + shift) % 360f + 360f) % 360f, 0.42f + 0.25f * b, 1f, alpha)
     }
+}
 
 /** Design chooser: a row of chips plus a one-line description of the selected design. */
 @Composable
