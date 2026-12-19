@@ -267,19 +267,7 @@ fun KaraokeLyricsView(
             }
         } else {
             if (lyricDesign == LyricDesign.SOUNDSTAGE) {
-                // The room (ball, floor, ripples) is drawn only behind the playing line: its band comes from the list.
-                LyricStageBackdrop(
-                    signal = LocalLyricSignal.current,
-                    bandTop = {
-                        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentIndex }
-                            ?.offset?.toFloat() ?: Float.NaN
-                    },
-                    bandBottom = {
-                        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentIndex }
-                            ?.let { (it.offset + it.size).toFloat() } ?: Float.NaN
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                LyricStageBackdrop(signal = LocalLyricSignal.current, modifier = Modifier.fillMaxSize())
             }
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {

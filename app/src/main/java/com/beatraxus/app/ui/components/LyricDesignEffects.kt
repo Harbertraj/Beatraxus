@@ -47,7 +47,7 @@ fun LyricDesign.info(): LyricDesignInfo = when (this) {
         "Sustain Stretch", "Held notes stretch and wobble like vibrato, with a live wire growing under them. Short words barely move.", Color(0xFF8EF5DF)
     )
     LyricDesign.SOUNDSTAGE -> LyricDesignInfo(
-        "3D Soundstage", "Lyrics sit in a 3D room in the colour of the album art. The line slides with the stereo position of the sound, leaves reverb echoes and a glowing source moves along the floor behind the playing line.", Color(0xFFFFC38A)
+        "3D Soundstage", "Lyrics sit in a 3D room in the colour of the album art. The line slides with the stereo position of the sound, leaves reverb echoes and a glowing source moves along the floor.", Color(0xFFFFC38A)
     )
     LyricDesign.WAVEFORM_RIBBON -> LyricDesignInfo(
         "Waveform Ribbon", "The words ride the real waveform of the song and tilt along its slope, as if printed on a vibrating string. The wave and each letter take colour only as the fill reaches them.", Color(0xFF9AD7FF)

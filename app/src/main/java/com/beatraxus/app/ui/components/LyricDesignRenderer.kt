@@ -830,7 +830,7 @@ private class OrbState {
  */
 @Composable
 fun LyricStageBackdrop(
-    signal: LyricSignal?, bandTop: () -> Float, bandBottom: () -> Float, modifier: Modifier = Modifier,
+    signal: LyricSignal?, anchorFraction: Float = 0.35f, modifier: Modifier = Modifier,
     tint: Color? = LocalLyricAlbumColor.current
 ) {
     val orb = remember { OrbState() }
@@ -843,11 +843,6 @@ fun LyricStageBackdrop(
     val amberDeep = albumTone(tint, 0.62f, Color(0xFFFF9A3C))
     Canvas(modifier) {
         signal?.frame?.floatValue
-        // The room belongs to the line that is playing: it is drawn only inside that line's band (NaN = that line is not on
-        // screen), so nothing of the ball, the floor or the ripples ever shows behind the lines that are not playing.
-        val top = bandTop()
-        val bottom = bandBottom()
-        if (top.isNaN() || bottom.isNaN() || bottom <= top) return@Canvas
         val bass = signal?.bass?.floatValue ?: 0f
         val beat = signal?.beat?.floatValue ?: 0f
         val pan = signal?.pan?.floatValue ?: 0f
@@ -858,12 +853,9 @@ fun LyricStageBackdrop(
         val tS = (now - T0) / 1e9f
         val dt = if (orb.lastNs == 0L) 0.016f else ((now - orb.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
         orb.lastNs = now
-        // The sound source hovers at the middle of the playing line. Everything below is clipped to that line's band
-        // (a little above, and less than the 16 dp gap below it), so the next line is never touched.
-        val orbY = (top + bottom) / 2f + 6.dp.toPx()
-        val clipTop = top - 14.dp.toPx()
-        val clipBottom = bottom + 12.dp.toPx()
-        clipRect(0f, clipTop, w, clipBottom) {
+        // The room sits at a fixed place under the current line (which the list keeps at [anchorFraction] of its height),
+        // so the grid and the sound source stay clear of the player controls at the bottom.
+        val orbY = min(h - 26.dp.toPx(), h * anchorFraction + 170.dp.toPx())
         val vy = orbY - 90.dp.toPx()
         val gridColor = amber.copy(alpha = 0.12f + bass * 0.2f)
         val floorEnd = min(h, orbY + 40.dp.toPx())
@@ -951,7 +943,6 @@ fun LyricStageBackdrop(
             ),
             radius = core, center = Offset(ox, oy)
         )
-        }
     }
 }
 
