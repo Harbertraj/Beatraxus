@@ -2,17 +2,10 @@ name: Automated Android Release + Delta Updates
 on:
   push:
     tags: ["v*"]
+  # Manual run: nothing to type. The tag is v<versionName> from app/build.gradle.kts. A new tag is created; an existing
+  # tag (with or without a Release) is replaced and moved to the commit being built, automatically.
   workflow_dispatch:
     inputs:
-      tag:
-        description: Version tag to create/release (for example v3.4.1-beta or v3.4.1.1-beta). Number must match versionName in app/build.gradle.kts
-        required: true
-        type: string
-      move_existing_tag:
-        description: If the tag already exists on an older commit and has no Release, move it to the branch being built
-        required: false
-        default: false
-        type: boolean
       release_notes:
         description: Optional release notes (overrides RELEASE_NOTES.md; leave empty to use that file)
         required: false
@@ -38,13 +31,19 @@ jobs:
           ref: ${{ github.ref }}
       - name: Resolve tag
         id: release
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
         shell: bash
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then TAG="$INPUT_TAG"; else TAG="$GITHUB_REF_NAME"; fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # Manual run: the tag comes from the app version in the code, so there is nothing to type.
+            GRADLE_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+            [ -n "$GRADLE_VERSION" ] || { echo "::error::Could not read versionName from app/build.gradle.kts"; exit 1; }
+            TAG="v$GRADLE_VERSION"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Invalid tag $TAG"; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "::notice::Releasing $TAG"
       - name: Detect existing Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,7 +56,6 @@ jobs:
       - name: Check version and tag before building
         env:
           TAG: ${{ steps.release.outputs.tag }}
-          MOVE_TAG: ${{ inputs.move_existing_tag }}
         shell: bash
         run: |
           GRADLE_VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
@@ -71,15 +69,17 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             REMOTE_SHA=$(git ls-remote --tags origin "refs/tags/$TAG^{}" | cut -f1)
             [ -n "$REMOTE_SHA" ] || REMOTE_SHA=$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)
-            # A release being replaced takes its tag with it (see the publish step).
-            if [ "${REPLACE_RELEASE:-}" != 1 ] && [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" != "$GITHUB_SHA" ]; then
-              if [ "$MOVE_TAG" = true ]; then
-                echo "Tag $TAG exists at $REMOTE_SHA; it will be moved to $GITHUB_SHA."
-                echo "MOVE_TAG_NOW=1" >> "$GITHUB_ENV"
-              else
-                echo "::error::Tag $TAG already exists on another commit ($REMOTE_SHA), not the build commit ($GITHUB_SHA). Re-run with move_existing_tag enabled, or use a new tag."
-                exit 1
-              fi
+            if [ -z "$REMOTE_SHA" ]; then
+              echo "::notice::Tag $TAG does not exist yet; it will be created at $GITHUB_SHA."
+            elif [ "${REPLACE_RELEASE:-}" = 1 ]; then
+              # A release being replaced takes its tag with it (see the publish step).
+              echo "::notice::Tag $TAG already exists with a Release; the Release is replaced and the tag moved to $GITHUB_SHA."
+            elif [ "$REMOTE_SHA" != "$GITHUB_SHA" ]; then
+              # An existing tag is always moved to the commit being built, so nothing has to be switched on by hand.
+              echo "::notice::Tag $TAG already exists at $REMOTE_SHA; it will be moved to $GITHUB_SHA."
+              echo "MOVE_TAG_NOW=1" >> "$GITHUB_ENV"
+            else
+              echo "::notice::Tag $TAG already points at this commit; only the Release is created."
             fi
           fi
       - uses: actions/setup-java@v4

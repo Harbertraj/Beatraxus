@@ -51,7 +51,7 @@ git tag v3.5.0
 git push origin v3.5.0
 ```
 
-The workflow runs only on `v*` tags or manual dispatch with an existing tag. It does not publish a release for ordinary commits. If that tag already has a Release, the workflow replaces its notes, APKs, patches and manifest, and moves the tag to the built commit. The old Release is changed only after the new build and patches succeed.
+The workflow runs only when a `v*` tag is pushed or when it is started by hand (Actions > Run workflow). A manual run asks for nothing: the tag is `v` plus `versionName` from `app/build.gradle.kts` (for example `v3.4.3.7-beta`). If that tag does not exist yet it is created at the built commit; if it already exists it is moved to the built commit automatically. It does not publish a release for ordinary commits. If that tag already has a Release, the workflow replaces its notes, APKs, patches and manifest, and moves the tag to the built commit. The old Release is changed only after the new build and patches succeed.
 
 A rebuilt release with the same `versionCode` is not offered as an update to phones that already have that version. Increase `versionCode` when they need to receive it.
 
