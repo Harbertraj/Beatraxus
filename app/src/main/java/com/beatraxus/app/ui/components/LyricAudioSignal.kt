@@ -46,10 +46,22 @@ class LyricSignal {
         return bands[i]
     }
 
+    private val waveform = FloatArray(WAVE)
+
+    /** Time-domain waveform -1..1 (about 4 ms wide in total), [fraction] 0..1 along the window (wraps). */
+    fun waveAt(fraction: Float): Float {
+        frame.floatValue
+        val f = fraction - kotlin.math.floor(fraction)
+        return waveform[(f * (WAVE - 1)).toInt().coerceIn(0, WAVE - 1)]
+    }
+
+    internal fun setWave(i: Int, v: Float) { waveform[i] = v }
+    internal fun waveValue(i: Int): Float = waveform[i]
+
     internal fun setBand(i: Int, v: Float) { bands[i] = v }
     internal fun bandValue(i: Int): Float = bands[i]
 
-    companion object { const val BANDS = 16 }
+    companion object { const val BANDS = 16; const val WAVE = 128 }
 }
 
 /** The signal for the lyric lines below, or null when the lyric designs should not react to audio. */
@@ -85,6 +97,7 @@ fun ProvideLyricSignal(
             var bassAvg = 0.02f
             var ceiling = 20f
             var sinceBeat = 0
+            var waveCeil = 0.2f
             while (true) {
                 if (!playing) {
                     bass *= 0.8f; mid *= 0.8f; high *= 0.8f; beat *= 0.8f; pan *= 0.9f
@@ -113,6 +126,24 @@ fun ProvideLyricSignal(
                             } else re[i] = 0f
                             im[i] = 0f
                         }
+                        // Waveform for Waveform Ribbon: 128 block averages of the mono signal, auto-gained.
+                        var wPeak = 0f
+                        val block = max(1, take / LyricSignal.WAVE)
+                        for (k in 0 until LyricSignal.WAVE) {
+                            var a = 0f
+                            val base = first + k * block
+                            for (j in 0 until block) {
+                                val f = (base + j).coerceAtMost(frames - 1)
+                                val l = cap.samples[f * ch]
+                                val r = if (ch > 1) cap.samples[f * ch + 1] else l
+                                a += (l + r) * 0.5f
+                            }
+                            a /= block
+                            signal.setWave(k, a)
+                            if (abs(a) > wPeak) wPeak = abs(a)
+                        }
+                        waveCeil = max(wPeak, max(waveCeil * 0.99f, 0.05f))
+                        for (k in 0 until LyricSignal.WAVE) signal.setWave(k, (signal.waveValue(k) / waveCeil).coerceIn(-1f, 1f))
                         fft.fft(re, im)
 
                         var peak = 0f
@@ -197,6 +228,10 @@ fun rememberSimulatedLyricSignal(): LyricSignal {
                 val f = i / (LyricSignal.BANDS - 1f)
                 val v = (1f - f) * (0.35f + 0.65f * pulse) * 0.9f + 0.25f * abs(sin(t * 3f + i * 0.7f)) * (0.4f + f * 0.6f)
                 signal.setBand(i, v.coerceIn(0f, 1f))
+            }
+            for (k in 0 until LyricSignal.WAVE) {
+                val x = k / (LyricSignal.WAVE - 1f)
+                signal.setWave(k, ((0.55f * (0.25f + 0.6f * pulse) * sin(x * 22f + t * 9f) + 0.25f * sin(x * 60f + t * 14f) + 0.12f * sin(x * 150f - t * 21f))).coerceIn(-1f, 1f))
             }
             publish(signal, 0.25f + 0.7f * pulse, mid, 0.3f + 0.2f * abs(sin(t * 5f)), pulse, sin(t * 0.8f) * 0.9f)
             delay(33L)

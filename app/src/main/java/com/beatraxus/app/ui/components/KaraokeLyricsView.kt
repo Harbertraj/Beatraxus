@@ -266,6 +266,9 @@ fun KaraokeLyricsView(
                 }
             }
         } else {
+            if (lyricDesign == LyricDesign.SOUNDSTAGE) {
+                LyricStageBackdrop(signal = LocalLyricSignal.current, modifier = Modifier.fillMaxSize())
+            }
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
             LazyColumn(
@@ -933,7 +936,7 @@ fun SyncedLyricLine(
                 }
                 transformOrigin = lineTransformOrigin
             }
-            .lyricDesignMotion(design, isCurrent, distance, line, progressMs, lyricSignal)
+            .lyricDesignMotion(design, isCurrent, distance, line, progressMs, lyricSignal, design.isPerLetter() && !isIndic)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -949,16 +952,42 @@ fun SyncedLyricLine(
                 else -> Alignment.CenterHorizontally
             }
         ) {
+        // Letter-by-letter designs (Spectral Ink, Shockwave, Sustain Stretch, Waveform Ribbon). Indic scripts keep the
+        // whole-line version, because drawing joined letters one by one would break them.
+        val perLetter = design.isPerLetter() && !isIndic
+        val ribbonPad = if (perLetter && design == LyricDesign.WAVEFORM_RIBBON) 16.dp else 0.dp
         Box(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = line.text,
                 style = baseStyle,
-                color = Color.White.copy(alpha = 0.6f),
-                modifier = Modifier.fillMaxWidth(),
+                color = Color.White.copy(alpha = 0.6f * (if (perLetter) 1f - filledAlpha else 1f)),
+                modifier = Modifier.fillMaxWidth().padding(vertical = ribbonPad),
                 onTextLayout = { baseLayout = it }
             )
 
-            if (filledAlpha > 0.01f) {
+            val bl = baseLayout
+            if (filledAlpha > 0.01f && perLetter && bl != null) {
+                DesignLyricText(
+                    line = line,
+                    design = design,
+                    progressMs = progressMs,
+                    style = baseStyle,
+                    baseLayout = bl,
+                    filledAlpha = filledAlpha,
+                    signal = lyricSignal,
+                    modifier = Modifier.matchParentSize(),
+                    topOffsetPx = with(LocalDensity.current) { ribbonPad.toPx() }
+                )
+            } else if (filledAlpha > 0.01f) {
+                if (design == LyricDesign.SOUNDSTAGE && bl != null) {
+                    StageEchoes(
+                        baseLayout = bl,
+                        signal = lyricSignal,
+                        filledAlpha = filledAlpha,
+                        fontPx = with(LocalDensity.current) { baseStyle.fontSize.toPx() },
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
                 KaraokeText(
                     line = line,
                     isCurrent = isCurrent,

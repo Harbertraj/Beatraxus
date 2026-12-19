@@ -34,19 +34,19 @@ fun LyricDesign.info(): LyricDesignInfo = when (this) {
         "Classic", "The original look: white words fill in as they are sung.", Color.White
     )
     LyricDesign.SPECTRAL_INK -> LyricDesignInfo(
-        "Spectral Ink", "Sung words fill with glowing violet ink instead of plain white.", Color(0xFFB9A8FF)
+        "Spectral Ink", "Every letter fills like liquid with its own slice of the live spectrum, so bass lights the first letters and treble the last.", Color(0xFFB9A8FF)
     )
     LyricDesign.SHOCKWAVE -> LyricDesignInfo(
-        "Shockwave", "Every new line punches in with a quick pop and a pink glow.", Color(0xFFFF9EC7)
+        "Shockwave", "Each kick sends a ring through the line. Letters jump, split into red and cyan, and every sung word bursts into sparks.", Color(0xFFFF9EC7)
     )
     LyricDesign.SUSTAIN_STRETCH -> LyricDesignInfo(
-        "Sustain Stretch", "Held words stretch and wobble like a voice with vibrato. Short words barely move.", Color(0xFF8EF5DF)
+        "Sustain Stretch", "Held notes stretch and wobble like vibrato, with a live wire growing under them. Short words barely move.", Color(0xFF8EF5DF)
     )
     LyricDesign.SOUNDSTAGE -> LyricDesignInfo(
-        "3D Soundstage", "Lines sit in a 3D room: the current one sways side to side, the others tilt away.", Color(0xFFFFC38A)
+        "3D Soundstage", "Lyrics sit in a 3D room. The line slides with the stereo position of the sound, leaves reverb echoes and a glowing source moves along the floor.", Color(0xFFFFC38A)
     )
     LyricDesign.WAVEFORM_RIBBON -> LyricDesignInfo(
-        "Waveform Ribbon", "The current line rides a gentle wave, as if printed on a vibrating string.", Color(0xFF9AD7FF)
+        "Waveform Ribbon", "The words ride the real waveform of the song and tilt along its slope, as if printed on a vibrating string.", Color(0xFF9AD7FF)
     )
 }
 
@@ -69,9 +69,11 @@ fun Modifier.lyricDesignMotion(
     distance: Int,
     line: LrcLine,
     progressMs: () -> Long,
-    signal: LyricSignal? = null
+    signal: LyricSignal? = null,
+    /** The design is drawn letter by letter by [DesignLyricText]; no whole-line motion on top. */
+    perLetter: Boolean = false
 ): Modifier {
-    if (design == LyricDesign.CLASSIC) return this
+    if (design == LyricDesign.CLASSIC || perLetter) return this
     return graphicsLayer {
         val t = progressMs()
         signal?.frame?.floatValue // new audio frame -> redraw this layer
@@ -176,35 +178,11 @@ fun LyricDesignPicker(selected: LyricDesign, onSelect: (LyricDesign) -> Unit, mo
             "Live preview",
             color = Color.White.copy(alpha = 0.35f), fontSize = 11.sp
         )
-        val signal = rememberSimulatedLyricSignal()
-        val start = remember { System.currentTimeMillis() }
-        val elapsed = { (System.currentTimeMillis() - start) % 5000L }
-        val sampleColors = if (selected == LyricDesign.SPECTRAL_INK) spectralInkColors(signal, 1f) else null
-        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-            Text(
-                "Feel the bass climb under my skin",
-                style = if (sampleColors != null) {
-                    androidx.compose.ui.text.TextStyle(
-                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(sampleColors),
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                } else {
-                    androidx.compose.ui.text.TextStyle(
-                        color = current.color,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                },
-                modifier = Modifier.lyricDesignMotion(selected, true, 0, PREVIEW_LINE, elapsed, signal)
-            )
-        }
+        LyricDesignPreview(selected, Modifier.padding(vertical = 14.dp))
     }
 }
 
-private val PREVIEW_LINE = LrcLine(
+internal val PREVIEW_LINE = LrcLine(
     startTime = 0L,
     text = "Feel the bass climb under my skin",
     wordTimings = listOf(
