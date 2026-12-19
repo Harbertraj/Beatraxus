@@ -460,9 +460,10 @@ fun StageEchoes(baseLayout: TextLayoutResult, signal: LyricSignal?, filledAlpha:
         val beat = signal?.beat?.floatValue ?: 0f
         val u = fontPx / 30f
         val pivot = Offset(size.width / 2f, size.height / 2f)
+        val panSpreadPx = 26.dp.toPx()
         for (k in 4 downTo 1) {
             withTransform({
-                translate(pan * 26.dp.toPx() * 0.35f * k, -9f * k * u)
+                translate(pan * panSpreadPx * 0.35f * k, -9f * k * u)
                 scale(1f - 0.06f * k, 1f - 0.06f * k, pivot)
             }) {
                 drawText(
