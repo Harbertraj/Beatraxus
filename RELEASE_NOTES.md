@@ -10,5 +10,6 @@ Includes all changes since 3.4.3.4-beta.
   - **Sustain Stretch**: held words stretch and wobble like a voice with vibrato. Short words barely move.
   - **3D Soundstage**: lines sit in a 3D room. The current line sways side to side and the others tilt away.
   - **Waveform Ribbon**: the current line rides a gentle wave, as if printed on a vibrating string.
-- The designs follow the song's line and word timing. They do not react to the audio itself.
+- The designs now react to the music itself: Shockwave pulses and splits into red and cyan on every kick, Spectral Ink colours the sung words from the live spectrum, 3D Soundstage leans with the stereo position of the sound, and Sustain Stretch and Waveform Ribbon wobble harder with the mids. A new "React to the music" switch turns this off (the designs then only follow the song timing).
+- The design picker shows a live animated preview.
 - Settings > Appearance > Now Playing Interface now has two separate lyric menus: "Lyrics Subtitle" for the lyric design, and "Lyrics" (renamed from "Lyrics Database") for the lyric providers and their priority order.

@@ -7525,10 +7525,21 @@ fun TelegramCloudContent(
 /** Lyrics Subtitle: only the lyric design picker. The lyric providers live in their own "Lyrics" menu. */
 @Composable
 fun LyricsSubtitleContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) {
-    com.beatraxus.app.ui.components.LyricDesignPicker(
-        selected = uiState.appearance.lyricDesign,
-        onSelect = { playerViewModel.setLyricDesign(it) }
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        com.beatraxus.app.ui.components.LyricDesignPicker(
+            selected = uiState.appearance.lyricDesign,
+            onSelect = { playerViewModel.setLyricDesign(it) }
+        )
+        if (uiState.appearance.lyricDesign != com.beatraxus.app.model.LyricDesign.CLASSIC) {
+            HorizontalDivider(color = Color.White.copy(0.05f))
+            AppearanceToggleRow(
+                title = "React to the music",
+                subtitle = "The design pulses with the beat and bass and leans with the stereo position of the sound. Off = it only follows the song timing",
+                checked = uiState.appearance.lyricDesignReactive,
+                onCheckedChange = { playerViewModel.setLyricDesignReactive(it) }
+            )
+        }
+    }
 }
 
 @Composable

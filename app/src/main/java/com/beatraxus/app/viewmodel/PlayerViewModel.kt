@@ -6954,6 +6954,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setLyricDesignReactive(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricDesignReactive(enabled)
+        }
+    }
+
     fun setNowPlayingSwipeChangeTrack(enabled: Boolean) {
         viewModelScope.launch {
             appearancePreferences.setNowPlayingSwipeChangeTrack(enabled)

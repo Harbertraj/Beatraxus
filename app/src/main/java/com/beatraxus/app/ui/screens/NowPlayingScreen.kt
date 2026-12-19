@@ -1111,6 +1111,11 @@ fun NowPlayingScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                             ) {
+                                com.beatraxus.app.ui.components.ProvideLyricSignal(
+                                    enabled = uiState.appearance.lyricDesign != com.beatraxus.app.model.LyricDesign.CLASSIC && uiState.appearance.lyricDesignReactive,
+                                    isPlaying = isPlaying,
+                                    captureLiveWindow = captureLiveWindow
+                                ) {
                                 KaraokeLyricsView(
                                     lyrics = uiState.lyrics,
                                     isExpanded = lyricsExpanded,
@@ -1160,6 +1165,7 @@ fun NowPlayingScreen(
                                         }
                                     } else null
                                 )
+                                }
                             }
                         }
                     }

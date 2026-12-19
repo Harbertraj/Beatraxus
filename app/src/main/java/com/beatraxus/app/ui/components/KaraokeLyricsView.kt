@@ -844,6 +844,7 @@ fun SyncedLyricLine(
     speaker: LyricSpeaker = LyricSpeaker.NONE,
     design: LyricDesign = LyricDesign.CLASSIC
 ) {
+    val lyricSignal = LocalLyricSignal.current
     val infiniteTransition = rememberInfiniteTransition(label = "ambient")
     val ambientSway by infiniteTransition.animateFloat(
         initialValue = -3f,
@@ -932,7 +933,7 @@ fun SyncedLyricLine(
                 }
                 transformOrigin = lineTransformOrigin
             }
-            .lyricDesignMotion(design, isCurrent, distance, line, progressMs)
+            .lyricDesignMotion(design, isCurrent, distance, line, progressMs, lyricSignal)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -966,7 +967,9 @@ fun SyncedLyricLine(
                     baseLayout = baseLayout,
                     filledAlpha = filledAlpha,
                     modifier = Modifier.fillMaxWidth(),
-                    fillColor = design.fillColor()
+                    fillColor = design.fillColor(),
+                    design = design,
+                    signal = lyricSignal
                 )
             }
         }
@@ -993,7 +996,9 @@ fun KaraokeText(
     filledAlpha: Float,
     modifier: Modifier = Modifier,
     baseLayout: TextLayoutResult? = null,
-    fillColor: Color = Color.White
+    fillColor: Color = Color.White,
+    design: LyricDesign = LyricDesign.CLASSIC,
+    signal: LyricSignal? = null
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -1065,6 +1070,21 @@ fun KaraokeText(
             val textLength = line.text.length
             if (textLength == 0) return@Canvas
 
+            // Audio-reactive extras (Settings > Lyrics Subtitle). All of this is read in the draw phase only.
+            signal?.frame?.floatValue
+            val reactive = signal != null && design != LyricDesign.CLASSIC
+            val beat = if (reactive) signal!!.beat.floatValue else 0f
+            val bass = if (reactive) signal!!.bass.floatValue else 0f
+            val lineShadow = if (reactive) {
+                Shadow(
+                    color = fillColor.copy(alpha = ((0.35f + 0.4f * beat) * filledAlpha).coerceAtMost(1f)),
+                    blurRadius = glowRadiusPx * (1f + 1.6f * bass + 1.2f * beat)
+                )
+            } else glowShadow
+            val inkMode = reactive && design == LyricDesign.SPECTRAL_INK
+            val splitMode = reactive && design == LyricDesign.SHOCKWAVE && beat > 0.05f
+            val splitPx = glowRadiusPx * 0.7f * beat
+
             val (activeLine, activeX) = if (forceComplete) {
                 Pair(lineCount - 1, textLayoutResult.getLineRight(lineCount - 1))
             } else {
@@ -1096,16 +1116,65 @@ fun KaraokeText(
                         right = lRight + featherPx,
                         bottom = lBottom + 3 * glowRadiusPx
                     ) {
-                        drawText(
-                            textLayoutResult = mini,
-                            color = fillColor.copy(alpha = filledAlpha),
-                            topLeft = Offset(lLeft, lTop),
-                            shadow = glowShadow
-                        )
+                        if (splitMode) {
+                            drawText(mini, color = Color(0xFFFF2E6E).copy(alpha = 0.55f * beat * filledAlpha), topLeft = Offset(lLeft - splitPx, lTop))
+                            drawText(mini, color = Color(0xFF2EE6FF).copy(alpha = 0.55f * beat * filledAlpha), topLeft = Offset(lLeft + splitPx, lTop))
+                        }
+                        if (inkMode) {
+                            drawText(
+                                textLayoutResult = mini,
+                                brush = Brush.horizontalGradient(
+                                    spectralInkColors(signal, filledAlpha),
+                                    startX = lLeft,
+                                    endX = lRight.coerceAtLeast(lLeft + 1f)
+                                ),
+                                topLeft = Offset(lLeft, lTop),
+                                shadow = lineShadow
+                            )
+                        } else {
+                            drawText(
+                                textLayoutResult = mini,
+                                color = fillColor.copy(alpha = filledAlpha),
+                                topLeft = Offset(lLeft, lTop),
+                                shadow = lineShadow
+                            )
+                        }
                     }
                 } else if (l == activeLine) {
+                    val inkLtr = inkMode && !isRtl
+                    if (inkLtr && activeX - featherPx > lLeft - featherPx) {
+                        // Sung part in live spectrum colours; the soft edge below is drawn in the plain ink colour.
+                        clipRect(
+                            left = lLeft - featherPx,
+                            top = lTop - 3 * glowRadiusPx,
+                            right = activeX - featherPx,
+                            bottom = lBottom + 3 * glowRadiusPx
+                        ) {
+                            drawText(
+                                textLayoutResult = mini,
+                                brush = Brush.horizontalGradient(
+                                    spectralInkColors(signal, filledAlpha),
+                                    startX = lLeft,
+                                    endX = lRight.coerceAtLeast(lLeft + 1f)
+                                ),
+                                topLeft = Offset(lLeft, lTop),
+                                shadow = lineShadow
+                            )
+                        }
+                    }
+                    if (splitMode && !isRtl) {
+                        clipRect(
+                            left = lLeft - featherPx,
+                            top = lTop - 3 * glowRadiusPx,
+                            right = activeX,
+                            bottom = lBottom + 3 * glowRadiusPx
+                        ) {
+                            drawText(mini, color = Color(0xFFFF2E6E).copy(alpha = 0.55f * beat * filledAlpha), topLeft = Offset(lLeft - splitPx, lTop))
+                            drawText(mini, color = Color(0xFF2EE6FF).copy(alpha = 0.55f * beat * filledAlpha), topLeft = Offset(lLeft + splitPx, lTop))
+                        }
+                    }
                     clipRect(
-                        left = lLeft - featherPx,
+                        left = if (inkLtr) activeX - featherPx else lLeft - featherPx,
                         top = lTop - 3 * glowRadiusPx,
                         right = lRight + featherPx,
                         bottom = lBottom + 3 * glowRadiusPx
@@ -1136,7 +1205,7 @@ fun KaraokeText(
                             textLayoutResult = mini,
                             brush = brush,
                             topLeft = Offset(lLeft, lTop),
-                            shadow = glowShadow
+                            shadow = lineShadow
                         )
                     }
                 }

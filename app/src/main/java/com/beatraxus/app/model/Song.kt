@@ -307,6 +307,8 @@ data class AppearanceConfig(
     val nowPlayingAlwaysExpandLyrics: Boolean = false,
     /** Lyric design (Settings > Appearance > Now Playing > Lyrics Subtitle). */
     val lyricDesign: LyricDesign = LyricDesign.CLASSIC,
+    /** Lyric designs react to the live audio (beat, bass, stereo pan). Off = they only follow the song timeline. */
+    val lyricDesignReactive: Boolean = true,
     // Swipe left / right on the Now Playing screen to change the track. On by default.
     val nowPlayingSwipeChangeTrack: Boolean = true,
     /** Full Cover Art: hide the "Now Playing" title, info icon and close arrow on the main player (not on queue / lyrics). */
