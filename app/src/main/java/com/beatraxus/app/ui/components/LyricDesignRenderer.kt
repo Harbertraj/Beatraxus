@@ -363,7 +363,7 @@ private fun DrawScope.drawInk(c: DCtx) {
             start = Offset(0f, lb), end = Offset(0f, lt)
         )
         val blur = (22f - 14f * lyEase(p)) * on * c.u
-        val glow = if (blur > 0.5f) Shadow(hsl(hue, 1f, 0.6f), blurRadius = blur) else null
+        val glow = if (blur > 0.5f) Shadow(hsl(hue, 1f, 0.6f, lyEase(lvl * 2f)), blurRadius = blur) else null
         glyph(c, i, dy = -lift, brush = liquid, alpha = c.a, shadow = glow, clip = body)
 
         // A bright meniscus along the liquid surface.
@@ -653,7 +653,7 @@ private fun DrawScope.drawRibbon(c: DCtx) {
             c, i, dy = dy, rot = ang,
             color = lyMix(Color.White, hsl(200f + (x / w) * 80f, 1f, 0.8f), lyEase(p)),
             alpha = (DIM + (1f - DIM) * on) * c.a,
-            shadow = if (blur > 0.5f) Shadow(Color(0xFF7AB8FF), blurRadius = blur) else null
+            shadow = if (blur > 0.5f) Shadow(Color(0xFF7AB8FF).copy(alpha = on), blurRadius = blur) else null
         )
     }
 }
