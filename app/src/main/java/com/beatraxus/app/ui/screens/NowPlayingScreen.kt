@@ -365,8 +365,8 @@ fun NowPlayingScreen(
         label = "lyricAccentColor"
     )
 
-    // Spectral Ink lyric colour: the exact opposite (180 degrees round the colour wheel) of the colour that tints this
-    // screen from the cover. A song with no usable cover has no entry, and Spectral Ink then uses white.
+    // Lyric colour taken from the cover (soft and light, same hue): used by Spectral Ink and the 3D Soundstage. A song
+    // with no usable cover has no entry, and Spectral Ink then uses white while the Soundstage keeps its amber.
     val lyricInkColorsCache = remember { mutableStateMapOf<String, Color>() }
 
     LaunchedEffect(song.id, song.albumArtUri) {
@@ -390,7 +390,7 @@ fun NowPlayingScreen(
                     ?: palette?.dominantSwatch?.rgb
                 if (color != null) {
                     dominantColorsCache[song.id] = Color(color)
-                    lyricInkColorsCache[song.id] = com.beatraxus.app.ui.components.complementaryInkColor(Color(color))
+                    lyricInkColorsCache[song.id] = com.beatraxus.app.ui.components.albumMatchColor(Color(color))
                 }
 
                 val swatch = palette?.lightVibrantSwatch
@@ -1123,11 +1123,12 @@ fun NowPlayingScreen(
                                     isPlaying = isPlaying,
                                     captureLiveWindow = captureLiveWindow
                                 ) {
-                                // Album-art opposite colour; white when the setting is off or the song has no cover.
+                                // Album-art colour; white when the setting is off or the song has no cover.
                                 val lyricInkColor = (if (uiState.appearance.lyricInkAlbumColor) lyricInkColorsCache[song.id] else null)
                                     ?: Color.White
                                 androidx.compose.runtime.CompositionLocalProvider(
-                                    com.beatraxus.app.ui.components.LocalLyricInkColor provides lyricInkColor
+                                    com.beatraxus.app.ui.components.LocalLyricInkColor provides lyricInkColor,
+                                    com.beatraxus.app.ui.components.LocalLyricAlbumColor provides lyricInkColorsCache[song.id]
                                 ) {
                                 KaraokeLyricsView(
                                     lyrics = uiState.lyrics,

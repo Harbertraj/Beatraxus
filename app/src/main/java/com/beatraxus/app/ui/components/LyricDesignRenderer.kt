@@ -461,7 +461,7 @@ private fun DrawScope.drawInk(c: DCtx) {
         val f = i / max(1, n - 1).toFloat()
         val e = c.signal?.bandAt(f) ?: 0.5f
         val p = c.prog[i]
-        // Album-art ink: one hue, the exact opposite of the cover. Without art colour it is a soft violet-to-cyan sweep.
+        // Album-art ink: one hue, the colour of the cover. Without art colour it is a soft violet-to-cyan sweep.
         val fromArt = c.inkHue >= 0f
         val neutral = fromArt && c.inkSat < NEUTRAL_INK_SAT
         val hue = if (fromArt) c.inkHue else 190f + f * 170f + (c.t / 1000f) * 18f
@@ -787,7 +787,10 @@ private fun DrawScope.drawRibbon(c: DCtx) {
 
 /** Four outlined copies of the current line fading backwards, spread along the stereo position of the sound. */
 @Composable
-fun StageEchoes(baseLayout: TextLayoutResult, signal: LyricSignal?, filledAlpha: Float, fontPx: Float, modifier: Modifier = Modifier) {
+fun StageEchoes(
+    baseLayout: TextLayoutResult, signal: LyricSignal?, filledAlpha: Float, fontPx: Float, modifier: Modifier = Modifier,
+    tint: Color? = LocalLyricAlbumColor.current
+) {
     Canvas(modifier) {
         signal?.frame?.floatValue
         val pan = signal?.pan?.floatValue ?: 0f
@@ -801,7 +804,7 @@ fun StageEchoes(baseLayout: TextLayoutResult, signal: LyricSignal?, filledAlpha:
                 scale(1f - 0.06f * k, 1f - 0.06f * k, pivot)
             }) {
                 drawText(
-                    baseLayout, color = hsl(30f + 14f * k, 1f, 0.65f), alpha = (0.16f / k * (0.5f + beat) * filledAlpha).coerceIn(0f, 1f),
+                    baseLayout, color = albumTone(tint, 0.65f, hsl(30f + 14f * k, 1f, 0.65f)), alpha = (0.16f / k * (0.5f + beat) * filledAlpha).coerceIn(0f, 1f),
                     drawStyle = Stroke(1.2f * u)
                 )
             }
@@ -826,10 +829,25 @@ private class OrbState {
  * field line under it shows where the sound sits between left and right.
  */
 @Composable
-fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modifier: Modifier = Modifier) {
+fun LyricStageBackdrop(
+    signal: LyricSignal?, bandTop: () -> Float, bandBottom: () -> Float, modifier: Modifier = Modifier,
+    tint: Color? = LocalLyricAlbumColor.current
+) {
     val orb = remember { OrbState() }
+    // The warm amber of the room, or the album colour at the same lightness when the song has a cover.
+    val amberLo = albumTone(tint, 0.65f, Color(0xFFFFA64D))
+    val amberMid = albumTone(tint, 0.67f, Color(0xFFFFB45A))
+    val amber = albumTone(tint, 0.75f, Color(0xFFFFC878))
+    val amberHi = albumTone(tint, 0.83f, Color(0xFFFFE2A8))
+    val amberCore = albumTone(tint, 0.82f, Color(0xFFFFE0A6))
+    val amberDeep = albumTone(tint, 0.62f, Color(0xFFFF9A3C))
     Canvas(modifier) {
         signal?.frame?.floatValue
+        // The room belongs to the line that is playing: it is drawn only inside that line's band (NaN = that line is not on
+        // screen), so nothing of the ball, the floor or the ripples ever shows behind the lines that are not playing.
+        val top = bandTop()
+        val bottom = bandBottom()
+        if (top.isNaN() || bottom.isNaN() || bottom <= top) return@Canvas
         val bass = signal?.bass?.floatValue ?: 0f
         val beat = signal?.beat?.floatValue ?: 0f
         val pan = signal?.pan?.floatValue ?: 0f
@@ -840,11 +858,14 @@ fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modi
         val tS = (now - T0) / 1e9f
         val dt = if (orb.lastNs == 0L) 0.016f else ((now - orb.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
         orb.lastNs = now
-        // The room sits right under the current line (which the list keeps at [anchorFraction] of its height),
-        // so the grid and the sound source stay clear of the player controls at the bottom.
-        val orbY = min(h - 26.dp.toPx(), h * anchorFraction + 170.dp.toPx())
+        // The sound source hovers at the middle of the playing line. Everything below is clipped to that line's band
+        // (a little above, and less than the 16 dp gap below it), so the next line is never touched.
+        val orbY = (top + bottom) / 2f + 6.dp.toPx()
+        val clipTop = top - 14.dp.toPx()
+        val clipBottom = bottom + 12.dp.toPx()
+        clipRect(0f, clipTop, w, clipBottom) {
         val vy = orbY - 90.dp.toPx()
-        val gridColor = hsl(30f, 1f, 0.6f, 0.12f + bass * 0.2f)
+        val gridColor = amber.copy(alpha = 0.12f + bass * 0.2f)
         val floorEnd = min(h, orbY + 40.dp.toPx())
         for (i in -8..8) drawLine(gridColor, Offset(cx + i * w * 0.04f, vy), Offset(cx + i * w * 0.34f, floorEnd), strokeWidth = 1f)
         val phase = tS * 0.8f % 1f
@@ -879,8 +900,8 @@ fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modi
         // light without ever competing with the words.
         val lineY = floorY + 12.dp.toPx()
         if (lineY < h) {
-            drawLine(Color(0xFFFFC878).copy(alpha = 0.09f), Offset(w * 0.1f, lineY), Offset(w * 0.9f, lineY), strokeWidth = 1.5f)
-            drawLine(Color(0xFFFFE2A8).copy(alpha = 0.3f), Offset(cx, lineY), Offset(ox, lineY), strokeWidth = 2f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(amber.copy(alpha = 0.09f), Offset(w * 0.1f, lineY), Offset(w * 0.9f, lineY), strokeWidth = 1.5f)
+            drawLine(amberHi.copy(alpha = 0.3f), Offset(cx, lineY), Offset(ox, lineY), strokeWidth = 2f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
         for (k in orb.ripple.indices) {
             val age = orb.ripple[k]
@@ -890,13 +911,13 @@ fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modi
             orb.ripple[k] = age + dt
             val rr = (r * 1.2f + life * 120.dp.toPx())
             withTransform({ scale(1f, 0.28f, Offset(ox, floorY)) }) {
-                drawCircle(Color(0xFFFFC878).copy(alpha = (1f - life) * (1f - life) * 0.2f), radius = rr, center = Offset(ox, floorY), style = Stroke(5.dp.toPx() * (1f - life) + 1f))
+                drawCircle(amber.copy(alpha = (1f - life) * (1f - life) * 0.2f), radius = rr, center = Offset(ox, floorY), style = Stroke(5.dp.toPx() * (1f - life) + 1f))
             }
         }
         val shadowR = r * 2.2f
         withTransform({ scale(1f, 0.28f, Offset(ox, floorY)) }) {
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFFFFB45A).copy(alpha = 0.14f + 0.1f * bass), Color.Transparent), center = Offset(ox, floorY), radius = shadowR * 2.6f),
+                Brush.radialGradient(listOf(amberMid.copy(alpha = 0.14f + 0.1f * bass), Color.Transparent), center = Offset(ox, floorY), radius = shadowR * 2.6f),
                 radius = shadowR * 2.6f, center = Offset(ox, floorY)
             )
         }
@@ -906,15 +927,15 @@ fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modi
             val tx = orb.trail[k]
             if (tx == 0f) continue
             val f = 1f - k / orb.trail.size.toFloat()
-            drawCircle(Color(0xFFFFB45A).copy(alpha = 0.035f * f), radius = r * (0.9f + 0.9f * f), center = Offset(tx, oy + k * 0.6f))
+            drawCircle(amberMid.copy(alpha = 0.035f * f), radius = r * (0.9f + 0.9f * f), center = Offset(tx, oy + k * 0.6f))
         }
 
         // --- the ball: a wide, out-of-focus glow with a faint warm core, no hard edge or highlight ---
         val bloom = r * (5.2f + 1.2f * beat)
         drawCircle(
             Brush.radialGradient(
-                0f to Color(0xFFFFC878).copy(alpha = 0.16f + 0.1f * bass),
-                0.35f to Color(0xFFFFA64D).copy(alpha = 0.09f + 0.05f * bass),
+                0f to amber.copy(alpha = 0.16f + 0.1f * bass),
+                0.35f to amberLo.copy(alpha = 0.09f + 0.05f * bass),
                 1f to Color.Transparent,
                 center = Offset(ox, oy), radius = bloom
             ),
@@ -923,13 +944,14 @@ fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modi
         val core = r * 2.0f
         drawCircle(
             Brush.radialGradient(
-                0f to Color(0xFFFFE0A6).copy(alpha = 0.34f + 0.1f * beat),
-                0.6f to Color(0xFFFF9A3C).copy(alpha = 0.12f),
+                0f to amberCore.copy(alpha = 0.34f + 0.1f * beat),
+                0.6f to amberDeep.copy(alpha = 0.12f),
                 1f to Color.Transparent,
                 center = Offset(ox, oy), radius = core
             ),
             radius = core, center = Offset(ox, oy)
         )
+        }
     }
 }
 

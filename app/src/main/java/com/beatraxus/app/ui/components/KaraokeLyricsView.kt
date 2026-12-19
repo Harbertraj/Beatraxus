@@ -267,7 +267,19 @@ fun KaraokeLyricsView(
             }
         } else {
             if (lyricDesign == LyricDesign.SOUNDSTAGE) {
-                LyricStageBackdrop(signal = LocalLyricSignal.current, modifier = Modifier.fillMaxSize())
+                // The room (ball, floor, ripples) is drawn only behind the playing line: its band comes from the list.
+                LyricStageBackdrop(
+                    signal = LocalLyricSignal.current,
+                    bandTop = {
+                        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+                            ?.offset?.toFloat() ?: Float.NaN
+                    },
+                    bandBottom = {
+                        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+                            ?.let { (it.offset + it.size).toFloat() } ?: Float.NaN
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
@@ -1000,8 +1012,9 @@ fun SyncedLyricLine(
                     baseLayout = baseLayout,
                     filledAlpha = filledAlpha,
                     modifier = Modifier.fillMaxWidth(),
-                    // Spectral Ink without the live signal is one flat colour: the album-art opposite, if there is one.
+                    // Spectral Ink without the live signal is one flat colour: the album-art colour, if there is one.
                     fillColor = (if (design == LyricDesign.SPECTRAL_INK) LocalLyricInkColor.current else null)
+                        ?: (if (design == LyricDesign.SOUNDSTAGE) albumTone(LocalLyricAlbumColor.current, 0.78f, design.fillColor()) else null)
                         ?: design.fillColor(),
                     design = design,
                     signal = lyricSignal

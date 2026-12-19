@@ -5,8 +5,10 @@ Includes all changes since 3.4.3.8-beta.
 #### Lyrics Subtitle
 - **Spectral Ink now fills like real ink**: the front of the fill is a soft, gently wobbling edge instead of a straight cut, and the part that has just soaked in is a little deeper and dries to the soft ink colour a moment later. Nothing is coloured ahead of the edge.
 - **Spectral Ink and Waveform Ribbon fill left to right**: the letters no longer fill like rising liquid; each letter fills sideways as it is sung, one after the other along the line.
-- **Softer ink colour**: Spectral Ink uses a lighter, less saturated version of the colour opposite to the album art, so a blue or purple is no longer dark and harsh on the screen. The music only shimmers its brightness a little.
+- **Softer ink colour, matching the album art**: Spectral Ink uses a lighter, less saturated version of the album art's own colour, so a blue or purple is no longer dark and harsh on the screen. The music only shimmers its brightness a little.
 - **No colour or glow before the fill**: unsung letters stay plain and dim in both designs. The glow now appears only after a letter is completely filled. In Waveform Ribbon the wave line is plain too and takes its colour only as the fill reaches it.
+- **3D Soundstage matches the album art**: the ball, floor, ripples, echoes and the lyric itself take the colour of the album art (amber when a song has no cover).
+- **3D Soundstage: the ball stays with the playing line**: the sound-source ball, the floor grid and the ripples are now drawn only behind the line that is playing and move with it, so nothing shows behind the lines below.
 
 #### Update card
 - **A rebuilt release of the same version is now offered**: when a release is replaced with a new build of the same version, phones that run the older build see the update card ("A new build of this version is ready") with the small patch when there is one for their build, and the full APK as the second choice. The app compares its installed APK with the published one, so the version number does not have to change. Needs this version installed once to start working.

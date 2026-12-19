@@ -55,12 +55,12 @@ private val SAMPLE_COVERS = listOf(
 
 /**
  * The ink colour the preview gives a design, by the same rules as the Now Playing screen: only Spectral Ink uses it,
- * it is the opposite of the cover, and it is white when "Ink from album art" is off or the song has no cover.
+ * it is the colour of the cover, and it is white when "Ink from album art" is off or the song has no cover.
  */
 internal fun previewInkColor(design: LyricDesign, albumInk: Boolean, cover: Color?): Color? = when {
     design != LyricDesign.SPECTRAL_INK -> null
     !albumInk || cover == null -> Color.White
-    else -> complementaryInkColor(cover)
+    else -> albumMatchColor(cover)
 }
 
 /** A dark, background-ready version of [c] at the given lightness. */
@@ -158,7 +158,7 @@ fun LyricDesignPreviewCard(design: LyricDesign, albumInk: Boolean, modifier: Mod
                 val caption = when {
                     !albumInk -> "Ink: white (album colour is off)"
                     cover == null -> "Ink: white (no cover art)"
-                    else -> "Ink: the exact opposite of the cover"
+                    else -> "Ink: the colour of the cover"
                 }
                 Row(
                     modifier = Modifier.padding(top = 2.dp),

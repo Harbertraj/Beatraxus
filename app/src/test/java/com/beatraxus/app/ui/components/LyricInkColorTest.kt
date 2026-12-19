@@ -93,4 +93,29 @@ class LyricInkColorTest {
         val colors = spectralInkColors(signal = null, alpha = 1f)
         assertTrue(hueGap(colorHsl(colors.first())[0], colorHsl(colors.last())[0]) > 60f)
     }
+
+    @Test fun albumColourKeepsTheHueOfTheCover() {
+        for (art in listOf(Color(0xFFD32F2F), Color(0xFF1976D2), Color(0xFF388E3C), Color(0xFFFBC02D), Color(0xFF7B1FA2))) {
+            assertEquals("cover ${art.value}", 0f, hueGap(colorHsl(art)[0], colorHsl(albumMatchColor(art))[0]), 1.5f)
+        }
+    }
+
+    @Test fun albumColourStaysVividAndLight() {
+        val c = colorHsl(albumMatchColor(Color.hsl(210f, 0.2f, 0.4f)))
+        assertTrue(c[1] >= 0.45f)
+        assertTrue(c[2] > 0.5f)
+    }
+
+    @Test fun greyCoverKeepsANeutralAlbumColour() {
+        assertTrue(colorHsl(albumMatchColor(Color(0.5f, 0.5f, 0.5f)))[1] < NEUTRAL_INK_SAT)
+    }
+
+    @Test fun stageToneUsesTheFallbackWithoutACover() {
+        assertEquals(Color(0xFFFFC878), albumTone(null, 0.75f, Color(0xFFFFC878)))
+    }
+
+    @Test fun stageToneKeepsTheCoverHue() {
+        val tint = albumMatchColor(Color(0xFF1976D2))
+        assertEquals(0f, hueGap(colorHsl(tint)[0], colorHsl(albumTone(tint, 0.8f, Color.White))[0]), 1.5f)
+    }
 }

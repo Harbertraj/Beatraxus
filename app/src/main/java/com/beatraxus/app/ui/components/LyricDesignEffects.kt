@@ -38,7 +38,7 @@ fun LyricDesign.info(): LyricDesignInfo = when (this) {
         "Classic", "The original look: white words fill in as they are sung.", Color.White
     )
     LyricDesign.SPECTRAL_INK -> LyricDesignInfo(
-        "Spectral Ink", "Every letter fills from left to right in one soft, light colour that is the exact opposite of the album art, and it shimmers gently with the music. Nothing is coloured before it is sung.", Color(0xFFB9A8FF)
+        "Spectral Ink", "Every letter fills from left to right in one soft, light colour that matches the album art, and it shimmers gently with the music. Nothing is coloured before it is sung.", Color(0xFFB9A8FF)
     )
     LyricDesign.SHOCKWAVE -> LyricDesignInfo(
         "Shockwave", "Each kick sends a ring through the line. Letters jump, split into red and cyan, and every sung word bursts into sparks.", Color(0xFFFF9EC7)
@@ -47,7 +47,7 @@ fun LyricDesign.info(): LyricDesignInfo = when (this) {
         "Sustain Stretch", "Held notes stretch and wobble like vibrato, with a live wire growing under them. Short words barely move.", Color(0xFF8EF5DF)
     )
     LyricDesign.SOUNDSTAGE -> LyricDesignInfo(
-        "3D Soundstage", "Lyrics sit in a 3D room. The line slides with the stereo position of the sound, leaves reverb echoes and a glowing source moves along the floor.", Color(0xFFFFC38A)
+        "3D Soundstage", "Lyrics sit in a 3D room in the colour of the album art. The line slides with the stereo position of the sound, leaves reverb echoes and a glowing source moves along the floor behind the playing line.", Color(0xFFFFC38A)
     )
     LyricDesign.WAVEFORM_RIBBON -> LyricDesignInfo(
         "Waveform Ribbon", "The words ride the real waveform of the song and tilt along its slope, as if printed on a vibrating string. The wave and each letter take colour only as the fill reaches them.", Color(0xFF9AD7FF)
@@ -147,7 +147,7 @@ fun Modifier.lyricDesignMotion(
 }
 
 /**
- * Colour Spectral Ink fills with, taken from the playing song's album art (see [complementaryInkColor]).
+ * Colour Spectral Ink fills with, taken from the playing song's album art (see [albumMatchColor]).
  * Null when the song has no usable art; Spectral Ink then keeps its original rainbow.
  */
 val LocalLyricInkColor = compositionLocalOf<Color?> { null }
@@ -184,6 +184,30 @@ fun complementaryInkColor(art: Color): Color {
     val hue = (hsl[0] + 180f) % 360f
     val sat = if (hsl[1] < NEUTRAL_INK_SAT) hsl[1] else hsl[1].coerceIn(0.55f, 1f)
     return Color.hsl(hue, sat, 0.58f)
+}
+
+/**
+ * The album-art colour itself, made soft and light for the dark lyric screen: the same hue, saturation kept in a
+ * pleasant range. Spectral Ink and the 3D Soundstage take their colour from it, so both match the cover. A grey
+ * cover has no hue, so it stays neutral instead of getting an invented colour.
+ */
+fun albumMatchColor(art: Color): Color {
+    val hsl = colorHsl(art)
+    val sat = if (hsl[1] < NEUTRAL_INK_SAT) hsl[1] else hsl[1].coerceIn(0.5f, 0.9f)
+    return Color.hsl(hsl[0], sat, 0.62f)
+}
+
+/**
+ * The album colour for the 3D Soundstage (ball, floor, echoes and the lyric itself), set by the Now Playing screen.
+ * Null when the song has no usable cover: the stage then keeps its warm amber.
+ */
+val LocalLyricAlbumColor = compositionLocalOf<Color?> { null }
+
+/** [tint] (an [albumMatchColor]) at the given [light]ness, or [fallback] when there is no album colour. */
+internal fun albumTone(tint: Color?, light: Float, fallback: Color): Color {
+    if (tint == null) return fallback
+    val hsl = colorHsl(tint)
+    return Color.hsl(hsl[0], hsl[1], light)
 }
 
 /**
