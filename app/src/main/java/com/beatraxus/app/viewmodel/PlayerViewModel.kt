@@ -6960,6 +6960,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setLyricInkAlbumColor(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricInkAlbumColor(enabled)
+        }
+    }
+
     fun setNowPlayingSwipeChangeTrack(enabled: Boolean) {
         viewModelScope.launch {
             appearancePreferences.setNowPlayingSwipeChangeTrack(enabled)

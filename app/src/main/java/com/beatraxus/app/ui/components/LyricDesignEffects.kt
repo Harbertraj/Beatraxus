@@ -1,17 +1,16 @@
 package com.beatraxus.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatraxus.app.model.LrcLine
@@ -152,6 +152,9 @@ fun Modifier.lyricDesignMotion(
  */
 val LocalLyricInkColor = compositionLocalOf<Color?> { null }
 
+/** Below this saturation an ink colour counts as white/grey: it has no hue, so it is drawn bright instead of tinted. */
+internal const val NEUTRAL_INK_SAT = 0.10f
+
 /** Hue (0..360), saturation (0..1) and lightness (0..1) of [c]. Plain Kotlin, so it also runs in unit tests. */
 internal fun colorHsl(c: Color): FloatArray {
     val r = c.red
@@ -179,7 +182,7 @@ internal fun colorHsl(c: Color): FloatArray {
 fun complementaryInkColor(art: Color): Color {
     val hsl = colorHsl(art)
     val hue = (hsl[0] + 180f) % 360f
-    val sat = if (hsl[1] < 0.10f) hsl[1] else hsl[1].coerceIn(0.55f, 1f)
+    val sat = if (hsl[1] < NEUTRAL_INK_SAT) hsl[1] else hsl[1].coerceIn(0.55f, 1f)
     return Color.hsl(hue, sat, 0.58f)
 }
 
@@ -189,6 +192,8 @@ fun complementaryInkColor(art: Color): Color {
  */
 fun spectralInkColors(signal: LyricSignal?, alpha: Float, shift: Float = 0f, ink: Color? = null): List<Color> {
     val hs = ink?.let { colorHsl(it) }
+    // White ink (setting off, or no cover) is plain white; there is no hue for the spectrum to brighten.
+    if (hs != null && hs[1] < NEUTRAL_INK_SAT) return List(6) { Color.White.copy(alpha = alpha) }
     return List(6) { i ->
         val f = i / 5f
         val b = signal?.bandAt(f) ?: 0.4f
@@ -197,42 +202,69 @@ fun spectralInkColors(signal: LyricSignal?, alpha: Float, shift: Float = 0f, ink
     }
 }
 
-/** Design chooser: a row of chips plus a one-line description of the selected design. */
+/** Design chooser: a grid of cards (three per row) plus a panel that describes the selected design. */
 @Composable
 fun LyricDesignPicker(selected: LyricDesign, onSelect: (LyricDesign) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Lyric design", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            LyricDesign.entries.forEach { design ->
-                val info = design.info()
-                val isSelected = design == selected
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (isSelected) info.color.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f),
-                    border = BorderStroke(1.dp, if (isSelected) info.color else Color.White.copy(alpha = 0.12f)),
-                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSelect(design) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(info.color))
-                        Text(info.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
+        LyricDesign.entries.chunked(3).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowItems.forEach { design ->
+                    LyricDesignCard(design, design == selected, { onSelect(design) }, Modifier.weight(1f))
                 }
+                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        val current = selected.info()
-        Text(current.description, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 18.sp)
+        val info = selected.info()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.04f))
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(info.color))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(info.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(info.description, color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp, lineHeight = 18.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricDesignCard(design: LyricDesign, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val info = design.info()
+    val borderColor by animateColorAsState(
+        if (selected) info.color else Color.White.copy(alpha = 0.10f), label = "designBorder"
+    )
+    val fillColor by animateColorAsState(
+        if (selected) info.color.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f), label = "designFill"
+    )
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .height(66.dp)
+            .clip(shape)
+            .background(fillColor)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(info.color))
+        Spacer(Modifier.height(7.dp))
         Text(
-            "Live preview",
-            color = Color.White.copy(alpha = 0.35f), fontSize = 11.sp
+            info.name,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.78f),
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 2
         )
-        LyricDesignPreview(selected, Modifier.padding(vertical = 14.dp))
     }
 }
 

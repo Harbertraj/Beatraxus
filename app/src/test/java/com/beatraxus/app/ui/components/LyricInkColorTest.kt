@@ -54,6 +54,41 @@ class LyricInkColorTest {
         for (c in colors) assertEquals(0f, hueGap(hue, colorHsl(c)[0]), 1.5f)
     }
 
+    @Test fun whiteHasNoSaturationSoItCountsAsNeutralInk() {
+        assertTrue(colorHsl(Color.White)[1] < NEUTRAL_INK_SAT)
+    }
+
+    @Test fun whiteInkGivesPlainWhiteAcrossTheLine() {
+        val colors = spectralInkColors(signal = null, alpha = 0.8f, ink = Color.White)
+        assertEquals(6, colors.size)
+        for (c in colors) {
+            assertEquals(1f, c.red, 1e-4f)
+            assertEquals(1f, c.green, 1e-4f)
+            assertEquals(1f, c.blue, 1e-4f)
+            assertEquals(0.8f, c.alpha, 1e-4f)
+        }
+    }
+
+    @Test fun previewInkIsOnlyForSpectralInk() {
+        val red = Color(0xFFD32F2F)
+        for (d in com.beatraxus.app.model.LyricDesign.entries.filter { it != com.beatraxus.app.model.LyricDesign.SPECTRAL_INK }) {
+            assertEquals(null, previewInkColor(d, albumInk = true, cover = red))
+        }
+    }
+
+    @Test fun previewInkIsWhiteWhenAlbumColourIsOffOrThereIsNoCover() {
+        val ink = com.beatraxus.app.model.LyricDesign.SPECTRAL_INK
+        assertEquals(Color.White, previewInkColor(ink, albumInk = false, cover = Color(0xFFD32F2F)))
+        assertEquals(Color.White, previewInkColor(ink, albumInk = true, cover = null))
+        assertEquals(Color.White, previewInkColor(ink, albumInk = false, cover = null))
+    }
+
+    @Test fun previewInkIsTheCoverOppositeWhenAlbumColourIsOn() {
+        val red = Color(0xFFD32F2F)
+        val ink = previewInkColor(com.beatraxus.app.model.LyricDesign.SPECTRAL_INK, albumInk = true, cover = red)!!
+        assertEquals(180f, hueGap(colorHsl(red)[0], colorHsl(ink)[0]), 1.5f)
+    }
+
     @Test fun spectralInkColorsWithoutArtKeepTheRainbowSweep() {
         val colors = spectralInkColors(signal = null, alpha = 1f)
         assertTrue(hueGap(colorHsl(colors.first())[0], colorHsl(colors.last())[0]) > 60f)

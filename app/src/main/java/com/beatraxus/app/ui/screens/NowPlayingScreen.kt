@@ -366,7 +366,7 @@ fun NowPlayingScreen(
     )
 
     // Spectral Ink lyric colour: the exact opposite (180 degrees round the colour wheel) of the colour that tints this
-    // screen from the cover. A song with no usable cover has no entry, and Spectral Ink keeps its rainbow.
+    // screen from the cover. A song with no usable cover has no entry, and Spectral Ink then uses white.
     val lyricInkColorsCache = remember { mutableStateMapOf<String, Color>() }
 
     LaunchedEffect(song.id, song.albumArtUri) {
@@ -1123,8 +1123,11 @@ fun NowPlayingScreen(
                                     isPlaying = isPlaying,
                                     captureLiveWindow = captureLiveWindow
                                 ) {
+                                // Album-art opposite colour; white when the setting is off or the song has no cover.
+                                val lyricInkColor = (if (uiState.appearance.lyricInkAlbumColor) lyricInkColorsCache[song.id] else null)
+                                    ?: Color.White
                                 androidx.compose.runtime.CompositionLocalProvider(
-                                    com.beatraxus.app.ui.components.LocalLyricInkColor provides lyricInkColorsCache[song.id]
+                                    com.beatraxus.app.ui.components.LocalLyricInkColor provides lyricInkColor
                                 ) {
                                 KaraokeLyricsView(
                                     lyrics = uiState.lyrics,

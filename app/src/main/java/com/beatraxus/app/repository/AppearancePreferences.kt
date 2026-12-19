@@ -49,6 +49,7 @@ class AppearancePreferences(context: Context) {
             lyricDesign = runCatching { com.beatraxus.app.model.LyricDesign.valueOf(preferences[LYRIC_DESIGN] ?: "") }
                 .getOrDefault(com.beatraxus.app.model.LyricDesign.CLASSIC),
             lyricDesignReactive = preferences[LYRIC_DESIGN_REACTIVE] ?: true,
+            lyricInkAlbumColor = preferences[LYRIC_INK_ALBUM_COLOR] ?: true,
             nowPlayingSwipeChangeTrack = preferences[NOW_PLAYING_SWIPE_CHANGE_TRACK] ?: true,
             nowPlayingHideTopBar = preferences[NOW_PLAYING_HIDE_TOP_BAR] ?: true,
             // On by default, except on classic (low-end) devices, which already default to plain backgrounds.
@@ -430,6 +431,10 @@ class AppearancePreferences(context: Context) {
         dataStore.edit { it[LYRIC_DESIGN_REACTIVE] = enabled }
     }
 
+    suspend fun setLyricInkAlbumColor(enabled: Boolean) {
+        dataStore.edit { it[LYRIC_INK_ALBUM_COLOR] = enabled }
+    }
+
     suspend fun setNowPlayingSwipeChangeTrack(enabled: Boolean) {
         dataStore.edit { it[NOW_PLAYING_SWIPE_CHANGE_TRACK] = enabled }
     }
@@ -777,6 +782,7 @@ class AppearancePreferences(context: Context) {
         private val NOW_PLAYING_ALWAYS_EXPAND_LYRICS = booleanPreferencesKey("now_playing_always_expand_lyrics")
         private val LYRIC_DESIGN = stringPreferencesKey("lyric_design")
         private val LYRIC_DESIGN_REACTIVE = booleanPreferencesKey("lyric_design_reactive")
+        private val LYRIC_INK_ALBUM_COLOR = booleanPreferencesKey("lyric_ink_album_color")
         private val NOW_PLAYING_SWIPE_CHANGE_TRACK = booleanPreferencesKey("now_playing_swipe_change_track")
         private val NOW_PLAYING_HIDE_TOP_BAR = booleanPreferencesKey("now_playing_hide_top_bar")
         private val NOW_PLAYING_ANIMATED_BG = booleanPreferencesKey("now_playing_animated_bg")

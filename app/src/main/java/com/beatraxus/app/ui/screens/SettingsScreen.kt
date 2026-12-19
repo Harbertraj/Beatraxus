@@ -7532,22 +7532,52 @@ fun TelegramCloudContent(
     }
 }
 
-/** Lyrics Subtitle: only the lyric design picker. The lyric providers live in their own "Lyrics" menu. */
+/**
+ * Lyrics Subtitle: a live preview, the lyric design grid and that design's options. The lyric providers live in their
+ * own "Lyrics" menu.
+ */
 @Composable
 fun LyricsSubtitleContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) {
+    val design = uiState.appearance.lyricDesign
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        com.beatraxus.app.ui.components.LyricDesignPreviewCard(
+            design = design,
+            albumInk = uiState.appearance.lyricInkAlbumColor
+        )
+
+        SettingsGroupLabel("DESIGN")
         com.beatraxus.app.ui.components.LyricDesignPicker(
-            selected = uiState.appearance.lyricDesign,
+            selected = design,
             onSelect = { playerViewModel.setLyricDesign(it) }
         )
-        if (uiState.appearance.lyricDesign != com.beatraxus.app.model.LyricDesign.CLASSIC) {
-            HorizontalDivider(color = Color.White.copy(0.05f))
-            AppearanceToggleRow(
-                title = "React to the music",
-                subtitle = "The design pulses with the beat and bass and leans with the stereo position of the sound. Off = it only follows the song timing",
-                checked = uiState.appearance.lyricDesignReactive,
-                onCheckedChange = { playerViewModel.setLyricDesignReactive(it) }
-            )
+
+        if (design != com.beatraxus.app.model.LyricDesign.CLASSIC) {
+            SettingsGroupLabel("OPTIONS")
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(0.04f))
+                    .border(1.dp, Color.White.copy(0.08f), RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (design == com.beatraxus.app.model.LyricDesign.SPECTRAL_INK) {
+                    AppearanceToggleRow(
+                        title = "Ink from album art",
+                        subtitle = "Fills the letters with the exact opposite colour of the album art. Off, or a song with no cover = white ink",
+                        checked = uiState.appearance.lyricInkAlbumColor,
+                        onCheckedChange = { playerViewModel.setLyricInkAlbumColor(it) }
+                    )
+                    HorizontalDivider(color = Color.White.copy(0.06f))
+                }
+                AppearanceToggleRow(
+                    title = "React to the music",
+                    subtitle = "The design pulses with the beat and bass and leans with the stereo position of the sound. Off = it only follows the song timing",
+                    checked = uiState.appearance.lyricDesignReactive,
+                    onCheckedChange = { playerViewModel.setLyricDesignReactive(it) }
+                )
+            }
         }
     }
 }

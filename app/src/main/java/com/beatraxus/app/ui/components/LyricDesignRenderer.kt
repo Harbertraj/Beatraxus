@@ -336,6 +336,13 @@ private fun DrawScope.drawInk(c: DCtx) {
         val hueMid = if (fromArt) 0f else 25f
         val hueHigh = if (fromArt) 0f else 50f
         val hueShine = if (fromArt) 0f else 40f
+        // White (or grey) ink has no hue: the usual 0.46..0.72 lightness would turn it grey, so it runs bright to pure white.
+        val neutral = fromArt && c.inkSat < NEUTRAL_INK_SAT
+        val l1 = if (neutral) 0.80f else 0.46f
+        val l2 = if (neutral) 0.90f else 0.58f
+        val l3 = if (neutral) 1.00f else 0.72f
+        val lGlow = if (neutral) 0.97f else 0.60f
+        val lShine = if (neutral) 1.00f else 0.92f
         // The raw spectrum jumps every frame; follow it with a fast attack and a slow release so the ink flows.
         // The level follows the letter's own sweep (p) and then holds: a letter that is already filled stays filled and only
         // ripples a little with the music, it never drains and refills.
@@ -372,11 +379,11 @@ private fun DrawScope.drawInk(c: DCtx) {
         val lb = gl.firstBaseline + fs * 0.30f
         val lt = gl.firstBaseline - fs * 1.10f
         val liquid = Brush.linearGradient(
-            listOf(hsl(hue, sat, 0.46f), hsl(hue + hueMid, sat, 0.58f), hsl(hue + hueHigh, sat, 0.72f)),
+            listOf(hsl(hue, sat, l1), hsl(hue + hueMid, sat, l2), hsl(hue + hueHigh, sat, l3)),
             start = Offset(0f, lb), end = Offset(0f, lt)
         )
         val blur = (22f - 14f * lyEase(p)) * on * c.u
-        val glow = if (blur > 0.5f) Shadow(hsl(hue, sat, 0.6f, lyEase(lvl * 2f)), blurRadius = blur) else null
+        val glow = if (blur > 0.5f) Shadow(hsl(hue, sat, lGlow, lyEase(lvl * 2f)), blurRadius = blur) else null
         glyph(c, i, dy = -lift, brush = liquid, alpha = c.a, shadow = glow, clip = body)
 
         // A bright meniscus along the liquid surface.
@@ -390,7 +397,7 @@ private fun DrawScope.drawInk(c: DCtx) {
             while (x > x0) { band.lineTo(x, surfaceY + amp * sin(x * k + ph) + bw); x = max(x - step, x0) }
             band.lineTo(x0, surfaceY + amp * sin(x0 * k + ph) + bw)
             band.close()
-            glyph(c, i, dy = -lift, color = hsl(hue + hueShine, sat, 0.92f), alpha = c.a * min(1f, lvl * 5f) * 0.9f, clip = band)
+            glyph(c, i, dy = -lift, color = hsl(hue + hueShine, sat, lShine), alpha = c.a * min(1f, lvl * 5f) * 0.9f, clip = band)
         }
     }
 }
