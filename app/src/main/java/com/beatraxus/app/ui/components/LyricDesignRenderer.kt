@@ -143,7 +143,22 @@ private fun buildWords(line: LrcLine, units: List<IntRange>): List<DWord> {
                     val lineEnd = if (line.duration > 0L) line.startTime + line.duration else w.startTime + 1500L
                     (lineEnd - w.startTime).coerceIn(300L, 4000L)
                 }
-                out.add(DWord(w.startTime, dur, start, end))
+                // Line-synced lyrics arrive as ONE timed "word" holding the whole line. Treated as a single word the whole
+                // line stretched, glowed and lit together. Split it at the spaces and share the time by length, so each
+                // word is lit, stretched and underlined on its own, one after the other.
+                val parts = Regex("\\S+").findAll(text.substring(start, end)).toList()
+                if (parts.size <= 1) {
+                    out.add(DWord(w.startTime, dur, start, end))
+                } else {
+                    val weights = parts.map { (it.range.last - it.range.first + 2).toFloat() }
+                    val sum = weights.sum()
+                    var t = w.startTime
+                    parts.forEachIndexed { k, m ->
+                        val d = if (k == parts.lastIndex) w.startTime + dur - t else (dur * weights[k] / sum).toLong()
+                        out.add(DWord(t, d, start + m.range.first, start + m.range.last + 1))
+                        t += d
+                    }
+                }
             }
             idx = (end + 1).coerceAtMost(text.length)
         }
@@ -549,7 +564,7 @@ private fun DrawScope.drawStretch(c: DCtx) {
             glyph(
                 c, i, dx = dxArr[i], dy = dy, sx = 1f + s, sy = 1f + s * 0.25f,
                 color = lyMix(Color(0xFF7EF7DC), Color(0xFFE6FFF9), glowK), alpha = c.a,
-                shadow = if (glowK > 0.02f) Shadow(Color(0xFF2EF2C9), blurRadius = 24f * c.u * glowK) else null,
+                shadow = if (glowK > 0.02f) Shadow(Color(0xFF2EF2C9).copy(alpha = lyEase(p)), blurRadius = 24f * c.u * glowK) else null,
                 clipFrac = p
             )
         }
