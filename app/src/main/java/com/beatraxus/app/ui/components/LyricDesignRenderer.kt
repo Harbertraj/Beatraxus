@@ -136,7 +136,15 @@ private fun buildWords(line: LrcLine, units: List<IntRange>): List<DWord> {
         for (w in wt) {
             val start = text.indexOf(w.text, idx).let { if (it != -1) it else idx }
             val end = (start + w.text.length).coerceAtMost(text.length)
-            if (end > start) out.add(DWord(w.startTime, w.duration, start, end))
+            if (end > start) {
+                // A word with no length (the last word of some lyric files) would light up all at once; give it the
+                // time until the line ends so it fills like every other word.
+                val dur = if (w.duration > 0L) w.duration else {
+                    val lineEnd = if (line.duration > 0L) line.startTime + line.duration else w.startTime + 1500L
+                    (lineEnd - w.startTime).coerceIn(300L, 4000L)
+                }
+                out.add(DWord(w.startTime, dur, start, end))
+            }
             idx = (end + 1).coerceAtMost(text.length)
         }
     } else {
@@ -301,9 +309,11 @@ private fun DrawScope.drawInk(c: DCtx) {
         val on = lyLit(p)
         val hue = 190f + f * 170f + (c.t / 1000f) * 18f
         // The raw spectrum jumps every frame; follow it with a fast attack and a slow release so the ink flows.
-        val target = on * min(1f, 0.22f + e * 0.95f + 0.15f * (1f - p))
+        // The level follows the letter's own sweep (p) and then holds: a letter that is already filled stays filled and only
+        // ripples a little with the music, it never drains and refills.
+        val target = lyEase(p) * (0.8f + 0.2f * min(1f, e * 1.3f))
         val cur = fx.lvl[i]
-        val lvl = cur + (target - cur) * (1f - exp(-(if (target > cur) 20f else 5f) * dt))
+        val lvl = cur + (target - cur) * (1f - exp(-(if (target > cur) 20f else 2f) * dt))
         fx.lvl[i] = lvl
         val lift = lvl * 5f * c.u
         // The unsung letter is always plain and dim. Nothing coloured is drawn until its ink really starts to rise,
@@ -651,7 +661,7 @@ fun StageEchoes(baseLayout: TextLayoutResult, signal: LyricSignal?, filledAlpha:
                 scale(1f - 0.06f * k, 1f - 0.06f * k, pivot)
             }) {
                 drawText(
-                    baseLayout, color = hsl(30f + 14f * k, 1f, 0.65f), alpha = (0.28f / k * (0.5f + beat) * filledAlpha).coerceIn(0f, 1f),
+                    baseLayout, color = hsl(30f + 14f * k, 1f, 0.65f), alpha = (0.16f / k * (0.5f + beat) * filledAlpha).coerceIn(0f, 1f),
                     drawStyle = Stroke(1.2f * u)
                 )
             }
@@ -681,7 +691,6 @@ fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modi
     Canvas(modifier) {
         signal?.frame?.floatValue
         val bass = signal?.bass?.floatValue ?: 0f
-        val high = signal?.high?.floatValue ?: 0f
         val beat = signal?.beat?.floatValue ?: 0f
         val pan = signal?.pan?.floatValue ?: 0f
         val w = size.width
@@ -726,12 +735,12 @@ fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modi
         val oy = floorY - hover + bob
         val r = 9.dp.toPx() + bass * 11.dp.toPx() + beat * 4.dp.toPx()
 
-        // --- floor: stereo line, ripples, shadow and reflection ---
+        // The ball sits behind the lyrics, so everything about it is kept soft and dim: it should give the room some
+        // light without ever competing with the words.
         val lineY = floorY + 12.dp.toPx()
         if (lineY < h) {
-            drawLine(Color(0xFFFFC878).copy(alpha = 0.16f), Offset(w * 0.1f, lineY), Offset(w * 0.9f, lineY), strokeWidth = 1.5f)
-            for (t in -2..2) drawLine(Color(0xFFFFC878).copy(alpha = 0.22f), Offset(cx + t * w * 0.2f, lineY - 3.dp.toPx()), Offset(cx + t * w * 0.2f, lineY + 3.dp.toPx()), strokeWidth = 1.5f)
-            drawLine(Color(0xFFFFE2A8).copy(alpha = 0.7f), Offset(cx, lineY), Offset(ox, lineY), strokeWidth = 2.5f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color(0xFFFFC878).copy(alpha = 0.09f), Offset(w * 0.1f, lineY), Offset(w * 0.9f, lineY), strokeWidth = 1.5f)
+            drawLine(Color(0xFFFFE2A8).copy(alpha = 0.3f), Offset(cx, lineY), Offset(ox, lineY), strokeWidth = 2f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
         for (k in orb.ripple.indices) {
             val age = orb.ripple[k]
@@ -741,50 +750,46 @@ fun LyricStageBackdrop(signal: LyricSignal?, anchorFraction: Float = 0.35f, modi
             orb.ripple[k] = age + dt
             val rr = (r * 1.2f + life * 120.dp.toPx())
             withTransform({ scale(1f, 0.28f, Offset(ox, floorY)) }) {
-                drawCircle(Color(0xFFFFC878).copy(alpha = (1f - life) * (1f - life) * 0.55f), radius = rr, center = Offset(ox, floorY), style = Stroke(2.dp.toPx() * (1f - life) + 0.5f))
+                drawCircle(Color(0xFFFFC878).copy(alpha = (1f - life) * (1f - life) * 0.2f), radius = rr, center = Offset(ox, floorY), style = Stroke(5.dp.toPx() * (1f - life) + 1f))
             }
         }
-        val shadowR = r * (2.2f - hover / 80.dp.toPx())
+        val shadowR = r * 2.2f
         withTransform({ scale(1f, 0.28f, Offset(ox, floorY)) }) {
             drawCircle(
-                Brush.radialGradient(listOf(Color(0xFFFFB45A).copy(alpha = 0.35f + 0.25f * bass), Color.Transparent), center = Offset(ox, floorY), radius = shadowR * 2.4f),
-                radius = shadowR * 2.4f, center = Offset(ox, floorY)
+                Brush.radialGradient(listOf(Color(0xFFFFB45A).copy(alpha = 0.14f + 0.1f * bass), Color.Transparent), center = Offset(ox, floorY), radius = shadowR * 2.6f),
+                radius = shadowR * 2.6f, center = Offset(ox, floorY)
             )
         }
 
-        // --- comet trail ---
+        // --- soft trail ---
         for (k in orb.trail.indices.reversed()) {
             val tx = orb.trail[k]
             if (tx == 0f) continue
             val f = 1f - k / orb.trail.size.toFloat()
-            val ty = oy + (k * 0.6f)
-            drawCircle(Color(0xFFFFB45A).copy(alpha = 0.10f * f), radius = r * (0.45f + 0.5f * f), center = Offset(tx, ty))
+            drawCircle(Color(0xFFFFB45A).copy(alpha = 0.035f * f), radius = r * (0.9f + 0.9f * f), center = Offset(tx, oy + k * 0.6f))
         }
 
-        // --- the ball: bloom, halo, glass body with a highlight ---
-        val bloom = r * (3.4f + 1.2f * beat)
-        drawCircle(
-            Brush.radialGradient(listOf(Color(0xFFFFC878).copy(alpha = 0.45f + 0.3f * bass), Color.Transparent), center = Offset(ox, oy), radius = bloom),
-            radius = bloom, center = Offset(ox, oy)
-        )
-        drawCircle(Color(0xFFFFD9A0).copy(alpha = 0.35f + 0.3f * beat), radius = r * 1.25f, center = Offset(ox, oy), style = Stroke(1.2f))
+        // --- the ball: a wide, out-of-focus glow with a faint warm core, no hard edge or highlight ---
+        val bloom = r * (5.2f + 1.2f * beat)
         drawCircle(
             Brush.radialGradient(
-                listOf(Color.White, Color(0xFFFFE0A6), Color(0xFFFF9A3C), Color(0xFFB4501A)),
-                center = Offset(ox - r * 0.35f, oy - r * 0.4f), radius = r * 1.5f
+                0f to Color(0xFFFFC878).copy(alpha = 0.16f + 0.1f * bass),
+                0.35f to Color(0xFFFFA64D).copy(alpha = 0.09f + 0.05f * bass),
+                1f to Color.Transparent,
+                center = Offset(ox, oy), radius = bloom
             ),
-            radius = r, center = Offset(ox, oy)
+            radius = bloom, center = Offset(ox, oy)
         )
-        drawCircle(Color.White.copy(alpha = 0.85f), radius = r * 0.22f, center = Offset(ox - r * 0.38f, oy - r * 0.42f))
-
-        // --- sparks orbiting the ball, faster and wider with the treble ---
-        for (k in 0 until 4) {
-            val ang = tS * (1.6f + high * 3f) + k * (PI.toFloat() / 2f)
-            val sx = ox + kotlin.math.cos(ang) * r * 2.1f
-            val sy = oy + sin(ang) * r * 0.7f
-            val front = if (sin(ang) > 0f) 1f else 0.5f
-            drawCircle(Color(0xFFFFE2A8).copy(alpha = (0.35f + 0.5f * high) * front), radius = (1.2.dp.toPx() + high * 1.5.dp.toPx()) * front, center = Offset(sx, sy), blendMode = BlendMode.Plus)
-        }
+        val core = r * 2.0f
+        drawCircle(
+            Brush.radialGradient(
+                0f to Color(0xFFFFE0A6).copy(alpha = 0.34f + 0.1f * beat),
+                0.6f to Color(0xFFFF9A3C).copy(alpha = 0.12f),
+                1f to Color.Transparent,
+                center = Offset(ox, oy), radius = core
+            ),
+            radius = core, center = Offset(ox, oy)
+        )
     }
 }
 

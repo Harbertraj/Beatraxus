@@ -287,6 +287,14 @@ fun SettingsScreen(
         }
     }
     val currentSection = sectionStack.lastOrNull()
+    val sectionScrollStates = remember { HashMap<String, androidx.compose.foundation.ScrollState>() }
+    val previousStack = remember { mutableListOf<String>() }
+    // A section that left the stack is forgotten, so opening it again starts at the top; the ones below keep theirs.
+    LaunchedEffect(sectionStack.toList()) {
+        previousStack.filter { it !in sectionStack }.forEach { sectionScrollStates.remove(it) }
+        previousStack.clear()
+        previousStack.addAll(sectionStack)
+    }
     var editingValue by remember { mutableStateOf<EditingValue?>(null) }
 
     // Backups are always encrypted: the user picks a passphrase first, then the destination file.
@@ -553,7 +561,9 @@ fun SettingsScreen(
                 },
                 label = "settings_transition"
             ) { (section, _) ->
-                val scrollState = rememberScrollState()
+                // One scroll state per section, kept while the section is on the stack, so Back returns to the
+                // spot you left instead of the top.
+                val scrollState = sectionScrollStates.getOrPut(section ?: "") { androidx.compose.foundation.ScrollState(0) }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
