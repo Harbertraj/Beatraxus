@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
@@ -99,6 +98,7 @@ private class FxState {
     var lastT = Long.MIN_VALUE
     var lastNs = 0L
     val sparks = ArrayList<Spark>()
+    var lvl = FloatArray(0) // smoothed per-letter fill level (Spectral Ink)
 }
 
 private class DCtx(
@@ -233,20 +233,33 @@ private fun DrawScope.glyph(
     val gl = c.glyphs[i] ?: return
     val b = c.boxes[i]
     val pivot = Offset((b.left + b.right) / 2f, (b.top + b.bottom) / 2f)
+    // A soft, feathered left-to-right fill. A hard clip cut the letter's ink at both ends and chopped its glow,
+    // which is what looked like glitching and cut-off text.
+    val feather = c.fsPx * 0.18f
+    val fillBrush = if (clipFrac < 1f && brush == null) {
+        val sweep = b.left - feather + ((b.right - b.left) + 3f * feather) * lyEase(clipFrac)
+        Brush.horizontalGradient(
+            colorStops = arrayOf(0f to color, 1f to color.copy(alpha = 0f)),
+            startX = sweep - feather, endX = sweep + feather
+        )
+    } else brush
     withTransform({
         translate(dx, dy)
         if (rot != 0f) rotate(rot, pivot)
         if (sx != 1f || sy != 1f) scale(sx, sy, pivot)
     }) {
-        val draw: DrawScope.() -> Unit = {
-            if (brush != null) drawText(gl, brush = brush, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
-            else drawText(gl, color = color, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
-        }
-        if (clipFrac < 1f) {
-            clipRect(b.left - 1f, b.top - c.fsPx, b.left + (b.right - b.left) * clipFrac + 1f, b.bottom + c.fsPx) { draw() }
-        } else draw()
+        if (fillBrush != null) drawText(gl, brush = fillBrush, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
+        else drawText(gl, color = color, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
     }
 }
+
+/** Smoothstep 0..1. */
+private fun lyEase(p: Float): Float { val x = p.coerceIn(0f, 1f); return x * x * (3f - 2f * x) }
+
+/** How lit a letter is: eases in over the first third of its own fill so it never pops from dim to bright. */
+private fun lyLit(p: Float): Float = lyEase(p / 0.35f)
+
+private fun lyMix(a: Color, b: Color, t: Float): Color = androidx.compose.ui.graphics.lerp(a, b, t.coerceIn(0f, 1f))
 
 private fun hsl(h: Float, s: Float, l: Float, a: Float = 1f) =
     Color.hsl(((h % 360f) + 360f) % 360f, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f), a.coerceIn(0f, 1f))
@@ -254,28 +267,38 @@ private fun hsl(h: Float, s: Float, l: Float, a: Float = 1f) =
 /* ---------- Spectral Ink: each letter is a tank of colour filled by its own slice of the spectrum ---------- */
 private fun DrawScope.drawInk(c: DCtx) {
     val n = c.glyphs.size
+    val fx = c.fx
+    if (fx.lvl.size != n) fx.lvl = FloatArray(n)
+    val dt = if (fx.lastNs == 0L) 0.016f else ((c.ns - fx.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
     for (i in 0 until n) {
         if (c.glyphs[i] == null) continue
         val f = i / max(1, n - 1).toFloat()
         val e = c.signal?.bandAt(f) ?: 0.5f
         val p = charProg(i, c.t, c.words)
+        val on = lyLit(p)
         val b = c.boxes[i]
         val cy = (b.top + b.bottom) / 2f
         val cx = (b.left + b.right) / 2f
         val hue = 190f + f * 170f + (c.t / 1000f) * 18f
-        val lvl = if (p > 0f) min(1f, 0.22f + e * 0.95f + (if (p < 1f) 0.15f else 0f)) else 0f
-        val lift = if (p > 0f) e * 7f * c.u else 0f
+        // The raw spectrum jumps every frame; follow it with a fast attack and a slow release so the ink flows.
+        val target = on * min(1f, 0.22f + e * 0.95f + 0.15f * (1f - p))
+        val cur = fx.lvl[i]
+        val lvl = cur + (target - cur) * (1f - exp(-(if (target > cur) 20f else 5f) * dt))
+        fx.lvl[i] = lvl
+        val lift = lvl * 6f * c.u
+        val soft = 0.16f // soft edge on top of the ink, not a hard line
         val g = Brush.linearGradient(
             colorStops = arrayOf(
                 0f to hsl(hue, 1f, 0.58f),
-                max(0f, lvl - 0.04f) to hsl(hue + 40f, 1f, 0.74f),
+                max(0f, lvl - soft) to hsl(hue + 40f, 1f, 0.74f),
                 lvl to Color.White.copy(alpha = DIM),
                 1f to Color.White.copy(alpha = DIM)
             ),
             start = Offset(cx, cy + c.fsPx * 0.45f),
             end = Offset(cx, cy - c.fsPx * 0.55f)
         )
-        val glow = if (p > 0f && p < 1f) Shadow(hsl(hue, 1f, 0.6f), blurRadius = 22f * c.u) else null
+        val blur = (22f - 16f * lyEase(p)) * on * c.u
+        val glow = if (blur > 0.5f) Shadow(hsl(hue, 1f, 0.6f), blurRadius = blur) else null
         glyph(c, i, dy = -lift, brush = g, alpha = c.a, shadow = glow)
     }
 }
@@ -289,7 +312,10 @@ private fun DrawScope.drawShock(c: DCtx) {
     val kk = exp(-age * 4f)
     val center = Offset(size.width / 2f, size.height / 2f)
     val shake = beat * 3f * c.u
-    withTransform({ translate((Random.nextFloat() - 0.5f) * shake, (Random.nextFloat() - 0.5f) * shake) }) {
+    // Smooth, deterministic shake: per-frame random offsets looked like the text was glitching.
+    val shakeX = sin(c.nowS * 61f) * shake * 0.5f
+    val shakeY = sin(c.nowS * 47f + 1.3f) * shake * 0.5f
+    withTransform({ translate(shakeX, shakeY) }) {
         if (kk > 0.02f && beat > 0.01f) {
             drawCircle(hsl(330f, 1f, 0.7f, kk * 0.6f * c.a), radius = ringR, center = center, style = Stroke(2f * c.u))
         }
@@ -303,17 +329,18 @@ private fun DrawScope.drawShock(c: DCtx) {
             val off = -k * 24f * c.u
             val sc = 1f + k * 0.35f
             val p = charProg(i, c.t, c.words)
-            if (k > 0.06f) {
-                glyph(c, i, dx = -k * 7f * c.u, dy = off, sx = sc, sy = sc, color = Color(0xFFFF2864), alpha = 0.8f * c.a)
-                glyph(c, i, dx = k * 7f * c.u, dy = off, sx = sc, sy = sc, color = Color(0xFF28E6FF), alpha = 0.8f * c.a)
+            if (k > 0.03f) {
+                val ka = ((k - 0.03f) / 0.1f).coerceIn(0f, 1f) * 0.8f * c.a
+                glyph(c, i, dx = -k * 7f * c.u, dy = off, sx = sc, sy = sc, color = Color(0xFFFF2864), alpha = ka)
+                glyph(c, i, dx = k * 7f * c.u, dy = off, sx = sc, sy = sc, color = Color(0xFF28E6FF), alpha = ka)
             }
-            if (p > 0f) {
-                glyph(
-                    c, i, dy = off, sx = sc, sy = sc,
-                    color = if (p < 1f) Color.White else Color(0xFFFFD1EC), alpha = c.a,
-                    shadow = Shadow(Color(0xFFFF4DA6), blurRadius = (if (p < 1f) 26f else 10f) * c.u)
-                )
-            } else glyph(c, i, dy = off, sx = sc, sy = sc, color = Color.White, alpha = DIM * c.a)
+            val on = lyLit(p)
+            val blur = (26f - 16f * lyEase(p)) * on * c.u
+            glyph(
+                c, i, dy = off, sx = sc, sy = sc,
+                color = lyMix(Color.White, Color(0xFFFFD1EC), lyEase(p)), alpha = (DIM + (1f - DIM) * on) * c.a,
+                shadow = if (blur > 0.5f) Shadow(Color(0xFFFF4DA6), blurRadius = blur) else null
+            )
         }
         sparks(c, ws)
     }
@@ -352,39 +379,60 @@ private fun DrawScope.drawStretch(c: DCtx) {
     val mid = c.signal?.mid?.floatValue ?: 0f
     val wob = 0.3f + mid * 1.6f
     val assigned = BooleanArray(c.glyphs.size)
+    val margin = c.fsPx * 0.12f
     for (w in c.words) {
         if (w.e <= w.s) continue
+        val end = w.start + w.dur
         val wp = if (w.dur <= 0L) 1f else ((c.t - w.start).toFloat() / w.dur).coerceIn(0f, 1f)
-        val act = c.t >= w.start && c.t <= w.start + w.dur
-        val s = when {
-            !act -> 0f
+        val act = c.t >= w.start && c.t <= end
+        // After the word ends it relaxes back over ~0.3 s instead of snapping to its normal size.
+        val relax = if (c.t > end) lyEase(1f - (c.t - end) / 320f) else 0f
+        val live = if (act) 1f else relax
+        val sRaw = when {
+            c.t < w.start -> 0f
             w.isLong -> 0.45f * sqrt(wp)
             else -> 0.1f * sin(PI.toFloat() * wp)
         }
-        val amp = if (act) (if (w.isLong) 7f else 2f) * wob * c.u else 0f
+        var s = sRaw * live
+        val amp = (if (w.isLong) 7f else 2f) * wob * c.u * live
         val firstB = c.boxes[w.s]
         val lastB = c.boxes[(w.e - 1).coerceAtMost(c.boxes.lastIndex)]
         val wcx = (firstB.left + lastB.right) / 2f
+        // Keep the stretched word inside the line: it may not be wider than the line, and a word at the start or end
+        // of a line is nudged inward rather than being cut off by the edge.
+        val leftSpan = wcx - firstB.left
+        val rightSpan = lastB.right - wcx
+        val maxS = max(0f, (size.width - 2f * margin) / (leftSpan + rightSpan).coerceAtLeast(1f) - 1f)
+        s = min(s, maxS)
+        val l2 = wcx - leftSpan * (1f + s)
+        val r2 = wcx + rightSpan * (1f + s)
+        val shift = when {
+            l2 < min(firstB.left, margin) -> min(firstB.left, margin) - l2
+            r2 > max(lastB.right, size.width - margin) -> max(lastB.right, size.width - margin) - r2
+            else -> 0f
+        }
+        val glowK = if (c.t < w.start) 0f else if (act) 1f else relax
+        val fillColor = lyMix(Color(0xFF7EF7DC), Color(0xFFE6FFF9), glowK)
         for (i in w.s until w.e) {
             assigned[i] = true
             if (c.glyphs[i] == null) continue
             val b = c.boxes[i]
             val cx = (b.left + b.right) / 2f
-            val dx = (cx - wcx) * s
+            val dx = (cx - wcx) * s + shift
             val dy = sin(c.nowS * 22f + (i - w.s) * 0.7f) * amp
             val p = charProg(i, c.t, c.words)
             glyph(c, i, dx = dx, dy = dy, sx = 1f + s, sy = 1f + s * 0.25f, color = Color.White, alpha = DIM * c.a)
             if (p > 0f) {
                 glyph(
                     c, i, dx = dx, dy = dy, sx = 1f + s, sy = 1f + s * 0.25f,
-                    color = if (act) Color(0xFFE6FFF9) else Color(0xFF7EF7DC), alpha = c.a,
-                    shadow = if (act) Shadow(Color(0xFF2EF2C9), blurRadius = 24f * c.u) else null,
+                    color = fillColor, alpha = c.a,
+                    shadow = if (glowK > 0.02f) Shadow(Color(0xFF2EF2C9), blurRadius = 24f * c.u * glowK) else null,
                     clipFrac = p
                 )
             }
         }
-        if (act && w.isLong) {
-            val x0 = firstB.left + (firstB.left - wcx) * s
+        if (w.isLong && live > 0.01f && c.t >= w.start) {
+            val x0 = firstB.left + (firstB.left - wcx) * s + shift
             val len = (lastB.right - firstB.left) * (1f + s) * wp
             val y0 = (firstB.top + firstB.bottom) / 2f + c.fsPx * 0.68f
             val path = Path()
@@ -394,14 +442,14 @@ private fun DrawScope.drawStretch(c: DCtx) {
                 if (xx == 0f) path.moveTo(x0, yy) else path.lineTo(x0 + xx, yy)
                 xx += 3f * c.u
             }
-            drawPath(path, Color(0xFF2EF2C9).copy(alpha = 0.25f * c.a), style = Stroke(9f * c.u))
-            drawPath(path, Color(0xFF2EF2C9).copy(alpha = c.a), style = Stroke(3f * c.u))
+            drawPath(path, Color(0xFF2EF2C9).copy(alpha = 0.25f * c.a * live), style = Stroke(9f * c.u))
+            drawPath(path, Color(0xFF2EF2C9).copy(alpha = c.a * live), style = Stroke(3f * c.u))
         }
     }
     for (i in assigned.indices) {
         if (assigned[i] || c.glyphs[i] == null) continue
-        val p = charProg(i, c.t, c.words)
-        glyph(c, i, color = if (p > 0f) Color(0xFF7EF7DC) else Color.White, alpha = (if (p > 0f) 1f else DIM) * c.a)
+        val on = lyLit(charProg(i, c.t, c.words))
+        glyph(c, i, color = lyMix(Color.White, Color(0xFF7EF7DC), on), alpha = (DIM + (1f - DIM) * on) * c.a)
     }
 }
 
@@ -439,13 +487,14 @@ private fun DrawScope.drawRibbon(c: DCtx) {
         val dy = wv(x, row)
         val ang = atan2(wv(x + 7f * c.u, row) - wv(x - 7f * c.u, row), 14f * c.u) * (180f / PI.toFloat())
         val p = charProg(i, c.t, c.words)
-        if (p > 0f) {
-            glyph(
-                c, i, dy = dy, rot = ang,
-                color = if (p < 1f) Color.White else hsl(200f + (x / w) * 80f, 1f, 0.8f), alpha = c.a,
-                shadow = Shadow(Color(0xFF7AB8FF), blurRadius = (if (p < 1f) 24f else 8f) * c.u)
-            )
-        } else glyph(c, i, dy = dy, rot = ang, color = Color.White, alpha = DIM * c.a)
+        val on = lyLit(p)
+        val blur = (24f - 16f * lyEase(p)) * on * c.u
+        glyph(
+            c, i, dy = dy, rot = ang,
+            color = lyMix(Color.White, hsl(200f + (x / w) * 80f, 1f, 0.8f), lyEase(p)),
+            alpha = (DIM + (1f - DIM) * on) * c.a,
+            shadow = if (blur > 0.5f) Shadow(Color(0xFF7AB8FF), blurRadius = blur) else null
+        )
     }
 }
 
