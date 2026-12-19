@@ -28,6 +28,10 @@ data class AppUpdate(
     val patch: PatchUpdate? = null,
     /** SHA-256 of the full APK, from the update manifest; null when the release has no manifest entry for it. */
     val fullApkSha256: String? = null,
+    /** True when this is a new build of the version that is installed (its release was replaced), not a higher version. */
+    val isRebuild: Boolean = false,
+    /** Short id of the published build (the start of its APK SHA-256), so a later rebuild is not hidden by an earlier "Later". */
+    val buildId: String = "",
 ) {
     /** True when [downloadUrl] is a real APK file the app can download itself (not just the release page). */
     val canDownloadInApp: Boolean get() = downloadUrl.endsWith(".apk", ignoreCase = true)
@@ -54,6 +58,8 @@ object UpdateChecker {
     private const val KEY_DISMISSED = "dismissed_version"
     private const val KEY_OPENS_SINCE_DISMISS = "opens_since_dismiss"
     private const val KEY_BETA_TESTER = "beta_tester"
+    private const val KEY_APK_STAMP = "installed_apk_stamp"
+    private const val KEY_APK_SHA = "installed_apk_sha"
     /** After "Later", the card for the same release returns on this app open. */
     private const val REMIND_AFTER_OPENS = 5
 
@@ -81,14 +87,19 @@ object UpdateChecker {
             // Every published release newer than the installed app, newest first. Betas only for beta testers.
             val betaTester = isBetaTester(context)
             val newer = ArrayList<Pair<List<Int>, JSONObject>>()
+            var sameVersion: JSONObject? = null
             for (i in 0 until list.length()) {
                 val r = list.getJSONObject(i)
                 if (r.optBoolean("draft")) continue
-                if (!isOffered(r.optString("tag_name"), r.optBoolean("prerelease"), betaTester)) continue
-                val v = parseVersion(r.optString("tag_name")) ?: continue
-                if (compare(v, local) > 0) newer.add(v to r)
+                val rTag = r.optString("tag_name")
+                if (!isOffered(rTag, r.optBoolean("prerelease"), betaTester)) continue
+                val v = parseVersion(rTag) ?: continue
+                val c = compare(v, local)
+                if (c > 0) newer.add(v to r)
+                else if (c == 0 && isInstalledTag(rTag, BuildConfig.VERSION_NAME)) sameVersion = r
             }
-            if (newer.isEmpty()) return@withContext null
+            // No higher version. The release of the installed version itself may have been replaced by a rebuild.
+            if (newer.isEmpty()) return@withContext sameVersion?.let { checkRebuild(context, it) }
             newer.sortWith { x, y -> compare(y.first, x.first) }
             val json = newer[0].second
 
@@ -97,37 +108,24 @@ object UpdateChecker {
 
             val pageUrl = json.optString("html_url")
             val assets = json.optJSONArray("assets")
-            val apks = buildList {
-                if (assets != null) for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    val name = a.optString("name")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        add(Triple(name, a.optString("browser_download_url"), a.optLong("size")))
-                    }
-                }
-            }
-            // Pick this phone's build: matching CPU type first, then the universal APK. Skip debug builds.
-            val candidates = apks.filter { !it.first.contains("debug", ignoreCase = true) }.ifEmpty { apks }
-            val best = Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi -> candidates.firstOrNull { it.first.contains(abi) } }
-                ?: candidates.firstOrNull { it.first.contains("universal", ignoreCase = true) }
-                ?: candidates.firstOrNull()
+            val best = pickApk(listApks(assets))
 
             // The release manifest gives the patch for the installed build and the checksum of the full APK.
             val manifest = try { loadManifest(context, assets) } catch (_: Exception) { null }
             val patchInfo = try { manifest?.let { findPatch(context, it) } } catch (_: Exception) { null }
-            val fullSha = try { manifest?.let { fullApkSha(it, best?.first) } } catch (_: Exception) { null }
+            val fullSha = try { manifest?.let { fullApkSha(it, best?.name) } } catch (_: Exception) { null }
 
             // Show the card only when the release can really be installed: an APK file or a patch for this phone
             // (at least one). A release with neither (for example while its files are still uploading) is skipped.
-            val hasApk = best != null && best.second.isNotBlank()
+            val hasApk = best != null && best.url.isNotBlank()
             if (!hasApk && patchInfo == null) return@withContext null
 
             AppUpdate(
                 versionName = tag.trimStart('v', 'V', '.'),
                 title = json.optString("name").ifBlank { tag },
                 notes = combineNotes(newer.map { it.second.optString("tag_name") to it.second.optString("body") }),
-                downloadUrl = best?.second?.takeIf { it.isNotBlank() } ?: pageUrl,
-                sizeBytes = best?.third ?: 0L,
+                downloadUrl = best?.url?.takeIf { it.isNotBlank() } ?: pageUrl,
+                sizeBytes = best?.size ?: 0L,
                 releasePageUrl = pageUrl,
                 versionCode = manifest?.optInt("versionCode") ?: 0,
                 patch = patchInfo,
@@ -136,6 +134,141 @@ object UpdateChecker {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** One APK file of a release. [sha256] is GitHub's own digest of the uploaded file (null on old uploads). */
+    private class ApkAsset(val name: String, val url: String, val size: Long, val sha256: String?)
+
+    private fun listApks(assets: JSONArray?): List<ApkAsset> = buildList {
+        if (assets == null) return@buildList
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            val name = a.optString("name")
+            if (!name.endsWith(".apk", ignoreCase = true)) continue
+            add(ApkAsset(name, a.optString("browser_download_url"), a.optLong("size"), parseDigest(a.optString("digest"))))
+        }
+    }
+
+    /** This phone's build: matching CPU type first, then the universal APK. Debug builds are skipped. */
+    private fun pickApk(apks: List<ApkAsset>): ApkAsset? {
+        val candidates = apks.filter { !it.name.contains("debug", ignoreCase = true) }.ifEmpty { apks }
+        return Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi -> candidates.firstOrNull { it.name.contains(abi) } }
+            ?: candidates.firstOrNull { it.name.contains("universal", ignoreCase = true) }
+            ?: candidates.firstOrNull()
+    }
+
+    /** GitHub writes an asset digest as "sha256:<64 hex>". Anything else is not a usable checksum. */
+    internal fun parseDigest(text: String): String? {
+        val hex = text.removePrefix("sha256:").lowercase()
+        return hex.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+    }
+
+    /** True when [tag] ("v3.4.3.8-beta") is the release of the installed [versionName] ("3.4.3.8-beta"). */
+    internal fun isInstalledTag(tag: String, versionName: String): Boolean =
+        tag.trimStart('v', 'V', '.').equals(versionName, ignoreCase = true)
+
+    /** What "Later" remembers. A rebuilt release carries its build id, so an earlier "Later" does not hide it. */
+    internal fun dismissKey(versionName: String, rebuildId: String?): String =
+        "v" + versionName + if (rebuildId.isNullOrEmpty()) "" else "#$rebuildId"
+
+    /**
+     * Same version, new build. The release of the installed version was replaced (same tag and version code, new APKs),
+     * so the version number says nothing: the installed APK is compared with what the release really holds. Returns the
+     * update (a small patch when the manifest has one for the installed build, always the full APK as well), or null
+     * when this phone already runs the published build, or when it cannot be told (nothing to compare with).
+     */
+    private fun checkRebuild(context: Context, json: JSONObject): AppUpdate? {
+        val tag = json.optString("tag_name")
+        val assets = json.optJSONArray("assets")
+        val apks = listApks(assets)
+        val best = pickApk(apks)
+        val manifest = try { loadManifest(context, assets, sameVersion = true) } catch (_: Exception) { null }
+
+        // GitHub's digest of each uploaded APK is what is really on the release. A manifest that disagrees with it was
+        // left over from the build before (the APKs were swapped by hand), so it is not used.
+        val bestDigest = best?.sha256
+        val manifestSha = manifest?.let { fullApkSha(it, best?.name) }
+        val fresh = if (manifest != null && bestDigest != null && manifestSha != null && manifestSha != bestDigest) null else manifest
+
+        val published: Set<String> = apks.mapNotNull { it.sha256 }.toSet().ifEmpty { fresh?.let { manifestApkHashes(it) }.orEmpty() }
+        if (published.isEmpty()) return null
+        val installed = installedSha(context) ?: return null
+        if (installed in published) return null
+        if (fresh != null && !sameSigner(context, fresh)) return null
+
+        val patch = try { fresh?.let { findPatch(context, it) } } catch (_: Exception) { null }
+        val hasApk = best != null && best.url.isNotBlank()
+        if (!hasApk && patch == null) return null
+
+        val fullSha = bestDigest ?: fresh?.let { fullApkSha(it, best?.name) }
+        val buildId = (fullSha ?: patch?.targetSha256 ?: "").take(12)
+        val versionName = tag.trimStart('v', 'V', '.')
+        if (isPostponed(context, dismissKey(versionName, buildId))) return null
+
+        return AppUpdate(
+            versionName = versionName,
+            title = json.optString("name").ifBlank { tag },
+            notes = combineNotes(listOf(tag to json.optString("body"))),
+            downloadUrl = best?.url?.takeIf { it.isNotBlank() } ?: json.optString("html_url"),
+            sizeBytes = best?.size ?: 0L,
+            releasePageUrl = json.optString("html_url"),
+            versionCode = BuildConfig.VERSION_CODE,
+            patch = patch,
+            fullApkSha256 = fullSha,
+            isRebuild = true,
+            buildId = buildId,
+        )
+    }
+
+    /** Every APK checksum the manifest lists: the per-CPU APKs and, when present, the universal one. */
+    private fun manifestApkHashes(manifest: JSONObject): Set<String> {
+        val out = HashSet<String>()
+        manifest.optString("universalApkSha256").lowercase().takeIf { it.length == 64 }?.let { out.add(it) }
+        val entries = manifest.optJSONArray("assets") ?: return out
+        for (j in 0 until entries.length()) {
+            entries.getJSONObject(j).optString("fullApkSha256").lowercase().takeIf { it.length == 64 }?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /**
+     * SHA-256 of the APK this phone is running (null for a split install, which is not byte-comparable with a release
+     * APK). The APK is large, so the result is kept until the file changes.
+     */
+    private fun installedSha(context: Context): String? {
+        val info = context.applicationInfo
+        if (!info.splitSourceDirs.isNullOrEmpty()) return null
+        val file = File(info.sourceDir)
+        val stamp = "${file.length()}:${file.lastModified()}"
+        val p = prefs(context)
+        if (p.getString(KEY_APK_STAMP, null) == stamp) p.getString(KEY_APK_SHA, null)?.let { return it }
+        val sha = sha256(file)
+        p.edit().putString(KEY_APK_STAMP, stamp).putString(KEY_APK_SHA, sha).apply()
+        return sha
+    }
+
+    /**
+     * False only when the release says which key it is signed with and that is not the key of the installed app: Android
+     * would refuse such an install, so the card would never be able to finish. Unknown means "yes".
+     */
+    private fun sameSigner(context: Context, manifest: JSONObject): Boolean {
+        val published = manifest.optString("certificateSha256").lowercase()
+        if (published.length != 64) return true
+        return try { published in installedCertSha256(context) } catch (_: Exception) { true }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun installedCertSha256(context: Context): Set<String> {
+        val pm = context.packageManager
+        val signatures: Array<android.content.pm.Signature> = if (Build.VERSION.SDK_INT >= 28) {
+            pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+                .signingInfo?.apkContentsSigners ?: emptyArray()
+        } else {
+            pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNATURES).signatures ?: emptyArray()
+        }
+        return signatures.map { sig ->
+            MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     /**
@@ -169,7 +302,7 @@ object UpdateChecker {
     }
 
     /** Downloads and validates the release's update-manifest.json (null when absent or not for this app/version). */
-    private fun loadManifest(context: Context, assets: JSONArray?): JSONObject? {
+    private fun loadManifest(context: Context, assets: JSONArray?, sameVersion: Boolean = false): JSONObject? {
         if (assets == null) return null
         var manifestUrl = ""
         for (i in 0 until assets.length()) {
@@ -180,7 +313,9 @@ object UpdateChecker {
         val manifest = JSONObject(httpGetText(manifestUrl) ?: return null)
         if (manifest.optInt("schemaVersion") != 1) return null
         if (manifest.optString("packageName") != context.packageName) return null
-        if (manifest.optInt("versionCode") <= BuildConfig.VERSION_CODE) return null
+        // A higher version needs a higher version code; a rebuild of the installed version has exactly the same one.
+        val code = manifest.optInt("versionCode")
+        if (if (sameVersion) code != BuildConfig.VERSION_CODE else code <= BuildConfig.VERSION_CODE) return null
         return manifest
     }
 
@@ -260,7 +395,7 @@ object UpdateChecker {
     /** "Later": hide the card for this release until the app has been opened again enough times. */
     fun dismiss(context: Context, update: AppUpdate) {
         prefs(context).edit()
-            .putString(KEY_DISMISSED, "v" + update.versionName)
+            .putString(KEY_DISMISSED, dismissKey(update.versionName, if (update.isRebuild) update.buildId else null))
             .putInt(KEY_OPENS_SINCE_DISMISS, 0)
             .apply()
     }

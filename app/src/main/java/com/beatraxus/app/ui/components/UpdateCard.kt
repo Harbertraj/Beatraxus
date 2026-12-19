@@ -208,7 +208,10 @@ private fun UpdateCard(
 ) {
     // Version and release type, for example "3.4.1.1 Beta" -> "3.4.1.2 Beta".
     val currentVersion = remember { UpdateChecker.displayVersion(BuildConfig.VERSION_NAME) }
-    val newVersion = remember(update.versionName) { UpdateChecker.displayVersion(update.versionName) }
+    // A rebuilt release has the same version number, so the pill says it is a new build of it.
+    val newVersion = remember(update.versionName, update.isRebuild) {
+        UpdateChecker.displayVersion(update.versionName) + if (update.isRebuild) " · new build" else ""
+    }
     val notes = remember(update.notes) { parseReleaseNotes(update.notes) }
     val showVersionLabels = notes.size > 1
 
@@ -252,7 +255,7 @@ private fun UpdateCard(
         Text("Update available", color = TitleColor, fontSize = 23.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
         Text(
-            "A new version of Beatraxus is ready",
+            if (update.isRebuild) "A new build of this version is ready" else "A new version of Beatraxus is ready",
             color = MutedText,
             fontSize = 13.5.sp,
             textAlign = TextAlign.Center,

@@ -111,7 +111,11 @@ def prepare(args):
     except Exception as error:
         print(f"Previous Releases unavailable; publishing full APK fallback only: {error}", file=sys.stderr)
         releases = []
-    releases = [r for r in releases if not r.get("draft") and r.get("tag_name") != args.tag]
+    releases = [r for r in releases if not r.get("draft")]
+    # A release with this very tag is being replaced. Its APKs are the previous build of this version: phones that
+    # already have them get a patch (they have the same version code, so the app would not offer an update otherwise).
+    same_tag = next((r for r in releases if r.get("tag_name") == args.tag), None)
+    releases = [r for r in releases if r.get("tag_name") != args.tag]
     releases.sort(key=lambda r: (version_key(r.get("tag_name", "")),
                                  r.get("published_at") or r.get("created_at") or ""), reverse=True)
     target_is_beta = "beta" in args.tag.lower() or "beta" in version_name.lower()
@@ -146,6 +150,58 @@ def prepare(args):
     universal_name = f"Beatraxus-{version_name}-universal-release.apk"
     (out / universal_name).write_bytes(universal_found[0].read_bytes())
     checksums.append(f"{universal_meta['sha256']}  {universal_name}")
+    def make_patch(release, abi, full, meta, slot, same_version=False):
+        """Patch from the APK of [release] for [abi] to this build, rebuilt and byte-checked.
+
+        Returns (manifest entry, checksum line), or None when that release cannot be a source. With [same_version] the
+        source is the previous build of this very version (same version code); otherwise it must be an older version.
+        """
+        source_tag = release.get("tag_name", "")
+        assets = release.get("assets", [])
+        asset = next((a for a in assets if abi in a.get("name", "") and a.get("name", "").lower().endswith(".apk")
+                      and "universal" not in a.get("name", "").lower()), None)
+        if not asset: return None
+        old = out / ".previous" / source_tag / asset["name"]
+        if same_version:
+            patch_name = f"{version_name}-previous-build-to-{version_name}-{abi}.patch"
+        else:
+            patch_name = f"{version_from_tag(source_tag)}-to-{version_name}-{abi}.patch"
+        patch = out / patch_name
+        rebuilt = out / f".rebuild-{slot}-{abi}.apk"
+        try:
+            try:
+                download(asset["browser_download_url"], old)
+            except OSError:
+                old.unlink(missing_ok=True)
+                download(asset["url"], old, token)
+            old_meta = apk_info(old, args.aapt, args.apksigner)
+            if old_meta["packageName"] != PACKAGE or abi not in old_meta["nativeAbis"]: return None
+            if same_version:
+                if old_meta["versionCode"] != meta["versionCode"]: return None
+            elif old_meta["versionCode"] >= meta["versionCode"]: return None
+            if old_meta["certificateSha256"] != meta["certificateSha256"]:
+                print(f"Skipping {source_tag}/{abi}: signing certificate differs", file=sys.stderr); return None
+            if old_meta["sha256"] == meta["sha256"]: return None
+            run(["java", "-jar", args.patcher, "diff", str(old), str(full), str(patch)])
+            run(["java", "-jar", args.patcher, "patch", str(old), str(rebuilt), str(patch)])
+            rebuilt_meta = apk_info(rebuilt, args.aapt, args.apksigner)
+            if rebuilt_meta["sha256"] != meta["sha256"]:
+                raise RuntimeError(f"Reconstructed SHA-256 differs for {patch_name}")
+            if rebuilt_meta["certificateSha256"] != meta["certificateSha256"]:
+                raise RuntimeError(f"Reconstructed signing identity differs for {patch_name}")
+            entry = {"sourceVersion": old_meta["versionName"], "sourceVersionCode": old_meta["versionCode"],
+                "sourceApkSha256": old_meta["sha256"], "targetApkSha256": meta["sha256"],
+                "patchFile": patch_name,
+                "patchDownloadUrl": f"https://github.com/{args.repository}/releases/download/{args.tag}/{patch_name}",
+                "patchFileSize": patch.stat().st_size, "reconstructionVerified": True}
+            return entry, f"{digest(patch)}  {patch_name}"
+        except (subprocess.CalledProcessError, OSError, RuntimeError) as error:
+            print(f"Delta skipped for {source_tag}/{abi}: {error}", file=sys.stderr)
+            patch.unlink(missing_ok=True)
+            return None
+        finally:
+            rebuilt.unlink(missing_ok=True)
+
     for abi, target in targets.items():
         meta = target_meta[abi]
         full_name = f"Beatraxus-{version_name}-{abi}-release.apk"
@@ -160,46 +216,17 @@ def prepare(args):
             if not wanted: break
             kind = patch_wanted(release, wanted)
             if not kind: continue
-            source_tag = release.get("tag_name", "")
-            assets = release.get("assets", [])
-            asset = next((a for a in assets if abi in a.get("name", "") and a.get("name", "").lower().endswith(".apk")
-                          and "universal" not in a.get("name", "").lower()), None)
-            if not asset: continue
-            old = out / ".previous" / source_tag / asset["name"]
-            patch_name = f"{version_from_tag(source_tag)}-to-{version_name}-{abi}.patch"
-            patch = out / patch_name
-            rebuilt = out / f".rebuild-{accepted}-{abi}.apk"
-            try:
-                try:
-                    download(asset["browser_download_url"], old)
-                except OSError:
-                    old.unlink(missing_ok=True)
-                    download(asset["url"], old, token)
-                old_meta = apk_info(old, args.aapt, args.apksigner)
-                if old_meta["packageName"] != PACKAGE or abi not in old_meta["nativeAbis"] or old_meta["versionCode"] >= meta["versionCode"]: continue
-                if old_meta["certificateSha256"] != meta["certificateSha256"]:
-                    print(f"Skipping {source_tag}/{abi}: signing certificate differs", file=sys.stderr); continue
-                if old_meta["sha256"] == meta["sha256"]: continue
-                run(["java", "-jar", args.patcher, "diff", str(old), str(full), str(patch)])
-                run(["java", "-jar", args.patcher, "patch", str(old), str(rebuilt), str(patch)])
-                rebuilt_meta = apk_info(rebuilt, args.aapt, args.apksigner)
-                if rebuilt_meta["sha256"] != meta["sha256"]:
-                    raise RuntimeError(f"Reconstructed SHA-256 differs for {patch_name}")
-                if rebuilt_meta["certificateSha256"] != meta["certificateSha256"]:
-                    raise RuntimeError(f"Reconstructed signing identity differs for {patch_name}")
-                patches.append({"sourceVersion": old_meta["versionName"], "sourceVersionCode": old_meta["versionCode"],
-                    "sourceApkSha256": old_meta["sha256"], "targetApkSha256": meta["sha256"],
-                    "patchFile": patch_name,
-                    "patchDownloadUrl": f"https://github.com/{args.repository}/releases/download/{args.tag}/{patch_name}",
-                    "patchFileSize": patch.stat().st_size, "reconstructionVerified": True})
-                checksums.append(f"{digest(patch)}  {patch_name}")
-                accepted += 1
-                wanted.discard(kind)
-            except (subprocess.CalledProcessError, OSError, RuntimeError) as error:
-                print(f"Delta skipped for {source_tag}/{abi}: {error}", file=sys.stderr)
-                patch.unlink(missing_ok=True)
-            finally:
-                rebuilt.unlink(missing_ok=True)
+            built = make_patch(release, abi, full, meta, accepted)
+            if not built: continue
+            patches.append(built[0]); checksums.append(built[1])
+            accepted += 1
+            wanted.discard(kind)
+        # Replacing a release of the same version: phones that have the build being replaced get a patch from it. It
+        # goes last, so the first patch (read by older app versions) is still the one from the previous version.
+        if same_tag is not None:
+            built = make_patch(same_tag, abi, full, meta, "same", same_version=True)
+            if built:
+                patches.append(built[0]); checksums.append(built[1])
         entries.append({"abi": abi, "fullApkFile": full_name,
             "fullApkDownloadUrl": f"https://github.com/{args.repository}/releases/download/{args.tag}/{full_name}",
             "fullApkSha256": meta["sha256"], "fullApkFileSize": meta["size"], "patches": patches,
@@ -214,7 +241,12 @@ def prepare(args):
         "versionName": version_name, "tag": args.tag,
         "minimumSupportedVersion": oldest_source["sourceVersion"] if oldest_source else version_name,
         "minimumSupportedVersionCode": oldest_source["sourceVersionCode"] if oldest_source else version_code,
-        "supportedAbis": list(ABIS), "universalApkFile": universal_name, "releaseNotes": notes, "assets": entries,
+        "supportedAbis": list(ABIS), "universalApkFile": universal_name,
+        # The app compares what is installed with these to tell a rebuilt release of the same version from the build it
+        # already runs, and checks the signing key before offering it.
+        "universalApkSha256": universal_meta["sha256"], "universalApkFileSize": universal_meta["size"],
+        "certificateSha256": universal_meta["certificateSha256"],
+        "releaseNotes": notes, "assets": entries,
         "generatedBy": "Beatraxus GitHub Actions"}
     manifest_path = out / "update-manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

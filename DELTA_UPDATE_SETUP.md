@@ -53,7 +53,21 @@ git push origin v3.5.0
 
 The workflow runs only when a `v*` tag is pushed or when it is started by hand (Actions > Run workflow). A manual run asks for nothing: the tag is `v` plus `versionName` from `app/build.gradle.kts` (for example `v3.4.3.7-beta`). If that tag does not exist yet it is created at the built commit; if it already exists it is moved to the built commit automatically. It does not publish a release for ordinary commits. If that tag already has a Release, the workflow replaces its notes, APKs, patches and manifest, and moves the tag to the built commit. The old Release is changed only after the new build and patches succeed.
 
-A rebuilt release with the same `versionCode` is not offered as an update to phones that already have that version. Increase `versionCode` when they need to receive it.
+Running it again for a version that is already released (same tag, same `versionCode`) replaces that release with the new build, and the update card offers it. See "Replacing a release of the same version" below.
+
+## Replacing a release of the same version
+
+Version numbers cannot tell a rebuilt release from the build a phone already runs, so for the release of the installed version the app compares files instead (`UpdateChecker.checkRebuild`):
+
+1. The app hashes its own installed APK (SHA-256, kept until the file changes) and compares it with the APKs on the release: GitHub's own `digest` of each uploaded APK, or, when GitHub gives none, the hashes in `update-manifest.json` (the per-CPU APKs and `universalApkSha256`). A match means the phone already has the published build and nothing is shown.
+2. No match shows the update card as "A new build of this version is ready". A manifest that disagrees with GitHub's digest (APKs swapped by hand, old manifest left behind) is ignored and only the full APK is offered, checked against the digest.
+3. If the manifest has a patch whose source is the installed build, the card shows **Update now** with that patch, and **Download full APK** stays as the second choice. Android replaces an app with another of the same `versionCode` when the signing key is the same.
+4. If the manifest lists `certificateSha256` and it is not the key of the installed app, nothing is offered (Android would refuse the install). A split install (not byte-comparable) is never offered a same-version update.
+5. "Later" is remembered per build, so a second rebuild is shown again even after "Later" on the first.
+
+When the workflow replaces a release it also builds one patch from the APK it is replacing to the new build (`<version>-previous-build-to-<version>-<abi>.patch`, listed last in `patches`), in addition to the patch from the previous version. A phone that is two rebuilds behind gets the full APK.
+
+Phones need an app build that contains this check once, installed normally. Before that, a same-version rebuild still cannot be seen by them.
 
 ## Patch generation and verification
 
@@ -84,7 +98,7 @@ Each release contains:
 - `update-manifest.json`
 - `SHA256SUMS.txt`
 
-The manifest includes package, version code/name, supported ABIs, full APK URLs/sizes/hashes, release notes and per-source patch URLs/sizes/source and target hashes. URLs are generated from the actual tag and asset names.
+The manifest includes package, version code/name, supported ABIs, full APK URLs/sizes/hashes (plus the universal APK hash and the signing certificate hash), release notes and per-source patch URLs/sizes/source and target hashes. URLs are generated from the actual tag and asset names.
 
 ## Test reconstruction
 
