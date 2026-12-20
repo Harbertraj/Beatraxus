@@ -26,7 +26,6 @@ data class BenchmarkResult(
     val warpMs: Float,
     val floatRtOk: Boolean,
     val fuseMs: Float = FUSE_NOT_MEASURED,
-    val rifeInferenceMs: Float? = null,
     val measuredAt: Long = 0L,
     val version: Int = VERSION
 ) {
@@ -35,7 +34,7 @@ data class BenchmarkResult(
         append(version).append('|').append(cpuScore).append('|').append(gpuScore).append('|').append(cores).append('|')
         append(BoosterQuality.entries.joinToString(",") { q -> pairMs[q]?.toString() ?: "-" }).append('|')
         append(warpMs).append('|').append(if (floatRtOk) 1 else 0).append('|').append(measuredAt).append('|').append(fuseMs).append('|')
-        append(rifeInferenceMs?.toString() ?: "-")
+        append('-')   // last field: formerly the RIFE model time; kept so results saved by older versions still load
     }
 
     companion object {
@@ -54,11 +53,10 @@ data class BenchmarkResult(
                 if (ms.size != BoosterQuality.entries.size) return null
                 val map = HashMap<BoosterQuality, Float>()
                 BoosterQuality.entries.forEachIndexed { i, q -> ms[i].toFloatOrNull()?.let { map[q] = it } }
-                val rifeMs = p[9].toFloatOrNull()
                 BenchmarkResult(
                     cpuScore = p[1].toInt(), gpuScore = p[2].toInt(), cores = p[3].toInt(),
                     pairMs = map, warpMs = p[5].toFloat(), floatRtOk = p[6] == "1",
-                    fuseMs = p[8].toFloat(), rifeInferenceMs = rifeMs, measuredAt = p[7].toLong()
+                    fuseMs = p[8].toFloat(), measuredAt = p[7].toLong()
                 )
             } catch (e: NumberFormatException) {
                 null
@@ -119,17 +117,16 @@ object BoosterRecommender {
 
     /**
      * The single decision the player acts on. AI fusion is always available: it runs whenever the user turned it on and
-     * the running engine is built on the optical-flow renderer, which is where the fusion pass lives: Optical flow, and
-     * Hybrid (its RIFE middle frames are queue frames of that same renderer, so the fusion sees them as real pictures).
-     * RIFE AI alone and Classic have no flow candidates to choose between, so they have no fusion pass. The device-test
+     * the running engine is built on the optical-flow renderer, which is where the fusion pass lives: Optical flow.
+     * Classic has no flow candidates to choose between, so it has no fusion pass. The device-test
      * verdict is deliberately NOT a condition; it is only shown as a hint. If the GPU really cannot do it, the renderer
      * drops back to the hand-tuned blend on its own.
      */
     fun aiFusionEnabled(s: FpsBoosterSettings, plan: BoosterPlan): Boolean =
         s.aiFusion && plan.active &&
-            (plan.engine == BoosterEngine.OPTICAL_FLOW || plan.engine == BoosterEngine.HYBRID)
+            plan.engine == BoosterEngine.OPTICAL_FLOW
 
-    fun recommend(r: BenchmarkResult, panelRates: List<Float>, rifeModelInstalled: Boolean = false): Recommendation {
+    fun recommend(r: BenchmarkResult, panelRates: List<Float>): Recommendation {
         val usableTargets = BoosterTargets.ALL.filter { MotionBoostTiming.isCleanRate(panelRates, it) }.ifEmpty { listOf(30) }
         val weakCpu = r.cpuScore in 1 until WEAK_CPU_SCORE
         val ceiling = if (weakCpu) 60 else usableTargets.max()
@@ -144,12 +141,9 @@ object BoosterRecommender {
                 val target = targetFor(SOURCE_FPS * pair) ?: continue
                 val tier = when (q) { BoosterQuality.QUALITY -> DeviceTier.HIGH; BoosterQuality.BALANCED -> DeviceTier.MID; else -> DeviceTier.LOW }
                 val cpuNote = if (weakCpu) " The CPU is on the slow side, so the target is capped at 60." else ""
-                val recommendedEngine = if (q == BoosterQuality.QUALITY && r.gpuScore > 1200 && rifeModelInstalled &&
-                    r.rifeInferenceMs != null && r.rifeInferenceMs * 1.3f < 1000f / SOURCE_FPS && target == 60) BoosterEngine.AI_RIFE else BoosterEngine.OPTICAL_FLOW
-                val engineLabel = if (recommendedEngine == BoosterEngine.AI_RIFE) "RIFE AI" else "Optical flow"
                 return Recommendation(
-                    recommendedEngine, q, target, tier,
-                    "${tier.label} device: $engineLabel, ${q.label} quality, up to $target FPS.$cpuNote"
+                    BoosterEngine.OPTICAL_FLOW, q, target, tier,
+                    "${tier.label} device: Optical flow, ${q.label} quality, up to $target FPS.$cpuNote"
                 )
             }
         }

@@ -218,7 +218,7 @@ class MultipleModeTest {
         val s = FpsBoosterSettings.fromStored(
             "AUTO", 90, "HYBRID", "BALANCED", false, true, false, aiFusion = true, avSync = false, style = "MULTIPLE", multipleTarget = null
         )
-        assertEquals(BoosterMode.AUTO, s.mode); assertEquals(90, s.targetFps); assertEquals(BoosterEngine.HYBRID, s.engine)
+        assertEquals(BoosterMode.AUTO, s.mode); assertEquals(90, s.targetFps); assertEquals(BoosterEngine.OPTICAL_FLOW, s.engine)
         assertEquals(BoosterQuality.BALANCED, s.quality); assertFalse(s.adaptiveResolution); assertTrue(s.batterySaver)
         assertFalse(s.showStats); assertTrue(s.aiFusion); assertFalse(s.avSync)
         assertEquals(BoosterStyle.MULTIPLE, s.style); assertEquals(0, s.multipleTarget)

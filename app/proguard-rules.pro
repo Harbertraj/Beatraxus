@@ -323,7 +323,7 @@
 -dontwarn org.webrtc.**
 
 # ══════════════════════════════════════════════════════════════════════════════
-# ONNX RUNTIME (RIFE AI / HYBRID FPS Booster)
+# ONNX RUNTIME (stem separation)
 # ══════════════════════════════════════════════════════════════════════════════
 # libonnxruntime4j_jni.so looks up Java classes, constructors, fields and methods BY NAME
 # (e.g. ai.onnxruntime.NodeInfo.<init>(String, ValueInfo)). If R8 renames or strips any of

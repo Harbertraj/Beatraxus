@@ -49,10 +49,9 @@ class FpsBoosterSettingsTest {
     }
 
     @Test fun enginesAreTheDocumentedSet() {
-        assertEquals(listOf("AUTO", "HYBRID", "AI_RIFE", "OPTICAL_FLOW", "CLASSIC"), BoosterEngine.entries.map { it.name })
-        assertEquals(BoosterEngine.AI_RIFE, BoosterEngine.fromName("RIFE"))
-        assertEquals(BoosterEngine.HYBRID, BoosterEngine.fromName("HYBRID"))
-        assertEquals(BoosterEngine.HYBRID, BoosterEngine.fromName("Hybrid"))
+        assertEquals(listOf("AUTO", "OPTICAL_FLOW", "CLASSIC"), BoosterEngine.entries.map { it.name })
+        // RIFE AI and Hybrid were removed: a saved choice of either becomes Optical flow.
+        for (old in listOf("RIFE", "AI", "AI_RIFE", "HYBRID", "Hybrid")) assertEquals(old, BoosterEngine.OPTICAL_FLOW, BoosterEngine.fromName(old))
         assertEquals(BoosterEngine.AUTO, BoosterEngine.fromName("nonsense"))
     }
 

@@ -21,7 +21,6 @@ enum class FallbackReason(val message: String) {
     CANNOT_KEEP_UP("Device could not keep up: playing normally. Try a lower Quality or turn on Adaptive resolution"),
     THERMAL("Device is too hot: playing normally"),
     GPU_ERROR("FPS Booster could not start (GPU error): playing normally")
-    // There is no "RIFE too slow" reason any more: RIFE lowers its own model size on the quality ladder and keeps running.
 }
 
 /** One rung of the quality ladder: the processing sizes the renderer should use. */

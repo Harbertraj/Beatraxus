@@ -18,7 +18,7 @@ import com.beatraxus.app.motionboost.BoosterDisplaySession
 import com.beatraxus.app.motionboost.DisplayRefreshRate
 
 /**
- * Video output used while the optical-flow, RIFE AI, or HYBRID FPS Booster is running.
+ * Video output used while the optical-flow or classic FPS Booster is running.
  * ExoPlayer is pointed at the renderer's input surface and the active renderer presents the (interpolated) frames here.
  */
 class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
@@ -34,8 +34,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
 
     private val main = Handler(Looper.getMainLooper())
     private var renderer: OpticalFlowRenderer? = null
-    private var rifeRenderer: RifeRenderer? = null
-    private var hybridRenderer: HybridRenderer? = null
     private var manager: FpsBoosterManager? = null
     private var inputSurface: Surface? = null
     private var plan: BoosterPlan? = null
@@ -54,8 +52,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
     private val playerListener = object : Player.Listener {
         override fun onVideoSizeChanged(videoSize: VideoSize) {
             renderer?.setSourceSize(videoSize.width, videoSize.height)
-            rifeRenderer?.setSourceSize(videoSize.width, videoSize.height)
-            hybridRenderer?.setSourceSize(videoSize.width, videoSize.height)
         }
     }
 
@@ -64,12 +60,12 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
     fun configure(plan: BoosterPlan, settings: FpsBoosterSettings) {
         val key = plan to settings
         if (key == applied) return
-        // Engine switched while a renderer is live (OPTICAL_FLOW <-> AI_RIFE <-> HYBRID): the old renderer
+        // Engine switched while a renderer is live (OPTICAL_FLOW <-> CLASSIC): the old renderer
         // must be fully torn down and a new one built for the new engine, otherwise the stale renderer
-        // keeps the surface/ONNX session and the new one fights it.
+        // keeps the surface and the new one fights it.
         val engineChanged = applied != null && applied!!.first.engine != plan.engine
         if (engineChanged && holder.surface?.isValid == true &&
-            (renderer != null || rifeRenderer != null || hybridRenderer != null)) {
+            renderer != null) {
             applied = key
             this.plan = plan
             this.settings = settings
@@ -88,12 +84,10 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
         this.plan = plan
         this.settings = settings
         applied = key
-        if (needsNewSession && (renderer != null || rifeRenderer != null || hybridRenderer != null)) {
+        if (needsNewSession && renderer != null) {
             startManager()
             manager?.let { mgr ->
                 renderer?.setLevel(mgr.initialLevel)
-                hybridRenderer?.setLevel(mgr.initialLevel)
-                rifeRenderer?.setLevel(mgr.initialLevel)
             }
         } else if (planChanged) {
             manager?.updatePlan(plan, settings.style == BoosterStyle.MULTIPLE)
@@ -108,8 +102,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
     /** Applies an output target (initial, or chosen at run time by the governor) to every live renderer and the display mode. */
     private fun applyTarget(fps: Int) {
         renderer?.setTargetFps(fps)
-        rifeRenderer?.setTargetFps(fps)
-        hybridRenderer?.setTargetFps(fps)
         renderer?.setPhaseLock(plan?.phaseLock == true)   // Multiple style (the Optical flow presenter)
         applyDisplayMode()
     }
@@ -117,8 +109,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
     fun setColorGrade(brightness: Float, contrast: Float, saturation: Float) {
         this.brightness = brightness; this.contrast = contrast; this.saturation = saturation
         renderer?.setColorGrade(brightness, contrast, saturation)
-        rifeRenderer?.setColorGrade(brightness, contrast, saturation)
-        hybridRenderer?.setColorGrade(brightness, contrast, saturation)
     }
 
     fun setColorTune(hueDegrees: Float, temperature: Float) {
@@ -126,30 +116,23 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
         hue = hueDegrees
         this.temperature = temperature
         renderer?.setColorTune(hueDegrees, temperature)
-        rifeRenderer?.setColorTune(hueDegrees, temperature)
-        hybridRenderer?.setColorTune(hueDegrees, temperature)
     }
 
     fun setOrientation(orientation: VideoOrientation) {
         this.orientation = orientation
         renderer?.setOrientation(orientation)
-        rifeRenderer?.setOrientation(orientation)
-        hybridRenderer?.setOrientation(orientation)
     }
 
     fun setDeinterlace(mode: DeinterlaceMode) {
         if (mode == deinterlace) return
         deinterlace = mode
         renderer?.setDeinterlace(mode.shaderValue)
-        rifeRenderer?.setDeinterlace(mode.shaderValue)
-        hybridRenderer?.setDeinterlace(mode.shaderValue)
     }
 
     fun setAiFusion(enabled: Boolean) {
         if (enabled == aiFusion) return
         aiFusion = enabled
         renderer?.setAiFusion(enabled)
-        hybridRenderer?.setAiFusion(enabled)
     }
 
     private fun startManager() {
@@ -160,8 +143,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
             override fun onQualityLevel(level: QualityLevel) {
                 if (manager === created) {
                     renderer?.setLevel(level)
-                    hybridRenderer?.setLevel(level)
-                    rifeRenderer?.setLevel(level)
                 }
             }
             override fun onStats(stats: BoosterStats) { if (manager === created) listener?.onStats(stats) }
@@ -176,109 +157,36 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
         if (manager == null) startManager()
         FramePts.attach(player)
 
-        when (p.engine) {
-            BoosterEngine.HYBRID -> {
-                lateinit var createdHybrid: HybridRenderer
-                createdHybrid = HybridRenderer(holder.surface, object : HybridRenderer.Callbacks {
-                    override fun onInputSurfaceReady(surface: Surface) {
-                        main.post { if (hybridRenderer === createdHybrid) { inputSurface = surface; player?.setVideoSurface(surface) } }
-                    }
-
-                    override fun onStats(stats: BoosterStats) {
-                        main.post { if (hybridRenderer === createdHybrid) listener?.onStats(stats) }
-                    }
-
-                    override fun onWindow(stats: WindowStats, sourceFps: Float, workEdge: Int, addedDelayMs: Float) {
-                        main.post { if (hybridRenderer === createdHybrid) manager?.onWindow(stats, sourceFps, workEdge, addedDelayMs) }
-                    }
-
-                    override fun onError(reason: FallbackReason, message: String) {
-                        Log.e(TAG, "Hybrid FPS Booster failed: $message")
-                        main.post { if (hybridRenderer === createdHybrid) listener?.onFallback(reason, message) }
-                    }
-                }, context.applicationContext, p.quality)
-                hybridRenderer = createdHybrid
-                createdHybrid.setTargetFps(effectiveTarget(p))
-                manager?.let { createdHybrid.setLevel(it.initialLevel) }
-                createdHybrid.setColorGrade(brightness, contrast, saturation)
-                createdHybrid.setColorTune(hue, temperature)
-                createdHybrid.setOrientation(orientation)
-                createdHybrid.setDeinterlace(deinterlace.shaderValue)
-                if (aiFusion) createdHybrid.setAiFusion(true)
-                player?.let { pl ->
-                    pl.addListener(playerListener)
-                    val size = pl.videoSize
-                    if (size.width > 0 && size.height > 0) createdHybrid.setSourceSize(size.width, size.height)
-                }
-                createdHybrid.start()
+        lateinit var created: OpticalFlowRenderer
+        created = OpticalFlowRenderer(holder.surface, object : OpticalFlowRenderer.Callbacks {
+            override fun onInputSurfaceReady(surface: Surface) {
+                main.post { if (renderer === created) { inputSurface = surface; player?.setVideoSurface(surface) } }
             }
-            BoosterEngine.AI_RIFE -> {
-                lateinit var createdRife: RifeRenderer
-                createdRife = RifeRenderer(holder.surface, object : RifeRenderer.Callbacks {
-                    override fun onInputSurfaceReady(surface: Surface) {
-                        main.post { if (rifeRenderer === createdRife) { inputSurface = surface; player?.setVideoSurface(surface) } }
-                    }
 
-                    override fun onStats(stats: BoosterStats) {
-                        main.post { if (rifeRenderer === createdRife) listener?.onStats(stats) }
-                    }
-
-                    override fun onWindow(stats: WindowStats, sourceFps: Float, workEdge: Int, addedDelayMs: Float) {
-                        main.post { if (rifeRenderer === createdRife) manager?.onWindow(stats, sourceFps, workEdge, addedDelayMs) }
-                    }
-
-                    override fun onError(reason: FallbackReason, message: String) {
-                        Log.e(TAG, "RIFE AI Booster failed: $message")
-                        main.post { if (rifeRenderer === createdRife) listener?.onFallback(reason, message) }
-                    }
-                }, context.applicationContext, p.quality)
-                rifeRenderer = createdRife
-                createdRife.setTargetFps(effectiveTarget(p))
-                manager?.let { createdRife.setLevel(it.initialLevel) }
-                createdRife.setColorGrade(brightness, contrast, saturation)
-                createdRife.setColorTune(hue, temperature)
-                createdRife.setOrientation(orientation)
-                createdRife.setDeinterlace(deinterlace.shaderValue)
-                player?.let { pl ->
-                    pl.addListener(playerListener)
-                    val size = pl.videoSize
-                    if (size.width > 0 && size.height > 0) createdRife.setSourceSize(size.width, size.height)
-                }
-                createdRife.start()
+            override fun onWindow(stats: WindowStats, sourceFps: Float, workEdge: Int, addedDelayMs: Float) {
+                main.post { if (renderer === created) manager?.onWindow(stats, sourceFps, workEdge, addedDelayMs) }
             }
-            else -> {
-                lateinit var created: OpticalFlowRenderer
-                created = OpticalFlowRenderer(holder.surface, object : OpticalFlowRenderer.Callbacks {
-                    override fun onInputSurfaceReady(surface: Surface) {
-                        main.post { if (renderer === created) { inputSurface = surface; player?.setVideoSurface(surface) } }
-                    }
 
-                    override fun onWindow(stats: WindowStats, sourceFps: Float, workEdge: Int, addedDelayMs: Float) {
-                        main.post { if (renderer === created) manager?.onWindow(stats, sourceFps, workEdge, addedDelayMs) }
-                    }
-
-                    override fun onError(reason: FallbackReason, message: String) {
-                        Log.e(TAG, "FPS Booster failed: $message")
-                        main.post { if (renderer === created) listener?.onFallback(reason, message) }
-                    }
-                }, context.applicationContext)
-                renderer = created
-                created.setTargetFps(effectiveTarget(p))
-                created.setPhaseLock(p.phaseLock)
-                manager?.let { created.setLevel(it.initialLevel) }
-                created.setColorGrade(brightness, contrast, saturation)
-                created.setColorTune(hue, temperature)
-                created.setOrientation(orientation)
-                created.setDeinterlace(deinterlace.shaderValue)
-                if (aiFusion) created.setAiFusion(true)
-                player?.let { pl ->
-                    pl.addListener(playerListener)
-                    val size = pl.videoSize
-                    if (size.width > 0 && size.height > 0) created.setSourceSize(size.width, size.height)
-                }
-                created.start()
+            override fun onError(reason: FallbackReason, message: String) {
+                Log.e(TAG, "FPS Booster failed: $message")
+                main.post { if (renderer === created) listener?.onFallback(reason, message) }
             }
+        }, context.applicationContext)
+        renderer = created
+        created.setTargetFps(effectiveTarget(p))
+        created.setPhaseLock(p.phaseLock)
+        manager?.let { created.setLevel(it.initialLevel) }
+        created.setColorGrade(brightness, contrast, saturation)
+        created.setColorTune(hue, temperature)
+        created.setOrientation(orientation)
+        created.setDeinterlace(deinterlace.shaderValue)
+        if (aiFusion) created.setAiFusion(true)
+        player?.let { pl ->
+            pl.addListener(playerListener)
+            val size = pl.videoSize
+            if (size.width > 0 && size.height > 0) created.setSourceSize(size.width, size.height)
         }
+        created.start()
         applyDisplayMode()
     }
 
@@ -292,10 +200,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
         inputSurface = null
         renderer?.release()
         renderer = null
-        rifeRenderer?.release()
-        rifeRenderer = null
-        hybridRenderer?.release()
-        hybridRenderer = null
         manager?.release()
         manager = null
         clearDisplayMode()

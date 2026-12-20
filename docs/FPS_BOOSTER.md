@@ -176,7 +176,7 @@ Reproduce: §8.
 | ViewModel / Screen / settings sheet integration | **Implemented; syntax-checked only; not compiled or run** |
 | Bounded frame queue, GPU resource reuse, seek/shutdown cancellation, surface recreation, GPU-failure fallback, thermal/perf-aware quality | **Implemented (logic unit-tested; GL paths not run)** |
 | Live statistics | **Implemented** (latency = sampled `glFinish`, not GPU timers) |
-| AI / RIFE engine | **Implemented (§12, §14), not run on a device** (original assessment in §10, status in §24) |
+| AI / RIFE engine | **Removed (§Removal of RIFE AI and Hybrid)**; history in §10-§25 |
 | HDR support | **Not implemented** (excluded by design) |
 | Motion-strength control | **Not implemented** (no such algorithm parameter) |
 | Automatic A/V compensation for the hold-back | Implemented in step 2 (section 19), default on, switchable |
@@ -958,3 +958,15 @@ reads it). Video motion is smooth from frame to frame, so the guess is usually a
   old search and on 0 of 8 with the warm start. (2) The coarsest level no longer looks beyond +-2 px of the guess while the guess keeps
   matching, so a very sudden change of motion in a repetitive texture can be followed late (the cost test sends most such blocks back
   to the full search). Turn `FlowWarmStart.ENABLED` off if either shows on real footage.
+
+## Removal of RIFE AI and Hybrid
+
+The RIFE AI and Hybrid engines are gone. Sections 10 to 25 above describe them as they were and are kept as history only.
+
+- **Why.** The bundled RIFE model (`rife_v426.onnx`) needs far more than one source interval per frame on a phone CPU (84 ms even at 320x192, 337 ms at 640x352 on a desktop CPU, against 41.7 ms at 24 fps), so it never finished a frame in time and the booster showed 0 generated frames: every output frame was a real or a repeated one. Hybrid depends on the same model.
+- **Engines left:** Auto (Optical flow, or Classic without float render targets), Optical flow, Classic.
+- **Saved settings.** A saved choice of RIFE AI or Hybrid (`AI_RIFE`, `HYBRID`, and the older `RIFE` / `AI` / `Hybrid` spellings) loads as Optical flow (`BoosterEngine.fromName`).
+- **Deleted:** `RifeRenderer`, `RifeAiEngine`, `RifePacking`, `HybridRenderer`, `HybridScheduling`, `InterpolationBackend`, their tests, `rife_v426.onnx`, `tools/rife_check.py`, the device test of the model, the provider tuning in `DeviceTuning` (the learned quality rung and target stay).
+- **Kept on purpose:** ONNX Runtime and its R8 rules (stem separation uses them). Benchmark results saved by older versions still load (the old RIFE time field is ignored).
+- **Not touched (Optical flow stays as it was):** `OpticalFlowRenderer.RifeOverlayHook` / `rifeOverlayHook` and the `uRife` / `uRifeValid` inputs of `flow_interp.frag`. Nothing sets the hook any more, so that path is inactive (`uRifeValid` is always 0). It can be removed later together with the shader tests and the desktop harness.
+- Not built with Gradle and not run on a device (no Android SDK in the working environment).

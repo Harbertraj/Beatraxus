@@ -817,7 +817,7 @@ class OpticalFlowRenderer(
         tex(0, bp, "uSrc", synthTex)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         buildLuma(m)
-        m.tsNs = HybridScheduling.midTimestampNs(a.tsNs, b.tsNs)
+        m.tsNs = a.tsNs + (b.tsNs - a.tsNs) / 2
         m.arrivalNs = b.arrivalNs
         m.hasFlow = false
         m.flowSkipped = false

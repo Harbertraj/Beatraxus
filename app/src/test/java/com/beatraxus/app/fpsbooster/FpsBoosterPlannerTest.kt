@@ -70,83 +70,13 @@ class FpsBoosterPlannerTest {
             FpsBoosterPlanner.plan(on().copy(engine = BoosterEngine.CLASSIC), panel120, sdr24).engine)
     }
 
-    @Test fun rifeEngineFallbackWhenModelNotInstalled() {
-        val sdr30 = SourceInfo(30f, 1920, 1080, false)
-        val rifePlanUninstalled = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.AI_RIFE), panel120, sdr30, rifeModelInstalled = false
-        )
-        assertEquals(BoosterEngine.OPTICAL_FLOW, rifePlanUninstalled.engine)
-        assertTrue(rifePlanUninstalled.note!!.contains("RIFE model not installed"))
-
-        val rifePlanInstalled = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.AI_RIFE), panel120, sdr30, rifeModelInstalled = true
-        )
-        assertEquals(BoosterEngine.AI_RIFE, rifePlanInstalled.engine)
-        assertNull(rifePlanInstalled.note)
-
-        val noFloat = panel120.copy(floatRenderTargets = false)
-        val rifeNoFloat = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.AI_RIFE), noFloat, sdr30, rifeModelInstalled = true
-        )
-        assertEquals(BoosterEngine.CLASSIC, rifeNoFloat.engine)
-        assertTrue(rifeNoFloat.note!!.contains("float textures"))
-    }
-
-    @Test fun rifeEngineStaysRifeWhenTargetIsNotExact2x() {
-        // 24 fps -> 60 fps is 2.5x, not exact 2x. RIFE AI is kept (it used to be swapped for Optical flow); the note says what to expect.
-        val rifePlan25x = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.AI_RIFE), panel120, sdr24, rifeModelInstalled = true
-        )
-        assertTrue(rifePlan25x.active)
-        assertEquals(BoosterEngine.AI_RIFE, rifePlan25x.engine)
-        assertEquals(60, rifePlan25x.targetFps)
-        assertTrue(rifePlan25x.note!!.contains("Hybrid"))
-    }
-
-    @Test fun rifeEngineStaysRifeWhenInferenceIsSlow() {
-        val sdr30 = SourceInfo(30f, 1920, 1080, false)
-        // 30 fps frame interval is 33.3ms; 45ms inference exceeds the budget. RIFE is kept and lowers its own model size.
-        val rifePlanSlow = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.AI_RIFE), panel120, sdr30, rifeModelInstalled = true, rifeInferenceMs = 45f
-        )
-        assertTrue(rifePlanSlow.active)
-        assertEquals(BoosterEngine.AI_RIFE, rifePlanSlow.engine)
-        assertTrue(rifePlanSlow.note!!.contains("RIFE needs 45 ms per frame"))
-    }
-
-    @Test fun rifeEngineSelectedWhenFastAnd2x() {
-        val sdr30 = SourceInfo(30f, 1920, 1080, false)
-        val rifePlanFast = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.AI_RIFE), panel120, sdr30, rifeModelInstalled = true, rifeInferenceMs = 20f
-        )
-        assertEquals(BoosterEngine.AI_RIFE, rifePlanFast.engine)
-        assertNull(rifePlanFast.note)
-    }
-
-    @Test fun hybridEngineSelectionAndFallbacks() {
-        // Hybrid runs on float render targets + rife model installed
-        val hybridPlanInstalled = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.HYBRID), panel120, sdr24, rifeModelInstalled = true
-        )
-        assertEquals(BoosterEngine.HYBRID, hybridPlanInstalled.engine)
-        assertNull(hybridPlanInstalled.note)
-
-        // Hybrid covers non-2x ratios without falling back (unlike pure RIFE)
-        assertEquals(60, hybridPlanInstalled.targetFps)
-
-        // Hybrid falls back to Optical flow when RIFE model is not installed
-        val hybridUninstalled = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.HYBRID), panel120, sdr24, rifeModelInstalled = false
-        )
-        assertEquals(BoosterEngine.OPTICAL_FLOW, hybridUninstalled.engine)
-        assertTrue(hybridUninstalled.note!!.contains("RIFE model not installed"))
-
-        // Hybrid falls back to Classic when float render targets are not supported
-        val noFloat = panel120.copy(floatRenderTargets = false)
-        val hybridNoFloat = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.HYBRID), noFloat, sdr24, rifeModelInstalled = true
-        )
-        assertEquals(BoosterEngine.CLASSIC, hybridNoFloat.engine)
+    @Test fun savedRifeOrHybridChoiceRunsOpticalFlow() {
+        // RIFE AI and Hybrid were removed: an old saved choice of either must plan as Optical flow, not crash or fall to Classic.
+        for (name in listOf("AI_RIFE", "RIFE", "AI", "HYBRID", "Hybrid")) {
+            val plan = FpsBoosterPlanner.plan(on(60).copy(engine = BoosterEngine.fromName(name)), panel120, sdr24)
+            assertEquals(name, BoosterEngine.OPTICAL_FLOW, plan.engine)
+            assertNull(name, plan.note)
+        }
     }
 
     @Test fun autoModePicksSixtyForFilmRate() {
@@ -174,50 +104,4 @@ class FpsBoosterPlannerTest {
 
     @Test fun ninetyOnNinetyHzPanel() =
         assertEquals(90, FpsBoosterPlanner.plan(on(90), panel90, sdr24).targetFps)
-
-    @Test fun hybridStaysHybridWhenTheModelDoesNotFitEveryPair() {
-        // 30 fps: 90 % of the 33.3 ms interval is 30 ms. 34 ms only fits some pairs: Hybrid keeps running at the full target
-        // (RIFE on the pairs it can, Optical flow on the rest) instead of being swapped for plain Optical flow.
-        val sdr30 = SourceInfo(30f, 1920, 1080, false)
-        val slow = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.HYBRID), panel120, sdr30, rifeModelInstalled = true, rifeInferenceMs = 34f
-        )
-        assertTrue(slow.active)
-        assertEquals(BoosterEngine.HYBRID, slow.engine)
-        assertEquals(60, slow.targetFps)
-        assertTrue(slow.note!!.contains("RIFE needs 34 ms"))
-        val fits = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.HYBRID), panel120, sdr30, rifeModelInstalled = true, rifeInferenceMs = 28f
-        )
-        assertEquals(BoosterEngine.HYBRID, fits.engine)
-        assertNull(fits.note)
-    }
-
-    @Test fun hybridIsKeptWhenInferenceOrSourceRateIsUnknown() {
-        // Not measured yet: the renderer's own deadline protects playback.
-        val unknownCost = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.HYBRID), panel120, SourceInfo(24f, 1920, 1080, false), rifeModelInstalled = true
-        )
-        assertEquals(BoosterEngine.HYBRID, unknownCost.engine)
-        val unknownRate = FpsBoosterPlanner.plan(
-            on(60).copy(engine = BoosterEngine.HYBRID), panel120, SourceInfo(0f, 1920, 1080, false), rifeModelInstalled = true, rifeInferenceMs = 80f
-        )
-        assertEquals(BoosterEngine.HYBRID, unknownRate.engine)
-    }
-
-    @Test fun autoPicksHybridOnlyWhenTheModelFitsTheSourceInterval() {
-        val sdr30 = SourceInfo(30f, 1920, 1080, false)
-        // 33 ms passes the absolute 35 ms cap but not 90 % of a 30 fps interval.
-        val auto = on(60).copy(mode = BoosterMode.AUTO, engine = BoosterEngine.AUTO)
-        assertEquals(BoosterEngine.OPTICAL_FLOW, FpsBoosterPlanner.plan(auto, panel120, sdr30, rifeModelInstalled = true, rifeInferenceMs = 33f).engine)
-        assertEquals(BoosterEngine.HYBRID, FpsBoosterPlanner.plan(auto, panel120, sdr30, rifeModelInstalled = true, rifeInferenceMs = 25f).engine)
-    }
-
-    @Test fun fitsEveryPairMatchesTheRuntimeBudget() {
-        assertTrue(HybridScheduling.fitsEveryPair(null, 24f))
-        assertTrue(HybridScheduling.fitsEveryPair(37f, 24f))      // 90 % of 41.7 ms = 37.5 ms
-        assertFalse(HybridScheduling.fitsEveryPair(38f, 24f))
-        assertEquals(HybridScheduling.canInjectMid(30_000_000L, 33_333_333L), HybridScheduling.fitsEveryPair(30f, 30f))
-        assertEquals(HybridScheduling.canInjectMid(31_000_000L, 33_333_333L), HybridScheduling.fitsEveryPair(31f, 30f))
-    }
 }

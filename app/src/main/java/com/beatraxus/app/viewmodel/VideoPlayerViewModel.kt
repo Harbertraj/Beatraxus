@@ -14,7 +14,6 @@ import android.net.Uri
 import android.util.Log
 import android.view.Surface
 import androidx.lifecycle.AndroidViewModel
-import com.beatraxus.app.fpsbooster.RifeAiEngine
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.AudioAttributes
@@ -696,8 +695,7 @@ class VideoPlayerViewModel(
             else -> FpsBoosterPlanner.plan(
                 s.fpsBooster,
                 caps,
-                SourceInfo(s.sourceFps, s.videoSize.width, s.videoSize.height, s.isHdr),
-                rifeModelInstalled = RifeAiEngine.isModelInstalled(getApplication<Application>())
+                SourceInfo(s.sourceFps, s.videoSize.width, s.videoSize.height, s.isHdr)
             )
         }
         val result = if (plan == s.fpsBoosterPlan) s else s.copy(fpsBoosterPlan = plan, fpsBoosterStats = BoosterStats())

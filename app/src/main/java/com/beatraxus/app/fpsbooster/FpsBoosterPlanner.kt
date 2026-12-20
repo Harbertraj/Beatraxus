@@ -2,7 +2,6 @@ package com.beatraxus.app.fpsbooster
 
 import com.beatraxus.app.motionboost.MotionBoostTiming
 import java.util.Locale
-import kotlin.math.abs
 
 /** What the device can do (queried once; see [DeviceCapabilities.query]). */
 data class DeviceCaps(
@@ -53,8 +52,8 @@ data class BoosterPlan(
  *  - The target must divide some panel rate into a whole number of vsyncs ([MotionBoostTiming.isCleanRate]),
  *    otherwise frames would be shown unevenly (45 or 90 FPS on a 60 / 120 Hz panel); in that case the next lower
  *    usable target is used and the user is told.
- *  - An explicitly chosen engine is never replaced by a different one for speed or frame-rate reasons (RIFE AI and Hybrid
- *    stay RIFE AI and Hybrid). It changes only when it cannot run at all: RIFE model missing, or no float render targets.
+ *  - An explicitly chosen engine is never replaced by a different one for speed or frame-rate reasons. It changes only
+ *    when it cannot run at all: no float render targets.
  *  - AUTO mode only acts on sources below 45 fps. It starts at the highest usable of 60 / 30 above 1.2x the source and may climb
  *    to the highest target the panel shows evenly (see [TargetGovernor]) once the device has proven it can sustain it.
  *  - Battery saver caps the target at 60 and the quality at PERFORMANCE.
@@ -64,9 +63,7 @@ object FpsBoosterPlanner {
     fun plan(
         settings: FpsBoosterSettings,
         caps: DeviceCaps,
-        source: SourceInfo,
-        rifeModelInstalled: Boolean = false,
-        rifeInferenceMs: Float? = null
+        source: SourceInfo
     ): BoosterPlan {
         if (settings.mode == BoosterMode.OFF) return BoosterPlan.inactive("Off")
         if (source.isHdr) return BoosterPlan.inactive("Not available for HDR videos")
@@ -77,38 +74,7 @@ object FpsBoosterPlanner {
 
         when (settings.engine) {
             BoosterEngine.AUTO -> {
-                engine = if (caps.floatRenderTargets) {
-                    if (rifeModelInstalled && rifeInferenceMs != null && rifeInferenceMs <= 35f &&
-                        HybridScheduling.fitsEveryPair(rifeInferenceMs, source.fps.takeIf { it > 0f } ?: 24f)) {
-                        BoosterEngine.HYBRID
-                    } else {
-                        BoosterEngine.OPTICAL_FLOW
-                    }
-                } else {
-                    BoosterEngine.CLASSIC
-                }
-            }
-            BoosterEngine.HYBRID -> {
-                if (!caps.floatRenderTargets) {
-                    engine = BoosterEngine.CLASSIC
-                    engineNote = "GPU cannot render to float textures: using Classic engine"
-                } else if (!rifeModelInstalled) {
-                    engine = BoosterEngine.OPTICAL_FLOW
-                    engineNote = "RIFE model not installed: using Optical flow"
-                } else {
-                    engine = BoosterEngine.HYBRID
-                }
-            }
-            BoosterEngine.AI_RIFE -> {
-                if (!caps.floatRenderTargets) {
-                    engine = BoosterEngine.CLASSIC
-                    engineNote = "GPU cannot render to float textures: using Classic engine"
-                } else if (!rifeModelInstalled) {
-                    engine = BoosterEngine.OPTICAL_FLOW
-                    engineNote = "RIFE model not installed: using Optical flow"
-                } else {
-                    engine = BoosterEngine.AI_RIFE
-                }
+                engine = if (caps.floatRenderTargets) BoosterEngine.OPTICAL_FLOW else BoosterEngine.CLASSIC
             }
             BoosterEngine.OPTICAL_FLOW -> {
                 if (caps.floatRenderTargets) {
@@ -196,35 +162,6 @@ object FpsBoosterPlanner {
                 note = "Display cannot show $requested FPS evenly: using $lower FPS"
                 lower
             }
-        }
-
-        // The engine the user picked is the engine that runs. RIFE AI and Hybrid are never swapped for Optical flow because
-        // of the video's frame rate or because the model is slow: the renderers adapt instead (RIFE lowers its model size on
-        // the quality ladder; Hybrid keeps full-rate output and uses RIFE on as many pairs as it can). The notes below only
-        // tell the user what to expect while the chosen engine keeps running.
-        if (engine == BoosterEngine.AI_RIFE && source.fps > 0f) {
-            val is2x = abs(wanted - 2 * source.fps) / (2 * source.fps) <= 0.03f
-            if (!is2x) {
-                note = String.format(
-                    Locale.US,
-                    "RIFE AI makes one AI frame between each pair of real frames (2x). For %d FPS from %.0f FPS the other " +
-                        "positions are blended; Hybrid (RIFE 2x, then Optical flow up to the target) is smoother here",
-                    wanted, source.fps
-                )
-            } else if (!HybridScheduling.fitsEveryPair(rifeInferenceMs, source.fps)) {
-                note = String.format(
-                    Locale.US, "RIFE needs %.0f ms per frame: it will lower its analysis size to keep up", rifeInferenceMs
-                )
-            }
-        }
-
-        if (engine == BoosterEngine.HYBRID && source.fps > 0f && !HybridScheduling.fitsEveryPair(rifeInferenceMs, source.fps)) {
-            note = String.format(
-                Locale.US,
-                "RIFE needs %.0f ms per frame, more than the %.0f ms this video allows: RIFE helps on some pairs, " +
-                    "Optical flow carries the rest",
-                rifeInferenceMs, 0.9f * 1000f / source.fps
-            )
         }
 
         // Targets the run-time governor may move between. Auto: everything the panel shows evenly up to the ceiling (battery

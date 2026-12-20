@@ -12,19 +12,17 @@ enum class BoosterMode(val label: String) {
 }
 
 /**
- * Interpolation engine. Supports RIFE AI neural synthesis, optical flow, and classic engines.
+ * Interpolation engine: optical flow or classic.
  */
 enum class BoosterEngine(val label: String, val description: String) {
-    AUTO("Auto", "Optical flow, Hybrid or RIFE AI when supported, otherwise Classic"),
-    HYBRID("Hybrid", "Optical flow speed + RIFE AI quality blending"),
-    AI_RIFE("RIFE AI", "Real-time neural network motion synthesis (RIFE 4.26)"),
+    AUTO("Auto", "Optical flow when supported, otherwise Classic"),
     OPTICAL_FLOW("Optical flow", "Hierarchical bidirectional flow with occlusion handling"),
     CLASSIC("Classic", "Original block-matching engine");
 
     companion object {
         fun fromName(name: String?): BoosterEngine {
-            if (name == "RIFE" || name == "AI") return AI_RIFE
-            if (name == "HYBRID" || name == "Hybrid") return HYBRID
+            // RIFE AI and Hybrid were removed; a saved choice of either now runs Optical flow.
+            if (name == "RIFE" || name == "AI" || name == "AI_RIFE" || name == "HYBRID" || name == "Hybrid") return OPTICAL_FLOW
             return entries.firstOrNull { it.name == name } ?: AUTO
         }
     }
