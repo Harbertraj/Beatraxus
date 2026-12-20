@@ -7,6 +7,10 @@ import com.beatraxus.app.ui.theme.themeCycle
 import com.beatraxus.app.ui.theme.themeSecondaryOr
 import com.beatraxus.app.ui.theme.themeTextOr
 import android.net.Uri
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -109,8 +113,11 @@ fun LazyListScope.videoHomeItems(
     onOpenDrawer: () -> Unit = {}
 ) {
     val libMode = uiState.libraryMode
-    val resumePair = uiState.continueWatching.firstOrNull()
-    val heroVideo = resumePair?.first ?: videos.firstOrNull()
+    // Hero carousel: up to 3 slides — videos in progress first, topped up with the newest videos.
+    val heroCw = uiState.continueWatching.take(3).map { it.first to (it.second as VideoRecentlyPlayedEntity?) }
+    val heroIds = heroCw.map { it.first.id }.toSet()
+    val heroItems: List<Pair<Video, VideoRecentlyPlayedEntity?>> = heroCw +
+        videos.filter { it.id !in heroIds }.take((3 - heroCw.size).coerceAtLeast(0)).map { it to (null as VideoRecentlyPlayedEntity?) }
 
     // ── Greeting + stats ────────────────────────────────────────────────
     item(key = "VIDEO_GREETING") {
@@ -185,13 +192,9 @@ fun LazyListScope.videoHomeItems(
     }
 
     // ── Hero card with integrated play button ───────────────────────────
-    if (heroVideo != null) {
+    if (heroItems.isNotEmpty()) {
         item(key = "VIDEO_HERO") {
-            VideoHeroCard(
-                video = heroVideo,
-                entity = resumePair?.second,
-                onPlay = { viewModel.playVideo(heroVideo) }
-            )
+            VideoHeroCarousel(items = heroItems, onPlay = { viewModel.playVideo(it) })
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -213,29 +216,21 @@ fun LazyListScope.videoHomeItems(
             }
         }
       } else {
-        Column(
+        Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShortcutTile(
-                    "All Videos", Icons.Rounded.VideoLibrary, vBlue(),
-                    Modifier.weight(1f)
-                ) { viewModel.setLibraryView(LibraryView.VIDEO_ALL) }
-                ShortcutTile(
-                    "Folders", Icons.Rounded.FolderCopy, themeCycle(CinemaAmber, 2),
-                    Modifier.weight(1f)
-                ) { viewModel.setLibraryView(LibraryView.VIDEO_FOLDERS) }
+            QuickShortcut("All", Icons.Rounded.VideoLibrary, vBlue(), Modifier.weight(1f)) {
+                viewModel.setLibraryView(LibraryView.VIDEO_ALL)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShortcutTile(
-                    "Recently Added", Icons.Rounded.NewReleases, themeCycle(Color(0xFFFF5E62), 0),
-                    Modifier.weight(1f)
-                ) { viewModel.setLibraryView(LibraryView.VIDEO_RECENTLY_ADDED) }
-                ShortcutTile(
-                    "Recently Played", Icons.Rounded.History, themeCycle(Color(0xFFBF5AF2), 2),
-                    Modifier.weight(1f)
-                ) { viewModel.setLibraryView(LibraryView.VIDEO_RECENTLY_PLAYED) }
+            QuickShortcut("Folders", Icons.Rounded.FolderCopy, themeCycle(CinemaAmber, 2), Modifier.weight(1f)) {
+                viewModel.setLibraryView(LibraryView.VIDEO_FOLDERS)
+            }
+            QuickShortcut("New", Icons.Rounded.NewReleases, themeCycle(Color(0xFFFF5E62), 0), Modifier.weight(1f)) {
+                viewModel.setLibraryView(LibraryView.VIDEO_RECENTLY_ADDED)
+            }
+            QuickShortcut("History", Icons.Rounded.History, themeCycle(Color(0xFFBF5AF2), 2), Modifier.weight(1f)) {
+                viewModel.setLibraryView(LibraryView.VIDEO_RECENTLY_PLAYED)
             }
         }
       }
@@ -274,7 +269,9 @@ fun LazyListScope.videoHomeItems(
                     FolderTile(
                         name = folder.name,
                         count = folder.videoCount,
-                        accent = palette[i % palette.size]
+                        accent = palette[i % palette.size],
+                        previews = videos.asSequence().filter { it.folderPath == folder.path }
+                            .mapNotNull { it.thumbnailUri }.take(3).toList()
                     ) { viewModel.navigateToVideoFolder(folder.path, folder.name) }
                 }
             }
@@ -288,20 +285,92 @@ fun LazyListScope.videoHomeItems(
                 viewModel.setLibraryView(LibraryView.VIDEO_ALL)
             }
         }
-        items(videos.take(10).chunked(2), key = { row -> "vrow_" + row.first().id }) { pair ->
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+        item(key = "VIDEO_LATEST_GRID") {
+            var filter by remember { mutableStateOf(HomeFilter.ALL) }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                pair.forEach { v ->
-                    // Same card as the All Videos grid.
-                    com.beatraxus.app.ui.screens.library.VideoItem(
-                        video = v,
-                        onClick = { viewModel.playVideo(v) },
-                        modifier = Modifier.weight(1f)
+                items(HomeFilter.values().toList()) { f ->
+                    FilterChipPill(f.label, selected = filter == f) { filter = f }
+                }
+            }
+            val shown = remember(videos, filter) { videos.filter { filter.matches(it) }.take(10) }
+            if (shown.isEmpty()) {
+                Text(
+                    "No videos match this filter",
+                    color = Color.White.copy(0.5f), fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)
+                )
+            }
+            shown.chunked(2).forEach { pair ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    pair.forEach { v ->
+                        // Same card as the All Videos grid.
+                        com.beatraxus.app.ui.screens.library.VideoItem(
+                            video = v,
+                            onClick = { viewModel.playVideo(v) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Hero carousel: swipeable, auto-advances every 5 s, pill-shaped page dots
+// ═══════════════════════════════════════════════════════════════════════
+@Composable
+private fun VideoHeroCarousel(
+    items: List<Pair<Video, VideoRecentlyPlayedEntity?>>,
+    onPlay: (Video) -> Unit
+) {
+    val pagerState = rememberPagerState(pageCount = { items.size })
+    if (items.size > 1) {
+        LaunchedEffect(pagerState, items.size) {
+            while (true) {
+                delay(5000)
+                if (!pagerState.isScrollInProgress) {
+                    pagerState.animateScrollToPage((pagerState.currentPage + 1) % items.size)
+                }
+            }
+        }
+    }
+    Column {
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
+            val (video, entity) = items[page]
+            val label = when {
+                entity != null && page == 0 -> "LAST PLAYED"
+                entity != null -> "CONTINUE"
+                page == 0 -> "START WATCHING"
+                else -> "RECENTLY ADDED"
+            }
+            VideoHeroCard(video, entity, label) { onPlay(video) }
+        }
+        if (items.size > 1) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(items.size) { i ->
+                    val active = pagerState.currentPage == i
+                    val width by animateDpAsState(if (active) 22.dp else 7.dp, label = "dotW")
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .height(7.dp)
+                            .width(width)
+                            .clip(CircleShape)
+                            .background(if (active) vCyan() else Color.White.copy(0.3f))
                     )
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -314,13 +383,12 @@ fun LazyListScope.videoHomeItems(
 private fun VideoHeroCard(
     video: Video,
     entity: VideoRecentlyPlayedEntity?,
+    label: String,
     onPlay: () -> Unit
 ) {
     val thumb = rememberVideoThumb(video)
     val progress = if (entity != null && entity.durationMs > 0)
         (entity.lastPositionMs.toFloat() / entity.durationMs).coerceIn(0f, 1f) else 0f
-    // Any saved history means this card is the "last played" video.
-    val hasHistory = entity != null
     val isResume = entity != null && entity.lastPositionMs > 0
     val leftMs = if (entity != null && entity.durationMs > 0)
         (entity.durationMs - entity.lastPositionMs).coerceAtLeast(0) else video.durationMs
@@ -381,7 +449,7 @@ private fun VideoHeroCard(
             Box(Modifier.size(7.dp).background(vCyan(), CircleShape))
             Spacer(Modifier.width(8.dp))
             Text(
-                if (hasHistory) "LAST PLAYED" else "START WATCHING",
+                label,
                 color = Color.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Black,
@@ -544,6 +612,63 @@ private fun SectionTitle(title: String, sub: String? = null, onClick: (() -> Uni
     }
 }
 
+/** Smart filters for the Latest Videos grid, derived from fields every Video already has. */
+private enum class HomeFilter(val label: String) {
+    ALL("All"), UHD("4K"), HDR("HDR"), SHORT("Short clips"), LONG("Long films");
+
+    fun matches(v: Video): Boolean = when (this) {
+        ALL -> true
+        UHD -> v.resolutionHeight >= 2160
+        HDR -> v.isHdr
+        SHORT -> v.durationMs in 1 until 10 * 60_000L
+        LONG -> v.durationMs >= 45 * 60_000L
+    }
+}
+
+@Composable
+private fun FilterChipPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .clip(shape)
+            .background(if (selected) vCyan() else Color.White.copy(0.07f))
+            .border(0.5.dp, if (selected) vCyan() else Color.White.copy(0.18f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    ) {
+        Text(
+            label,
+            color = if (selected) Color.Black else Color.White.copy(0.8f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun QuickShortcut(
+    label: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(BxRadius.Md)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier.size(50.dp).clip(RoundedCornerShape(16.dp)).background(accent.copy(0.20f))
+                .border(0.5.dp, accent.copy(0.30f), RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, null, tint = accent, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, color = themeTextOr(Color.White).copy(0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
 @Composable
 private fun ShortcutTile(
     label: String,
@@ -640,7 +765,7 @@ private fun ContinueCard(
 }
 
 @Composable
-private fun FolderTile(name: String, count: Int, accent: Color, onClick: () -> Unit) {
+private fun FolderTile(name: String, count: Int, accent: Color, previews: List<Uri> = emptyList(), onClick: () -> Unit) {
     Box(
         Modifier
             .width(168.dp)
@@ -650,10 +775,28 @@ private fun FolderTile(name: String, count: Int, accent: Color, onClick: () -> U
             .border(0.5.dp, accent.copy(0.35f), RoundedCornerShape(BxRadius.Lg))
             .clickable(onClick = onClick)
     ) {
-        Icon(
-            Icons.Rounded.Folder, null, tint = accent.copy(0.22f),
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 4.dp).size(72.dp)
-        )
+        if (previews.isEmpty()) {
+            Icon(
+                Icons.Rounded.Folder, null, tint = accent.copy(0.22f),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 4.dp).size(72.dp)
+            )
+        } else {
+            // Fanned stack of up to three thumbnails from inside the folder.
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp).size(width = 84.dp, height = 40.dp)) {
+                previews.asReversed().forEachIndexed { idx, uri ->
+                    val offset = (previews.size - 1 - idx) * 14
+                    AsyncImage(
+                        model = uri, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .padding(start = (28 - offset).coerceAtLeast(0).dp)
+                            .size(width = 56.dp, height = 36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.White.copy(0.08f))
+                            .border(0.5.dp, Color.White.copy(0.25f), RoundedCornerShape(8.dp))
+                    )
+                }
+            }
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
             Text(
                 name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black,
