@@ -90,7 +90,10 @@ data class BoosterStats(
     /** Share (0..100) of the last window's frames drawn with the cheaper lite picture pass. */
     val liteDrawPct: Float = 0f,
     /** What load shedding has given up to hold the target (adaptive resolution off), e.g. "AI fusion off"; empty when nothing. */
-    val loadShed: String = ""
+    val loadShed: String = "",
+    /** The quality preset the user chose, and whether the running rung is below it (so the statistics never pass a lower rung off as the user's setup). */
+    val presetLabel: String = "",
+    val belowPreset: Boolean = false
 ) {
     /** Output rate the cadence grid allows: panel rate / vsyncs per frame (0 = unknown). */
     val cadenceFps: Float get() = if (cadenceVsyncs > 0 && displayHz > 0f) displayHz / cadenceVsyncs else 0f

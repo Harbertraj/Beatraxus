@@ -86,6 +86,14 @@ const float STATIC_DIFF = 0.008;      // max channel difference (0..1) between A
 const float STATIC_FLOW2 = 0.12;      // squared flow length (px^2) below which there is no motion around the pixel
 const float REAL_SNAP = 0.04;        // output phase within this share of a source interval of a real frame: show that real frame untouched
 const float AI_DOMINANT_PULL = 0.35;  // AI fusion: how far the average is pulled toward its strongest candidate (averaging misaligned samples softens detail)
+const float AI_LITE_PULL = 0.65;      // AI fusion, lite draw: the candidates are averaged from cheap bilinear fetches, so lean harder on ONE bicubic candidate
+const float AI_TEXT_PULL = 0.90;      // AI fusion, text / fine detail: never average letters, take the strongest candidate
+// Fine-detail (text) guard, see textGuard(): Laplacian of the nearer real frame, in luma 0..1. A 1 px stroke of contrast c gives about 2c.
+const float TEXT_LAP_LO = 0.12;
+const float TEXT_LAP_HI = 0.34;
+// Colour disagreement between the two warps (RGB length) at which a warp is rejected on text; the normal gate is 0.03 .. 0.10.
+const float TEXT_WARP_LO = 0.012;
+const float TEXT_WARP_HI = 0.050;
 const float GLOBAL_MIN_SHARE = 0.30;  // dominant motion needs this share of the picture behind it (as in flow_search.frag)
 const float GLOBAL_MIN_SPEED = 1.0;   // below this (px) the nearest frame is as good as a warp
 // Regional safeguard (risk_map.frag): where the forward and the backward field predict different pictures over a whole
@@ -254,6 +262,20 @@ vec4 bwR(vec2 uv, vec2 b0, float t) { return bw(uv - (1.0 - t) * b0 / uWork); }
 
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
+// 0..1: how much this pixel belongs to text, a logo, a thin line or other fine high-contrast detail. Interpolation damages
+// exactly this content: a plain blend of two frames doubles every letter, and a vector that is half a pixel off makes a
+// stroke wobble or smear. Measured on the NEARER real frame (the one a clean fallback would show) with a 4-tap Laplacian at
+// frame-texel spacing; film grain stays below TEXT_LAP_LO. Used only where a pixel is not static.
+float textGuard(vec3 centre) {
+  vec2 px = 1.0 / vec2(textureSize(uA, 0));
+  float c = lum(centre);
+  float l = (uT < 0.5) ? lum(texture(uA, vUv - vec2(px.x, 0.0)).rgb) : lum(texture(uB, vUv - vec2(px.x, 0.0)).rgb);
+  float r = (uT < 0.5) ? lum(texture(uA, vUv + vec2(px.x, 0.0)).rgb) : lum(texture(uB, vUv + vec2(px.x, 0.0)).rgb);
+  float u = (uT < 0.5) ? lum(texture(uA, vUv - vec2(0.0, px.y)).rgb) : lum(texture(uB, vUv - vec2(0.0, px.y)).rgb);
+  float d = (uT < 0.5) ? lum(texture(uA, vUv + vec2(0.0, px.y)).rgb) : lum(texture(uB, vUv + vec2(0.0, px.y)).rgb);
+  return smoothstep(TEXT_LAP_LO, TEXT_LAP_HI, abs(4.0 * c - l - r - u - d));
+}
+
 // Final colour grade shared by every path.
 vec4 finish(vec3 rgb) {
   rgb += uGrade.x;
@@ -385,7 +407,11 @@ void main() {
   vec2 inv = 1.0 / uWork;
   // Bicubic resampling is 5 fetches per sample and up to 4 samples per pixel: dropped in lite mode (a plain bilinear
   // fetch is a little softer, but a late frame is worse than a slightly soft one).
-  bool sharp = (uSharp == 1) && (uLite == 0);
+  // sharpReal: real frames, static pixels and the nearest-frame fallback are ALWAYS resampled bicubically, also in lite mode
+  // (a bilinear copy made 65 % of the frames visibly softer than normal playback). sharp: the full bicubic path for warps;
+  // in lite mode only ONE bicubic sample per pixel is taken (the better-trusted warp), not up to four.
+  bool sharpReal = (uSharp == 1);
+  bool sharp = sharpReal && (uLite == 0);
   vec3 pa = texture(uA, vUv).rgb;
   vec3 pb = texture(uB, vUv).rgb;
   // The real frame is drawn at the (usually larger) screen size. A bilinear fetch here made every static or
@@ -396,15 +422,20 @@ void main() {
 
   // A phase this close to a real frame needs no generated picture: show the real frame itself (no warp, no fusion, no
   // blend), so it is as sharp as normal playback. The time error is under REAL_SNAP of one source interval.
-  if (min(uT, 1.0 - uT) < REAL_SNAP) { o = finish(nearestReal(pa, pb, sharp)); return; }
+  if (min(uT, 1.0 - uT) < REAL_SNAP) { o = finish(nearestReal(pa, pb, sharpReal)); return; }
 
   if (uWarp == 1 && texture(uCut, vec2(0.5)).b < 0.5) {
     vec4 f0 = fw(vUv);
     vec3 dab = abs(pa - pb);
     if (max(dab.r, max(dab.g, dab.b)) < STATIC_DIFF && dot(f0.xy, f0.xy) < STATIC_FLOW2) {
       // static pixel: A == B and nothing moves around it. Either frame is the answer; skip the 6 warp fetches.
-      rgb = nearestReal(pa, pb, sharp);
+      rgb = nearestReal(pa, pb, sharpReal);
     } else {
+      float tg = textGuard((uT < 0.5) ? pa : pb);
+      // What an untrusted pixel falls back to: the blend of the two real frames, but never on text (it would double the
+      // letters): there the nearest real frame is shown instead (a little judder beats a ghost).
+      vec3 plainBlend = mix(pa, pb, uT);
+      if (tg > 0.0) plainBlend = mix(plainBlend, nearestReal(pa, pb, sharpReal), tg);
 #if AI_FUSION
       // --- learned fusion: blend the candidates the fusion map asks for -------------------------------------------
       vec4 f = fwR(vUv, f0.xy, uT);
@@ -425,52 +456,59 @@ void main() {
       float wsum = 0.0;
       vec3 bestC = vec3(0.0);
       float bestW = 0.0;
+      vec2 bestUv = vUv;          // where / in which frame the strongest candidate was read (to re-read it bicubically in lite mode)
+      bool bestFromB = !nearA;
       // 0: nearest real frame (fetched only when the fusion map asks for it)
       if (q0.x > AI_MIN_WEIGHT) {
-        vec3 nearest = nearestReal(pa, pb, sharp);
+        vec3 nearest = nearestReal(pa, pb, sharpReal);
         acc += q0.x * nearest; wsum += q0.x;
-        if (q0.x > bestW) { bestW = q0.x; bestC = nearest; }
+        if (q0.x > bestW) { bestW = q0.x; bestC = nearest; bestUv = vUv; bestFromB = !nearA; }
       }
       // 1: forward-flow warp of the nearer frame
       if (q0.y > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uA, vUv + oFa) : sampleSharp(uB, vUv + oFb))
                                : (nearA ? texture(uA, vUv + oFa).rgb : texture(uB, vUv + oFb).rgb);
         acc += q0.y * c; wsum += q0.y;
-        if (q0.y > bestW) { bestW = q0.y; bestC = c; }
+        if (q0.y > bestW) { bestW = q0.y; bestC = c; bestUv = nearA ? vUv + oFa : vUv + oFb; bestFromB = !nearA; }
       }
       // 2: backward-flow warp of the nearer frame
       if (q0.z > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uA, vUv + oBa) : sampleSharp(uB, vUv + oBb))
                                : (nearA ? texture(uA, vUv + oBa).rgb : texture(uB, vUv + oBb).rgb);
         acc += q0.z * c; wsum += q0.z;
-        if (q0.z > bestW) { bestW = q0.z; bestC = c; }
+        if (q0.z > bestW) { bestW = q0.z; bestC = c; bestUv = nearA ? vUv + oBa : vUv + oBb; bestFromB = !nearA; }
       }
       // 3: dominant-motion warp of the nearer frame
       if (q0.w > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uA, vUv + oGa) : sampleSharp(uB, vUv + oGb))
                                : (nearA ? texture(uA, vUv + oGa).rgb : texture(uB, vUv + oGb).rgb);
         acc += q0.w * c; wsum += q0.w;
-        if (q0.w > bestW) { bestW = q0.w; bestC = c; }
+        if (q0.w > bestW) { bestW = q0.w; bestC = c; bestUv = nearA ? vUv + oGa : vUv + oGb; bestFromB = !nearA; }
       }
       // 4: forward-flow warp of the FARTHER frame (content that only the far frame shows)
       if (q1.x > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uB, vUv + oFb) : sampleSharp(uA, vUv + oFa))
                                : (nearA ? texture(uB, vUv + oFb).rgb : texture(uA, vUv + oFa).rgb);
         acc += q1.x * c; wsum += q1.x;
-        if (q1.x > bestW) { bestW = q1.x; bestC = c; }
+        if (q1.x > bestW) { bestW = q1.x; bestC = c; bestUv = nearA ? vUv + oFb : vUv + oFa; bestFromB = nearA; }
       }
       // 5: backward-flow warp of the farther frame
       if (q1.y > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uB, vUv + oBb) : sampleSharp(uA, vUv + oBa))
                                : (nearA ? texture(uB, vUv + oBb).rgb : texture(uA, vUv + oBa).rgb);
         acc += q1.y * c; wsum += q1.y;
-        if (q1.y > bestW) { bestW = q1.y; bestC = c; }
+        if (q1.y > bestW) { bestW = q1.y; bestC = c; bestUv = nearA ? vUv + oBb : vUv + oBa; bestFromB = nearA; }
       }
       rgb = acc / max(wsum, 1e-4);
       // No candidate passed the minimum weight: the strongest one is the nearest real frame (as before).
-      if (bestW == 0.0) bestC = nearestReal(pa, pb, sharp);
+      if (bestW == 0.0) bestC = nearestReal(pa, pb, sharpReal);
+      // Lite draw averaged bilinear fetches above: re-read the strongest candidate with ONE bicubic fetch so the frame keeps its edges.
+      bool liteSharp = (uLite == 1) && sharpReal && bestW > 0.0;
+      if (liteSharp) bestC = bestFromB ? sampleSharp(uB, bestUv) : sampleSharp(uA, bestUv);
       // Averaging candidates that sit a fraction of a pixel apart is a low-pass: pull toward the strongest one to keep detail.
-      rgb = mix(rgb, bestC, AI_DOMINANT_PULL);
+      // Text is never averaged.
+      float pull = liteSharp ? AI_LITE_PULL : AI_DOMINANT_PULL;
+      rgb = mix(rgb, bestC, mix(pull, AI_TEXT_PULL, tg));
 #else
       // --- forward-field warp: refine the vector where the content was at time t ---
       vec4 f = fwR(vUv, f0.xy, uT);
@@ -509,6 +547,10 @@ void main() {
       subjMove *= 1.0 - smoothstep(0.50, 0.75, gDom.z) * smoothstep(2.0, 6.0, length(gDom.xy));
       wf = max(wf, SUBJECT_TRUST_FLOOR * subjMove);
       wb = max(wb, SUBJECT_TRUST_FLOOR * subjMove);
+      // Text and fine detail: a warp is accepted only where both warps show (almost) the same letter pixels. This applies after
+      // the subject floor on purpose: a moving subject may keep a minimum trust, a stroke of text may not.
+      wf *= 1.0 - tg * smoothstep(TEXT_WARP_LO, TEXT_WARP_HI, length(fa - fb));
+      wb *= 1.0 - tg * smoothstep(TEXT_WARP_LO, TEXT_WARP_HI, length(ba - bb));
       // Averaging two resampled frames (A and B) blurs anything the flow did not match to the pixel. With uSharp
       // the colour comes from ONE frame, the one nearer in time, resampled bicubically; fa/fb/ba/bb above are only
       // used for the trust checks.
@@ -525,6 +567,14 @@ void main() {
                       : sampleSharp(uB, vUv - (1.0 - uT) * b.xy * inv);
         }
       }
+      else if (sharpReal && (wf > 0.001 || wb > 0.001)) {
+        // lite: ONE bicubic sample, from the better-trusted field, instead of two bilinear ones
+        bool nearA = uT < 0.5;
+        vec3 one = (wf >= wb)
+          ? (nearA ? sampleSharp(uA, vUv - uT * f.xy * inv) : sampleSharp(uB, vUv + (1.0 - uT) * f.xy * inv))
+          : (nearA ? sampleSharp(uA, vUv + uT * b.xy * inv) : sampleSharp(uB, vUv - (1.0 - uT) * b.xy * inv));
+        wFw = one; wBw = one;
+      }
       float wsum = wf + wb;
       vec3 warped = (wf * wFw + wb * wBw) / max(wsum, 1e-4);
       // both warps agreeing is stronger evidence than one
@@ -534,7 +584,7 @@ void main() {
       conf = smoothstep(0.25, 0.60, conf);
       // Where the warp is not trusted, show the blend of both real frames, not the unmoved nearest frame: the nearest
       // frame next to warped pixels tears the picture into crisp patches (hard borders), the blend only ghosts.
-      rgb = mix(mix(pa, pb, uT), warped, conf);
+      rgb = mix(plainBlend, warped, conf);
 
       // --- fill-in with the dominant motion where the per-pixel flow is not trusted ---
       if (conf < 0.95 && uLite == 0) {
@@ -560,7 +610,7 @@ void main() {
       float riskLo = (uLite == 1) ? RISK_LO * 0.6 : RISK_LO;
       float riskHi = (uLite == 1) ? RISK_HI * 0.8 : RISK_HI;
       float risk = smoothstep(riskLo, riskHi, texture(uRisk, vUv).r);
-      rgb = mix(rgb, mix(pa, pb, uT), risk);
+      rgb = mix(rgb, plainBlend, risk);
 
       if (uRifeValid == 1) {
         vec3 rifeRgb = texture(uRife, vUv).rgb;
@@ -575,7 +625,7 @@ void main() {
   } else if (uWarp == 1 && texture(uCut, vec2(0.5)).b > 1.5) {
     rgb = mix(pa, pb, uT);   // whip pan: a cross-fade, not a frozen frame
   } else {
-    rgb = nearestReal(pa, pb, sharp);   // no flow for this pair, or a hard scene cut: the nearest real frame
+    rgb = nearestReal(pa, pb, sharpReal);   // no flow for this pair, or a hard scene cut: the nearest real frame
   }
 
   o = finish(rgb);

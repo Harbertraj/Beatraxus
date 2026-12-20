@@ -47,6 +47,14 @@ class ShaderAssetsTest {
         }
     }
 
+    @Test fun liteDrawKeepsBicubicForRealFramesAndHasATextGuard() {
+        val src = File(dir, "flow_interp.frag").readText()
+        // Lite mode used to turn bicubic off everywhere, which made 65 % of the frames softer than normal playback.
+        assertTrue(src.contains("bool sharpReal = (uSharp == 1);"))
+        assertFalse("nearestReal must never depend on uLite", Regex("""nearestReal\([^)]*,\s*sharp\)""").containsMatchIn(src))
+        assertTrue(src.contains("float textGuard("))
+    }
+
     @Test fun noKotlinTemplateCharactersInShaders() {
         dir.listFiles { f -> f.name.endsWith(".frag") }!!.forEach { assertFalse(it.name, it.readText().contains('$')) }
     }
