@@ -1924,6 +1924,11 @@ fun PlayerCenterControls(
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val gap = (maxWidth / 22).coerceIn(4.dp, 34.dp)
+        // Frame-step buttons only for a real pause: not while seeking, scrubbing or buffering (isPlaying is
+        // also false then).
+        val showFrameStep = !uiState.isPlaying &&
+            uiState.playbackState == androidx.media3.common.Player.STATE_READY &&
+            uiState.scrubbingTimeMs == null
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(gap)
@@ -1936,7 +1941,7 @@ fun PlayerCenterControls(
             }
 
             AnimatedVisibility(
-                visible = !uiState.isPlaying,
+                visible = showFrameStep,
                 enter = fadeIn() + expandHorizontally(),
                 exit = fadeOut() + shrinkHorizontally()
             ) {
@@ -1963,7 +1968,7 @@ fun PlayerCenterControls(
             }
 
             AnimatedVisibility(
-                visible = !uiState.isPlaying,
+                visible = showFrameStep,
                 enter = fadeIn() + expandHorizontally(),
                 exit = fadeOut() + shrinkHorizontally()
             ) {
