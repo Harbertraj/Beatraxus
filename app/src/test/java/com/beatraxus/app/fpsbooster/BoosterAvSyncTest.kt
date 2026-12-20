@@ -23,9 +23,9 @@ class BoosterAvSyncTest {
         assertEquals(200, BoosterAvSync.targetMs(true, true, true, 5_000f))
     }
 
-    @Test fun avSyncIsOnByDefaultAndRoundTrips() {
-        assertEquals(true, FpsBoosterSettings().avSync)
-        assertEquals(true, FpsBoosterSettings.fromStored("ON", 60, "AUTO", "BALANCED", true, false, true).avSync)
-        assertEquals(false, FpsBoosterSettings.fromStored("ON", 60, "AUTO", "BALANCED", true, false, true, avSync = false).avSync)
+    @Test fun avSyncIsOffByDefaultAndRoundTrips() {
+        assertEquals(false, FpsBoosterSettings().avSync)
+        assertEquals(false, FpsBoosterSettings.fromStored("ON", 60, "AUTO", "BALANCED", true, false, true).avSync)
+        assertEquals(true, FpsBoosterSettings.fromStored("ON", 60, "AUTO", "BALANCED", true, false, true, avSync = true).avSync)
     }
 }

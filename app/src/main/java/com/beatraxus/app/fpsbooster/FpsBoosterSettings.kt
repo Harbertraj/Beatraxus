@@ -89,22 +89,22 @@ data class FpsBoosterSettings(
     val engine: BoosterEngine = BoosterEngine.AUTO,
     val quality: BoosterQuality = BoosterQuality.DEFAULT,
     /** Let the controller lower the processing resolution (and finally stop) when the device cannot keep up. */
-    val adaptiveResolution: Boolean = true,
+    val adaptiveResolution: Boolean = false,
     /** Cap target FPS at 60, force Performance quality and never raise quality automatically. */
     val batterySaver: Boolean = false,
     /** Show the live statistics overlay in the settings sheet. */
     val showStats: Boolean = true,
     /**
-     * Learned fusion of the optical-flow candidates (see `docs/FPS_BOOSTER.md` section 13). Off by default and only
+     * Learned fusion of the optical-flow candidates (see `docs/FPS_BOOSTER.md` section 13). On by default and only
      * honoured when the device test says the GPU can afford it ([BoosterRecommender.aiFusionVerdict]).
      */
-    val aiFusion: Boolean = false,
+    val aiFusion: Boolean = true,
     /**
      * Keep the sound in step with the picture: the booster holds every frame back by a few tens of milliseconds, and
      * with this on the player's clock is moved by the same amount (see [com.beatraxus.app.engine.AutoDelayRamp]).
-     * On by default; the user's own audio delay stays on top of it.
+     * Off by default; the user's own audio delay stays on top of it.
      */
-    val avSync: Boolean = true,
+    val avSync: Boolean = false,
     /** [BoosterStyle.GENERATE]: any target rate (the original behaviour). [BoosterStyle.MULTIPLE]: target / source times the video's rate (whole or fractional), phase-aligned. */
     val style: BoosterStyle = BoosterStyle.GENERATE,
     /** Multiple style: the TARGET FPS the user picked (one of [BoosterTargets.ALL]); 0 = Auto, the highest one the display and the device sustain. */
@@ -129,11 +129,11 @@ data class FpsBoosterSettings(
             targetFps = BoosterTargets.sanitize(targetFps ?: BoosterTargets.DEFAULT),
             engine = BoosterEngine.fromName(engine),
             quality = BoosterQuality.fromName(quality),
-            adaptiveResolution = adaptive ?: true,
+            adaptiveResolution = adaptive ?: false,
             batterySaver = batterySaver ?: false,
             showStats = showStats ?: true,
-            aiFusion = aiFusion ?: false,
-            avSync = avSync ?: true,
+            aiFusion = aiFusion ?: true,
+            avSync = avSync ?: false,
             // Multiple is no longer a method of its own: a stored "Multiple" method becomes the toggle (Generate stays the method).
             style = BoosterStyle.GENERATE,
             multipleTarget = BoosterTargets.sanitizeMultiple(multipleTarget),

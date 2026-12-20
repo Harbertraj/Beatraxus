@@ -58,14 +58,18 @@ class AdaptiveQualityControllerTest {
     }
 
     @Test
-    fun severeLatencyForcesEmergencyDownshiftEvenWithoutAdaptiveResolution() {
+    fun severeLatencyDoesNotLowerAPinnedQuality() {
         val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        repeat(20) { c.feed(win(est = 60f)) }   // 60 ms exceeds 1.25 x the 41.67 ms source interval
+        assertEquals("the quality the user chose is never lowered", 0, c.index)
+        assertEquals(LoadVerdict.SEVERE, c.verdict)
+    }
 
+    @Test
+    fun severeLatencyStillForcesTheDownshiftWhenAdaptive() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, true, false)
         c.feed(win(est = 60f))
-
-        // 60 ms exceeds 1.25 × the 41.67 ms source interval.
-        // QUALITY (1280) -> PERFORMANCE (640).
-        assertEquals(2, c.index)
+        assertEquals(2, c.index)   // QUALITY (1280) -> PERFORMANCE (640)
     }
 
     @Test fun droppedFramesCountAsOverloadEvenWhenEstimateIsFast() {

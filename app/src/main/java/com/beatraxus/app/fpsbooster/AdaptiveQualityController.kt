@@ -50,6 +50,8 @@ data class QualityDecision(val level: QualityLevel, val changed: Boolean, val fa
  *  - For a target above 60 FPS a window is also overloaded when the average draw + swap exceeds [TargetBudget.DRAW_SHARE]
  *    of one output period (severe above the whole period), and upgrades need the draw well inside that budget.
  *  - A window where more than [SHED_RATIO] of the frames had to be shown cheaply (deadline policy) is overloaded too.
+ *  - The quality the user chose is pinned unless [adaptive] is true: with it false the rung never goes below the preset
+ *    (not even for a severe overload; the target governor / Multiple fallback handle load instead).
  *  - Overload steps down one rung (at most once per [COOLDOWN] windows; every window for 90 / 120 FPS targets) when adaptive resolution is on. The
  *    booster is NEVER switched off because of load: at the lowest rung (or with adaptive resolution off) it
  *    keeps running and the presenter simply drops what it cannot produce. Only a severe thermal state stops it.
@@ -194,9 +196,9 @@ class AdaptiveQualityController(
 
         if (!overloaded && lastChangeWasUpgrade && windowsSinceUpgrade != Int.MAX_VALUE && windowsSinceUpgrade >= UPGRADE_HOLD) failedUpgrades = 0
 
-        if (severeOverload && index < LADDER.lastIndex && sinceChange >= cooldown && index == before) {
-            // A device that cannot finish even one source-frame pair in time needs an immediate
-            // quality reduction, regardless of the optional adaptive-resolution preference.
+        if (severeOverload && adaptive && index < LADDER.lastIndex && sinceChange >= cooldown && index == before) {
+            // A device that cannot finish even one source-frame pair in time needs an immediate quality reduction, but only
+            // when the user allows it (Adaptive resolution on): a quality the user chose is never lowered otherwise.
             // A 90 / 120 FPS target that is over its whole frame period (draw or shed share) is just as far off: two rungs.
             val steps = if (skipRatio > SEVERE_SKIP_RATIO ||
                 w.avgEstimateMs > interval * SEVERE_LATENCY_MULTIPLIER ||
