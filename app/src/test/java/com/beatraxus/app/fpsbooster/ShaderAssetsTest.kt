@@ -21,7 +21,7 @@ class ShaderAssetsTest {
         "pyramid_down.frag" to listOf("uSrc", "uSrcSize"),
         "flow_search.frag" to listOf(
             "uRef", "uTgt", "uParent", "uGlobal", "uSize", "uGrid", "uParentGrid", "uScale", "uGlobalScale",
-            "uMode", "uRange", "uSubpel", "uFullCost", "uLambda"
+            "uMode", "uRange", "uSubpel", "uFullCost", "uLambda", "uPrior", "uPriorCut", "uPriorScale"
         ),
         "global_motion.frag" to listOf("uFlow", "uGrid", "uSamples", "uMaxCost"),
         "flow_consistency.frag" to listOf("uSelf", "uOther", "uGrid"),

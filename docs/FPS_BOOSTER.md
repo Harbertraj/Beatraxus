@@ -909,3 +909,52 @@ A toggle at the top of the FPS Booster sheet picks how the output rate is chosen
     "2 FPS"); it means Auto and the key is removed on the next save. All other settings are kept.
 * Only the Optical flow presenter phase-locks; RIFE / Hybrid / Classic keep their own timing and ignore the toggle.
 * No device can be promised to sustain every target: the governor decides at run time. Not measured on a device: the extra hold and the servo constants (`PhaseLock.AVERAGE / SLEW / WARMUP`) are starting values.
+
+## Flow search warm start
+
+The motion search no longer starts every pair from scratch: the motion found for the previous pair is the first guess for the next
+one (`flow_search.frag`, section "Warm start"; CPU side `FlowWarmStart.kt`, the part of `OpticalFlowRenderer.beginEstimate` that
+reads it). Video motion is smooth from frame to frame, so the guess is usually already close.
+
+* **What is reused.** The previous pair's BACKWARD field (B to A, stored in B's coordinates) at every pyramid level. For the new pair
+  (B, C) the forward guess is that field negated (same coordinates, so it lines up exactly); the backward guess is it as is (one frame
+  of motion off, which the search absorbs). Both are multiplied by the ratio of the two frame intervals, so a mid frame (half the
+  interval) still gives a usable guess. Nothing is copied: the backward direction has three flow textures per level that rotate
+  (prior / ping / pong), and the texture the finished backward search ends in becomes the next prior.
+* **Where it is used.** Coarsest level: a +-2 px window around the guess instead of the full +-10 px search (about 25 candidates
+  instead of 441). Finer levels: the guess is one more candidate; where it agrees with the spatial prediction to within 1 px
+  ("settled" block) the parent-neighbour / neighbour candidates and the second integer ring are skipped. A small pull towards the
+  guess (`PRIOR_PULL`, a third of the usual smoothness weight) decides near-ties in favour of the previous motion.
+* **When it is NOT used (full search, as before).** No prior at all when the pair is not the direct successor of the previous one
+  (seek, pause, skipped pair, quality change, wrong interval ratio); the shader ignores it when the previous pair's own cut
+  verdict (`uPriorCut`, `cut_detect.frag`) was a cut or a whip pan; and per block when the guess's match cost is 0.012 or worse.
+  Static blocks still return at once, before any of this.
+* **Switch.** `FlowWarmStart.ENABLED` (default `true`). Off sends `uPriorScale = 0`, and the shader then runs the old code path:
+  checked bit for bit against the previous shader on the harness (forward and backward fields identical).
+* **Measured (desktop harness, Mesa llvmpipe, real shaders, Quality preset, 1280x720 synthetic sequences with known motion, 7 pairs,
+  the first one cold).** Mean end-point error (px), frame-to-frame change of the field (px), texture fetches per pair:
+
+  | sequence | EPE off -> on | change off -> on | fetches |
+  |---|---|---|---|
+  | pan 9.3 px/f | 0.861 -> 0.759 | 1.053 -> 0.885 | -27 % |
+  | pan 9.3 px/f, heavy noise | 0.958 -> 0.806 | 1.236 -> 1.002 | -24 % |
+  | pan 38.6 px/f | 0.780 -> 0.671 | 1.089 -> 0.908 | -23 % |
+  | pan 7.1 / -4.6 px/f | 1.228 -> 1.089 | 1.307 -> 1.101 | -23 % |
+  | zoom 1.2 %/f + rotation | 0.972 -> 0.911 | 0.651 -> 0.536 | -24 % |
+  | static, noise only | 0.047 -> 0.029 | 0.090 -> 0.059 | -19 % |
+  | pan accelerating 6 to 20 px/f | 0.542 -> 0.549 | 2.244 -> 2.197 | -1 % |
+
+  Moving disc over a panning background: error inside the disc 1.155 -> 0.647 px, background 0.773 -> 0.720 px, motion-boundary band
+  unchanged (7.90 -> 7.84 px). Real clip `vtest.avi` (static camera, dropped-frame protocol, contiguous pairs): PSNR 31.635 -> 31.629 dB,
+  SSIM 0.9812 -> 0.9812 (AI fusion on: 31.480 -> 31.481 dB, 0.9836 -> 0.9836), field change 0.420 -> 0.402 px, fetches -4 % (most blocks
+  of a static camera already return early, so there is little to save). Hard cut: cut flag identical, and the pair right after it is
+  bit-identical to the old search. `check_regression.py` still passes all 36 checks; `check_warm_start.py` reproduces the table.
+* **Not measured.** GPU time on a phone. Fetch counts are exact, but a Mali warp finishes only when all its blocks have, so the saving
+  on the phone depends on how clustered the "settled" blocks are. Whether the saved time keeps "Adaptive resolution" from lowering the
+  work size on the Reno 10 has to be seen on the device; nothing else spends it (the work size, search range and presets are unchanged).
+* **Known limits.** (1) In low-texture or blurred areas every vector matches, so the guess is accepted and both directions are
+  seeded from the same field: forward and backward then agree more than they used to, which makes the consistency test and the cut
+  detector less sensitive there. In an extreme synthetic whip pan (420 px/f, 151 px blur) the cut flag fired on 1 of 8 pairs with the
+  old search and on 0 of 8 with the warm start. (2) The coarsest level no longer looks beyond +-2 px of the guess while the guess keeps
+  matching, so a very sudden change of motion in a repetitive texture can be followed late (the cost test sends most such blocks back
+  to the full search). Turn `FlowWarmStart.ENABLED` off if either shows on real footage.

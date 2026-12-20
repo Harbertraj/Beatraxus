@@ -187,8 +187,21 @@ class OpticalFlowRenderer(
      * estimate in a row made most of the following pairs repeat real frames instead of generating new ones.
      */
     private var deferredB: Slot? = null
-    private var flowTex: Array<Array<IntArray>> = emptyArray()   // [direction 0=fw 1=bw][level] -> ping/pong
+    /** [direction 0=fw 1=bw][level] -> ping/pong; the backward direction has a third texture (see [warmBwIdx]). */
+    private var flowTex: Array<Array<IntArray>> = emptyArray()
     private var globalCoarse = IntArray(0)                       // [direction] 1x1: dominant motion of the coarsest field
+
+    // ---- warm start of the flow search (see [FlowWarmStart]) ----
+    /**
+     * Which of the three backward-flow textures of every level holds the field of the pair estimated last. The next
+     * estimate reads it as its first guess and never writes it (its backward search uses the other two); when the
+     * estimate has finished, the texture it finished in becomes the new one, so nothing is ever copied.
+     */
+    private var warmBwIdx = 2
+    /** Second frame of the pair whose field is in [warmBwIdx] (null: nothing usable), its timestamp, and the pair's frame interval. */
+    private var warmB: Slot? = null
+    private var warmBTsNs = 0L
+    private var warmDtNs = 0L
 
     // ---- sizes ----
     private var srcW = 0
@@ -692,7 +705,9 @@ class OpticalFlowRenderer(
     /** Shared flow ping/pong textures, the global-motion textures and (when on) the AI fusion map. */
     private fun allocFlowTextures() {
         val n = levels.count
-        flowTex = Array(2) { Array(n) { l -> IntArray(2) { newTexture(gridW[l], gridH[l], GLES30.GL_RGBA16F) } } }
+        // forward: ping + pong; backward: ping + pong + the finished pair's field for the next pair's warm start
+        flowTex = Array(2) { d -> Array(n) { l -> IntArray(if (d == 1) 3 else 2) { newTexture(gridW[l], gridH[l], GLES30.GL_RGBA16F) } } }
+        warmB = null; warmBwIdx = 2; warmDtNs = 0L            // new textures: nothing to start from
         if (fuseProg != null) {
             try { allocFuseTextures() } catch (t: Throwable) {
                 Log.w(TAG, "AI fusion map allocation failed, keeping the hand-tuned blend", t)
@@ -886,14 +901,21 @@ class OpticalFlowRenderer(
     // Motion estimation
     // =====================================================================
 
+    /**
+     * One search pass. [prior] / [priorCut] / [priorScale] are the warm start (flow_search.frag): the previous pair's backward
+     * field at this level, the cut verdict of that pair, and the signed factor for the guess (0 = no warm start; the two
+     * textures are still bound so the samplers always point at something valid, and neither is ever this pass's [dst]).
+     */
     private fun search(
         ref: Int, tgt: Int, parent: Int, dst: Int, lvl: Int, mode: Int, range: Int, subpel: Boolean, parentLvl: Int,
-        global: Int, globalScale: Float, fullCost: Boolean
+        global: Int, globalScale: Float, fullCost: Boolean, prior: Int, priorCut: Int, priorScale: Float
     ) {
         val p = searchProg!!
         bindTarget(dst, gridW[lvl], gridH[lvl])
         p.use()
         tex(0, p, "uRef", ref); tex(1, p, "uTgt", tgt); tex(2, p, "uParent", parent); tex(3, p, "uGlobal", global)
+        tex(4, p, "uPrior", prior); tex(5, p, "uPriorCut", priorCut)
+        GLES30.glUniform1f(p.loc("uPriorScale"), priorScale)
         val pw = if (parentLvl >= 0) levelW[parentLvl] else levelW[lvl]
         val ph = if (parentLvl >= 0) levelH[parentLvl] else levelH[lvl]
         val pgw = if (parentLvl >= 0) gridW[parentLvl] else gridW[lvl]
@@ -1001,22 +1023,41 @@ class OpticalFlowRenderer(
         // Search effort of THIS pair from the scene's measured complexity (1-pair lag). Per pair, so it costs no reallocation.
         val plan = MotionPlan.plan(pairComplexity, level, gpuHeadroom = estimatePacer.share >= 1.0)
 
+        // Warm start (see [FlowWarmStart]): the previous pair's backward field, stored in B's coordinates, is the first guess for
+        // both directions of this pair (negated for the forward one). It is usable only when this pair directly follows the pair
+        // estimated last; the shader additionally ignores it after a cut / whip pan (a.cut = that pair's verdict) and wherever
+        // it no longer matches. The backward search below writes the two textures the prior is not in.
+        val dtNs = b.tsNs - a.tsNs
+        val priorRatio = FlowWarmStart.ratio(
+            enabled = FlowWarmStart.ENABLED,
+            directSuccessor = warmB === a && a.hasFlow && a.tsNs == warmBTsNs,
+            prevDtNs = warmDtNs,
+            newDtNs = dtNs
+        )
+        val priorIdx = warmBwIdx
+        val bwPing = (priorIdx + 1) % 3
+        val bwPong = (priorIdx + 2) % 3
+        val priorCut = a.cut
+        val fwScale = FlowWarmStart.shaderScale(priorRatio, forward = true)
+        val bwScale = FlowWarmStart.shaderScale(priorRatio, forward = false)
+
         // Forward flow search per pyramid level
         for (lvl in n - 1 downTo 0) {
             val fA = flowTex[0][lvl][0]
             val fB = flowTex[0][lvl][1]
+            val prior = flowTex[1][lvl][priorIdx]
             val sub = lvl == 0 && plan.subpixel
             val exact = levels.needsExactCost(lvl)
             val gScale = if (lvl < n - 1) levels.globalScale(lvl) else 0f
             val g = globalCoarse[0]
 
             if (lvl == n - 1) {
-                estSteps.add { search(a.luma[lvl], b.luma[lvl], fB, fA, lvl, 2, plan.searchRange, false, -1, g, 0f, false) }
+                estSteps.add { search(a.luma[lvl], b.luma[lvl], fB, fA, lvl, 2, plan.searchRange, false, -1, g, 0f, false, prior, priorCut, fwScale) }
             } else {
                 val parentRes = flowTex[0][lvl + 1][1]
-                estSteps.add { search(a.luma[lvl], b.luma[lvl], parentRes, fA, lvl, 0, 0, false, lvl + 1, g, gScale, false) }
+                estSteps.add { search(a.luma[lvl], b.luma[lvl], parentRes, fA, lvl, 0, 0, false, lvl + 1, g, gScale, false, prior, priorCut, fwScale) }
             }
-            estSteps.add { search(a.luma[lvl], b.luma[lvl], fA, fB, lvl, 1, 0, sub, -1, g, gScale, exact) }
+            estSteps.add { search(a.luma[lvl], b.luma[lvl], fA, fB, lvl, 1, 0, sub, -1, g, gScale, exact, prior, priorCut, fwScale) }
             if (lvl == n - 1 && n > 1) {
                 estSteps.add { globalMotion(fB, lvl, g) }
             }
@@ -1024,20 +1065,21 @@ class OpticalFlowRenderer(
 
         // Backward flow search per pyramid level
         for (lvl in n - 1 downTo 0) {
-            val fA = flowTex[1][lvl][0]
-            val fB = flowTex[1][lvl][1]
+            val fA = flowTex[1][lvl][bwPing]
+            val fB = flowTex[1][lvl][bwPong]
+            val prior = flowTex[1][lvl][priorIdx]
             val sub = lvl == 0 && plan.subpixel
             val exact = levels.needsExactCost(lvl)
             val gScale = if (lvl < n - 1) levels.globalScale(lvl) else 0f
             val g = globalCoarse[1]
 
             if (lvl == n - 1) {
-                estSteps.add { search(b.luma[lvl], a.luma[lvl], fB, fA, lvl, 2, plan.searchRange, false, -1, g, 0f, false) }
+                estSteps.add { search(b.luma[lvl], a.luma[lvl], fB, fA, lvl, 2, plan.searchRange, false, -1, g, 0f, false, prior, priorCut, bwScale) }
             } else {
-                val parentRes = flowTex[1][lvl + 1][1]
-                estSteps.add { search(b.luma[lvl], a.luma[lvl], parentRes, fA, lvl, 0, 0, false, lvl + 1, g, gScale, false) }
+                val parentRes = flowTex[1][lvl + 1][bwPong]
+                estSteps.add { search(b.luma[lvl], a.luma[lvl], parentRes, fA, lvl, 0, 0, false, lvl + 1, g, gScale, false, prior, priorCut, bwScale) }
             }
-            estSteps.add { search(b.luma[lvl], a.luma[lvl], fA, fB, lvl, 1, 0, sub, -1, g, gScale, exact) }
+            estSteps.add { search(b.luma[lvl], a.luma[lvl], fA, fB, lvl, 1, 0, sub, -1, g, gScale, exact, prior, priorCut, bwScale) }
             if (lvl == n - 1 && n > 1) {
                 estSteps.add { globalMotion(fB, lvl, g) }
             }
@@ -1048,7 +1090,7 @@ class OpticalFlowRenderer(
             val cons = consProg!!
             bindTarget(b.fw, gridW[0], gridH[0])
             cons.use()
-            tex(0, cons, "uSelf", flowTex[0][0][1]); tex(1, cons, "uOther", flowTex[1][0][1])
+            tex(0, cons, "uSelf", flowTex[0][0][1]); tex(1, cons, "uOther", flowTex[1][0][bwPong])
             GLES30.glUniform2i(cons.loc("uGrid"), gridW[0], gridH[0])
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         }
@@ -1056,7 +1098,7 @@ class OpticalFlowRenderer(
             val cons = consProg!!
             bindTarget(b.bw, gridW[0], gridH[0])
             cons.use()
-            tex(0, cons, "uSelf", flowTex[1][0][1]); tex(1, cons, "uOther", flowTex[0][0][1])
+            tex(0, cons, "uSelf", flowTex[1][0][bwPong]); tex(1, cons, "uOther", flowTex[0][0][1])
             GLES30.glUniform2i(cons.loc("uGrid"), gridW[0], gridH[0])
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         }
@@ -1097,6 +1139,11 @@ class OpticalFlowRenderer(
         estSteps.add {
             b.hasFlow = true
             b.flowSkipped = false
+            // the backward field this estimate finished in is the next pair's first guess (nothing is copied)
+            warmBwIdx = bwPong
+            warmB = b
+            warmBTsNs = b.tsNs
+            warmDtNs = dtNs
             queueComplexityReadback(b)
             fence = GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
             fenceStartNs = estArrivalNs
@@ -1452,6 +1499,7 @@ class OpticalFlowRenderer(
         fuseTex = IntArray(0)
         if (ids.isNotEmpty()) GLES30.glDeleteTextures(ids.size, ids.toIntArray(), 0)
         slots = emptyArray(); flowTex = emptyArray(); globalCoarse = IntArray(0)
+        warmB = null
         queue.clear(); freeSlots.clear(); midChain.clear(); deferredB = null
     }
 

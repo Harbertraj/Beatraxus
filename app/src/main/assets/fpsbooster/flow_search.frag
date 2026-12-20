@@ -16,6 +16,22 @@
 // matched wrongly at a coarse level (repetitive texture, motion beyond the window) gets a second chance with
 // the vector most of the picture agrees on; it only wins when it really lowers the cost.
 //
+// Warm start (uPriorScale != 0): the motion of the PREVIOUS pair is a first guess for this one. Video motion is smooth
+// from frame to frame, so the previous pair's field already points at most of the answer. The previous pair's backward
+// field (B -> A, stored in B's coordinates) is exactly the forward guess for the new pair (B, C) - negate it - and it is
+// a near guess for the new backward field (C -> B), so one field serves both directions; the renderer passes the sign
+// and the ratio of the two frame intervals in uPriorScale. Where the guess still matches (cost below
+// PRIOR_TRUST_COST) it is used three ways; where it does not, the block is searched exactly as without a prior:
+//  - mode 2 (coarsest): only a +-PRIOR_WINDOW window around the guess is searched instead of the full +-uRange;
+//  - modes 0 and 1: the guess is one more candidate, and when it agrees with the spatial prediction (a "settled" block:
+//    two independent estimates say the same) the parent-neighbour / neighbour candidates and the second integer ring
+//    are skipped;
+//  - a small pull towards the guess breaks ties in favour of the previous motion, so vectors stop flickering between
+//    near-equal matches in flat or noisy areas. It is far weaker than a real match difference.
+// A prior that does not apply is ignored: the renderer sends uPriorScale = 0 when the pair is not the direct successor
+// of the previous one, and the previous pair's own cut verdict (uPriorCut, from cut_detect.frag: a hard cut or a whip
+// pan) is read here, because after either the old motion says nothing about the new one.
+//
 // Cost control (this shader is the GPU budget of the whole booster):
 //  - the reference window is read once; both cost functions have literal loop bounds so the compiler can unroll
 //    them and keep the window in registers instead of a dynamically indexed array;
@@ -40,12 +56,19 @@ uniform int uRange;          // mode 2 only
 uniform int uSubpel;         // 1: finish with a sub-pixel refinement
 uniform int uFullCost;       // 1: report the exact 64-tap cost (levels whose cost is read later); 0: reuse the cheap one
 uniform float uLambda;       // smoothness penalty per pixel of deviation from the prediction
+uniform sampler2D uPrior;    // RGBA16F flow (fetched per block): the previous pair's BACKWARD field at THIS level (grid = uGrid)
+uniform sampler2D uPriorCut; // 1x1: cut verdict of the pair that made uPrior (b >= 0.5: cut / sustained break -> ignore the prior)
+uniform float uPriorScale;   // 0 = no warm start; else prior * uPriorScale is the guess: -(dt ratio) forward, +(dt ratio) backward
 out vec4 o;
 
 const int PITCH = 4;
 const int WIN = 8;
 const float STATIC_COST = 0.006;     // mean luma error (0..1) below which "no motion" is already a perfect match
 const float GLOBAL_MIN_SHARE = 0.30; // dominant motion is only trusted when this share of the picture agrees
+const float PRIOR_TRUST_COST = 0.012; // the prior is used only where it still matches this well (the cut detector's "poor match")
+const float PRIOR_PULL = 0.001;      // temporal tie-break per pixel of deviation from the prior (a third of the usual uLambda)
+const float PRIOR_AGREE = 1.0;       // px of this level: prior and spatial prediction closer than this = a settled block
+const int PRIOR_WINDOW = 2;          // coarsest level: half size of the window searched around the prior
 float a[64];
 ivec2 wo;                    // window origin (this level px)
 vec2 invSize;
@@ -77,10 +100,12 @@ float sad64(vec2 v) {
 }
 
 vec2 pred;                   // smooth prediction for the regulariser
-float total(vec2 v) { return sad16(v) + uLambda * length(v - pred); }
+vec2 pv = vec2(0.0);         // warm-start guess of this block (px of this level); only meaningful while pullW > 0
+float pullW = 0.0;           // weight of the pull towards pv: PRIOR_PULL once the guess has been verified, else 0
+float total(vec2 v) { return sad16(v) + uLambda * length(v - pred) + pullW * length(v - pv); }
 // coarsest level only: the image is tiny (a few dozen blocks), so the exact cost is affordable there and avoids
 // the false matches that a 16-tap cost finds in aliased, low-detail pictures when the search range is wide
-float totalExact(vec2 v) { return sad64(v) + uLambda * length(v - pred); }
+float totalExact(vec2 v) { return sad64(v) + uLambda * length(v - pred) + pullW * length(v - pv); }
 
 void main() {
   ivec2 blk = ivec2(gl_FragCoord.xy);
@@ -101,17 +126,48 @@ void main() {
   bool haveGlobal = uGlobalScale > 0.0 && g4.z >= GLOBAL_MIN_SHARE;
   vec2 gv = g4.xy * uGlobalScale;
 
+  // warm start: the previous pair's motion for this block (see the header). Ignored after a cut / whip pan.
+  bool havePrior = uPriorScale != 0.0 && texelFetch(uPriorCut, ivec2(0), 0).b < 0.5;
+  vec2 priorV = havePrior ? texelFetch(uPrior, blk, 0).xy * uPriorScale : vec2(0.0);
+  bool settled = false;        // prior and spatial prediction agree: skip the extra candidates and the second ring
+
   if (uMode == 2) {
     bestC = totalExact(vec2(0.0));
     if (bestC < STATIC_COST) {
       o = vec4(0.0, 0.0, bestC, 0.0);
       return;
     }
-    for (int dy = -uRange; dy <= uRange; dy++) {
-      for (int dx = -uRange; dx <= uRange; dx++) {
-        vec2 v = vec2(float(dx), float(dy));
-        float c = totalExact(v);
-        if (c < bestC) { bestC = c; best = v; }
+    bool windowed = false;
+    if (havePrior) {
+      vec2 p0 = clamp(floor(priorV + 0.5), vec2(-float(uRange)), vec2(float(uRange)));
+      float cp = sad64(p0);
+      if (cp < PRIOR_TRUST_COST) {
+        // the old motion still matches: search a small window around it, not the whole range
+        pv = p0;
+        pullW = PRIOR_PULL;
+        windowed = true;
+        bestC += pullW * length(best - pv);              // the zero vector's cost, now with the pull
+        float c = cp + uLambda * length(p0 - pred);
+        if (c < bestC) { bestC = c; best = p0; }
+      }
+    }
+    if (windowed) {
+      for (int dy = -PRIOR_WINDOW; dy <= PRIOR_WINDOW; dy++) {
+        for (int dx = -PRIOR_WINDOW; dx <= PRIOR_WINDOW; dx++) {
+          if (dx == 0 && dy == 0) continue;              // the guess itself is already measured
+          vec2 v = pv + vec2(float(dx), float(dy));
+          if (abs(v.x) > float(uRange) || abs(v.y) > float(uRange)) continue;
+          float c = totalExact(v);
+          if (c < bestC) { bestC = c; best = v; }
+        }
+      }
+    } else {
+      for (int dy = -uRange; dy <= uRange; dy++) {
+        for (int dx = -uRange; dx <= uRange; dx++) {
+          vec2 v = vec2(float(dx), float(dy));
+          float c = totalExact(v);
+          if (c < bestC) { bestC = c; best = v; }
+        }
       }
     }
   } else if (uMode == 0) {
@@ -131,14 +187,30 @@ void main() {
       o = vec4(0.0, 0.0, bestC, 0.0);
       return;
     }
-    vec2 cand[5] = vec2[5](pred, v00, v10, v01, v11);
-    for (int k = 0; k < 5; k++) {
-      float c = total(cand[k]);
-      if (c < bestC) { bestC = c; best = cand[k]; }
+    if (havePrior) {
+      float cp = sad16(priorV);
+      if (cp < PRIOR_TRUST_COST) {
+        pv = priorV;
+        pullW = PRIOR_PULL;
+        bestC += pullW * length(best - pv);              // the zero vector's cost, now with the pull
+        float c = cp + uLambda * length(pv - pred);
+        if (c < bestC) { bestC = c; best = pv; }
+        settled = length(pv - pred) < PRIOR_AGREE;
+      }
     }
-    if (haveGlobal) {
-      float c = total(gv);
-      if (c < bestC) { bestC = c; best = gv; }
+    if (settled) {
+      float c = total(pred);
+      if (c < bestC) { bestC = c; best = pred; }
+    } else {
+      vec2 cand[5] = vec2[5](pred, v00, v10, v01, v11);
+      for (int k = 0; k < 5; k++) {
+        float c = total(cand[k]);
+        if (c < bestC) { bestC = c; best = cand[k]; }
+      }
+      if (haveGlobal) {
+        float c = total(gv);
+        if (c < bestC) { bestC = c; best = gv; }
+      }
     }
   } else {
     vec2 own = texelFetch(uParent, blk, 0).xy;
@@ -149,21 +221,35 @@ void main() {
       o = vec4(0.0, 0.0, bestC, 0.0);
       return;
     }
-    ivec2 hi = uGrid - 1;
-    ivec2 nb[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
-    for (int k = 0; k < 4; k++) {
-      vec2 v = texelFetch(uParent, clamp(blk + nb[k], ivec2(0), hi), 0).xy;
-      float c = total(v);
-      if (c < bestC) { bestC = c; best = v; }
+    if (havePrior) {
+      float cp = sad16(priorV);
+      if (cp < PRIOR_TRUST_COST) {
+        pv = priorV;
+        pullW = PRIOR_PULL;
+        bestC += pullW * length(best - pv);              // the own vector's cost, now with the pull
+        float c = cp + uLambda * length(pv - pred);
+        if (c < bestC) { bestC = c; best = pv; }
+        settled = length(pv - own) < PRIOR_AGREE;
+      }
     }
-    if (haveGlobal) {
-      float c = total(gv);
-      if (c < bestC) { bestC = c; best = gv; }
+    if (!settled) {
+      ivec2 hi = uGrid - 1;
+      ivec2 nb[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
+      for (int k = 0; k < 4; k++) {
+        vec2 v = texelFetch(uParent, clamp(blk + nb[k], ivec2(0), hi), 0).xy;
+        float c = total(v);
+        if (c < bestC) { bestC = c; best = v; }
+      }
+      if (haveGlobal) {
+        float c = total(gv);
+        if (c < bestC) { bestC = c; best = gv; }
+      }
     }
   }
 
-  // local refinement: two integer rings
+  // local refinement: two integer rings (one when the block is settled)
   for (int pass = 0; pass < 2; pass++) {
+    if (pass == 1 && settled) break;
     vec2 c0 = best;
     for (int dy = -1; dy <= 1; dy++) {
       for (int dx = -1; dx <= 1; dx++) {

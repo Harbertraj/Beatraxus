@@ -23,6 +23,8 @@ COARSEST_EDGE = 40   # keep in sync with FlowPyramid.COARSEST_EDGE: the coarsest
 MAX_LEVELS = 6       # ... and FlowPyramid.MAX_LEVELS
 GLOBAL_SAMPLES = (12, 8)   # keep in sync with OpticalFlowRenderer.GLOBAL_SAMPLES_X / _Y
 GLOBAL_MAX_COST = 0.08     # ... GLOBAL_MAX_COST
+WARM_START = True          # keep in sync with OpticalFlowRenderer.WARM_START: previous pair's flow seeds the search
+WARM_RATIO = (0.4, 2.5)    # ... WARM_MIN_RATIO / WARM_MAX_RATIO: allowed interval ratio between this pair and the previous one
 FUSE_MAX_EDGE = 960        # keep in sync with InterpShaderSource.FUSE_MAX_EDGE: the AI fusion map is at most this wide
 AI_NF = 22                 # network inputs   (flow_interp.frag, ai_fusion.glsl)
 AI_NK = 6                  # candidates       (flow_interp.frag, ai_fusion.glsl)
@@ -84,7 +86,8 @@ class NewEngine(Engine):
 
     def __init__(self, preset: str = "balanced", lam: float = 0.003, cons=(1.0, 3.0), **over) -> None:
         self.name = f"new optical-flow [{preset}]"
-        self.cfg = {**PRESETS[preset], "stop": COARSEST_EDGE * math.sqrt(2.0), "use_global": True, **over}
+        self.cfg = {**PRESETS[preset], "stop": COARSEST_EDGE * math.sqrt(2.0), "use_global": True,
+                    "warm": WARM_START, **over}
         self.lam = lam
         self.cons = cons
         self.gl = G.get_gl()
@@ -132,9 +135,10 @@ class NewEngine(Engine):
             self.slots.append(dict(
                 full=gl.texture(self.frameW, self.frameH, G.GL_RGBA8),
                 luma=[gl.texture(sw, sh, G.GL_R8, G.GL_LINEAR) for sw, sh in self.sizes]))
-        # per direction, per level: ping + pong flow textures
-        self.flow = {d: [[gl.texture(gw, gh, G.GL_RGBA16F, G.GL_NEAREST) for _ in range(2)] for gw, gh in self.grids]
-                     for d in ("fw", "bw")}
+        # per direction, per level: ping + pong flow textures; the backward direction has a third one that keeps the
+        # finished pair's field for the next pair's warm start (the three rotate, see _flow_dir / _estimate)
+        self.flow = {d: [[gl.texture(gw, gh, G.GL_RGBA16F, G.GL_NEAREST) for _ in range(3 if d == "bw" else 2)]
+                         for gw, gh in self.grids] for d in ("fw", "bw")}
         g0 = self.grids[0]
         self.final = {d: gl.texture(g0[0], g0[1], G.GL_RGBA16F, G.GL_LINEAR) for d in ("fw", "bw")}
         # cut flag of this pair and of the previous one (ping-pong): a break that lasts is a whip pan, not a cut
@@ -172,6 +176,10 @@ class NewEngine(Engine):
         self.cur = self.prev = self.flow_for = None
         self.gpu_passes = 0
         self.prev_pair_valid = False     # no estimate yet in this sequence: the "previous pair" does not exist
+        self.warm_idx = 2                # which of the three backward textures holds the finished pair's field
+        self.warm_B = None               # second frame of that pair (None: nothing to warm-start from)
+        self.dt_ratio = 1.0              # this pair's frame interval over the previous pair's (the harness may set it)
+        self.warm_used = False           # last _estimate: was the prior offered to the search?
 
     # ---- frame intake ----
     def push(self, frame: np.ndarray) -> None:
@@ -199,7 +207,7 @@ class NewEngine(Engine):
 
     # ---- flow ----
     def _search(self, ref, tgt, parent, dst, lvl, mode, rng=0, subpel=0, parent_lvl=None,
-                gtex=None, gscale=0.0, full_cost=0) -> None:
+                gtex=None, gscale=0.0, full_cost=0, prior=None, prior_scale=0.0) -> None:
         gl = self.gl
         sw, sh = self.sizes[lvl]
         gw, gh = self.grids[lvl]
@@ -212,6 +220,9 @@ class NewEngine(Engine):
         p.f2("uScale", sw / ps[0], sh / ps[1]).i1("uMode", mode).i1("uRange", rng).i1("uSubpel", subpel)
         p.f1("uGlobalScale", gscale).i1("uFullCost", full_cost)
         p.f1("uLambda", self.lam)
+        # warm start: with no prior the sampler still gets a texture that is never this pass's target (scale 0 = unused)
+        p.tex(4, "uPrior", prior if prior is not None else parent).tex(5, "uPriorCut", self.cut)
+        p.f1("uPriorScale", prior_scale if prior is not None else 0.0)
         gl.draw()
         self.gpu_passes += 1
 
@@ -224,26 +235,34 @@ class NewEngine(Engine):
         gl.draw()
         self.gpu_passes += 1
 
-    def _flow_dir(self, d: str, ref_slot: dict, tgt_slot: dict) -> int:
+    def _flow_dir(self, d: str, ref_slot: dict, tgt_slot: dict, warm: bool = False) -> int:
         """Hierarchical search; returns the texture holding the level-0 result."""
         n = len(self.sizes)
         tex = self.flow[d]
         result = None
         gtex = None
         use_global = self.cfg["use_global"] and self.p_glob is not None and n > 1
+        # warm start: the previous pair's backward field is the prior of both directions (forward: negated)
+        pscale = (-self.dt_ratio if d == "fw" else self.dt_ratio) if warm else 0.0
         for lvl in range(n - 1, -1, -1):
             ref, tgt = ref_slot["luma"][lvl], tgt_slot["luma"][lvl]
-            a, b = tex[lvl]
+            prior = self.flow["bw"][lvl][self.warm_idx] if warm else None
+            if d == "bw":      # the two textures the previous pair's field is not in
+                a, b = tex[lvl][(self.warm_idx + 1) % 3], tex[lvl][(self.warm_idx + 2) % 3]
+            else:
+                a, b = tex[lvl]
             sub = self.cfg["subpel"] if lvl == 0 else 0
             exact = 1 if (lvl == 0 or lvl == n - 1) else 0      # only these levels' costs are read later
             gscale = (self.sizes[lvl][0] / self.sizes[n - 1][0]) if (use_global and lvl < n - 1) else 0.0
             if lvl == n - 1:
                 # parent is unused in mode 2; bind the *other* texture so it is never sampler + target at once
-                self._search(ref, tgt, b, a, lvl, 2, rng=self.cfg["range"])
+                self._search(ref, tgt, b, a, lvl, 2, rng=self.cfg["range"], prior=prior, prior_scale=pscale)
             else:
-                self._search(ref, tgt, result, a, lvl, 0, subpel=0, parent_lvl=lvl + 1, gtex=gtex, gscale=gscale)
+                self._search(ref, tgt, result, a, lvl, 0, subpel=0, parent_lvl=lvl + 1, gtex=gtex, gscale=gscale,
+                             prior=prior, prior_scale=pscale)
             # one propagation pass, ping-pong a -> b
-            self._search(ref, tgt, a, b, lvl, 1, subpel=sub, gtex=gtex, gscale=gscale, full_cost=exact)
+            self._search(ref, tgt, a, b, lvl, 1, subpel=sub, gtex=gtex, gscale=gscale, full_cost=exact,
+                         prior=prior, prior_scale=pscale)
             result = b
             if lvl == n - 1 and use_global:
                 gtex = self.gcoarse[d]
@@ -252,8 +271,13 @@ class NewEngine(Engine):
 
     def _estimate(self, A: dict, B: dict) -> None:
         gl = self.gl
-        fw0 = self._flow_dir("fw", A, B)
-        bw0 = self._flow_dir("bw", B, A)
+        # warm start only when A is the second frame of the pair that was estimated last (same sequence, nothing skipped)
+        # and the two frame intervals are comparable; the previous pair's cut verdict is read by the shader (self.cut)
+        warm = bool(self.cfg["warm"] and self.warm_B is A and self.prev_pair_valid
+                    and WARM_RATIO[0] <= self.dt_ratio <= WARM_RATIO[1])
+        self.warm_used = warm
+        fw0 = self._flow_dir("fw", A, B, warm)
+        bw0 = self._flow_dir("bw", B, A, warm)
         gw, gh = self.grids[0]
         for dst, self_t, other_t in (("fw", fw0, bw0), ("bw", bw0, fw0)):
             gl.set_filter(other_t, G.GL_LINEAR)
@@ -277,6 +301,8 @@ class NewEngine(Engine):
         self.p_cut.f1("uMeanThresh", 0.12).f1("uPoorThresh", 0.10)
         gl.draw()
         self.prev_pair_valid = True
+        self.warm_idx = (self.warm_idx + 2) % 3      # the texture the backward search just finished in is the next prior
+        self.warm_B = B
         # regional risk map (where do the forward and the backward field predict different pictures?)
         gl.bind_target(self.risk, self.riskW, self.riskH)
         p = self.p_risk.use().tex(0, "uA", self.prev["full"]).tex(1, "uB", self.cur["full"])

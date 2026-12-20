@@ -14,4 +14,5 @@ Includes all changes since 3.4.3.8-beta.
 
 #### Fixes
 - **FPS Booster: sharper picture**: an output frame that falls right on a real video frame now shows that real frame untouched, and AI fusion keeps more fine detail instead of averaging it away.
+- **FPS Booster: steadier motion, less GPU work on pans**: the motion search now starts from the motion it found for the previous pair of frames instead of from scratch, and only searches widely again after a scene cut, a fast pan, or where the old motion no longer fits. Vectors flicker less from one frame to the next and panning shots cost the GPU less, which should leave more room before Adaptive resolution lowers the picture size.
 - **FPS Booster: steadier 60 FPS**: a new motion estimate is no longer started on the same vsync, ahead of the frame that is being shown. The GPU used to run that work first, so the output frame was sometimes finished a vsync late; the counter still read 60, but the motion was uneven. The next estimate now starts right after the frame has been handed to the display.
