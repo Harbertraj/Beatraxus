@@ -136,6 +136,7 @@ internal class AudioDspPipeline(
     fun syncBinauralChannels(virtualChannels: Int) {
         val wanted = if (virtualChannels == 6 || virtualChannels == 8) virtualChannels else 0
         if (wanted != binauralChannels) setBinauralChannels(wanted)
+        else if (wanted > 0 && binauralizer?.hrtfUpgradeAvailable == true) setBinauralChannels(wanted) // HRTF finished loading
     }
 
     /**

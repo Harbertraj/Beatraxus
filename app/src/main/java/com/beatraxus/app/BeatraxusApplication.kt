@@ -123,6 +123,17 @@ class BeatraxusApplication : Application(), ImageLoaderFactory {
             }, "beatraxus-startup-probe")
         }
         critical.execute {
+            // Measured head-related responses for headphone surround (160 KB). Until they are in, the headphone
+            // surround stage uses its built-in head model and switches over by itself (see DspPipeline.syncBinauralChannels).
+            try {
+                assets.open("hrtf/Default HRTF.mhr").use {
+                    com.beatraxus.app.engine.HrtfDataset.shared = com.beatraxus.app.engine.HrtfDataset.parse(it.readBytes())
+                }
+            } catch (t: Throwable) {
+                Log.w("BeatraxusApplication", "HRTF dataset not loaded; headphone surround keeps its head model", t)
+            }
+        }
+        critical.execute {
             // Saved screen refresh rate (Settings > Appearance); MainActivity re-applies it when this value arrives.
             try { com.beatraxus.app.perf.RefreshRateManager.init(this) } catch (_: Throwable) {}
         }
