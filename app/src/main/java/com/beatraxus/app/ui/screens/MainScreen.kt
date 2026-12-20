@@ -1532,6 +1532,18 @@ fun MainScreen(
                                     contentAlignment = if (uiState.currentView == LibraryView.HOME) Alignment.Center else Alignment.CenterStart
                                 ) {
                                     val isHome = uiState.currentView == LibraryView.HOME
+                                    // What the header shows for the current view. The title block below is animated on this key,
+                                    // so switching views from the drawer cross-fades the title instead of swapping it in one frame.
+                                    val headerKicker = when (uiState.currentView) {
+                                        LibraryView.ALBUM_DETAIL -> "ALBUM"
+                                        LibraryView.ARTIST_DETAIL -> "ARTIST"
+                                        LibraryView.FOLDER_DETAIL, LibraryView.VIDEO_FOLDER_DETAIL -> "FOLDER"
+                                        LibraryView.YEAR_DETAIL -> "YEAR"
+                                        LibraryView.GENRE_DETAIL -> "GENRE"
+                                        LibraryView.PLAYLIST_DETAIL -> "PLAYLIST"
+                                        else -> "LIBRARY"
+                                    }
+                                    val headerTitle = if (isDetailView) titleText else titleText.uppercase()
 
                                     Box(
                                         modifier = Modifier
@@ -1540,7 +1552,22 @@ fun MainScreen(
                                             .clip(RoundedCornerShape(BxRadius.Md))
                                             .clickable { showDrawer = true }
                                     ) {
-                                        if (isHome) {
+                                        androidx.compose.animation.AnimatedContent(
+                                            targetState = if (isHome) null else (headerKicker to headerTitle),
+                                            transitionSpec = {
+                                                // The new title eases in a little after the old one starts leaving, sliding a short
+                                                // way with it. Size is snapped here because the Box around it already animates size.
+                                                (fadeIn(tween(240, delayMillis = 70)) +
+                                                    slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 10 })
+                                                    .togetherWith(
+                                                        fadeOut(tween(110)) +
+                                                            slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -it / 10 }
+                                                    )
+                                                    .using(SizeTransform(clip = false) { _, _ -> snap() })
+                                            },
+                                            label = "headerTitleTransition"
+                                        ) { headerTarget ->
+                                        if (headerTarget == null) {
                                             // Unique Home Brand Look - BEATRAXUS
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -1645,15 +1672,7 @@ fun MainScreen(
                                             ) {
                                                 // Same look as the Inspect screen header: small accent kicker above a bold title
                                                 Text(
-                                                    text = when (uiState.currentView) {
-                                                        LibraryView.ALBUM_DETAIL -> "ALBUM"
-                                                        LibraryView.ARTIST_DETAIL -> "ARTIST"
-                                                        LibraryView.FOLDER_DETAIL, LibraryView.VIDEO_FOLDER_DETAIL -> "FOLDER"
-                                                        LibraryView.YEAR_DETAIL -> "YEAR"
-                                                        LibraryView.GENRE_DETAIL -> "GENRE"
-                                                        LibraryView.PLAYLIST_DETAIL -> "PLAYLIST"
-                                                        else -> "LIBRARY"
-                                                    },
+                                                    text = headerTarget.first,
                                                     color = viewAccentColor,
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Black,
@@ -1661,7 +1680,7 @@ fun MainScreen(
                                                     maxLines = 1
                                                 )
                                                 com.beatraxus.app.ui.components.AutoFitText(
-                                                    text = if (isDetailView) titleText else titleText.uppercase(),
+                                                    text = headerTarget.second,
                                                     fontWeight = FontWeight.Black,
                                                     baseFontSize = 27.sp,
                                                     minFontSize = 14.sp,
@@ -1702,6 +1721,7 @@ fun MainScreen(
                                                 }
                                             }
                                         }
+                                        } // end headerTitleTransition
                                     }
                                 }
                                 } // end !isRichDetailView
@@ -2154,10 +2174,13 @@ fun MainScreen(
                                         androidx.compose.animation.AnimatedContent(
                                             targetState = uiState.currentView to uiState.playbackMode,
                                             transitionSpec = {
-                                                // Both screens stay composed while switching, so keep it cheap: a short fade, no
-                                                // scaling of the whole page and no animated size (that re-measured it every frame).
-                                                fadeIn(animationSpec = tween(180))
-                                                    .togetherWith(fadeOut(animationSpec = tween(90)))
+                                                // Both screens stay composed while switching, so keep it cheap: a fade plus a short
+                                                // upward slide (both run in the layer phase), no scaling of the whole page and no
+                                                // animated size (that re-measured it every frame). The new page starts easing in as
+                                                // the drawer finishes closing, so the page change reads as one motion with it.
+                                                (fadeIn(tween(280, delayMillis = 50, easing = LinearOutSlowInEasing)) +
+                                                    slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 32 })
+                                                    .togetherWith(fadeOut(animationSpec = tween(110)))
                                                     .using(SizeTransform(clip = false) { _, _ -> snap() })
                                             },
                                             label = "viewTransition"
