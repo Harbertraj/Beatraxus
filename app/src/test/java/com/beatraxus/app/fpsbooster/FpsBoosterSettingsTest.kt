@@ -12,9 +12,9 @@ class FpsBoosterSettingsTest {
         assertEquals(60, BoosterTargets.maxCleanTarget(listOf(60f)))
         assertEquals(30, BoosterTargets.maxCleanTarget(listOf(30f)))
         assertEquals(30, BoosterTargets.maxCleanTarget(emptyList()))
-        // Nothing stored: strongest preset, adaptive resolution on as the safety net.
+        // Nothing stored: strongest preset, adaptive resolution off (the chosen quality is kept).
         val s = FpsBoosterSettings.fromStored(null, null, null, null, null, null, null)
-        assertEquals(BoosterQuality.QUALITY, s.quality); assertTrue(s.adaptiveResolution)
+        assertEquals(BoosterQuality.QUALITY, s.quality); assertTrue(!s.adaptiveResolution)
     }
 
 
@@ -22,12 +22,14 @@ class FpsBoosterSettingsTest {
         val s = FpsBoosterSettings()
         assertEquals(BoosterMode.OFF, s.mode); assertTrue(!s.isOn)
         assertEquals(BoosterEngine.AUTO, s.engine); assertEquals(BoosterQuality.QUALITY, s.quality)
-        assertTrue(s.adaptiveResolution); assertTrue(!s.batterySaver)
-        assertTrue("AI fusion ships off", !s.aiFusion)
+        assertTrue(!s.adaptiveResolution); assertTrue(!s.batterySaver)
+        assertTrue("AI fusion ships on", s.aiFusion)
+        assertTrue("Keep sound in sync ships off", !s.avSync)
     }
 
-    @Test fun aiFusionStoredValueRoundTripsAndDefaultsOff() {
-        assertTrue(!FpsBoosterSettings.fromStored("ON", 60, "OPTICAL_FLOW", "BALANCED", true, false, true).aiFusion)
+    @Test fun aiFusionStoredValueRoundTripsAndDefaultsOn() {
+        assertTrue(FpsBoosterSettings.fromStored("ON", 60, "OPTICAL_FLOW", "BALANCED", true, false, true).aiFusion)
+        assertTrue(!FpsBoosterSettings.fromStored("ON", 60, "OPTICAL_FLOW", "BALANCED", true, false, true, aiFusion = false).aiFusion)
         assertTrue(FpsBoosterSettings.fromStored("ON", 60, "OPTICAL_FLOW", "BALANCED", true, false, true, aiFusion = true).aiFusion)
     }
 
