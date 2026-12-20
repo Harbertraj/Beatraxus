@@ -201,13 +201,8 @@ class MultipleModeTest {
 
     @Test fun storedStyleAndTargetAreSanitised() {
         val s = FpsBoosterSettings.fromStored("ON", 60, null, null, null, null, null, style = "MULTIPLE", multipleTarget = 9)
-        // Multiple is no longer a method of its own: an old stored Multiple method becomes the toggle, Generate stays the method.
-        assertEquals(BoosterStyle.GENERATE, s.style); assertTrue(s.multipleFallback); assertEquals(0, s.multipleTarget)
+        assertEquals(BoosterStyle.MULTIPLE, s.style); assertEquals(0, s.multipleTarget)
         assertEquals(BoosterStyle.GENERATE, FpsBoosterSettings.fromStored("ON", 60, null, null, null, null, null).style)
-        assertFalse(FpsBoosterSettings.fromStored("ON", 60, null, null, null, null, null).multipleFallback)
-        // An explicit stored toggle wins over the legacy method.
-        assertFalse(FpsBoosterSettings.fromStored("ON", 60, null, null, null, null, null, style = "MULTIPLE", multipleFallback = false).multipleFallback)
-        assertTrue(FpsBoosterSettings.fromStored("ON", 60, null, null, null, null, null, multipleFallback = true).multipleFallback)
         assertEquals(90, FpsBoosterSettings.fromStored("ON", 60, null, null, null, null, null, style = "MULTIPLE", multipleTarget = 90).multipleTarget)
     }
 
@@ -226,7 +221,7 @@ class MultipleModeTest {
         assertEquals(BoosterMode.AUTO, s.mode); assertEquals(90, s.targetFps); assertEquals(BoosterEngine.OPTICAL_FLOW, s.engine)
         assertEquals(BoosterQuality.BALANCED, s.quality); assertFalse(s.adaptiveResolution); assertTrue(s.batterySaver)
         assertFalse(s.showStats); assertTrue(s.aiFusion); assertFalse(s.avSync)
-        assertEquals(BoosterStyle.GENERATE, s.style); assertTrue(s.multipleFallback); assertEquals(0, s.multipleTarget)
+        assertEquals(BoosterStyle.MULTIPLE, s.style); assertEquals(0, s.multipleTarget)
     }
 
     // ---- governor: overload and fallback keep working on the fractional plan ----

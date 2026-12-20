@@ -877,21 +877,6 @@ Known limits (unchanged by this patch):
 * The statistics show the running target, what was requested, and why they differ. Not governed: the Classic engine's own
   surface view, which has no run-time manager.
 
-### Multiple as a toggle (replaces the Generate / Multiple choice)
-
-The "Method" chips are gone. **Generate is always the method** (its code is unchanged). **Multiple** is an on/off switch in the
-settings (`FpsBoosterSettings.multipleFallback`, pref `fpsb_multiple_fallback`):
-
-* Off: Generate only, as before.
-* On: Multiple runs **only while the target FPS is not reachable**. `MultipleFallback` (pure Kotlin, `MultipleFallbackTest`) watches the
-  presented rate (`WindowStats.renderedFps`) against the expected rate. It engages after `ENGAGE_AFTER` windows below
-  `SHORTFALL_RATIO` (93 %) with the quality ladder already at its floor, or at once on a SEVERE load. `FpsBoosterManager` then lowers the
-  output to `MultipleFallback.pickTarget`: the highest target below the current one that the panel shows evenly, that is at least 1.2x the
-  video's rate and that the device really reached (24 FPS -> 60 FPS is 2.5x), and turns the phase lock on (`FpsBoosterManager.currentPhaseLock`).
-* The `TargetGovernor` is frozen while Multiple runs, so the two never fight. After `RELEASE_AFTER` calm windows, when the original target
-  fits its draw budget again, Generate and the original target return. A return that fails soon after doubles the wait (up to 8x).
-* A stored old "Multiple" method becomes this toggle on first load; the old `fpsb_style` / `fpsb_multiple_target` values are removed on save.
-
 ## Method: Generate / Multiple
 
 A toggle at the top of the FPS Booster sheet picks how the output rate is chosen.

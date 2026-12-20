@@ -35,9 +35,7 @@ object FpsBoosterStore {
             // The legacy fpsb_multiple (whole multiplier 2..5) is intentionally not read: without the video it cannot be turned
             // into a target, and an old 2 must not become "2 FPS". It means Auto (the highest target that fits), which is
             // what a whole multiplier of 0 / the highest one already was for most users.
-            multipleTarget = if (prefs.contains(FpsBoosterPrefs.MULTIPLE_TARGET)) prefs.getInt(FpsBoosterPrefs.MULTIPLE_TARGET, 0) else null,
-            // Absent on the first run after the update: an old Multiple method (style) then becomes the toggle.
-            multipleFallback = if (prefs.contains(FpsBoosterPrefs.MULTIPLE_FALLBACK)) prefs.getBoolean(FpsBoosterPrefs.MULTIPLE_FALLBACK, false) else null
+            multipleTarget = if (prefs.contains(FpsBoosterPrefs.MULTIPLE_TARGET)) prefs.getInt(FpsBoosterPrefs.MULTIPLE_TARGET, 0) else null
         )
     }
 
@@ -52,9 +50,8 @@ object FpsBoosterStore {
             .putBoolean(FpsBoosterPrefs.SHOW_STATS, s.showStats)
             .putBoolean(FpsBoosterPrefs.AI_FUSION, s.aiFusion)
             .putBoolean(FpsBoosterPrefs.AV_SYNC, s.avSync)
-            .putBoolean(FpsBoosterPrefs.MULTIPLE_FALLBACK, s.multipleFallback)
-            .remove(FpsBoosterPrefs.STYLE)
-            .remove(FpsBoosterPrefs.MULTIPLE_TARGET)
+            .putString(FpsBoosterPrefs.STYLE, s.style.name)
+            .putInt(FpsBoosterPrefs.MULTIPLE_TARGET, s.multipleTarget)
             .remove(FpsBoosterPrefs.MULTIPLE)
             .apply()
     }

@@ -31,12 +31,7 @@ data class BoosterPlan(
     /** True in Auto mode: the highest candidate is the ceiling the governor may climb to. */
     val auto: Boolean = false,
     /** Multiple style: the output is a (whole or fractional) multiple of the video's rate, aligned to it by timestamps (see [PhaseLock]). */
-    val phaseLock: Boolean = false,
-    /**
-     * The Multiple toggle is on and the engine can use it: while the device cannot render the target, [FpsBoosterManager] runs
-     * Multiple at a lower, reachable target (see [MultipleFallback]). False when Multiple is already the plan's own method.
-     */
-    val multipleFallback: Boolean = false
+    val phaseLock: Boolean = false
 ) {
     /** The highest target this plan allows (the user's choice in manual mode). */
     val ceilingFps: Int get() = maxOf(candidates.maxOrNull() ?: 0, targetFps)
@@ -180,10 +175,7 @@ object FpsBoosterPlanner {
         if (multipleNote != null && note == null) note = multipleNote
         val candidates = (TargetGovernor.candidates(if (auto) ceiling else wanted, caps.panelRates, source.fps, auto) + wanted)
             .distinct().sorted()
-        return BoosterPlan(
-            true, wanted, engine, quality, note, candidates, auto,
-            multipleFallback = settings.multipleFallback && engine == BoosterEngine.OPTICAL_FLOW
-        )
+        return BoosterPlan(true, wanted, engine, quality, note, candidates, auto)
     }
 
     /**

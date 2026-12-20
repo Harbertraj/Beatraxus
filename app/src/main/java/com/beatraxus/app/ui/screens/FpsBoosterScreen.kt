@@ -31,7 +31,9 @@ import com.beatraxus.app.fpsbooster.BenchmarkState
 import com.beatraxus.app.fpsbooster.BoosterEngine
 import com.beatraxus.app.fpsbooster.AiFusionVerdict
 import com.beatraxus.app.fpsbooster.BoosterMode
+import com.beatraxus.app.fpsbooster.BoosterStyle
 import com.beatraxus.app.fpsbooster.MultipleMode
+import com.beatraxus.app.fpsbooster.SourceRate
 import com.beatraxus.app.fpsbooster.BoosterQuality
 import com.beatraxus.app.fpsbooster.BoosterRecommender
 import com.beatraxus.app.fpsbooster.BoosterTargets
@@ -107,6 +109,19 @@ fun FpsBoosterSheetContent(
             )
         }
 
+        SectionLabel("Method")
+        ChipRow {
+            BoosterStyle.entries.forEach { st ->
+                Chip(st.label, s.style == st) { onSettingsChange(s.copy(style = st)) }
+            }
+        }
+        Hint(
+            if (s.style == BoosterStyle.MULTIPLE)
+                "Multiple: you pick the output rate and the app shows the exact multiplier for this video (24 FPS to 60 FPS is 2.50x, 25 FPS to 120 FPS is 4.80x). Output frames are evenly spaced in time and each new frame is placed by its exact time between two real ones; real frames stay untouched where the two clocks meet. A little more delay, the steadiest look. If the video is unknown or already at the target, Generate is used and you are told."
+            else
+                "Generate: any target frame rate you choose (24 FPS to 60 FPS, etc.). Every output frame is generated at its own point in time."
+        )
+
         SectionLabel("FPS Booster")
         ChipRow {
             BoosterMode.entries.forEach { m ->
@@ -114,6 +129,36 @@ fun FpsBoosterSheetContent(
             }
         }
 
+        if (s.style == BoosterStyle.MULTIPLE) {
+            SectionLabel("Multiple")
+            // Multipliers are computed here from the video's CURRENT rate on every recomposition (never remembered), so a new
+            // video or a measured rate can never leave a stale "2.40x" next to a target.
+            val nominalFps = SourceRate.snap(uiState.sourceFps)
+            val ceiling = if (s.batterySaver) 60 else BoosterTargets.ALL.max()
+            val options = MultipleMode.options(nominalFps, panelRates, ceiling)
+            val auto = s.mode == BoosterMode.AUTO || s.multipleTarget == 0
+            ChipRow {
+                Chip("Auto", auto, enabled = s.mode != BoosterMode.AUTO) { onSettingsChange(s.copy(multipleTarget = 0)) }
+                BoosterTargets.ALL.forEach { fps ->
+                    val option = options.firstOrNull { it.targetFps == fps }
+                    Chip(
+                        option?.label ?: "$fps FPS",
+                        !auto && s.multipleTarget == fps,
+                        enabled = option != null && s.mode != BoosterMode.AUTO
+                    ) { onSettingsChange(s.copy(multipleTarget = fps)) }
+                }
+            }
+            Hint(
+                when {
+                    nominalFps <= 0f -> "The video's frame rate is not known yet: the multipliers appear as soon as it is."
+                    options.isEmpty() -> "No target above this video's ${"%.3g".format(nominalFps)} FPS fits the display (${panelRates.map { it.toInt() }.distinct().sorted().joinToString(" / ")} Hz) evenly."
+                    s.mode == BoosterMode.AUTO || s.multipleTarget == 0 ->
+                        "Auto picks the highest target the display shows evenly (${options.last().label}) and lowers it when the phone cannot keep up, then raises it again gradually."
+                    else -> "Output frames are spaced evenly and placed by exact time between real frames, so 25 FPS to 60 FPS (2.40x) alternates 2 and 3 new frames per real one. " +
+                        "Your display runs at ${panelRates.map { it.toInt() }.distinct().sorted().joinToString(" / ")} Hz; a target that does not fit it, or this video, is greyed out. The phone may still not sustain every target."
+                }
+            )
+        } else {
         SectionLabel("Target FPS")
         ChipRow {
             BoosterTargets.ALL.forEach { fps ->
@@ -129,16 +174,6 @@ fun FpsBoosterSheetContent(
                 "Only targets it can show evenly are selectable: a target must divide one of these rates into whole frames " +
                 "(45 and 90 need a 90 Hz mode), otherwise motion judders."
         )
-        // Generate is always the method. This switch only lets Multiple take over while the device cannot render the target.
-        if (!classicEngine) {
-            ToggleRow(
-                "Multiple (when the target is not reachable)",
-                "Generate stays the normal method. When the phone cannot render the target FPS, Multiple lowers the output to a rate it " +
-                    "can reach that is an even multiple of this video (24 FPS to 60 FPS is 2.5x) and places the new frames by their " +
-                    "exact time between two real ones. Generate and your target return once the phone has headroom again. " +
-                    "Works with the Optical flow engine.",
-                s.multipleFallback
-            ) { onSettingsChange(s.copy(multipleFallback = it)) }
         }
 
         SectionLabel("Engine")
@@ -214,12 +249,11 @@ fun FpsBoosterSheetContent(
                 } else {
                     StatLine("Engine", stats.engine.label + if (stats.qualityLabel.isNotEmpty()) " · ${stats.qualityLabel}" else "")
                     StatLine("Method", when {
-                        stats.multipleActive -> "Multiple%s · %s%s".format(
-                            if (stats.multipleFallbackActive) " (target not reachable)" else "",
+                        stats.multipleActive -> "Multiple · %s%s".format(
                             MultipleMode.formatMultiplier(stats.multiplier),
                             if (stats.patternSources > 1) " (${stats.patternOutputs} outputs per ${stats.patternSources} source frames)" else ""
                         )
-                        stats.multipleFallbackOn -> "Generate (Multiple takes over if the target is not reachable)"
+                        stats.multipleRequested -> "Generate (Multiple not applied: needs the Optical flow engine, a known source rate below the target)"
                         else -> "Generate"
                     })
                     StatLine("Source", "%.1f FPS".format(stats.sourceFps))

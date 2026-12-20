@@ -7,7 +7,6 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import com.beatraxus.app.motionboost.DisplayRefreshRate
-import java.util.Locale
 
 /**
  * Lifecycle + policy glue for one running booster session. Main thread only.
@@ -40,10 +39,6 @@ class FpsBoosterManager(
     private var requestedTarget = plan.ceilingFps.let { if (plan.auto) it else plan.targetFps }
     private var targetNote: String? = null
     private val adaptive = settings.adaptiveResolution
-    /** The Multiple toggle: decides when Multiple takes over from Generate (see [MultipleFallback]). */
-    private var multipleFb = MultipleFallback(plan.multipleFallback)
-    /** The plan's own phase-lock flag, restored when the fallback hands back to Generate. */
-    private var phaseLockBeforeFallback = plan.phaseLock
     init { this.plan = plan.copy(targetFps = governor.target); noteInitialTarget() }
 
     // Starts where the last session on this phone settled, so a heavy preset does not stutter through the same
@@ -78,9 +73,6 @@ class FpsBoosterManager(
 
     /** The output target running now (the renderers and the display mode must use this, not the plan the UI built). */
     val currentTarget: Int get() = plan.targetFps
-
-    /** Whether the presenter must place frames by exact timestamps now (Multiple): the plan's own choice, or the fallback. */
-    val currentPhaseLock: Boolean get() = plan.phaseLock
 
     private fun buildGovernor(p: BoosterPlan): TargetGovernor =
         TargetGovernor.forPlan(p, DeviceTuning.learnedTarget(appContext, p))
@@ -133,8 +125,7 @@ class FpsBoosterManager(
                 listener.onQualityLevel(d.level)
             }
             fallback = d.fallback
-            // The Multiple toggle gets the first word: when it owns the target this window, the governor does not move it.
-            if (fallback == null && !stepMultipleFallback(w, sourceFps, expected)) applyTargetDecision(
+            if (fallback == null) applyTargetDecision(
                 governor.onWindow(controller.verdict, controller.index, adaptive, thermalState, w)
             )
         }
@@ -151,8 +142,6 @@ class FpsBoosterManager(
                 multipleRequested = multipleRequested,
                 patternOutputs = MultipleMode.ratio(plan.targetFps, SourceRate.snap(sourceFps))?.outputs ?: 0,
                 patternSources = MultipleMode.ratio(plan.targetFps, SourceRate.snap(sourceFps))?.sources ?: 0,
-                multipleFallbackOn = multipleFb.enabled,
-                multipleFallbackActive = multipleFb.active,
                 renderedFps = w.renderedFps,
                 generatedFps = w.generatedFps,
                 originalFps = w.originalFps,
@@ -179,68 +168,6 @@ class FpsBoosterManager(
             finished = true
             listener.onFallback(fallback)
         }
-    }
-
-    /**
-     * The Multiple toggle (see [MultipleFallback]). Returns true when it holds the target in this window (it is running, or it
-     * just engaged), so the [TargetGovernor] stays frozen and cannot fight it; the governor's own target is where Generate resumes.
-     */
-    private fun stepMultipleFallback(w: WindowStats, sourceFps: Float, expected: Float): Boolean {
-        if (!multipleFb.enabled) return false
-        val base = governor.target
-        // The original target must be presentable again and its draw must fit its own budget before it is tried a second time.
-        val presentable = w.displayHz <= 0f || base <= w.displayHz + 0.5f
-        val fits = w.avgDrawMs <= TargetBudget.periodMs(base.toFloat()) * TargetBudget.DRAW_SHARE * TargetGovernor.UP_PROBE_MARGIN
-        val action = multipleFb.onWindow(
-            renderedFps = w.renderedFps,
-            expectedFps = expected,
-            verdict = controller.verdict,
-            ladderAtFloor = !adaptive || controller.index >= TargetGovernor.STEP_DOWN_RUNG,
-            thermalCalm = thermalState == ThermalLevel.NONE,
-            canReturn = presentable && fits
-        )
-        when (action) {
-            FallbackAction.ENGAGE -> {
-                val target = MultipleFallback.pickTarget(sourceFps, panelRates, plan.targetFps, w.renderedFps)
-                if (target == null || target >= plan.targetFps) multipleFb.declined() else enterMultiple(target, sourceFps)
-            }
-            FallbackAction.RELEASE -> leaveMultiple()
-            FallbackAction.NONE -> {}
-        }
-        return multipleFb.active
-    }
-
-    /** Multiple takes over at [target]: a reachable multiple of the video's rate, placed by exact timestamps. */
-    private fun enterMultiple(target: Int, sourceFps: Float) {
-        val old = plan.targetFps
-        val rungBefore = controller.index
-        phaseLockBeforeFallback = plan.phaseLock
-        plan = plan.copy(targetFps = target, phaseLock = true)
-        multipleFb.engaged()
-        controller.onTargetChanged(true)
-        graceWindows = CHANGE_GRACE_WINDOWS
-        val nominal = SourceRate.snap(sourceFps)
-        targetNote = String.format(
-            Locale.US, "Multiple: %d FPS was not reached, running %.1f FPS x %s = %d FPS",
-            old, nominal, MultipleMode.formatMultiplier(MultipleMode.multiplier(target, nominal)), target
-        )
-        runCatching { Log.i(TAG, "multiple fallback $old -> $target FPS, rung ${controller.index}") }
-        if (controller.index != rungBefore) listener.onQualityLevel(controller.level)
-        listener.onTargetFps(target)
-    }
-
-    /** The device is calm again: Generate and the original target return. */
-    private fun leaveMultiple() {
-        val rungBefore = controller.index
-        val base = governor.target
-        plan = plan.copy(targetFps = base, phaseLock = phaseLockBeforeFallback)
-        multipleFb.released()
-        controller.onTargetChanged(false)
-        graceWindows = CHANGE_GRACE_WINDOWS
-        noteInitialTarget()
-        runCatching { Log.i(TAG, "multiple fallback released -> $base FPS") }
-        if (controller.index != rungBefore) listener.onQualityLevel(controller.level)
-        listener.onTargetFps(base)
     }
 
     /** Applies a [TargetGovernor] decision: new target for the renderers, a fresh ladder position, a note for the user. */
@@ -282,9 +209,6 @@ class FpsBoosterManager(
         governor = buildGovernor(newPlan)
         requestedTarget = if (newPlan.auto) newPlan.ceilingFps else newPlan.targetFps
         plan = newPlan.copy(targetFps = governor.target)
-        // A new plan (target, engine or toggle changed) starts in Generate again with a fresh fallback.
-        multipleFb = MultipleFallback(newPlan.multipleFallback)
-        phaseLockBeforeFallback = newPlan.phaseLock
         noteInitialTarget()
         restartGrace()
     }

@@ -108,13 +108,7 @@ data class FpsBoosterSettings(
     /** [BoosterStyle.GENERATE]: any target rate (the original behaviour). [BoosterStyle.MULTIPLE]: target / source times the video's rate (whole or fractional), phase-aligned. */
     val style: BoosterStyle = BoosterStyle.GENERATE,
     /** Multiple style: the TARGET FPS the user picked (one of [BoosterTargets.ALL]); 0 = Auto, the highest one the display and the device sustain. */
-    val multipleTarget: Int = 0,
-    /**
-     * The "Multiple" toggle. Generate is always the method; with this on, Multiple (see [MultipleFallback]) runs only while the
-     * device cannot render the target, and Generate returns once it can. [style] and [multipleTarget] are legacy values that the
-     * app no longer offers (a stored Multiple method becomes this toggle, see [fromStored]).
-     */
-    val multipleFallback: Boolean = false
+    val multipleTarget: Int = 0
 ) {
     val isOn: Boolean get() = mode != BoosterMode.OFF
 
@@ -123,7 +117,7 @@ data class FpsBoosterSettings(
         fun fromStored(
             mode: String?, targetFps: Int?, engine: String?, quality: String?,
             adaptive: Boolean?, batterySaver: Boolean?, showStats: Boolean?, aiFusion: Boolean? = null, avSync: Boolean? = null,
-            style: String? = null, multipleTarget: Int? = null, multipleFallback: Boolean? = null
+            style: String? = null, multipleTarget: Int? = null
         ) = FpsBoosterSettings(
             mode = BoosterMode.fromName(mode),
             targetFps = BoosterTargets.sanitize(targetFps ?: BoosterTargets.DEFAULT),
@@ -134,10 +128,8 @@ data class FpsBoosterSettings(
             showStats = showStats ?: true,
             aiFusion = aiFusion ?: false,
             avSync = avSync ?: true,
-            // Multiple is no longer a method of its own: a stored "Multiple" method becomes the toggle (Generate stays the method).
-            style = BoosterStyle.GENERATE,
-            multipleTarget = BoosterTargets.sanitizeMultiple(multipleTarget),
-            multipleFallback = multipleFallback ?: (BoosterStyle.fromName(style) == BoosterStyle.MULTIPLE)
+            style = BoosterStyle.fromName(style),
+            multipleTarget = BoosterTargets.sanitizeMultiple(multipleTarget)
         )
 
         /**
@@ -181,8 +173,6 @@ object FpsBoosterPrefs {
     const val MULTIPLE = "fpsb_multiple"
     /** Multiple style: the target FPS (30 / 45 / 60 / 90 / 120), 0 = Auto. */
     const val MULTIPLE_TARGET = "fpsb_multiple_target"
-    /** The Multiple toggle (on = Multiple runs only while the target is not reachable). */
-    const val MULTIPLE_FALLBACK = "fpsb_multiple_fallback"
     const val MIGRATED = "fpsb_migrated_v1"
     const val BENCH = "fpsb_bench"
     const val BENCH_SKIPPED = "fpsb_bench_skipped"
