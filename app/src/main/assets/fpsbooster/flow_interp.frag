@@ -178,8 +178,14 @@ vec3 sampleSharp(sampler2D s, vec2 uv) {
   return clamp(r / wsum, 0.0, 1.0);
 }
 
-vec4 fw(vec2 uv) { return flowAt(uFw, uv); }
-vec4 bw(vec2 uv) { return flowAt(uBw, uv); }
+// uLite: ONE hardware-filtered fetch of the flow field (the plain bilinear mix of the 4 blocks) instead of 4 texelFetch plus
+// the trust weighting of flowAt. The lite draw only runs on complex motion or when the GPU is already late, where the extra
+// precision at a motion edge is not worth the time: it halves the per-pixel cost of those frames (about 25 -> 13 fetches),
+// and on the harness scenes the picture changes by 0.25 dB or less (layered fast motion) and not at all on the film-like clip.
+// The flow textures are RGBA16F with LINEAR filtering (filterable in ES 3.0 core, like uRisk), and clamp-to-edge matches the
+// clamp in flowAt.
+vec4 fw(vec2 uv) { return (uLite == 1) ? texture(uFw, uv * uFlowUv) : flowAt(uFw, uv); }
+vec4 bw(vec2 uv) { return (uLite == 1) ? texture(uBw, uv * uFlowUv) : flowAt(uBw, uv); }
 
 #if EDGE_AWARE
 // ---- Edge-aware vector selection ------------------------------------------------------------------------------------
@@ -366,6 +372,15 @@ void main() {
 // =====================================================================================================================
 // Picture pass
 // =====================================================================================================================
+// The real frame nearest in time, resampled like every other pixel of the picture. Evaluated ONLY where a branch below
+// actually shows it: with uSharp this is a 5-tap bicubic fetch, and the previous code paid it for every pixel of every
+// frame, including all the pixels of a generated frame whose result replaced it a few lines later (the hand-tuned
+// warp path never reads it). Same value as before, fewer fetches per pixel on exactly the frames that are heaviest.
+vec3 nearestReal(vec3 pa, vec3 pb, bool sharp) {
+  if (sharp) return (uT < 0.5) ? sampleSharp(uA, vUv) : sampleSharp(uB, vUv);
+  return (uT < 0.5) ? pa : pb;
+}
+
 void main() {
   vec2 inv = 1.0 / uWork;
   // Bicubic resampling is 5 fetches per sample and up to 4 samples per pixel: dropped in lite mode (a plain bilinear
@@ -373,27 +388,22 @@ void main() {
   bool sharp = (uSharp == 1) && (uLite == 0);
   vec3 pa = texture(uA, vUv).rgb;
   vec3 pb = texture(uB, vUv).rgb;
-  vec3 nearest = (uT < 0.5) ? pa : pb;
   // The real frame is drawn at the (usually larger) screen size. A bilinear fetch here made every static or
   // untrusted pixel soft while only the motion-compensated pixels were bicubic, so picture detail changed from
   // pixel to pixel and was visibly softer than normal playback. Use the same bicubic resample everywhere
-  // (identical to a plain copy when the frame and the screen have the same size).
-  if (sharp) {
-    if (uT < 0.5) nearest = sampleSharp(uA, vUv);
-    else nearest = sampleSharp(uB, vUv);
-  }
-  vec3 rgb = nearest;
+  // (identical to a plain copy when the frame and the screen have the same size): see nearestReal().
+  vec3 rgb;
 
   // A phase this close to a real frame needs no generated picture: show the real frame itself (no warp, no fusion, no
   // blend), so it is as sharp as normal playback. The time error is under REAL_SNAP of one source interval.
-  if (min(uT, 1.0 - uT) < REAL_SNAP) { o = finish(nearest); return; }
+  if (min(uT, 1.0 - uT) < REAL_SNAP) { o = finish(nearestReal(pa, pb, sharp)); return; }
 
   if (uWarp == 1 && texture(uCut, vec2(0.5)).b < 0.5) {
     vec4 f0 = fw(vUv);
     vec3 dab = abs(pa - pb);
     if (max(dab.r, max(dab.g, dab.b)) < STATIC_DIFF && dot(f0.xy, f0.xy) < STATIC_FLOW2) {
       // static pixel: A == B and nothing moves around it. Either frame is the answer; skip the 6 warp fetches.
-      rgb = nearest;
+      rgb = nearestReal(pa, pb, sharp);
     } else {
 #if AI_FUSION
       // --- learned fusion: blend the candidates the fusion map asks for -------------------------------------------
@@ -413,10 +423,14 @@ void main() {
       bool nearA = uT < 0.5;
       vec3 acc = vec3(0.0);
       float wsum = 0.0;
-      vec3 bestC = nearest;
+      vec3 bestC = vec3(0.0);
       float bestW = 0.0;
-      // 0: nearest real frame (already fetched above)
-      if (q0.x > AI_MIN_WEIGHT) { acc += q0.x * nearest; wsum += q0.x; if (q0.x > bestW) { bestW = q0.x; bestC = nearest; } }
+      // 0: nearest real frame (fetched only when the fusion map asks for it)
+      if (q0.x > AI_MIN_WEIGHT) {
+        vec3 nearest = nearestReal(pa, pb, sharp);
+        acc += q0.x * nearest; wsum += q0.x;
+        if (q0.x > bestW) { bestW = q0.x; bestC = nearest; }
+      }
       // 1: forward-flow warp of the nearer frame
       if (q0.y > AI_MIN_WEIGHT) {
         vec3 c = (sharp) ? (nearA ? sampleSharp(uA, vUv + oFa) : sampleSharp(uB, vUv + oFb))
@@ -453,6 +467,8 @@ void main() {
         if (q1.y > bestW) { bestW = q1.y; bestC = c; }
       }
       rgb = acc / max(wsum, 1e-4);
+      // No candidate passed the minimum weight: the strongest one is the nearest real frame (as before).
+      if (bestW == 0.0) bestC = nearestReal(pa, pb, sharp);
       // Averaging candidates that sit a fraction of a pixel apart is a low-pass: pull toward the strongest one to keep detail.
       rgb = mix(rgb, bestC, AI_DOMINANT_PULL);
 #else
@@ -558,6 +574,8 @@ void main() {
     }
   } else if (uWarp == 1 && texture(uCut, vec2(0.5)).b > 1.5) {
     rgb = mix(pa, pb, uT);   // whip pan: a cross-fade, not a frozen frame
+  } else {
+    rgb = nearestReal(pa, pb, sharp);   // no flow for this pair, or a hard scene cut: the nearest real frame
   }
 
   o = finish(rgb);

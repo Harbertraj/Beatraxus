@@ -322,6 +322,7 @@ class NewEngine(Engine):
         p.f2("uWork", *self.sizes[0]).f2("uFlowUv", self.sizes[0][0] / (gw * PITCH), self.sizes[0][1] / (gh * PITCH))
         p.f3("uGrade", 0.0, 1.0, 1.0).f1("uConsLo", self.cons[0]).f1("uConsHi", self.cons[1])
         p.i1("uSharp", self.sharp)
+        p.i1("uLite", int(self.cfg.get("lite", 0)))      # the app sets 1 on complex motion / a loaded GPU (DrawDetailPolicy)
 
     def _prepare(self) -> tuple[dict, dict, bool]:
         A = self.prev if self.prev is not None else self.cur
