@@ -1839,7 +1839,7 @@ public:
             useSox(true), dcBlockerEnabled(true), monoEnabled(false), dvcEnabled(true), rmsDvcEnabled(true), rmsLevelerEnabled(true), limiterEnabled(false), replayGainDb(0.0f), preampDb(0.0f),
             dvcLevel(1.0f), dvcMode(0),
             bassDb(0.0f), trebleDb(0.0f), airDb(0.0f),
-            balance(0.0f), stereoWidth(1.0f), crossfeedEnabled(false), crossfeedLevel(0.4f),
+            crossfeedEnabled(false), crossfeedLevel(0.4f),
             reverbAmount(0.0f),
             reverbType(0), reverbPredelayMs(0.0f), reverbWidth(1.0f),
             reverbDamping(0.5f), reverbRoomSize(0.5f),
@@ -1882,6 +1882,11 @@ public:
         // 500ms attack, 1500ms release
         levelerAttackCoeff = 1.0 - std::exp(-1.0 / (0.500 * inRate));
         levelerReleaseCoeff = 1.0 - std::exp(-1.0 / (1.500 * inRate));
+
+        // Width / balance glide: ~15 ms time constant, per sample (see processChain)
+        spatialSmoothCoeff = 1.0 - std::exp(-1.0 / (0.015 * inRate));
+        // New rate / channel layout = new stream: drop the tone filters' old state
+        for (int p = 0; p < kTonePairs; p++) for (int t = 0; t < 3; t++) toneFilters[p][t].reset();
 
         dcBlocker.init(inRate, channels); reverb.init(inRate); crossfeed.init(inRate);
         audio3DStage.init(inRate);
@@ -2075,15 +2080,24 @@ public:
     // EQ
     eq.process(input, inFrames, channels);
 
-        if (channels >= 2) {
+        // Tone (bass / treble / air) on EVERY channel, so a 5.1 / 7.1 video track is toned as a whole, not just its front
+        // pair. Channels are filtered in pairs, each pair with its own filter state; an odd last channel (mono, or the
+        // 6th of a 5-channel stream, ...) runs on its own. Stereo and mono use pair 0 only, exactly as before.
+        // Channels past kTonePairs * 2 (8) are left as they are.
+        {
+            const int tonePairs = std::min((channels + 1) / 2, kTonePairs);
             for (int f = 0; f < inFrames; f++) {
-                T& l = input[f * channels]; T& r = input[f * channels + 1];
-                for (int t = 0; t < 3; t++) toneFilters[t].process(l, r);
-            }
-        } else {
-            for (int i = 0; i < samples; i++) {
-                T& s = input[i]; T dummy = 0;
-                for (int t = 0; t < 3; t++) toneFilters[t].process(s, dummy);
+                T* frame = input + f * channels;
+                for (int p = 0; p < tonePairs; p++) {
+                    BiquadState* tf = toneFilters[p];
+                    const int c = p * 2;
+                    if (c + 1 < channels) {
+                        for (int t = 0; t < 3; t++) tf[t].process(frame[c], frame[c + 1]);
+                    } else {
+                        T dummy = 0;
+                        for (int t = 0; t < 3; t++) tf[t].process(frame[c], dummy);
+                    }
+                }
             }
         }
 
@@ -2112,12 +2126,26 @@ public:
             }
         }
         if (channels >= 2) {
-            for (int f = 0; f < inFrames; f++) {
-                int lIdx = f * channels, rIdx = f * channels + 1;
-                T mid = (input[lIdx] + input[rIdx]) * (T)0.5; T side = (input[lIdx] - input[rIdx]) * (T)0.5;
-                side *= (T)stereoWidth; T left = mid + side; T right = mid - side;
-                if (balance > 0.0f) left *= (T)(1.0f - balance); else if (balance < 0.0f) right *= (T)(1.0f + balance);
-                input[lIdx] = left; input[rIdx] = right;
+            // Width / balance: the control thread only sets targets; the values used here glide to them per sample, so
+            // dragging the knob never steps the gain (no clicks). The first value after start-up is taken at once.
+            if (spatialSnap.exchange(false, std::memory_order_acq_rel)) {
+                widthCur = (double)widthTarget.load(std::memory_order_relaxed);
+                balanceCur = (double)balanceTarget.load(std::memory_order_relaxed);
+            }
+            const double wT = (double)widthTarget.load(std::memory_order_relaxed);
+            const double bT = (double)balanceTarget.load(std::memory_order_relaxed);
+            // Untouched stereo (width 1, balance 0, nothing gliding): the mid/side round trip is an identity, skip it.
+            if (!(widthCur == wT && balanceCur == bT && wT == 1.0 && bT == 0.0)) {
+                const double c = spatialSmoothCoeff;
+                for (int f = 0; f < inFrames; f++) {
+                    if (widthCur != wT) { widthCur += (wT - widthCur) * c; if (std::fabs(wT - widthCur) < 1e-5) widthCur = wT; }
+                    if (balanceCur != bT) { balanceCur += (bT - balanceCur) * c; if (std::fabs(bT - balanceCur) < 1e-5) balanceCur = bT; }
+                    int lIdx = f * channels, rIdx = f * channels + 1;
+                    T mid = (input[lIdx] + input[rIdx]) * (T)0.5; T side = (input[lIdx] - input[rIdx]) * (T)0.5;
+                    side *= (T)widthCur; T left = mid + side; T right = mid - side;
+                    if (balanceCur > 0.0) left *= (T)(1.0 - balanceCur); else if (balanceCur < 0.0) right *= (T)(1.0 + balanceCur);
+                    input[lIdx] = left; input[rIdx] = right;
+                }
             }
         }
         if (crossfeedEnabled && channels >= 2) {
@@ -2356,8 +2384,10 @@ public:
         eq.setBand(index, freq, gainDb, Q, type);
     }
     void setSpatial(float b, float w) {
-        balance = b;
-        stereoWidth = w;
+        // Targets only; the audio thread glides to them (see processChain), so this never causes a step in the sound.
+        balanceTarget.store(std::clamp(b, -1.0f, 1.0f), std::memory_order_relaxed);
+        widthTarget.store(std::clamp(w, 0.0f, 2.0f), std::memory_order_relaxed);
+        if (!spatialPrimed) { spatialPrimed = true; spatialSnap.store(true, std::memory_order_release); }
     }
     void setEqEnabled(bool enabled) { eq.setEnabled(enabled); }
     void setEqPhaseMode(bool linearPhase) { eq.setPhaseMode(linearPhase); }
@@ -2410,10 +2440,14 @@ private:
 
     void updateFilters() {
         double sr = (double)inRate;
-        // Tweak: Peaking filter at 80Hz for tighter, punchier bass (not muffled)
-        if (fabsf(bassDb) > 0.05f) toneFilters[0].setPeaking(sr, 80.0, (double)bassDb, 0.7); else toneFilters[0].reset();
-        if (fabsf(trebleDb) > 0.05f) toneFilters[1].setHighShelf(sr, 6000.0, (double)trebleDb, 0.7); else toneFilters[1].reset();
-        if (fabsf(airDb) > 0.05f) toneFilters[2].setHighShelf(sr, 12000.0, (double)airDb, 0.6); else toneFilters[2].reset();
+        // Same tone curve on every channel pair (see the tone stage in processChain).
+        for (int p = 0; p < kTonePairs; p++) {
+            BiquadState* tf = toneFilters[p];
+            // Tweak: Peaking filter at 80Hz for tighter, punchier bass (not muffled)
+            if (fabsf(bassDb) > 0.05f) tf[0].setPeaking(sr, 80.0, (double)bassDb, 0.7); else tf[0].reset();
+            if (fabsf(trebleDb) > 0.05f) tf[1].setHighShelf(sr, 6000.0, (double)trebleDb, 0.7); else tf[1].reset();
+            if (fabsf(airDb) > 0.05f) tf[2].setHighShelf(sr, 12000.0, (double)airDb, 0.6); else tf[2].reset();
+        }
         // Manual bands handled by EqEngine
     }
 #ifdef HAVE_SOXR
@@ -2448,13 +2482,22 @@ private:
     EqEngine eq;
     EqEngine aiEq; // New AI EQ Engine
     EqEngine simEq; // Headphone simulation EQ (Phase 3.5)
-    BiquadState toneFilters[3]; LookaheadLimiter limiter; Bs2b crossfeed;
+    // Tone filters: bass / treble / air for each channel PAIR (4 pairs = up to 8 channels, i.e. 7.1).
+    static constexpr int kTonePairs = 4;
+    BiquadState toneFilters[kTonePairs][3]; LookaheadLimiter limiter; Bs2b crossfeed;
     bool cinemaModeEnabled = false; float cinemaIntensity = 1.0f; BiquadState cinemaDialogueFilter;
     Audio3DStageEngine audio3DStage;
     bool audio3DStageEnabled;
     bool crossfeedEnabled; float crossfeedLevel; Freeverb reverb; float reverbAmount; int reverbType;
     float reverbPredelayMs; float reverbWidth; float reverbDamping; float reverbRoomSize;
-    float balance, stereoWidth;    int bitDepth;
+    int bitDepth;
+
+    // Width / balance: targets come from the control thread, the *Cur values glide to them on the audio thread only.
+    std::atomic<float> balanceTarget{0.0f}, widthTarget{1.0f};
+    std::atomic<bool> spatialSnap{false};   // set once by the first setSpatial(): take that value at once, no ramp
+    bool spatialPrimed = false;             // control thread only
+    double balanceCur = 0.0, widthCur = 1.0;
+    double spatialSmoothCoeff = 1.0 - std::exp(-1.0 / (0.015 * 44100.0)); // recomputed in init()
 
     // Tone smoothing targets and current values to avoid coefficient jumps
     std::atomic<float> toneTargetBass{0.0f}, toneTargetTreble{0.0f}, toneTargetAir{0.0f};
