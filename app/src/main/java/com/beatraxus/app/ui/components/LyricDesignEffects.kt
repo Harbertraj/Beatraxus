@@ -30,7 +30,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Display text for each [LyricDesign], shown in Settings > Lyrics Subtitle. */
+/** Display text for each [LyricDesign], shown in Settings > Lyric Style. */
 data class LyricDesignInfo(val name: String, val description: String, val color: Color)
 
 fun LyricDesign.info(): LyricDesignInfo = when (this) {

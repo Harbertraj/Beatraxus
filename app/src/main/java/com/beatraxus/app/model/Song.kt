@@ -305,7 +305,7 @@ data class AppearanceConfig(
     val nowPlayingHdCover: Boolean = true,
     // Opening the lyrics goes straight to full screen lyrics. Off by default.
     val nowPlayingAlwaysExpandLyrics: Boolean = false,
-    /** Lyric design (Settings > Appearance > Now Playing > Lyrics Subtitle). */
+    /** Lyric design (Settings > Appearance > Now Playing > Lyric Style). */
     val lyricDesign: LyricDesign = LyricDesign.CLASSIC,
     /** Lyric designs react to the live audio (beat, bass, stereo pan). Off = they only follow the song timeline. */
     val lyricDesignReactive: Boolean = true,

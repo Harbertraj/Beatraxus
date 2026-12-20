@@ -158,7 +158,7 @@ fun KaraokeLyricsView(
     textScale: Float = 1f,
     /** 0 = normal, 1 = full screen. Full screen drops the list's side inset so lines align with the header. */
     expandFraction: Float = 0f,
-    /** Lyric design for the current line (Settings > Lyrics Subtitle). */
+    /** Lyric design for the current line (Settings > Lyric Style). */
     lyricDesign: LyricDesign = LyricDesign.CLASSIC
 ) {
     val listState = rememberLazyListState()
@@ -1108,7 +1108,7 @@ fun KaraokeText(
             val textLength = line.text.length
             if (textLength == 0) return@Canvas
 
-            // Audio-reactive extras (Settings > Lyrics Subtitle). All of this is read in the draw phase only.
+            // Audio-reactive extras (Settings > Lyric Style). All of this is read in the draw phase only.
             signal?.frame?.floatValue
             val reactive = signal != null && design != LyricDesign.CLASSIC
             val beat = if (reactive) signal!!.beat.floatValue else 0f

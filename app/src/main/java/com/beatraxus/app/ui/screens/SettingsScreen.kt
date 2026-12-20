@@ -136,6 +136,7 @@ import com.beatraxus.app.BuildConfig
 import com.beatraxus.app.ui.components.PremiumSwitch
 import com.beatraxus.app.ui.components.AlbumArtAnimationSection
 import com.beatraxus.app.ui.components.QualityBadgeStyleSection
+import com.beatraxus.app.ui.components.info
 import com.beatraxus.app.ui.components.ToggleStyleSection
 import com.beatraxus.app.ui.components.PremiumSlider
 import com.beatraxus.app.ui.components.SliderStyleSection
@@ -662,7 +663,21 @@ fun SettingsScreen(
                             "Appearance: Surround Screen" -> SurroundAppearanceContent(uiState, playerViewModel)
                             "Appearance: Fonts" -> FontsAppearanceContent(uiState, playerViewModel)
                             "Appearance: Refresh Rate" -> RefreshRateAppearanceContent()
-                            "Appearance: Lyrics Subtitle" -> LyricsSubtitleContent(uiState, playerViewModel)
+                            "Appearance: Lyric Style" -> LyricsSubtitleContent(uiState, playerViewModel)
+                            "Appearance: Album Art Animation" -> AlbumArtAnimationSection(
+                                selected = uiState.appearance.albumArtTransform,
+                                onSelect = { playerViewModel.setAlbumArtTransform(it) }
+                            )
+                            "Appearance: Quality Badge Style" -> QualityBadgeStyleSection(
+                                selected = uiState.appearance.qualityBadgeStyle,
+                                onSelect = { playerViewModel.setQualityBadgeStyle(it) }
+                            )
+                            "Appearance: Icon Style" -> com.beatraxus.app.ui.components.IconStyleSection(
+                                screenName = "Now Playing",
+                                scope = com.beatraxus.app.model.IconScope.NOW_PLAYING,
+                                selected = uiState.appearance.nowPlayingIconStyle,
+                                onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.NOW_PLAYING, it) }
+                            )
                             "Appearance: Lyrics" -> LyricsDatabaseContent(uiState, playerViewModel)
                             "Replay Gain" -> ReplayGainContent(uiState, playerViewModel, onEditValue = { editingValue = it })
                             "Library" -> LibraryContent(uiState, playerViewModel, onShowInfo = { showInfoPopup = true })
@@ -1683,25 +1698,32 @@ fun NowPlayingAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
-        AlbumArtAnimationSection(
-            selected = appearance.albumArtTransform,
-            onSelect = { playerViewModel.setAlbumArtTransform(it) }
+        SettingMenuItem(
+            title = "Album Art Animation",
+            subtitle = albumArtTransformLabel(appearance.albumArtTransform) + " · How the cover changes when the song changes",
+            icon = Icons.Rounded.Album,
+            iconColor = PrimaryCyan,
+            onClick = { sectionStack.add("Appearance: Album Art Animation") }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
-        QualityBadgeStyleSection(
-            selected = appearance.qualityBadgeStyle,
-            onSelect = { playerViewModel.setQualityBadgeStyle(it) }
+        SettingMenuItem(
+            title = "Quality Badge Style",
+            subtitle = qualityBadgeStyleLabel(appearance.qualityBadgeStyle) + " · Look of the Hi-Res / Lossless badge",
+            icon = Icons.Rounded.WorkspacePremium,
+            iconColor = PrimaryCyan,
+            onClick = { sectionStack.add("Appearance: Quality Badge Style") }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
-        com.beatraxus.app.ui.components.IconStyleSection(
-            screenName = "Now Playing",
-            scope = com.beatraxus.app.model.IconScope.NOW_PLAYING,
-            selected = appearance.nowPlayingIconStyle,
-            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.NOW_PLAYING, it) }
+        SettingMenuItem(
+            title = "Icon Style",
+            subtitle = appearance.nowPlayingIconStyle.label + " · Look of every icon on the Now Playing screen",
+            icon = Icons.Rounded.Palette,
+            iconColor = PrimaryCyan,
+            onClick = { sectionStack.add("Appearance: Icon Style") }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
@@ -1732,11 +1754,11 @@ fun NowPlayingAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
         HorizontalDivider(color = Color.White.copy(0.05f))
 
         SettingMenuItem(
-            title = "Lyrics Subtitle",
-            subtitle = "Choose how the current lyric line looks and moves",
+            title = "Lyric Style",
+            subtitle = appearance.lyricDesign.info().name + " · Choose how the current lyric line looks and moves",
             icon = Icons.Rounded.Lyrics,
             iconColor = PrimaryCyan,
-            onClick = { sectionStack.add("Appearance: Lyrics Subtitle") }
+            onClick = { sectionStack.add("Appearance: Lyric Style") }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
@@ -7533,7 +7555,7 @@ fun TelegramCloudContent(
 }
 
 /**
- * Lyrics Subtitle: a live preview, the lyric design grid and that design's options. The lyric providers live in their
+ * Lyric Style: a live preview, the lyric design grid and that design's options. The lyric providers live in their
  * own "Lyrics" menu.
  */
 @Composable

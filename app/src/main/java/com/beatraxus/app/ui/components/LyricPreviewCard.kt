@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatraxus.app.model.LyricDesign
 
-/* The Settings > Lyrics Subtitle preview: a miniature Now Playing card running the real lyric renderers. */
+/* The Settings > Lyric Style preview: a miniature Now Playing card running the real lyric renderers. */
 
 private class SampleCover(val name: String, val color: Color)
 

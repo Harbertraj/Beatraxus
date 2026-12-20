@@ -220,5 +220,19 @@ private fun QualityBadgeStyleCard(
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center
         )
+        Text(
+            qualityBadgeStyleSubtitle(style),
+            color = Color.White.copy(0.5f),
+            fontSize = 10.5.sp,
+            textAlign = TextAlign.Center
+        )
     }
+}
+
+private fun qualityBadgeStyleSubtitle(style: QualityBadgeStyle): String = when (style) {
+    QualityBadgeStyle.NONE -> "No badge on the player"
+    QualityBadgeStyle.GOLDEN_SHIMMER -> "Gold badge with a moving shimmer"
+    QualityBadgeStyle.MINIMAL_OUTLINE -> "Thin, quiet outline"
+    QualityBadgeStyle.GLASSMORPHIC -> "Frosted glass look"
+    QualityBadgeStyle.NEON_PULSE -> "Neon badge that pulses softly"
 }
