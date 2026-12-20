@@ -450,6 +450,22 @@ internal fun parseNativeFeatures(rawArr: FloatArray?): AudioFeatures? {
     val hasExtras = rawArr.size >= extrasStart + 13
     val chroma = if (hasExtras) rawArr.copyOfRange(extrasStart, extrasStart + 12).takeIf { c -> c.any { it > 0f } } else null
     val noveltyRate = if (hasExtras) rawArr[extrasStart + 12] else 0f
+    // Optional fine spectrum after the extras: [count][count median dB][count LTAS dB]; count 0 = not available.
+    var fineMedian: FloatArray? = null
+    var fineLtas: FloatArray? = null
+    if (hasExtras) {
+        val fineStart = extrasStart + 13
+        if (rawArr.size > fineStart) {
+            val count = rawArr[fineStart].toInt()
+            if (count in 1..FINE_BAND_LIMIT && rawArr.size >= fineStart + 1 + 2 * count) {
+                val median = rawArr.copyOfRange(fineStart + 1, fineStart + 1 + count)
+                val ltas = rawArr.copyOfRange(fineStart + 1 + count, fineStart + 1 + 2 * count)
+                if (median.all { it.isFinite() } && ltas.all { it.isFinite() }) {
+                    fineMedian = median; fineLtas = ltas
+                }
+            }
+        }
+    }
     return AudioFeatures(
         lufs = rawArr[0],
         rms = rawArr[1],
@@ -467,6 +483,11 @@ internal fun parseNativeFeatures(rawArr: FloatArray?): AudioFeatures? {
         freqRangeLowHz = rawArr[11],
         freqRangeHighHz = rawArr[12],
         chroma = chroma,
-        noveltyRateHz = noveltyRate
+        noveltyRateHz = noveltyRate,
+        fineMedianDb = fineMedian,
+        fineLtasDb = fineLtas
     )
 }
+
+/** Upper bound for the band count of the native fine spectrum (31 today); anything larger is a corrupt array. */
+private const val FINE_BAND_LIMIT = 64

@@ -11,8 +11,8 @@ import kotlin.math.min
  * metadata, per-genre and per-mood EQ curves, and the audio-measurement corrections. Free and fully offline.
  */
 object AiEqKnowledge {
-    /** Bump to make every cached profile get re-predicted. */
-    const val ENGINE_VERSION = 3
+    /** Bump to make every cached profile get re-predicted. 4 = third-octave tonal balance + fitted band gains. */
+    const val ENGINE_VERSION = 4
     const val BAND_COUNT = 10
     const val MAX_GAIN_DB = 4.5f
 
@@ -237,8 +237,14 @@ object AiEqKnowledge {
         val bassScore: Float,
         val midScore: Float,
         val trebleScore: Float,
-        val tempoBpm: Float
+        val tempoBpm: Float,
+        /** Native third-octave spectrum (31 bands, [AiEqTonalBalance]); when present it replaces the 128-bin estimate. */
+        val fineMedianDb: FloatArray? = null,
+        val fineLtasDb: FloatArray? = null
     )
+
+    /** The ten gains plus what led to them (shown to the user as the "why"). */
+    class Built(val gains: FloatArray, val notes: List<String>)
 
     /**
      * Tempo and key of the song (all optional - confidence 0 means "unknown, don't use"). They add a small,
@@ -290,10 +296,19 @@ object AiEqKnowledge {
     fun curveFor(curveKey: String): FloatArray = (CURVES[curveKey] ?: CURVES.getValue("Pop")).copyOf()
     fun moodOffsetFor(mood: String): FloatArray = (MOOD_OFFSETS[mood] ?: FloatArray(BAND_COUNT)).copyOf()
 
-    fun buildGains(inferred: Inferred, traits: FileTraits, measured: Measured?, music: MusicTraits? = null): FloatArray {
+    fun buildGains(inferred: Inferred, traits: FileTraits, measured: Measured?, music: MusicTraits? = null): FloatArray =
+        buildDetailed(inferred, traits, measured, music).gains
+
+    /**
+     * Style (genre + mood + age + tempo/key) plus, when the audio was measured, a correction for THIS recording.
+     * With the third-octave spectrum the correction comes from [AiEqTonalBalance] and is fitted to the ten
+     * overlapping filters by [AiEqFit]; without it the older 128-bin estimate is used.
+     */
+    fun buildDetailed(inferred: Inferred, traits: FileTraits, measured: Measured?, music: MusicTraits? = null): Built {
         val genre = curveFor(inferred.curveKey)
         val mood = moodOffsetFor(inferred.mood)
         val g = FloatArray(BAND_COUNT) { genre[it] * 0.9f + mood[it] * 0.6f }
+        val notes = ArrayList<String>()
 
         // Age of the master: older recordings are duller.
         if (traits.year in 1..1999) {
@@ -301,12 +316,15 @@ object AiEqKnowledge {
             g[8] += age; g[9] += age * 0.8f; g[7] += age * 0.4f
         }
 
+        val tonal = measured?.let { AiEqTonalBalance.analyze(it.fineMedianDb, it.fineLtasDb, inferred.curveKey) }
         if (measured != null) {
-            val corr = spectralCorrection(measured)
-            for (i in 0 until BAND_COUNT) g[i] += corr[i]
+            if (tonal == null) {
+                val corr = spectralCorrection(measured)
+                for (i in 0 until BAND_COUNT) g[i] += corr[i]
+            }
             // Loud / heavily compressed masters: calm the harsh region and the low-end build-up.
-            if (measured.dynamicRangeDb in 1f..7f) { g[6] -= 0.3f; g[7] -= 0.5f; g[8] -= 0.4f }
-            if (measured.lufs > -9f) { g[0] -= 0.4f; g[1] -= 0.4f }
+            if (measured.dynamicRangeDb in 1f..7f) { g[6] -= 0.3f; g[7] -= 0.5f; g[8] -= 0.4f; notes += "Compressed master: harsh upper mids calmed" }
+            if (measured.lufs > -9f) { g[0] -= 0.4f; g[1] -= 0.4f; notes += "Very loud master: low end held back" }
             if (measured.dynamicRangeDb > 16f) { g[2] += 0.2f; g[9] += 0.2f }
         }
 
@@ -315,18 +333,30 @@ object AiEqKnowledge {
             for (i in 0 until BAND_COUNT) g[i] += adj[i]
         }
 
-        // Low-bitrate lossy files have little or no air: boosting it only raises the codec noise.
-        val lowBitrate = traits.lossy && traits.bitrateKbps in 1..160
-        if (lowBitrate) { g[9] = min(g[9], 0.2f); g[8] = min(g[8], 0.6f) }
-
-        // light 3-point smoothing so neighbouring bands never fight each other
+        // light 3-point smoothing so neighbouring bands never fight each other (style part only)
         val sm = FloatArray(BAND_COUNT)
         for (i in 0 until BAND_COUNT) {
             val p = g[if (i > 0) i - 1 else i]
             val n = g[if (i < BAND_COUNT - 1) i + 1 else i]
             sm[i] = 0.2f * p + 0.6f * g[i] + 0.2f * n
         }
-        return FloatArray(BAND_COUNT) { (Math.round(sm[it].coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB) * 10f) / 10f) }
+
+        // This recording's own balance, fitted so the combined response (not just the band gains) matches it.
+        if (tonal != null) {
+            val fitted = AiEqFit.fit(tonal.correction, tonal.weights)
+            for (i in 0 until BAND_COUNT) sm[i] += fitted[i]
+            notes.addAll(0, tonal.notes)
+        }
+
+        // Low-bitrate lossy files have little or no air: boosting it only raises the codec noise.
+        val lowBitrate = traits.lossy && traits.bitrateKbps in 1..160
+        if (lowBitrate) {
+            if (sm[9] > 0.2f || sm[8] > 0.6f) notes += "Low-bitrate file: no extra top-end boost"
+            sm[9] = min(sm[9], 0.2f); sm[8] = min(sm[8], 0.6f)
+        }
+
+        val gains = FloatArray(BAND_COUNT) { (Math.round(sm[it].coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB) * 10f) / 10f) }
+        return Built(gains, notes)
     }
 
     /**

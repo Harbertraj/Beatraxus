@@ -17,8 +17,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * song's tags / names say, and as a last resort to a neutral "Pop" curve.
  *
  *  1. Tags + titles + folder -> genre, mood, language ([AiEqKnowledge.inferFromMetadata]).
- *  2. Local files: a short native analysis (or the app's own decoders for ALAC/Dolby/DTS) measures the real
- *     spectrum, loudness and dynamics, which then correct the genre curve for THIS recording.
+ *  2. Local files: a short native analysis of the body of the song (not its intro; or the app's own decoders
+ *     for ALAC/Dolby/DTS) measures the real third-octave spectrum, loudness and dynamics, which then correct the
+ *     genre curve for THIS recording ([AiEqTonalBalance], fitted to the ten bands by [AiEqFit]).
  *  3. File facts (year, bitrate) refine the curve even when the audio can't be read.
  */
 class AiEqEngine(
@@ -42,7 +43,8 @@ class AiEqEngine(
         val measured = features?.let {
             AiEqKnowledge.Measured(
                 spectral128 = it.spectralData, lufs = it.lufs, dynamicRangeDb = it.dynamicRange,
-                bassScore = it.bassScore, midScore = it.midScore, trebleScore = it.trebleScore, tempoBpm = it.tempoBpm
+                bassScore = it.bassScore, midScore = it.midScore, trebleScore = it.trebleScore, tempoBpm = it.tempoBpm,
+                fineMedianDb = it.fineMedianDb, fineLtasDb = it.fineLtasDb
             )
         }
 
@@ -65,12 +67,13 @@ class AiEqEngine(
             }
         )
 
-        val gains = try {
-            AiEqKnowledge.buildGains(inferred.copy(mood = mood), traits, measured, music)
+        val built = try {
+            AiEqKnowledge.buildDetailed(inferred.copy(mood = mood), traits, measured, music)
         } catch (t: Throwable) {
             Log.w(TAG, "Gain build failed for ${song.title}: ${t.message}")
-            AiEqKnowledge.curveFor("Pop")
+            AiEqKnowledge.Built(AiEqKnowledge.curveFor("Pop"), emptyList())
         }
+        val gains = built.gains
 
         AiEqProfile(
             songId = song.id,
@@ -84,7 +87,8 @@ class AiEqEngine(
             key = key?.label.orEmpty(),
             lufs = measured?.lufs ?: 0f,
             dynamicRangeDb = measured?.dynamicRangeDb ?: 0f,
-            lowBitrate = traits.lossy && traits.bitrateKbps in 1..160
+            lowBitrate = traits.lossy && traits.bitrateKbps in 1..160,
+            notes = built.notes
         )
     }
 

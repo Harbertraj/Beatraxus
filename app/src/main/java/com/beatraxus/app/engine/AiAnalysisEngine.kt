@@ -429,7 +429,15 @@ data class AudioFeatures(
     /** 12 pitch-class energies (C..B) for key detection; null when the extractor didn't provide them. */
     val chroma: FloatArray? = null,
     /** Values per second of [noveltyVector] (sampleRate / FFT hop); 0 when unknown. */
-    val noveltyRateHz: Float = 0f
+    val noveltyRateHz: Float = 0f,
+    /**
+     * Third-octave band levels in dB, 20 Hz .. 20 kHz (31 values, see AiEqTonalBalance): the median over the
+     * loud-enough frames - what the song typically sounds like. Null when the extractor didn't provide it.
+     * A band above the file's Nyquist frequency reads <= -110 dB.
+     */
+    val fineMedianDb: FloatArray? = null,
+    /** Same bands as long-term average POWER; louder than the median where a band is made of bursts (hats, sibilance). */
+    val fineLtasDb: FloatArray? = null
 )
 
 /** Result of [AiAnalysisEngine.analyzeSong], bundling the AI entity with the raw

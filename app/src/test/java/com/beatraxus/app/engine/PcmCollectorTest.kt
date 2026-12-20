@@ -171,4 +171,36 @@ class PcmCollectorTest {
         assertNull(parseNativeFeatures(raw(-1, 2, size = 30)))    // negative length
         assertNull(parseNativeFeatures(raw(2, -3, size = 30)))
     }
+
+    @Test fun parsesTheFineSpectrumExtras() {
+        // spectral 2, novelty 1, then 12 chroma + novelty rate, then [3][median x3][ltas x3]
+        val base = 15 + 2 + 1
+        val a = FloatArray(base + 13 + 1 + 6) { 0f }
+        a[13] = 2f; a[14] = 1f
+        for (c in 0 until 12) a[base + c] = 0.05f
+        a[base + 12] = 21.5f
+        a[base + 13] = 3f
+        floatArrayOf(-30f, -31f, -32f).forEachIndexed { i, v -> a[base + 14 + i] = v }
+        floatArrayOf(-28f, -29f, -30f).forEachIndexed { i, v -> a[base + 17 + i] = v }
+        val f = parseNativeFeatures(a)!!
+        assertArrayEquals(floatArrayOf(-30f, -31f, -32f), f.fineMedianDb!!, 0f)
+        assertArrayEquals(floatArrayOf(-28f, -29f, -30f), f.fineLtasDb!!, 0f)
+        assertEquals(21.5f, f.noveltyRateHz, 0f)
+    }
+
+    @Test fun missingOrBrokenFineSpectrumIsIgnored() {
+        val base = 15 + 2 + 1
+        // older layout: extras end after the novelty rate
+        val old = FloatArray(base + 13).also { it[13] = 2f; it[14] = 1f; for (c in 0 until 12) it[base + c] = 0.05f }
+        assertNull(parseNativeFeatures(old)!!.fineMedianDb)
+        // count 0 = native had nothing to report
+        val none = FloatArray(base + 14).also { it[13] = 2f; it[14] = 1f }
+        assertNull(parseNativeFeatures(none)!!.fineMedianDb)
+        // count larger than the data that follows
+        val broken = FloatArray(base + 14 + 4).also { it[13] = 2f; it[14] = 1f; it[base + 13] = 31f }
+        assertNull(parseNativeFeatures(broken)!!.fineMedianDb)
+        // NaN / infinite values
+        val nan = FloatArray(base + 14 + 2).also { it[13] = 2f; it[14] = 1f; it[base + 13] = 1f; it[base + 14] = Float.NaN }
+        assertNull(parseNativeFeatures(nan)!!.fineMedianDb)
+    }
 }

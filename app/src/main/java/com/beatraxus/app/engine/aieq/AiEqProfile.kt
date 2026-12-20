@@ -25,6 +25,8 @@ data class AiEqProfile(
     val dynamicRangeDb: Float = 0f,
     /** Low-bitrate lossy file (little real treble): an output's EQ must not add air to it. */
     val lowBitrate: Boolean = false,
+    /** Why this curve looks the way it does ("Too much energy around 6.3 kHz: -1.8 dB"); most important first. */
+    val notes: List<String> = emptyList(),
     val version: Int = AiEqKnowledge.ENGINE_VERSION,
     val createdAt: Long = System.currentTimeMillis()
 ) {

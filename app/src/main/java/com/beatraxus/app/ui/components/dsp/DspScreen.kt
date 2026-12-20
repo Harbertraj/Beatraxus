@@ -1898,6 +1898,15 @@ private fun AiOptionsPopup(
                         gains = blend.gains.toList(),
                         active = enabled && !bypassed
                     )
+                    // What the measurement found in this recording (only for songs the audio of which was analysed).
+                    if (profile != null && profile.notes.isNotEmpty()) {
+                        Text(
+                            profile.notes.take(3).joinToString("  ·  "),
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 9.sp,
+                            lineHeight = 12.sp
+                        )
+                    }
                 }
             }
 
@@ -1922,7 +1931,7 @@ private fun AiOptionsPopup(
                 }
                 if (showHowItWorks) {
                     Text(
-                        "The AI predicts a custom EQ for every song from its genre, mood, language, age and — for files on this device — the real spectrum, loudness and dynamics of the recording. It then merges in the default EQ of the output you are listening on (speaker, the IEM behind your DAC, Bluetooth headphones), so the same song gets a different EQ on each. It runs free, on your device. While AI EQ is on it is the only EQ that runs; turning the EQ off turns AI EQ off too.",
+                        "The AI predicts a custom EQ for every song from its genre, mood, language, age and — for files on this device — the real spectrum, loudness and dynamics of the recording. It then merges in the default EQ of the output you are listening on (speaker, the IEM behind your DAC, Bluetooth headphones), so the same song gets a different EQ on each. For files on this device the spectrum is measured in 31 third-octave bands from the body of the song (not its intro), compared with a well-balanced recording of the same kind of music, and only the imbalances are corrected. It runs free, on your device. While AI EQ is on it is the only EQ that runs; turning the EQ off turns AI EQ off too.",
                         color = Color.White.copy(0.6f),
                         fontSize = 9.sp,
                         lineHeight = 12.sp

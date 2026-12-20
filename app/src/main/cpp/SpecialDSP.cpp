@@ -2533,7 +2533,16 @@ struct AnalysisResults {
     float chroma[12];
     // Rate of the novelty vector in values per second (sampleRate / FFT hop).
     float noveltyRateHz;
+    // True log-frequency spectrum for the AI EQ: 31 ISO third-octave bands (20 Hz ... 20 kHz) in dB, taken
+    // over the loud-enough frames only. Median = what the track typically sounds like (robust against a
+    // single drum hit), LTAS = long-term average power (shows burst-dominated bands). Empty when the clip
+    // was too short / too quiet, or a band lies above Nyquist (that band is then kFineBandInvalidDb).
+    std::vector<float> fineMedianDb;
+    std::vector<float> fineLtasDb;
 };
+
+static constexpr int kFineBands = 31;
+static constexpr float kFineBandInvalidDb = -120.0f;
 
 class AudioAnalyzer {
     // K-weighting filters for LUFS (ITU-R BS.1770)
@@ -2746,18 +2755,124 @@ public:
             res.freqRangeLowHz = 0.0f;
             res.freqRangeHighHz = 0.0f;
         }
+
+        analyzeFineSpectrum(buffer, frames, channels, res);
         return res;
+    }
+
+    // 31 ISO third-octave bands (centre = 1 kHz * 2^((i-17)/3)), measured with an 8192-point Hann FFT at 50 %
+    // overlap so even the 31 / 62 Hz bands have real bins behind them (the 2048-point legacy spectrum has one
+    // bin every 21 Hz and linear buckets - it cannot tell 31 Hz from 125 Hz). Quiet frames (silence, fade in/out,
+    // a sparse intro) are dropped so they cannot drag the answer; the median over the remaining frames is the
+    // "typical" spectrum.
+    void analyzeFineSpectrum(const float* buffer, int frames, int channels, AnalysisResults& res) const {
+        const int N = 8192;
+        const int hop = N / 2;
+        res.fineMedianDb.clear();
+        res.fineLtasDb.clear();
+        if (frames < N * 3 || channels <= 0 || sampleRate < 8000.0) return;
+
+        struct BandRange { int lo; int hi; double scale; bool valid; };
+        BandRange ranges[kFineBands];
+        const double binW = sampleRate / N;
+        const double nyquist = sampleRate / 2.0;
+        for (int b = 0; b < kFineBands; b++) {
+            double fc = 1000.0 * std::pow(2.0, (b - 17) / 3.0);
+            double lo = fc * std::pow(2.0, -1.0 / 6.0);
+            double hi = fc * std::pow(2.0, 1.0 / 6.0);
+            ranges[b].valid = hi <= nyquist;
+            int binLo = (int)std::ceil(lo / binW);
+            int binHi = (int)std::floor(hi / binW);
+            if (binHi < binLo) { binLo = binHi = (int)std::lround(fc / binW); }
+            if (binLo < 1) binLo = 1; // never the DC bin
+            if (binHi < binLo) binHi = binLo;
+            if (binHi >= N / 2) binHi = N / 2 - 1;
+            // Energy of the whole band = sum of the bins inside it, scaled up when the band is narrower than
+            // one bin (then the nearest bin stands in for it).
+            int count = binHi - binLo + 1;
+            ranges[b].lo = binLo; ranges[b].hi = binHi;
+            ranges[b].scale = std::max(1.0, (hi - lo) / binW) / count;
+        }
+
+        kiss_fft_state fft;
+        kiss_fft_alloc(fft, N, 0);
+        std::vector<std::complex<double>> in(N), out(N);
+        std::vector<double> window(N);
+        double sumW2 = 0.0;
+        for (int i = 0; i < N; i++) {
+            window[i] = 0.5 * (1.0 - std::cos(2.0 * M_PI * i / (N - 1)));
+            sumW2 += window[i] * window[i];
+        }
+        // Calibrated so the band energies add up to the signal power: a sine of amplitude A reads A^2/2.
+        const double norm = 2.0 / ((double)N * sumW2);
+
+        std::vector<float> bandDb;       // frameCount x kFineBands
+        std::vector<float> frameTotalDb;
+        for (int start = 0; start + N <= frames; start += hop) {
+            for (int i = 0; i < N; i++) {
+                const float* s = buffer + (size_t)(start + i) * channels;
+                double m = (channels >= 2) ? 0.5 * ((double)s[0] + (double)s[1]) : (double)s[0];
+                in[i] = std::complex<double>(m * window[i], 0.0);
+            }
+            kiss_fft(fft, in.data(), out.data());
+
+            double total = 0.0;
+            float row[kFineBands];
+            for (int b = 0; b < kFineBands; b++) {
+                if (!ranges[b].valid) { row[b] = kFineBandInvalidDb; continue; }
+                double e = 0.0;
+                for (int k = ranges[b].lo; k <= ranges[b].hi; k++) e += std::norm(out[k]);
+                e *= norm * ranges[b].scale;
+                total += e;
+                row[b] = (float)(10.0 * std::log10(e + 1e-20));
+            }
+            bandDb.insert(bandDb.end(), row, row + kFineBands);
+            frameTotalDb.push_back((float)(10.0 * std::log10(total + 1e-20)));
+        }
+
+        const int frameCount = (int)frameTotalDb.size();
+        if (frameCount < 3) return;
+        float loudest = *std::max_element(frameTotalDb.begin(), frameTotalDb.end());
+        // Gate: within 35 dB of the loudest frame and above the noise floor of any real recording.
+        const float gate = std::max(loudest - 35.0f, -80.0f);
+        std::vector<int> kept;
+        for (int f = 0; f < frameCount; f++) if (frameTotalDb[f] >= gate) kept.push_back(f);
+        if (kept.size() < 3) return;
+
+        res.fineMedianDb.assign(kFineBands, kFineBandInvalidDb);
+        res.fineLtasDb.assign(kFineBands, kFineBandInvalidDb);
+        std::vector<float> column(kept.size());
+        for (int b = 0; b < kFineBands; b++) {
+            if (!ranges[b].valid) continue;
+            double powerSum = 0.0;
+            for (size_t i = 0; i < kept.size(); i++) {
+                float v = bandDb[(size_t)kept[i] * kFineBands + b];
+                column[i] = v;
+                powerSum += std::pow(10.0, v / 10.0);
+            }
+            size_t mid = column.size() / 2;
+            std::nth_element(column.begin(), column.begin() + mid, column.end());
+            float median = column[mid];
+            if (column.size() % 2 == 0) {
+                float lower = *std::max_element(column.begin(), column.begin() + mid);
+                median = 0.5f * (median + lower);
+            }
+            res.fineMedianDb[b] = median;
+            res.fineLtasDb[b] = (float)(10.0 * std::log10(powerSum / kept.size() + 1e-20));
+        }
     }
 };
 
 // Flat layout shared by nExtractFeatures and nAnalyzePcm (parsed by parseNativeFeatures):
 // [0..12] lufs, rms, peak, dynamicRange, bass, mid, treble, stereoWidth, tempo, truePeakDb,
 // clippedSamplePct, freqRangeLowHz, freqRangeHighHz; [13] spectralLen; [14] noveltyLen; then spectral, novelty.
+// Trailing extras (each block is ignored by parsers that predate it): 12 chroma values, novelty rate, then
+// the fine spectrum as [count][count median dB][count LTAS dB] (count 0 = not available).
 static std::vector<float> flattenAnalysis(const AnalysisResults& res) {
     int spectralLen = (int)res.spectralData.size();
     int noveltyLen = (int)res.noveltyVector.size();
-    // Trailing extras (ignored by older parsers): 12 chroma values + novelty rate.
-    std::vector<float> data(15 + spectralLen + noveltyLen + 13);
+    int fineLen = (res.fineMedianDb.size() == (size_t)kFineBands && res.fineLtasDb.size() == (size_t)kFineBands) ? kFineBands : 0;
+    std::vector<float> data(15 + spectralLen + noveltyLen + 13 + 1 + 2 * fineLen);
     data[0] = res.lufs;
     data[1] = res.rms;
     data[2] = res.peak;
@@ -2777,6 +2892,12 @@ static std::vector<float> flattenAnalysis(const AnalysisResults& res) {
     if (noveltyLen > 0) memcpy(data.data() + 15 + spectralLen, res.noveltyVector.data(), noveltyLen * sizeof(float));
     for (int c = 0; c < 12; c++) data[15 + spectralLen + noveltyLen + c] = res.chroma[c];
     data[15 + spectralLen + noveltyLen + 12] = res.noveltyRateHz;
+    const int fineStart = 15 + spectralLen + noveltyLen + 13;
+    data[fineStart] = (float)fineLen;
+    if (fineLen > 0) {
+        memcpy(data.data() + fineStart + 1, res.fineMedianDb.data(), fineLen * sizeof(float));
+        memcpy(data.data() + fineStart + 1 + fineLen, res.fineLtasDb.data(), fineLen * sizeof(float));
+    }
     return data;
 }
 
@@ -2830,6 +2951,7 @@ JNIEXPORT jfloatArray JNICALL Java_com_beatraxus_app_engine_NativeDsp_nExtractFe
 
     AMediaCodec* codec = nullptr;
     int trackIdx = -1;
+    int64_t trackDurationUs = 0;
     for (int i = 0; i < AMediaExtractor_getTrackCount(ex); i++) {
         AMediaFormat* format = AMediaExtractor_getTrackFormat(ex, i);
         if (!format) continue;
@@ -2837,6 +2959,7 @@ JNIEXPORT jfloatArray JNICALL Java_com_beatraxus_app_engine_NativeDsp_nExtractFe
         bool found = false;
         if (AMediaFormat_getString(format, AMEDIAFORMAT_KEY_MIME, &mime) && mime &&
             strncmp(mime, "audio/", 6) == 0) {
+            AMediaFormat_getInt64(format, AMEDIAFORMAT_KEY_DURATION, &trackDurationUs);
             // Only decode codecs known to be safe through the NDK. E-AC-3/AC-3/DTS/TrueHD/ALAC
             // can SIGSEGV inside MediaCodec on devices lacking a decoder. Caller falls back.
             static const char* kSafe[] = {"audio/mpeg", "audio/mp4a-latm", "audio/flac",
@@ -2901,6 +3024,26 @@ JNIEXPORT jfloatArray JNICALL Java_com_beatraxus_app_engine_NativeDsp_nExtractFe
     int64_t maxSamples = (int64_t)seconds * sampleRate * channels;
     if (maxSamples <= 0) maxSamples = 30 * sampleRate * channels;
     int guard = 0; // bail out instead of spinning forever on a stalled codec
+
+    // Analyse the body of the song, not its intro: a sparse intro has no drums / bass / vocal and would give a
+    // very different spectrum. Compressed audio frames are independent enough to start decoding mid-stream, so
+    // the extractor just skips (without decoding) to ~30 % of the track. AMediaExtractor_seekTo needs API 28 and
+    // the app supports 26, hence the advance loop. Short tracks (< ~2.2 clips) are analysed from the start.
+    if (trackDurationUs > 0 && seconds > 0) {
+        const int64_t clipUs = (int64_t)seconds * 1000000;
+        if (trackDurationUs > clipUs * 22 / 10) {
+            // explicit type: int64_t is `long` on arm64 but `long long` on 32-bit ARM / x86, so a plain min() with a
+            // literal would not compile on every ABI
+            int64_t startUs = std::min<int64_t>(trackDurationUs * 3 / 10, trackDurationUs - clipUs - 5000000);
+            if (startUs > 0) {
+                int skipGuard = 0;
+                int64_t t;
+                while ((t = AMediaExtractor_getSampleTime(ex)) >= 0 && t < startUs && skipGuard++ < 400000) {
+                    if (!AMediaExtractor_advance(ex)) break;
+                }
+            }
+        }
+    }
 
     while (!sawOutputEOS && (int64_t)pcm.size() < maxSamples && guard < 20000) {
         guard++;

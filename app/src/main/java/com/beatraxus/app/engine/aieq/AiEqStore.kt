@@ -84,6 +84,7 @@ class AiEqStore private constructor(private val file: File) {
         put("conf", p.confidence.toDouble()); put("src", p.source.name); put("ver", p.version); put("at", p.createdAt)
         put("bpm", p.bpm.toDouble()); put("key", p.key)
         put("lufs", p.lufs.toDouble()); put("dr", p.dynamicRangeDb.toDouble()); put("lowbr", p.lowBitrate)
+        put("notes", JSONArray().also { a -> p.notes.forEach { a.put(it) } })
     }
 
     private fun fromJson(o: JSONObject): AiEqProfile? = try {
@@ -101,6 +102,7 @@ class AiEqStore private constructor(private val file: File) {
             lufs = o.optDouble("lufs", 0.0).toFloat(),
             dynamicRangeDb = o.optDouble("dr", 0.0).toFloat(),
             lowBitrate = o.optBoolean("lowbr", false),
+            notes = o.optJSONArray("notes")?.let { n -> List(n.length()) { n.optString(it, "") }.filter { it.isNotEmpty() } } ?: emptyList(),
             version = o.optInt("ver", 0),
             createdAt = o.optLong("at", 0L)
         )

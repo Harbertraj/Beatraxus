@@ -107,4 +107,47 @@ class AiEqKnowledgeTest {
         assertEquals(5.5f, AiEqKnowledge.gainAt(g, 1414.2136f), 1e-3f) // half an octave above 1k
         assertEquals(0f, AiEqKnowledge.gainAt(FloatArray(3), 1000f), 0f)
     }
+
+    // ---- third-octave (fine) spectrum path ----------------------------------------------------------------
+
+    private fun fineMeasured(tweak: (FloatArray) -> Unit): AiEqKnowledge.Measured {
+        val spec = FloatArray(AiEqTonalBalance.BANDS) { AiEqTonalBalance.referenceDb("Pop", AiEqTonalBalance.CENTERS[it]) - 40f }
+        tweak(spec)
+        return AiEqKnowledge.Measured(FloatArray(128) { 1f / (1f + it / 16f) }, -14f, 10f, 0.4f, 0.4f, 0.2f, 100f, spec, spec)
+    }
+
+    private val popInferred = AiEqKnowledge.Inferred("Pop", "Pop", "Happy", "English", true)
+
+    @Test fun fineSpectrumCutsAnOverbrightMasterAndNotABalancedOne() {
+        val balanced = AiEqKnowledge.buildDetailed(popInferred, AiEqKnowledge.FileTraits(), fineMeasured { }, null)
+        val bright = AiEqKnowledge.buildDetailed(popInferred, AiEqKnowledge.FileTraits(), fineMeasured { s ->
+            for (i in 24..28) s[i] += 6f
+        }, null)
+        assertTrue(bright.gains[8] < balanced.gains[8] - 1f)
+        assertTrue(bright.notes.isNotEmpty())
+        assertTrue(balanced.notes.isEmpty())
+    }
+
+    @Test fun fineSpectrumGainsAreBoundedAndStillTen() {
+        val wild = AiEqKnowledge.buildDetailed(popInferred, AiEqKnowledge.FileTraits(), fineMeasured { s ->
+            for (i in s.indices) s[i] += if (i % 3 == 0) 12f else -12f
+        }, null)
+        assertEquals(AiEqKnowledge.BAND_COUNT, wild.gains.size)
+        wild.gains.forEach { assertTrue(it in -AiEqKnowledge.MAX_GAIN_DB..AiEqKnowledge.MAX_GAIN_DB) }
+    }
+
+    @Test fun withoutTheFineSpectrumTheOldEstimateStillWorks() {
+        val old = AiEqKnowledge.Measured(FloatArray(128) { 1f / (1f + it / 16f) }, -14f, 10f, 0.4f, 0.4f, 0.2f, 100f)
+        val g = AiEqKnowledge.buildGains(popInferred, AiEqKnowledge.FileTraits(), old, null)
+        assertEquals(AiEqKnowledge.BAND_COUNT, g.size)
+    }
+
+    @Test fun codecCutoffGetsNoAirBoostFromTheMeasurement() {
+        val noAir = AiEqKnowledge.buildDetailed(popInferred, AiEqKnowledge.FileTraits(), fineMeasured { s ->
+            for (i in 29 until s.size) s[i] = -100f
+        }, null)
+        val plain = AiEqKnowledge.buildDetailed(popInferred, AiEqKnowledge.FileTraits(), null, null)
+        assertTrue(noAir.gains[9] <= plain.gains[9] + 0.15f)
+        assertTrue(noAir.notes.any { it.contains("no extra top-end boost") })
+    }
 }
