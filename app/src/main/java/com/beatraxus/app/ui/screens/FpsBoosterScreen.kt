@@ -217,6 +217,9 @@ fun FpsBoosterSheetContent(
                     if (stats.motionComplexity.isNotEmpty()) StatLine("Motion", stats.motionComplexity)
                     StatLine("Missed vsyncs", "%d".format(stats.missedVsyncs))
                     if (stats.deadlineShedFrames > 0) StatLine("Deadline-shed frames", "%d".format(stats.deadlineShedFrames))
+                    // Lite draw: the GPU was late, so generated frames are drawn a little softer (no bicubic resample).
+                    if (stats.liteDrawPct >= 1f) StatLine("Lite draw (softer frames)", "%.0f %% of frames".format(stats.liteDrawPct))
+                    if (stats.loadShed.isNotEmpty()) StatLine("Load shedding", stats.loadShed)
                     if (stats.thermalState.isNotEmpty()) {
                         StatLine("Thermal", if (stats.thermalHeadroom >= 0f) "%s (headroom %.2f)".format(stats.thermalState, stats.thermalHeadroom) else stats.thermalState)
                     }

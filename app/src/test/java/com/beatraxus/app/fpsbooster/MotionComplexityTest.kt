@@ -181,10 +181,13 @@ class MotionComplexityTest {
         assertTrue(c.index < 3)
     }
 
-    @Test fun userPresetStillCapsAndManualBehaviourWithoutAdaptiveIsUnchanged() {
+    @Test fun userPresetStillCapsAndWithoutAdaptiveOnlyLoadSheddingMovesTheRung() {
         val c = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = false, batterySaver = false)
-        repeat(10) { c.onWindow(window(draw = 8f), 24f, 90f, ThermalLevel.NONE) }
-        assertEquals(1, c.index)
+        repeat(AdaptiveQualityController.SHED_AFTER - 1) { c.onWindow(window(draw = 8f), 24f, 90f, ThermalLevel.NONE) }
+        assertEquals(1, c.index)                      // a short overload changes nothing
+        repeat(8) { c.onWindow(window(draw = 8f), 24f, 90f, ThermalLevel.NONE) }
+        // A sustained non-severe overload sheds AI fusion, sub-pixel and then one rung, but never goes below Performance.
+        assertEquals(AdaptiveQualityController.SHED_FLOOR_INDEX, c.index)
         val calm = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
         repeat(60) { calm.onWindow(window(draw = 1f, est = 1f), 24f, 90f, ThermalLevel.NONE) }
         assertEquals(1, calm.index)     // never above the preset

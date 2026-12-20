@@ -80,10 +80,109 @@ class AdaptiveQualityControllerTest {
         assertEquals("keeps running at the lowest rung", AdaptiveQualityController.LADDER.lastIndex, c.index)
     }
 
-    @Test fun withoutAdaptiveItKeepsRunningAtTheChosenQuality() {
+    @Test fun withoutAdaptiveItKeepsRunningAndNeverLeavesPerformance() {
         val c = AdaptiveQualityController(BoosterQuality.BALANCED, false, false)
-        repeat(30) { assertNull(c.feed(overload).fallback) }
-        assertEquals(1, c.index)
+        repeat(60) { assertNull(c.feed(overload).fallback) }
+        // Load shedding stops at PERFORMANCE: Minimal / Ultra Fast stay reserved for adaptive resolution.
+        assertEquals(AdaptiveQualityController.SHED_FLOOR_INDEX, c.index)
+    }
+
+    // ---- Load shedding with adaptive resolution off (the 52 of 60 FPS dead zone) ----
+
+    @Test fun oneOverloadedWindowOrTwoShedNothing() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        repeat(AdaptiveQualityController.SHED_AFTER - 1) { c.feed(overload) }
+        assertTrue(c.aiFusionAllowed)
+        assertEquals(0, c.index)
+        assertEquals("", c.shedNote)
+    }
+
+    @Test fun overloadWithoutAdaptiveShedsFusionThenSubpixelThenRungs() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        val steps = AdaptiveQualityController.SHED_COOLDOWN
+        // Not severe (35 ms < 1.25 x 41.7 ms), so only load shedding can react.
+        repeat(steps) { c.feed(overload) }
+        assertTrue("fusion goes first", !c.aiFusionAllowed)
+        assertTrue(c.level.subpixel)
+        assertEquals(0, c.index)
+
+        repeat(steps) { c.feed(overload) }
+        assertTrue("then sub-pixel refinement", !c.level.subpixel)
+        assertEquals(0, c.index)
+        assertEquals(1280, c.level.workEdge)
+
+        repeat(steps) { c.feed(overload) }
+        assertEquals("then one rung", 1, c.index)
+        repeat(steps) { c.feed(overload) }
+        assertEquals(2, c.index)
+        repeat(30) { c.feed(overload) }
+        assertEquals("never below Performance", 2, c.index)
+    }
+
+    @Test fun sheddingNeverTouchesTheShownFrameSize() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        repeat(40) { assertEquals(FRAME_EDGE_ORIGINAL, c.feed(overload).level.frameEdge) }
+    }
+
+    @Test fun adaptiveResolutionKeepsItsOwnPolicyAndNeverSheds() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, true, false)
+        repeat(AdaptiveQualityController.SHED_AFTER) { c.feed(overload) }
+        assertTrue(c.aiFusionAllowed)
+        assertEquals("", c.shedNote)
+    }
+
+    @Test fun calmOrBorderlineWindowsResetTheOverloadRun() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        repeat(10) { c.feed(overload); c.feed(overload); c.feed(calm) }
+        assertTrue(c.aiFusionAllowed)
+    }
+
+    @Test fun shedStepsAreUndoneInReverseAfterALongCalmRun() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        repeat(12) { c.feed(overload) }                       // fusion, sub-pixel, Balanced, Performance
+        assertEquals(2, c.index)
+        repeat(AdaptiveQualityController.SHED_RECOVER_AFTER - 1) { c.feed(calm) }
+        assertEquals("not yet", 2, c.index)
+        c.feed(calm); assertEquals("rung comes back first", 1, c.index)
+        repeat(AdaptiveQualityController.SHED_RECOVER_AFTER) { c.feed(calm) }
+        assertEquals(0, c.index)
+        repeat(AdaptiveQualityController.SHED_RECOVER_AFTER) { c.feed(calm) }
+        assertTrue("sub-pixel back", c.level.subpixel)
+        assertTrue(!c.aiFusionAllowed)
+        repeat(AdaptiveQualityController.SHED_RECOVER_AFTER) { c.feed(calm) }
+        assertTrue("fusion last", c.aiFusionAllowed)
+        assertEquals("", c.shedNote)
+    }
+
+    @Test fun anUndoThatFailsIsBlockedForLonger() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        repeat(AdaptiveQualityController.SHED_AFTER) { c.feed(overload) }
+        assertTrue(!c.aiFusionAllowed)
+        repeat(AdaptiveQualityController.SHED_RECOVER_AFTER) { c.feed(calm) }
+        assertTrue("undone", c.aiFusionAllowed)
+        repeat(AdaptiveQualityController.SHED_AFTER) { c.feed(overload) }
+        assertTrue("overloaded again straight away", !c.aiFusionAllowed)
+        repeat(AdaptiveQualityController.SHED_RECOVER_AFTER) { c.feed(calm) }
+        assertTrue("blocked this time", !c.aiFusionAllowed)
+        repeat(AdaptiveQualityController.SHED_RECOVER_BLOCK) { c.feed(calm) }
+        assertTrue("allowed again once the block ran out", c.aiFusionAllowed)
+    }
+
+    @Test fun decisionCarriesTheFusionFlagAndFlagsTheSubpixelChangeAsAChange() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        val d = (1..AdaptiveQualityController.SHED_COOLDOWN).map { c.feed(overload) }
+        assertTrue(!d.last().aiFusionAllowed)
+        assertTrue("fusion alone does not change the level", d.none { it.changed })
+        val e = (1..AdaptiveQualityController.SHED_COOLDOWN).map { c.feed(overload) }
+        assertTrue("dropping sub-pixel changes the level", e.last().changed)
+        assertTrue(!e.last().level.subpixel)
+    }
+
+    @Test fun severeOverloadStillActsFirstWithoutAdaptive() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        c.feed(win(est = 60f))
+        assertEquals(2, c.index)
+        assertTrue("no shedding in the same window", c.aiFusionAllowed)
     }
 
     @Test fun sixtyFpsSourceOverloadStillDoesNotFallBack() {

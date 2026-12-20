@@ -944,3 +944,25 @@ The RIFE AI and Hybrid engines are gone. Sections 10 to 25 above describe them a
 - **Kept on purpose:** ONNX Runtime and its R8 rules (stem separation uses them). Benchmark results saved by older versions still load (the old RIFE time field is ignored).
 - **Not touched (Optical flow stays as it was):** `OpticalFlowRenderer.RifeOverlayHook` / `rifeOverlayHook` and the `uRife` / `uRifeValid` inputs of `flow_interp.frag`. Nothing sets the hook any more, so that path is inactive (`uRifeValid` is always 0). It can be removed later together with the shader tests and the desktop harness.
 - Not built with Gradle and not run on a device (no Android SDK in the working environment).
+
+## Load shedding without adaptive resolution (the "52 of 60 FPS" dead zone)
+
+Before: with Adaptive resolution off, only a *severe* overload (over 20 % dropped, over 40 % missed, or one estimate longer than
+1.25 source intervals) changed anything. A mild one (for example 52 of 60 FPS at the Quality preset) changed nothing for ever,
+and a manually chosen target is pinned, so the governor could not step it down either.
+
+- `AdaptiveQualityController` now sheds work after `SHED_AFTER` (3) overloaded windows in a row, one step per `SHED_COOLDOWN` (3)
+  windows, least visible first: (1) AI fusion off, (2) sub-pixel refinement off, (3) one search rung down at a time, never below
+  PERFORMANCE (640 px). The shown frame keeps the video's own resolution at every step. Adaptive resolution on keeps its own ladder.
+- After `SHED_RECOVER_AFTER` (30) windows without overload one step is undone, in reverse order. An overload within 5 windows of an
+  undo blocks the next undo for 60, 120, 240, 480 windows.
+- `FpsBoosterManager.Listener.onAiFusionAllowed` carries the fusion switch to `FpsBoosterSurfaceView`, which combines it with the
+  user's own AI-fusion setting. A sub-pixel-only level change does not reallocate anything (`OpticalFlowRenderer.setLevel`).
+- The GPU context is no longer created with LOW priority at targets up to 60 FPS (`OpticalFlowRenderer.LOW_PRIORITY_CONTEXT`,
+  default false): the presenter shares that context, and a preempted draw at 16.7 ms per frame is a lost frame. **Not measured on a
+  device**; set the constant back to true to compare. A proper fix is the two-context split described in section 20.
+- Live statistics gained "Lite draw (softer frames)" (share of frames drawn without the bicubic resample, see `DrawDetailPolicy`)
+  and "Load shedding" (what has been given up).
+- Tests: `AdaptiveQualityControllerTest` (9 new, 1 renamed), `MotionComplexityTest` (1 updated). Run on the JVM with a Kotlin
+  compiler and a JUnit stand-in (160 tests across the fpsbooster controller / governor / stats / planner / settings classes);
+  Gradle build and device run were not done.

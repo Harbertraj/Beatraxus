@@ -28,6 +28,8 @@ class FpsBoosterManager(
         fun onFallback(reason: FallbackReason)
         /** The run-time governor moved the output target (see [TargetGovernor]); apply it to the renderer and the display mode. */
         fun onTargetFps(fps: Int) {}
+        /** Load shedding switched the AI fusion pass off (false) or back on (true); combine with the user's own setting. */
+        fun onAiFusionAllowed(allowed: Boolean) {}
     }
 
     private val appContext = runCatching { context.applicationContext }.getOrDefault(context)
@@ -45,6 +47,7 @@ class FpsBoosterManager(
         plan.quality, settings.adaptiveResolution, settings.batterySaver, DeviceTuning.learnedLevel(appContext, this.plan)
     )
     private var thermal = ThermalLevel.NONE
+    private var fusionAllowed = true
     private var droppedTotal = 0L
     private var finished = false
     /**
@@ -122,6 +125,11 @@ class FpsBoosterManager(
                 DeviceTuning.rememberLevel(appContext, plan, controller.index)
                 listener.onQualityLevel(d.level)
             }
+            if (d.aiFusionAllowed != fusionAllowed) {
+                fusionAllowed = d.aiFusionAllowed
+                graceWindows = CHANGE_GRACE_WINDOWS
+                listener.onAiFusionAllowed(fusionAllowed)
+            }
             fallback = d.fallback
             if (fallback == null) applyTargetDecision(
                 governor.onWindow(controller.verdict, controller.index, adaptive, thermalState, w)
@@ -136,6 +144,8 @@ class FpsBoosterManager(
                 requestedTargetFps = requestedTarget,
                 autoTarget = plan.auto,
                 targetNote = targetNote,
+                liteDrawPct = w.liteDrawPct,
+                loadShed = controller.shedNote,
                 renderedFps = w.renderedFps,
                 generatedFps = w.generatedFps,
                 originalFps = w.originalFps,

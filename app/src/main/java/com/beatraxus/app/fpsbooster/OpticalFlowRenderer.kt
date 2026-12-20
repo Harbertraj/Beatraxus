@@ -348,7 +348,10 @@ class OpticalFlowRenderer(
     /** Changes the processing resolution / search settings (reallocates GL resources on the GL thread). */
     fun setLevel(newLevel: QualityLevel) {
         if (newLevel == level && appliedLevel == newLevel) return
+        val old = level
         level = newLevel
+        // Only sub-pixel refinement changed (load shedding): [beginEstimate] reads it per pair, so nothing is reallocated.
+        if (old.workEdge == newLevel.workEdge && old.frameEdge == newLevel.frameEdge && old.searchRange == newLevel.searchRange) return
         handler.post { runGuarded("resize failed") { if (srcW > 0 && srcH > 0) applySourceSize(srcW, srcH) } }
     }
 
@@ -409,10 +412,13 @@ class OpticalFlowRenderer(
             "no ES3 EGL config"
         }
         // The motion search is heavy GPU work that shares the GPU with the app's UI (controls, sheets, Compose
-        // animations). Ask for a LOW priority context where the driver supports it, so the UI's frames preempt the
-        // booster instead of waiting behind it. Optional: any failure falls back to the default priority.
+        // animations). A LOW priority context lets the UI's frames preempt the booster, but the same context also
+        // presents: at 60 FPS (an output frame every 16.7 ms) a preempted draw is a lost frame, which showed as e.g.
+        // 52 of 60 FPS on a GPU-bound device. LOW priority is therefore opt-in ([LOW_PRIORITY_CONTEXT], off); the
+        // default priority is used for every target until the analysis runs in its own LOW context (docs section 20).
+        // Optional: any failure falls back to the default priority.
         var ctx = EGL14.EGL_NO_CONTEXT
-        if (targetFps <= 60 && EGL14.eglQueryString(eglDisplay, EGL14.EGL_EXTENSIONS)?.contains("EGL_IMG_context_priority") == true) {
+        if (LOW_PRIORITY_CONTEXT && EGL14.eglQueryString(eglDisplay, EGL14.EGL_EXTENSIONS)?.contains("EGL_IMG_context_priority") == true) {
             ctx = EGL14.eglCreateContext(
                 eglDisplay, configs[0], EGL14.EGL_NO_CONTEXT,
                 intArrayOf(
@@ -1240,6 +1246,7 @@ class OpticalFlowRenderer(
         lastDrawnAlpha = alpha; lastDrawnWarp = warp
         dirty = false
         acc.onPresented(frameClassifier.classify(warp, alpha, a.tsNs, b.tsNs))
+        if (liteDraw) acc.onLiteDraw()
         if (shedThisFrame) acc.onShed()   // only a frame that was really presented counts
     }
 
@@ -1535,6 +1542,8 @@ class OpticalFlowRenderer(
         private const val CONS_HI = 3.0f          //                                        rejected above
         /** Generated frames are resampled bicubically from the nearest real frame, so they are as sharp as the original. */
         private const val PRESERVE_SHARPNESS = true
+        /** Request an EGL_IMG_context_priority LOW context (presenter and analysis share it). Off: it made 60 FPS output lose frames. */
+        private const val LOW_PRIORITY_CONTEXT = false
         private const val CUT_MEAN = 0.12f
         /** Two RGBA32F texels: dominant motion (offset 0) and cut verdict (offset 16). */
         private const val COMPLEXITY_BYTES = 32

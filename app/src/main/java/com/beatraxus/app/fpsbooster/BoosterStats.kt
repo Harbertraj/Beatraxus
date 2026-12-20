@@ -24,9 +24,13 @@ data class WindowStats(
     /** Presented frames that were shown as a cheap real frame because the deadline was already missed (see [FrameDeadlinePolicy]). */
     val shed: Int = 0,
     /** Vsyncs by which due output frames were late, summed over the window (a frame presented k vsyncs late adds k). */
-    val missedVsyncs: Int = 0
+    val missedVsyncs: Int = 0,
+    /** Presented frames drawn with the cheaper "lite" picture pass (see [DrawDetailPolicy]): a little softer than the full pass. */
+    val liteDraw: Int = 0
 ) {
     private val seconds get() = durationNs / 1e9f
+    /** Share (0..100) of presented frames drawn in lite mode. */
+    val liteDrawPct: Float get() = if (presented > 0) 100f * liteDraw / presented else 0f
     val sourceFps: Float get() = if (seconds > 0f) sourceFrames / seconds else 0f
     /** Frames actually handed to the display per second (what the user can see at most). */
     val renderedFps: Float get() = if (seconds > 0f) presented / seconds else 0f
@@ -82,7 +86,11 @@ data class BoosterStats(
     /** True in Auto mode: the target is chosen by the device's measured headroom. */
     val autoTarget: Boolean = false,
     /** Why the running target differs from the requested one (null when it does not), or what Auto last did. */
-    val targetNote: String? = null
+    val targetNote: String? = null,
+    /** Share (0..100) of the last window's frames drawn with the cheaper lite picture pass. */
+    val liteDrawPct: Float = 0f,
+    /** What load shedding has given up to hold the target (adaptive resolution off), e.g. "AI fusion off"; empty when nothing. */
+    val loadShed: String = ""
 ) {
     /** Output rate the cadence grid allows: panel rate / vsyncs per frame (0 = unknown). */
     val cadenceFps: Float get() = if (cadenceVsyncs > 0 && displayHz > 0f) displayHz / cadenceVsyncs else 0f
@@ -108,8 +116,11 @@ class StatsAccumulator(private val windowNs: Long = 1_000_000_000L) {
     private val complexityCount = IntArray(MotionComplexity.entries.size)
     private var shed = 0
     private var missedVsyncs = 0
+    private var liteDraw = 0
 
     fun onSourceFrame() { source++ }
+    /** A presented frame that was drawn with the lite picture pass (it is also counted by [onPresented]). */
+    fun onLiteDraw() { liteDraw++ }
     /** Latest cadence of the presenter (see [CadenceGovernor]); reported with every window. */
     fun onCadence(vsyncsPerFrame: Int, hz: Float) { cadenceVsyncs = vsyncsPerFrame; displayHz = hz }
     /** Legacy two-way form: true = generated, false = a real (original) frame. Prefer the [FrameKind] overload. */
@@ -156,7 +167,8 @@ class StatsAccumulator(private val windowNs: Long = 1_000_000_000L) {
             repeated = repeated,
             motionComplexity = dominantComplexity(),
             shed = shed,
-            missedVsyncs = missedVsyncs
+            missedVsyncs = missedVsyncs,
+            liteDraw = liteDraw
         )
         reset(nowNs)
         return w
@@ -174,6 +186,7 @@ class StatsAccumulator(private val windowNs: Long = 1_000_000_000L) {
         complexityCount.fill(0)
         shed = 0
         missedVsyncs = 0
+        liteDraw = 0
         start = nowNs; source = 0; presented = 0; generated = 0; original = 0; repeated = 0; dropped = 0
         estSum = 0f; estMax = 0f; estN = 0; drawSum = 0f; drawN = 0; skipped = 0
     }

@@ -47,6 +47,8 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
     private var orientation = VideoOrientation.NONE
     private var deinterlace = DeinterlaceMode.OFF
     private var aiFusion = false
+    /** False while the manager's load shedding has the AI fusion pass switched off (the user's own switch is [aiFusion]). */
+    private var fusionAllowedByLoad = true
     private val displaySession = BoosterDisplaySession(context, { findWindow() }, { holder.surface })
 
     private val playerListener = object : Player.Listener {
@@ -130,12 +132,14 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
     fun setAiFusion(enabled: Boolean) {
         if (enabled == aiFusion) return
         aiFusion = enabled
-        renderer?.setAiFusion(enabled)
+        renderer?.setAiFusion(enabled && fusionAllowedByLoad)
     }
 
     private fun startManager() {
         manager?.release()
         val p = plan ?: return
+        // A new manager starts with nothing shed: bring the fusion pass back to what the user asked for.
+        if (!fusionAllowedByLoad) { fusionAllowedByLoad = true; renderer?.setAiFusion(aiFusion) }
         lateinit var created: FpsBoosterManager
         created = FpsBoosterManager(context, p, settings, DisplayRefreshRate.supportedRates(context), object : FpsBoosterManager.Listener {
             override fun onQualityLevel(level: QualityLevel) {
@@ -145,6 +149,11 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
             }
             override fun onStats(stats: BoosterStats) { if (manager === created) listener?.onStats(stats) }
             override fun onTargetFps(fps: Int) { if (manager === created) applyTarget(fps) }
+            override fun onAiFusionAllowed(allowed: Boolean) {
+                if (manager !== created) return
+                fusionAllowedByLoad = allowed
+                renderer?.setAiFusion(aiFusion && allowed)
+            }
             override fun onFallback(reason: FallbackReason) { if (manager === created) listener?.onFallback(reason, null) }
         })
         manager = created
@@ -177,7 +186,7 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
         created.setColorTune(hue, temperature)
         created.setOrientation(orientation)
         created.setDeinterlace(deinterlace.shaderValue)
-        if (aiFusion) created.setAiFusion(true)
+        if (aiFusion && fusionAllowedByLoad) created.setAiFusion(true)
         player?.let { pl ->
             pl.addListener(playerListener)
             val size = pl.videoSize
