@@ -20,6 +20,7 @@ object GenreTaxonomy {
         Def("Pop", "Pop", listOf("pop music", "synthpop", "synth pop", "dance pop", "electropop", "teen pop", "dream pop", "top 40", "chart", "hits", "vocal pop", "adult contemporary", "soft pop")),
         Def("K-Pop", "Pop", listOf("kpop", "k pop", "korean pop", "korean", "k-pop", "korean music")),
         Def("J-Pop", "Pop", listOf("jpop", "j pop", "japanese pop", "japanese", "anime", "city pop", "j-pop", "j rock", "jrock")),
+        Def("Hyperpop", "Pop", listOf("hyper pop", "glitchcore", "pc music", "digicore")),
         Def("Indian Pop", "Pop", listOf("indipop", "indi pop", "indian pop", "hindi pop", "desi pop", "tamil pop", "telugu pop", "indian indie")),
         // ---- Rock family
         Def("Rock", "Rock", listOf("classic rock", "hard rock", "soft rock", "folk rock", "southern rock", "progressive rock", "prog rock", "psychedelic rock", "psychedelic", "psychadelic", "rock and roll", "rock n roll", "art rock", "glam rock", "blues rock", "garage rock", "instrumental rock", "post rock", "math rock", "surf rock", "rockabilly", "arena rock", "pop rock", "rock music")),
@@ -75,6 +76,9 @@ object GenreTaxonomy {
         Def("Telugu Film Music", "Indian", listOf("telugu", "tollywood", "telugu film", "telugu songs", "telugu movie", "telugu music", "telugu hits", "telugu film songs")),
         Def("Malayalam Film Music", "Indian", listOf("malayalam", "mollywood", "malayalam film", "malayalam songs", "malayalam movie", "malayalam music", "malayalam hits")),
         Def("Kannada Film Music", "Indian", listOf("kannada", "sandalwood", "kannada film", "kannada songs", "kannada movie", "kannada music", "kannada hits")),
+        Def("Marathi Film Music", "Indian", listOf("marathi", "marathi film", "marathi songs", "marathi movie", "marathi music", "lavani", "powada", "abhang")),
+        Def("Gujarati", "Indian", listOf("gujarati songs", "gujarati music", "garba", "dandiya", "gujarati folk", "gujarati film")),
+        Def("Bhojpuri", "Indian", listOf("bhojpuri songs", "bhojpuri music", "bhojpuri film", "bhojpuri hits")),
         Def("Punjabi", "Indian", listOf("bhangra", "punjabi pop", "punjabi songs", "punjabi music", "punjabi hits", "punjabi folk")),
         Def("Bengali", "Indian", listOf("rabindra sangeet", "bengali songs", "bengali music", "bangla")),
         Def("Indian Classical", "Indian", listOf("carnatic", "hindustani", "raga", "karnatic", "classical indian", "indian classical music", "carnatic classical", "hindustani classical", "thumri", "dhrupad")),
@@ -114,6 +118,9 @@ object GenreTaxonomy {
     /** Lower-case, '&' -> "and", everything that is not a letter/digit -> one space. */
     fun key(s: String): String =
         NON_ALNUM.replace(s.lowercase(Locale.ROOT).replace("&", " and "), " ").trim()
+
+    /** The genre this exact tag stands for, or null when the genre list does not know it (no guessing, no junk). */
+    fun lookup(raw: String?): String? = if (raw.isNullOrBlank()) null else ALIAS[key(raw)]
 
     fun isUnknown(raw: String?): Boolean {
         if (raw == null) return true

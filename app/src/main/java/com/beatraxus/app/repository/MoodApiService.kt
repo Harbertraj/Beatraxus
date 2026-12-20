@@ -2,11 +2,14 @@ package com.beatraxus.app.repository
 
 import android.util.Log
 import com.beatraxus.app.BuildConfig
+import com.beatraxus.app.engine.smart.CommunityTags
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.net.URLEncoder
 
 class MoodApiService {
     private val client = OkHttpClient()
@@ -23,73 +26,62 @@ class MoodApiService {
             "Beast Mode", "Dreamy", "Soulful", "Devotional"
         )
 
-        // Raw Last.fm tag -> our mood vocabulary. A single tag list can map to MANY moods.
-        private val MOOD_TAG_MAP = mapOf(
-            "chill" to "Calm", "chillout" to "Calm", "relax" to "Calm", "relaxing" to "Calm",
-            "mellow" to "Calm", "soft" to "Calm", "acoustic" to "Calm",
-            "sleep" to "Sleep", "ambient" to "Sleep", "lullaby" to "Sleep",
-            "study" to "Focus", "concentration" to "Focus", "instrumental" to "Focus", "lo-fi" to "Focus",
-            "energetic" to "Energetic", "upbeat" to "Energetic", "power" to "Energetic",
-            "workout" to "Workout", "gym" to "Workout", "running" to "Workout", "cardio" to "Workout",
-            "happy" to "Happy", "feel good" to "Happy", "uplifting" to "Happy", "fun" to "Happy",
-            "sad" to "Sad", "melancholy" to "Sad", "melancholic" to "Sad", "heartbreak" to "Sad", "breakup" to "Sad",
-            "romantic" to "Romantic", "love" to "Romantic", "love songs" to "Romantic", "sensual" to "Romantic",
-            "party" to "Party", "dance" to "Party", "club" to "Party", "clubbing" to "Party",
-            "motivational" to "Motivational", "inspirational" to "Motivational", "inspiring" to "Motivational", "workout motivation" to "Motivational",
-            "aggressive" to "Aggressive", "angry" to "Aggressive", "intense" to "Aggressive", "hardcore" to "Aggressive",
-            "meditation" to "Meditation", "yoga" to "Meditation", "spiritual" to "Meditation", "zen" to "Meditation",
-            "emotional" to "Emotional", "moody" to "Emotional", "bittersweet" to "Emotional",
-            "epic" to "Epic", "cinematic" to "Epic", "soundtrack" to "Epic", "orchestral" to "Epic",
-            "dark" to "Dark", "gothic" to "Dark", "industrial" to "Dark", "haunting" to "Dark",
-            "late night" to "Late Night", "night" to "Late Night", "midnight" to "Late Night", "nocturnal" to "Late Night",
-            "rainy day" to "Rainy Day", "rain" to "Rainy Day", "rainy" to "Rainy Day", "autumn" to "Rainy Day",
-            "road trip" to "Road Trip", "driving" to "Road Trip", "roadtrip" to "Road Trip", "summer" to "Road Trip",
-            "heartbreak" to "Heartbreak", "broken heart" to "Heartbreak", "breakup songs" to "Heartbreak",
-            "morning" to "Sunrise", "sunrise" to "Sunrise", "sunny" to "Sunrise",
-            "nostalgia" to "Nostalgia", "nostalgic" to "Nostalgia", "retro" to "Nostalgia", "oldies" to "Nostalgia",
-            "beast mode" to "Beast Mode", "hype" to "Beast Mode", "pump up" to "Beast Mode", "badass" to "Beast Mode",
-            "dreamy" to "Dreamy", "dream pop" to "Dreamy", "ethereal" to "Dreamy", "atmospheric" to "Dreamy", "shoegaze" to "Dreamy",
-            "soulful" to "Soulful", "soul" to "Soulful", "blues" to "Soulful", "ghazal" to "Soulful",
-            "devotional" to "Devotional", "bhajan" to "Devotional", "gospel" to "Devotional", "worship" to "Devotional", "religious" to "Devotional"
-        )
-
-        private val BLACKLIST = listOf(
-            "seen live", "favorites", "favourite", "awesome", "cool", "beautiful",
-            "amazing", "love this song", "best", "female vocalists", "male vocalists",
-            "80s", "90s", "00s", "70s", "60s", "2000s", "2010s", "2020s"
-        )
+        /** A song with fewer usable tags than this also asks for its artist's tags. */
+        private const val MIN_SONG_TAGS = 4
     }
 
-    /** Returns ALL moods this track matches, based on Last.fm's community tags. */
-    suspend fun fetchAccurateMoodTags(artist: String, title: String): List<String> = withContext(Dispatchers.IO) {
-        if (artist.isBlank() || title.isBlank()) return@withContext emptyList()
+    /**
+     * Community tags of the song as weights (see [CommunityTags]): how much listeners agree on each mood and
+     * on each genre tag. Uses the song's own top tags (with listener counts); when the song has few, the artist's
+     * top tags fill the gaps at a lower weight. Empty when offline, without an API key, or nothing is known.
+     */
+    suspend fun fetchCommunityTags(artist: String, title: String): CommunityTags.Result = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank() || artist.isBlank() || title.isBlank()) return@withContext CommunityTags.Result.EMPTY
         try {
-            val url = "https://ws.audioscrobbler.com/2.0/?method=track.getInfo&api_key=$apiKey" +
-                    "&artist=${java.net.URLEncoder.encode(artist, "UTF-8")}" +
-                    "&track=${java.net.URLEncoder.encode(title, "UTF-8")}&format=json"
-            fetchMoodsFromUrl(url)
+            val song = CommunityTags.weights(
+                fetchTopTags("track.getTopTags", "&artist=${enc(artist)}&track=${enc(title)}")
+            )
+            val artistTags = if (song.size < MIN_SONG_TAGS) {
+                CommunityTags.weights(fetchTopTags("artist.getTopTags", "&artist=${enc(artist)}"))
+            } else emptyMap()
+            CommunityTags.resultOf(CommunityTags.merge(song, artistTags))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Error fetching mood tags", e)
-            emptyList()
+            Log.e(TAG, "Error fetching community tags", e)
+            CommunityTags.Result.EMPTY
         }
     }
 
-    private fun fetchMoodsFromUrl(url: String): List<String> {
+    /** Returns ALL moods this track matches, based on Last.fm's community tags (strongest first). */
+    suspend fun fetchAccurateMoodTags(artist: String, title: String): List<String> =
+        fetchCommunityTags(artist, title).moods.entries.sortedByDescending { it.value }.map { it.key }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private fun fetchTopTags(method: String, params: String): List<CommunityTags.Tag> {
+        val url = "https://ws.audioscrobbler.com/2.0/?method=$method&api_key=$apiKey$params&autocorrect=1&format=json"
         val request = Request.Builder().url(url).header("User-Agent", "Beatraxus/1.0").build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return emptyList()
             val body = response.body?.string() ?: return emptyList()
-            val json = JSONObject(body)
-            val root = json.optJSONObject("track") ?: return emptyList()
-            val tags = root.optJSONObject("toptags")?.optJSONArray("tag") ?: return emptyList()
-
-            val matched = linkedSetOf<String>()
-            for (i in 0 until tags.length()) {
-                val tagName = tags.getJSONObject(i).optString("name").lowercase().trim()
-                if (BLACKLIST.any { tagName.contains(it) }) continue
-                MOOD_TAG_MAP[tagName]?.let { matched.add(it) }
-            }
-            return matched.toList()
+            return parseTopTags(body)
         }
+    }
+
+    internal fun parseTopTags(body: String): List<CommunityTags.Tag> {
+        val toptags = JSONObject(body).optJSONObject("toptags") ?: return emptyList()
+        // Last.fm sends a lone tag as an object instead of a one-element array.
+        val array: JSONArray = toptags.optJSONArray("tag")
+            ?: toptags.optJSONObject("tag")?.let { JSONArray().put(it) }
+            ?: return emptyList()
+        val out = ArrayList<CommunityTags.Tag>(array.length())
+        for (i in 0 until array.length()) {
+            val t = array.optJSONObject(i) ?: continue
+            val name = t.optString("name").trim()
+            if (name.isEmpty()) continue
+            out += CommunityTags.Tag(name, if (t.has("count")) t.optInt("count", -1).takeIf { it >= 0 } else null)
+        }
+        return out
     }
 }

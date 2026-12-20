@@ -61,5 +61,12 @@ data class AiAnalysisEntity(
     val eq16k: Float,
     
     val analysisVersion: Int,
-    val lastAnalyzed: Long
+    val lastAnalyzed: Long,
+
+    /**
+     * How major the song's key is, 0 (clearly minor) .. 1 (clearly major), from the measured pitch-class profile.
+     * -1 = unknown (older analyses, or the extractor gave no chroma). Major/minor is one of the strongest
+     * cues for how positive a song sounds, so the profiler uses it as part of valence when it is known.
+     */
+    val modeMajor: Float = -1f
 )

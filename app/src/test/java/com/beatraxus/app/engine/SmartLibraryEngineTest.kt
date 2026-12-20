@@ -83,6 +83,25 @@ class SmartLibraryEngineTest {
     }
 
     @Test
+    fun testSimilarSongsPreferSharedMoods() {
+        val target = createDummyAnalysis("target", "Calm", moodTags = "Calm,Sleep", bpm = 80f)
+        val sameMood = createDummyAnalysis("sameMood", "Calm", moodTags = "Calm,Sleep", bpm = 80f)
+        val otherMood = createDummyAnalysis("otherMood", "Energetic", moodTags = "Party,Workout", bpm = 80f)
+
+        val similar = SmartLibraryEngine.findSimilarSongs("target", listOf(target, otherMood, sameMood))
+        assertEquals("sameMood", similar[0].songId)
+        assertTrue(similar[0].similarityScore > similar[1].similarityScore)
+    }
+
+    @Test
+    fun testSongWithoutMoodTagsIsNotPunishedForIt() {
+        val target = createDummyAnalysis("target", "Calm", moodTags = "Calm", bpm = 90f)
+        val untagged = createDummyAnalysis("untagged", "Calm", moodTags = "", bpm = 90f)
+        val similar = SmartLibraryEngine.findSimilarSongs("target", listOf(target, untagged))
+        assertTrue(similar[0].similarityScore > 0.98f)
+    }
+
+    @Test
     fun testQualityWarnings() {
         val clippedQuality = SongQualityEntity(
             songId = "s1",

@@ -31,7 +31,16 @@ data class ProfileInput(
     val bass: Float = 0.33f,
     val mid: Float = 0.33f,
     val treble: Float = 0.33f,
-    val stereoWidth: Float = 1f
+    val stereoWidth: Float = 1f,
+    /** 0 (clearly minor) .. 1 (clearly major) from the measured key; negative = unknown (then nothing changes). */
+    val modeMajor: Float = -1f,
+    /**
+     * Community tags already mapped to our moods, each 0..1 by how many listeners used the tag (1 = the top one).
+     * Preferred over [moodTags], which counts every tag the same.
+     */
+    val moodTagWeights: Map<String, Float> = emptyMap(),
+    /** Raw community genre tags with the same 0..1 weighting; only tags the genre list knows are used. */
+    val genreTagWeights: Map<String, Float> = emptyMap()
 )
 
 data class SongProfile(
@@ -44,7 +53,11 @@ data class SongProfile(
     val moodScores: Map<String, Float>,
     val language: String?,
     val energy: Float,
-    val valence: Float
+    val valence: Float,
+    /** 0..1: how sure the profiler is of the first genre (several sources agreeing, a real tag, ...). */
+    val genreConfidence: Float = 0f,
+    /** 0..1: how sure the profiler is of the first mood. */
+    val moodConfidence: Float = 0f
 ) {
     /** What the Genres library groups by: genres plus the styles with the "✦ " marker. */
     val labels: List<String> = buildList {
@@ -99,7 +112,8 @@ object SongProfiler {
     private class Sound(
         val measured: Boolean,
         val energy: Float, val valence: Float, val acoustic: Float, val pace: Float,
-        val loud: Float, val dr: Float, val bright: Float, val bassy: Float, val width: Float
+        val loud: Float, val dr: Float, val bright: Float, val bassy: Float, val width: Float,
+        val modeKnown: Boolean = false
     )
 
     private fun soundOf(i: ProfileInput): Sound {
@@ -114,10 +128,12 @@ object SongProfiler {
         val bassy = clamp((i.bass / tot - 0.2f) / 0.35f)
         val bright = clamp((i.treble / tot - 0.15f) / 0.35f)
         val energy = 0.30f * loud + 0.22f * (1f - dr) + 0.25f * pace + 0.13f * bassy + 0.10f * bright
-        val valence = 0.30f * bright + 0.28f * pace + 0.22f * energy + 0.20f * (1f - bassy * 0.6f)
+        val modeShift = AffectModel.modeValenceShift(i.modeMajor)
+        val valence = 0.30f * bright + 0.28f * pace + 0.22f * energy + 0.20f * (1f - bassy * 0.6f) + modeShift
         val acoustic = 0.45f * dr + 0.25f * (1f - loud) + 0.30f * (1f - bassy)
         val width = clamp((i.stereoWidth - 0.4f) / 1.0f)
-        return Sound(true, clamp(energy), clamp(valence), clamp(acoustic), pace, loud, dr, bright, bassy, width)
+        return Sound(true, clamp(energy), clamp(valence), clamp(acoustic), pace, loud, dr, bright, bassy, width,
+            modeKnown = i.modeMajor >= 0f)
     }
 
     /** " title album folder tag " in plain lower case words, for keyword matching. */
@@ -169,6 +185,12 @@ object SongProfiler {
         }
         GenreTaxonomy.canonical(i.aiSecondaryGenre).firstOrNull()?.let { add(it, 0.30f) }
 
+        // Community genre tags, weighted by how many listeners used them. Only tags the genre list knows count,
+        // so "seen live" style junk can never become a genre.
+        for ((tag, w) in i.genreTagWeights) {
+            GenreTaxonomy.lookup(tag)?.let { add(it, 0.30f + 0.45f * clamp(w)) }
+        }
+
         for ((words, target) in GENRE_CUES) {
             if (hasWord(text, *words.toTypedArray())) add(target.first, target.second)
         }
@@ -181,6 +203,8 @@ object SongProfiler {
             "Malayalam" -> add("Malayalam Film Music", 0.5f)
             "Kannada" -> add("Kannada Film Music", 0.5f)
             "Punjabi" -> add("Punjabi", 0.5f)
+            "Marathi" -> add("Marathi Film Music", 0.5f)
+            "Gujarati" -> add("Gujarati", 0.5f)
             "Korean" -> if (scores.values.none { it >= 0.6f }) add("K-Pop", 0.45f)
             "Japanese" -> if (scores.values.none { it >= 0.6f }) add("J-Pop", 0.45f)
         }
@@ -339,12 +363,18 @@ object SongProfiler {
             // Mood that every mid-tempo song "fits" (Focus, Soulful): only believe it with real support.
             val damp = if (prior == 0f && !cued) (GENERIC_DAMP[mood] ?: 1f) else 1f
             var sc = baseline + audioWeight * (audio[mood] ?: 0f) * damp
+            // With a measured key the valence is better known, so also reward moods that sit where the song sits
+            // on the valence/arousal plane. Same damping for the "fits everything" moods.
+            if (s.measured && s.modeKnown) sc += 0.12f * AffectModel.affinity(mood, s.valence, s.energy) * damp
             sc += prior
             if (cued) sc += 0.30f
             out[mood] = sc
         }
         for (t in i.moodTags) {
             MoodCatalog.canonical(t)?.let { out[it] = (out[it] ?: 0f) + 0.30f }
+        }
+        for ((t, w) in i.moodTagWeights) {
+            MoodCatalog.canonical(t)?.let { out[it] = (out[it] ?: 0f) + 0.15f + 0.30f * clamp(w) }
         }
         for ((k, v) in out) out[k] = clamp(v)
         return out
@@ -434,10 +464,13 @@ object SongProfiler {
         val text = textOf(i)
         val language = LanguageSense.detect(i.title, i.artist, i.album, i.folder, i.tagGenre)
             ?: i.language?.takeIf { it.isNotBlank() && !it.equals("Unknown", true) }
-        val genres = pickGenres(scoreGenres(i, s, genreTextOf(i), language.takeIf { it != "English" }))
+        val genreRanked = scoreGenres(i, s, genreTextOf(i), language.takeIf { it != "English" })
+        val genres = pickGenres(genreRanked)
         val moodScores = scoreMoods(i, s, text, genres)
         val moods = pickMoods(moodScores, s.measured)
         val styles = pickStyles(i, s, text, genres, language, moods)
-        return SongProfile(genres, styles, moods, moodScores, language, s.energy, s.valence)
+        val genreConfidence = genreRanked.firstOrNull()?.takeIf { genres.firstOrNull() == it.first }?.second?.let { clamp(it) } ?: 0f
+        val moodConfidence = moods.firstOrNull()?.let { clamp(moodScores[it] ?: 0f) } ?: 0f
+        return SongProfile(genres, styles, moods, moodScores, language, s.energy, s.valence, genreConfidence, moodConfidence)
     }
 }

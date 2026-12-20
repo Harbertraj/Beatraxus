@@ -118,7 +118,7 @@ interface VideoRecentlyPlayedDao {
         LoudnessEntity::class, VideoRecentlyPlayedEntity::class, IntroOutroRange::class, VideoChapterEntity::class,
         VideoPlaylistEntity::class
     ],
-    version = 35,
+    version = 36,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -148,6 +148,12 @@ abstract class AppDatabase : RoomDatabase() {
         // Google Drive songs that have no cover, or only Drive's expiring thumbnail link, read their embedded cover
         // once more (the cloud art pass was improved), so songs that do have a cover in the file now show it.
         // Cloud WAV songs without a cover read their embedded cover again (the WAV cover reader was fixed for cloud files).
+        /** AI analysis keeps the song's major/minor-ness (-1 = not measured yet) so mood can use it. */
+        val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE song_ai_analysis ADD COLUMN modeMajor REAL NOT NULL DEFAULT -1")
+            }
+        }
         val MIGRATION_34_35 = object : Migration(34, 35) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(

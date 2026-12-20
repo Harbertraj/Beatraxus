@@ -6,6 +6,9 @@ import androidx.annotation.Keep
 import com.beatraxus.app.model.AiAnalysisEntity
 import com.beatraxus.app.model.Song
 import com.beatraxus.app.model.SongSource
+import com.beatraxus.app.engine.aieq.AiEqMusicAnalysis
+import com.beatraxus.app.engine.smart.AffectModel
+import com.beatraxus.app.engine.smart.CommunityTags
 import com.beatraxus.app.engine.smart.GenreTaxonomy
 import com.beatraxus.app.engine.smart.LanguageSense
 import com.beatraxus.app.engine.smart.ProfileInput
@@ -157,9 +160,16 @@ class AiAnalysisEngine(
         // 4. Mood
         val moodResult = if (fromAudio) runInference(moodInterpreter, audioFeatures.spectralData)
         else InferenceResult(0, 0.0f, 0, 0.0f, isModelInference = false)
-        val communityTags = if (online && song.title.isNotBlank()) {
-            withOnline { moodApiService.fetchAccurateMoodTags(song.artist, song.title) } ?: emptyList()
-        } else emptyList()
+        // Community tags come as weights (how many listeners agree), with the artist's tags filling a sparse song.
+        val community = if (online && song.title.isNotBlank()) {
+            withOnline { moodApiService.fetchCommunityTags(song.artist, song.title) } ?: CommunityTags.Result.EMPTY
+        } else CommunityTags.Result.EMPTY
+        val communityTags = community.moods.entries.sortedByDescending { it.value }.map { it.key }
+        // Major/minor of the key (when the extractor gave a pitch-class profile): part of how positive a song sounds.
+        val modeMajor = if (fromAudio) {
+            AiEqMusicAnalysis.estimateKey(audioFeatures.chroma)
+                ?.let { AffectModel.modeMajorOf(it.minor, it.confidence) } ?: -1f
+        } else -1f
         val primaryMoodRaw = when {
             moodResult.isModelInference && moodResult.primaryIndex in MOODS.indices -> MOODS[moodResult.primaryIndex]
             fromAudio -> heuristicMood(audioFeatures)
@@ -186,7 +196,9 @@ class AiAnalysisEngine(
                 aiGenreConfidence = if (genreResult.isModelInference) genreResult.primaryConfidence else 0f,
                 aiSecondaryGenre = secondaryGenre,
                 language = language,
-                moodTags = communityTags,
+                moodTagWeights = community.moods,
+                genreTagWeights = community.genres,
+                modeMajor = modeMajor,
                 measured = fromAudio,
                 tempoBpm = audioFeatures.tempoBpm, lufs = audioFeatures.lufs, dynamicRange = audioFeatures.dynamicRange,
                 bass = audioFeatures.bassScore, mid = audioFeatures.midScore, treble = audioFeatures.trebleScore,
@@ -223,7 +235,8 @@ class AiAnalysisEngine(
             eq31 = 0f, eq62 = 0f, eq125 = 0f, eq250 = 0f, eq500 = 0f,
             eq1k = 0f, eq2k = 0f, eq4k = 0f, eq8k = 0f, eq16k = 0f,
             analysisVersion = if (fromAudio) VERSION_MEASURED else VERSION_ESTIMATED,
-            lastAnalyzed = System.currentTimeMillis()
+            lastAnalyzed = System.currentTimeMillis(),
+            modeMajor = modeMajor
         )
     }
 

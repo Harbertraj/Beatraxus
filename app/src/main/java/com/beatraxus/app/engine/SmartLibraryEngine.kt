@@ -3,6 +3,7 @@ package com.beatraxus.app.engine
 import com.beatraxus.app.model.AiAnalysisEntity
 import com.beatraxus.app.model.SongQualityEntity
 import java.util.Locale
+import kotlin.math.exp
 import kotlin.math.sqrt
 
 enum class EnergyLevel {
@@ -54,7 +55,10 @@ object SmartLibraryEngine {
     }
 
     /**
-     * Finds similar songs by computing the cosine similarity of 15-dimensional audio feature vectors.
+     * Finds similar songs. The score blends what the song sounds like (loudness, dynamics, tone balance, stereo
+     * width and tempo), the moods the AI gave it, and its genre. A part that
+     * is unknown for either song is left out and the rest are re-weighted, so a song with no mood tags is not
+     * punished for it.
      */
     fun findSimilarSongs(
         targetSongId: String,
@@ -62,18 +66,58 @@ object SmartLibraryEngine {
         topK: Int = 10
     ): List<SimilarSongResult> {
         val target = allAnalyses.find { it.songId == targetSongId } ?: return emptyList()
-        val targetVector = extractFeatureVector(target)
 
         val results = mutableListOf<SimilarSongResult>()
         for (candidate in allAnalyses) {
             if (candidate.songId == targetSongId) continue
-            val candidateVector = extractFeatureVector(candidate)
-            val sim = cosineSimilarity(targetVector, candidateVector)
-            results.add(SimilarSongResult(candidate.songId, sim.coerceIn(0.0f, 1.0f)))
+            results.add(SimilarSongResult(candidate.songId, similarity(target, candidate).coerceIn(0.0f, 1.0f)))
         }
 
         return results.sortedByDescending { it.similarityScore }.take(topK)
     }
+
+    internal fun similarity(a: AiAnalysisEntity, b: AiAnalysisEntity): Float {
+        var total = 0f
+        var weight = 0f
+
+        // Sound: 1 for identical features, falling smoothly as they drift apart.
+        val va = soundVector(a)
+        val vb = soundVector(b)
+        var sq = 0f
+        for (i in va.indices) { val d = va[i] - vb[i]; sq += d * d }
+        val rms = sqrt(sq / va.size)
+        total += AUDIO_WEIGHT * exp(-(rms * rms) / (2f * AUDIO_SPREAD * AUDIO_SPREAD)); weight += AUDIO_WEIGHT
+
+        // Moods: how much of the two mood lists is shared.
+        val ma = moodSet(a)
+        val mb = moodSet(b)
+        if (ma.isNotEmpty() && mb.isNotEmpty()) {
+            total += MOOD_WEIGHT * (ma.intersect(mb).size.toFloat() / ma.union(mb).size); weight += MOOD_WEIGHT
+        }
+
+        // Genre: same main genre = 1, one genre shared with the other's second genre = 0.5.
+        val ga = a.genre.trim().lowercase()
+        val gb = b.genre.trim().lowercase()
+        if (ga.isNotEmpty() && gb.isNotEmpty() && ga != "unknown" && gb != "unknown") {
+            val sa = a.secondaryGenre?.trim()?.lowercase()
+            val sb = b.secondaryGenre?.trim()?.lowercase()
+            val g = when {
+                ga == gb -> 1f
+                ga == sb || gb == sa -> 0.5f
+                else -> 0f
+            }
+            total += GENRE_WEIGHT * g; weight += GENRE_WEIGHT
+        }
+        return if (weight <= 0f) 0f else total / weight
+    }
+
+    private fun moodSet(e: AiAnalysisEntity): Set<String> =
+        e.moodTags.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+
+    private const val AUDIO_WEIGHT = 0.60f
+    private const val MOOD_WEIGHT = 0.25f
+    private const val GENRE_WEIGHT = 0.15f
+    private const val AUDIO_SPREAD = 0.25f
 
     /**
      * Evaluates audio quality indicators and generates warnings for low bitrate, digital clipping, or dynamic compression.
@@ -128,39 +172,19 @@ object SmartLibraryEngine {
         return warnings
     }
 
-    private fun extractFeatureVector(entity: AiAnalysisEntity): FloatArray {
+    /**
+     * 0..1 features of how a song sounds. The old vector also held 8 EQ-curve values, but the analysis no longer
+     * produces an EQ (those columns are 0 for every new song), so they only watered the comparison down.
+     */
+    private fun soundVector(e: AiAnalysisEntity): FloatArray {
         return floatArrayOf(
-            (entity.lufs / -30.0f).coerceIn(-1.0f, 1.0f),
-            (entity.dynamicRange / 30.0f).coerceIn(0.0f, 1.0f),
-            entity.bassScore,
-            entity.midScore,
-            entity.trebleScore,
-            entity.stereoWidth,
-            (entity.tempoBpm / 200.0f).coerceIn(0.0f, 1.0f),
-            entity.eq31 / 4.0f,
-            entity.eq62 / 4.0f,
-            entity.eq125 / 4.0f,
-            entity.eq250 / 4.0f,
-            entity.eq500 / 4.0f,
-            entity.eq1k / 4.0f,
-            entity.eq2k / 4.0f,
-            entity.eq4k / 4.0f
+            ((e.lufs + 30f) / 30f).coerceIn(0f, 1f),
+            (e.dynamicRange / 30f).coerceIn(0f, 1f),
+            e.bassScore.coerceIn(0f, 1f),
+            e.midScore.coerceIn(0f, 1f),
+            e.trebleScore.coerceIn(0f, 1f),
+            (e.stereoWidth / 2f).coerceIn(0f, 1f),
+            (e.tempoBpm / 200f).coerceIn(0f, 1f)
         )
-    }
-
-    private fun cosineSimilarity(v1: FloatArray, v2: FloatArray): Float {
-        var dotProduct = 0.0f
-        var normA = 0.0f
-        var normB = 0.0f
-        val len = minOf(v1.size, v2.size)
-
-        for (i in 0 until len) {
-            dotProduct += v1[i] * v2[i]
-            normA += v1[i] * v1[i]
-            normB += v2[i] * v2[i]
-        }
-
-        if (normA <= 0f || normB <= 0f) return 0.0f
-        return (dotProduct / (sqrt(normA) * sqrt(normB))).toFloat()
     }
 }

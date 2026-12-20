@@ -20,7 +20,8 @@ fun Song.toProfileInput(a: AiAnalysisEntity?): ProfileInput {
         moodTags = trusted,
         measured = measured,
         tempoBpm = a.tempoBpm, lufs = a.lufs, dynamicRange = a.dynamicRange,
-        bass = a.bassScore, mid = a.midScore, treble = a.trebleScore, stereoWidth = a.stereoWidth
+        bass = a.bassScore, mid = a.midScore, treble = a.trebleScore, stereoWidth = a.stereoWidth,
+        modeMajor = a.modeMajor
     )
 }
 
