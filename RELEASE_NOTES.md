@@ -3,6 +3,7 @@
 Includes all changes since 3.4.3.9-beta.
 
 #### FPS Booster
+- **Multiple method removed**: the Generate / Multiple choice and the Multiple target chips are gone. Generate (any target FPS) is the only method and works as before.
 - **New defaults**: AI fusion is on, Adaptive resolution is off and Keep sound in sync is off. Settings you have already saved are kept as they are.
 
 #### Fixes

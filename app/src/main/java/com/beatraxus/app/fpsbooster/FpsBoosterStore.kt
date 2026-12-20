@@ -30,12 +30,7 @@ object FpsBoosterStore {
             batterySaver = if (prefs.contains(FpsBoosterPrefs.BATTERY)) prefs.getBoolean(FpsBoosterPrefs.BATTERY, false) else null,
             showStats = if (prefs.contains(FpsBoosterPrefs.SHOW_STATS)) prefs.getBoolean(FpsBoosterPrefs.SHOW_STATS, true) else null,
             aiFusion = if (prefs.contains(FpsBoosterPrefs.AI_FUSION)) prefs.getBoolean(FpsBoosterPrefs.AI_FUSION, false) else null,
-            avSync = if (prefs.contains(FpsBoosterPrefs.AV_SYNC)) prefs.getBoolean(FpsBoosterPrefs.AV_SYNC, true) else null,
-            style = prefs.getString(FpsBoosterPrefs.STYLE, null),
-            // The legacy fpsb_multiple (whole multiplier 2..5) is intentionally not read: without the video it cannot be turned
-            // into a target, and an old 2 must not become "2 FPS". It means Auto (the highest target that fits), which is
-            // what a whole multiplier of 0 / the highest one already was for most users.
-            multipleTarget = if (prefs.contains(FpsBoosterPrefs.MULTIPLE_TARGET)) prefs.getInt(FpsBoosterPrefs.MULTIPLE_TARGET, 0) else null
+            avSync = if (prefs.contains(FpsBoosterPrefs.AV_SYNC)) prefs.getBoolean(FpsBoosterPrefs.AV_SYNC, true) else null
         )
     }
 
@@ -50,9 +45,8 @@ object FpsBoosterStore {
             .putBoolean(FpsBoosterPrefs.SHOW_STATS, s.showStats)
             .putBoolean(FpsBoosterPrefs.AI_FUSION, s.aiFusion)
             .putBoolean(FpsBoosterPrefs.AV_SYNC, s.avSync)
-            .putString(FpsBoosterPrefs.STYLE, s.style.name)
-            .putInt(FpsBoosterPrefs.MULTIPLE_TARGET, s.multipleTarget)
-            .remove(FpsBoosterPrefs.MULTIPLE)
+            // Keys of the removed Multiple method: dropped on the first save.
+            .remove("fpsb_style").remove("fpsb_multiple").remove("fpsb_multiple_target")
             .apply()
     }
 

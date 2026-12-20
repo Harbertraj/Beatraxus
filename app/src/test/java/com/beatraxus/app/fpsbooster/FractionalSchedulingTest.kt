@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-/** Timestamp-based fractional frame placement: exact, evenly spaced, drift free (see [MultipleMode.outputTimeNs]). */
+/** Timestamp-based fractional frame placement: exact, evenly spaced, drift free (see [FramePacing.outputTimeNs]). */
 class FractionalSchedulingTest {
     private val ms = 1_000_000L
 
@@ -61,7 +61,7 @@ class FractionalSchedulingTest {
         for (t in listOf(30, 45, 60, 90, 120)) {
             val k = 3600L * t
             val exact = anchor + 3_600_000_000_000L
-            assertEquals("$t FPS", exact.toDouble(), MultipleMode.outputTimeNs(anchor, k, t).toDouble(), 1.0)
+            assertEquals("$t FPS", exact.toDouble(), FramePacing.outputTimeNs(anchor, k, t).toDouble(), 1.0)
         }
         // The old way (adding the truncated step every frame) is over 100 microseconds off after the same hour at 60 FPS.
         val oldWay = anchor + 3600L * 60 * FramePacing.intervalNs(60)

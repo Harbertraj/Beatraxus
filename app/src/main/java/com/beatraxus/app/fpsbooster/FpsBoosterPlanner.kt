@@ -1,7 +1,6 @@
 package com.beatraxus.app.fpsbooster
 
 import com.beatraxus.app.motionboost.MotionBoostTiming
-import java.util.Locale
 
 /** What the device can do (queried once; see [DeviceCapabilities.query]). */
 data class DeviceCaps(
@@ -29,9 +28,7 @@ data class BoosterPlan(
      */
     val candidates: List<Int> = listOf(targetFps),
     /** True in Auto mode: the highest candidate is the ceiling the governor may climb to. */
-    val auto: Boolean = false,
-    /** Multiple style: the output is a (whole or fractional) multiple of the video's rate, aligned to it by timestamps (see [PhaseLock]). */
-    val phaseLock: Boolean = false
+    val auto: Boolean = false
 ) {
     /** The highest target this plan allows (the user's choice in manual mode). */
     val ceilingFps: Int get() = maxOf(candidates.maxOrNull() ?: 0, targetFps)
@@ -96,52 +93,9 @@ object FpsBoosterPlanner {
             ceiling = 60
         }
 
-        // Multiple style: the output is target / source times the video's rate (a whole or a FRACTIONAL multiple: 25 -> 60 is
-        // 2.4x) on a target the panel shows evenly, placed by exact timestamps (see [MultipleMode], [PhaseLock]). Only when the
-        // video's rate is unknown, or nothing fits (the source is already at the targets), does it say so and the Generate rules apply.
-        var multipleOptions: List<MultipleOption> = emptyList()
-        var multiplePick: MultipleOption? = null
-        var multipleNote: String? = null
-        val multipleAuto = settings.style == BoosterStyle.MULTIPLE && (settings.mode == BoosterMode.AUTO || settings.multipleTarget == 0)
-        if (settings.style == BoosterStyle.MULTIPLE) {
-            if (settings.mode == BoosterMode.AUTO && source.fps >= 45f) return BoosterPlan.inactive("Auto: video is already smooth")
-            val nominalFps = SourceRate.snap(source.fps)
-            multipleOptions = MultipleMode.options(nominalFps, caps.panelRates, ceiling)
-            if (multipleOptions.isEmpty()) {
-                multipleNote = if (source.fps <= 0f) "Multiple: the video's frame rate is not known yet, using Generate"
-                else String.format(
-                    Locale.US,
-                    "Multiple: no target above %.1f FPS fits this display evenly, using Generate", nominalFps
-                )
-            } else if (multipleAuto) {
-                // Auto: the highest suitable target. The run-time governor lowers it when the device cannot sustain it and brings
-                // it back gradually (see [TargetGovernor]).
-                multiplePick = multipleOptions.last()
-            } else {
-                val want = settings.multipleTarget
-                val exact = multipleOptions.firstOrNull { it.targetFps == want }
-                multiplePick = exact ?: multipleOptions.lastOrNull { it.targetFps < want } ?: multipleOptions.first()
-                if (exact == null) {
-                    multipleNote = String.format(
-                        Locale.US, "%d FPS does not fit a %.1f FPS video on this display evenly, using %d FPS",
-                        want, nominalFps, multiplePick.targetFps
-                    )
-                }
-            }
-        }
-
         val wanted: Int
         var note: String? = engineNote
-        val pickedMultiple = multiplePick
-        if (pickedMultiple != null) {
-            // Auto starts at the highest suitable target and steps down when the device cannot sustain it; a manual choice runs
-            // at exactly that target (the governor pins it).
-            wanted = pickedMultiple.targetFps
-            note = multipleNote ?: engineNote ?: String.format(
-                Locale.US, "Multiple: %.1f FPS x %s = %d FPS", SourceRate.snap(source.fps),
-                MultipleMode.formatMultiplier(pickedMultiple.multiplier), pickedMultiple.targetFps
-            )
-        } else if (settings.mode == BoosterMode.AUTO) {
+        if (settings.mode == BoosterMode.AUTO) {
             if (source.fps > 0f && source.fps >= 45f) return BoosterPlan.inactive("Auto: video is already smooth")
             val floor = if (source.fps > 0f) source.fps * 1.2f else 0f
             val pick = listOf(60, 30).filter { it <= ceiling && it > floor && usable(caps, it) }.firstOrNull()
@@ -168,11 +122,6 @@ object FpsBoosterPlanner {
         // saver: 60), starting at [wanted] (60 where possible) and climbing only when the device proves it can. Manual: up to the
         // user's own choice, which is the ceiling; it can still step DOWN when the device cannot sustain it.
         val auto = settings.mode == BoosterMode.AUTO
-        if (pickedMultiple != null) {
-            val list = multipleOptions.map { it.targetFps }.filter { it <= (if (multipleAuto) ceiling else pickedMultiple.targetFps) }
-            return BoosterPlan(true, wanted, engine, quality, note, (list + wanted).distinct().sorted(), multipleAuto, phaseLock = true)
-        }
-        if (multipleNote != null && note == null) note = multipleNote
         val candidates = (TargetGovernor.candidates(if (auto) ceiling else wanted, caps.panelRates, source.fps, auto) + wanted)
             .distinct().sorted()
         return BoosterPlan(true, wanted, engine, quality, note, candidates, auto)

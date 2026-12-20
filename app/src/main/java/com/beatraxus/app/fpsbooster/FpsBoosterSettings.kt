@@ -67,9 +67,6 @@ object BoosterTargets {
     const val DEFAULT = 60
     fun sanitize(fps: Int): Int = if (fps in ALL) fps else DEFAULT
 
-    /** A stored Multiple target: one of [ALL], else 0 (Auto). Corrupt or missing values mean Auto. */
-    fun sanitizeMultiple(fps: Int?): Int = if (fps != null && fps in ALL) fps else 0
-
     /**
      * The highest target the panel shows evenly (see [com.beatraxus.app.motionboost.MotionBoostTiming.isCleanRate]): 120 on a
      * 120 Hz panel, 60 on 60 / 90 Hz (90 Hz shows 90 and 45 evenly too, so 90), 30 as the last resort. Used as the first
@@ -104,11 +101,7 @@ data class FpsBoosterSettings(
      * with this on the player's clock is moved by the same amount (see [com.beatraxus.app.engine.AutoDelayRamp]).
      * Off by default; the user's own audio delay stays on top of it.
      */
-    val avSync: Boolean = false,
-    /** [BoosterStyle.GENERATE]: any target rate (the original behaviour). [BoosterStyle.MULTIPLE]: target / source times the video's rate (whole or fractional), phase-aligned. */
-    val style: BoosterStyle = BoosterStyle.GENERATE,
-    /** Multiple style: the TARGET FPS the user picked (one of [BoosterTargets.ALL]); 0 = Auto, the highest one the display and the device sustain. */
-    val multipleTarget: Int = 0
+    val avSync: Boolean = false
 ) {
     val isOn: Boolean get() = mode != BoosterMode.OFF
 
@@ -116,8 +109,7 @@ data class FpsBoosterSettings(
         /** Builds settings from raw stored values; unknown / missing / corrupt values fall back to defaults. */
         fun fromStored(
             mode: String?, targetFps: Int?, engine: String?, quality: String?,
-            adaptive: Boolean?, batterySaver: Boolean?, showStats: Boolean?, aiFusion: Boolean? = null, avSync: Boolean? = null,
-            style: String? = null, multipleTarget: Int? = null
+            adaptive: Boolean?, batterySaver: Boolean?, showStats: Boolean?, aiFusion: Boolean? = null, avSync: Boolean? = null
         ) = FpsBoosterSettings(
             mode = BoosterMode.fromName(mode),
             targetFps = BoosterTargets.sanitize(targetFps ?: BoosterTargets.DEFAULT),
@@ -127,9 +119,7 @@ data class FpsBoosterSettings(
             batterySaver = batterySaver ?: false,
             showStats = showStats ?: true,
             aiFusion = aiFusion ?: true,
-            avSync = avSync ?: false,
-            style = BoosterStyle.fromName(style),
-            multipleTarget = BoosterTargets.sanitizeMultiple(multipleTarget)
+            avSync = avSync ?: false
         )
 
         /**
@@ -165,14 +155,6 @@ object FpsBoosterPrefs {
     const val SHOW_STATS = "fpsb_stats"
     const val AI_FUSION = "fpsb_ai_fusion"
     const val AV_SYNC = "fpsb_av_sync"
-    const val STYLE = "fpsb_style"
-    /**
-     * LEGACY (never read as a target): before the fractional Multiple mode this held the whole multiplier (2, 3, 4 or 5). It is
-     * dropped on the first save; [MULTIPLE_TARGET] replaces it. An old 2 must never become "2 FPS".
-     */
-    const val MULTIPLE = "fpsb_multiple"
-    /** Multiple style: the target FPS (30 / 45 / 60 / 90 / 120), 0 = Auto. */
-    const val MULTIPLE_TARGET = "fpsb_multiple_target"
     const val MIGRATED = "fpsb_migrated_v1"
     const val BENCH = "fpsb_bench"
     const val BENCH_SKIPPED = "fpsb_bench_skipped"

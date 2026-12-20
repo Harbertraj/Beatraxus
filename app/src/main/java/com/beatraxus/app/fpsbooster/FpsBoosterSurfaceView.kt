@@ -77,10 +77,9 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
             applied!!.first.quality != plan.quality ||
             applied!!.second.adaptiveResolution != settings.adaptiveResolution ||
             applied!!.second.batterySaver != settings.batterySaver
-        // ANY plan change must reach the manager, not only a new target: a file that declares no frame rate is first planned as
-        // Generate at 60, then (once the rate is measured) as Multiple at the same 60. The target is unchanged, but the method,
-        // the governor's candidates and the stats are not.
-        val planChanged = applied?.first != plan || applied?.second?.style != settings.style
+        // ANY plan change must reach the manager, not only a new target: the governor's candidates and the stats can change
+        // while the target stays the same.
+        val planChanged = applied?.first != plan
         this.plan = plan
         this.settings = settings
         applied = key
@@ -90,7 +89,7 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
                 renderer?.setLevel(mgr.initialLevel)
             }
         } else if (planChanged) {
-            manager?.updatePlan(plan, settings.style == BoosterStyle.MULTIPLE)
+            manager?.updatePlan(plan)
         }
         // The target the renderers and the display run at is the governor's (it may be below the plan's), not the plan's own.
         applyTarget(manager?.currentTarget ?: plan.targetFps)
@@ -102,7 +101,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
     /** Applies an output target (initial, or chosen at run time by the governor) to every live renderer and the display mode. */
     private fun applyTarget(fps: Int) {
         renderer?.setTargetFps(fps)
-        renderer?.setPhaseLock(plan?.phaseLock == true)   // Multiple style (the Optical flow presenter)
         applyDisplayMode()
     }
 
@@ -174,7 +172,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
         }, context.applicationContext)
         renderer = created
         created.setTargetFps(effectiveTarget(p))
-        created.setPhaseLock(p.phaseLock)
         manager?.let { created.setLevel(it.initialLevel) }
         created.setColorGrade(brightness, contrast, saturation)
         created.setColorTune(hue, temperature)

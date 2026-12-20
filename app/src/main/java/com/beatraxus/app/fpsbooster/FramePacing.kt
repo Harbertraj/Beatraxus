@@ -9,6 +9,14 @@ import com.beatraxus.app.motionboost.MotionBoostTiming
  */
 object FramePacing {
 
+    /**
+     * Drift-free output times: output [k] after the anchor, [targetFps] frames per second. Computed from the index every time
+     * (never by adding a rounded step), so after an hour the error is still under one nanosecond.
+     */
+    fun outputTimeNs(anchorNs: Long, k: Long, targetFps: Int): Long =
+        anchorNs + Math.round(k * 1_000_000_000.0 / targetFps.coerceAtLeast(1))
+
+
     /** Phase window treated as "a real source frame" rather than a generated one. */
     private const val GENERATED_MIN = FrameClassifier.GENERATED_MIN
     private const val GENERATED_MAX = FrameClassifier.GENERATED_MAX
@@ -53,7 +61,7 @@ object FramePacing {
             val continuous = MotionBoostTiming.isContinuous(a, b)
             val alpha = if (continuous) MotionBoostTiming.alpha(t, a, b) else 0f
             out += OutputFrame(i, alpha, t, continuous)
-            t = MultipleMode.outputTimeNs(anchor, ++k, targetFps)
+            t = outputTimeNs(anchor, ++k, targetFps)
         }
         return out
     }
