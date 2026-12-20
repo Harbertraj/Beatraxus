@@ -82,7 +82,7 @@ On the same synthetic ground-truth clips the old engine is no better than plain 
 ### Timestamps / sync
 - Output phase `alpha` is computed from the source frames' SurfaceTexture timestamps, so **playback-speed changes** and the audio-driven release schedule are followed automatically; sources that already run at ≥95 % of the target are bypassed.
 - A **seek, pause, > 1 s gap or new clip** breaks the pair (`MotionBoostTiming.isContinuous`); the stale flow is discarded; nothing is interpolated across it.
-- The presenter holds video back by `hold` ms (≈ source interval − decoder lead + one vsync + 4 ms). From the formula this is **expected to be roughly 25–35 ms at 24 fps; not measured on a device.** It is shown in the stats as *Video delay*. Since step 2 (section 19) the player's clock is moved by this hold (setting *Keep sound in sync*, off by default), so the sound follows the picture.
+- The presenter holds video back by `hold` ms (≈ source interval − decoder lead + one vsync + 4 ms). From the formula this is **expected to be roughly 25–35 ms at 24 fps; not measured on a device.** It is shown in the stats as *Video delay*. Since step 2 (section 19) the player's clock is moved by this hold (setting *Keep sound in sync*, on by default), so the sound follows the picture.
 
 ### Settings and stats
 - Mode Off/On/Auto; target 30/45/60/90/120 (a target is only offered if some panel mode is an integer multiple of it, otherwise it is greyed out; the planner steps down to the next usable one and says so); Engine Auto/Optical flow/Classic; Quality Performance/Balanced/Quality; Adaptive resolution; Battery saver; Live statistics.
@@ -411,7 +411,7 @@ settings toggle and an on-device benchmark gate, larger training set.
 
 ### 13.x Part 3: settings, benchmark gate, presets and sizes
 
-**Wiring.** `FpsBoosterSettings.aiFusion` (default on, stored as `fpsb_ai_fusion`) is shown in the FPS Booster sheet as
+**Wiring.** `FpsBoosterSettings.aiFusion` (default off, stored as `fpsb_ai_fusion`) is shown in the FPS Booster sheet as
 "AI fusion (experimental)". The player calls `FpsBoosterSurfaceView.setAiFusion(...)` with
 `BoosterRecommender.aiFusionEnabled(settings, plan)`: user switch on and the Optical flow engine running. It is always
 available: the device test no longer blocks it.
@@ -653,7 +653,7 @@ Two causes of "it does not feel steady" that the picture alone cannot fix.
   that would drop or repeat a frame). The user's own audio delay stays on top. `VideoPlaybackTuning.clockShiftMs`
   (user delay + applied compensation) is what the ViewModel subtracts when it converts the player position back to
   the media position (seek, snapshots, frame stepping). 0 whenever the booster is off, fell back or waits. Setting
-  *Keep sound in sync*, default off. RIFE / Hybrid / Classic now report the hold they really apply (they used to report
+  *Keep sound in sync*, default on. RIFE / Hybrid / Classic now report the hold they really apply (they used to report
   the estimate latency as "Video delay").
 - **Container timestamps.** `SurfaceTexture.timestamp` is the release time, snapped to a vsync (24 fps on 60 Hz arrives
   as 33 / 50 ms), so the interpolation phase was derived from jittered stamps and `TimestampRegularizer` could only
@@ -749,7 +749,7 @@ conservative by design. It is gone: the sheet opens straight to the options and 
 - A fresh install (nothing stored) starts at the **Quality** preset and at the **highest target the panel shows evenly**
   (`BoosterTargets.maxCleanTarget`: 120 on a 120 Hz panel, 90 with a 90 Hz mode, 60, last resort 30). Mode stays Off until
   the user turns the booster on. Saved settings are never changed.
-- **The safety net is runtime, not a test.** *Adaptive resolution* (off by default) lowers the motion-analysis size when the
+- **The safety net is runtime, not a test.** *Adaptive resolution* (on by default) lowers the motion-analysis size when the
   device cannot keep up and raises it again when it can; since step 4 a change is invisible (no reset). Battery saver still
   caps at 60 FPS / Performance.
 - Not changed: engine Auto only picks Hybrid when a measured model time exists (none is measured any more), so Auto means
