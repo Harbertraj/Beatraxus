@@ -1303,7 +1303,13 @@ fun MainScreen(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { }
-                    .drawBehind { drawRect(BgDeep.copy(alpha = (drawerProgressState.value * 4f).coerceIn(0f, 1f))) }
+                    .drawBehind {
+                        // Eased over almost the whole slide (it used to be done in the first quarter, so the album-art
+                        // backdrop vanished in a snap): the page turns solid gradually as it moves away, and turns
+                        // see-through again gradually as it comes back.
+                        val t = (drawerProgressState.value / 0.85f).coerceIn(0f, 1f)
+                        drawRect(BgDeep.copy(alpha = t * t * (3f - 2f * t)))
+                    }
             )
 
             Box(
@@ -1482,11 +1488,30 @@ fun MainScreen(
                                         .background(Color.White.copy(0.08f))
                                         .border(0.5.dp, Color.White.copy(0.18f), CircleShape)
                                 ) {
-                                    Icon(
-                                        imageVector = if (showDrawer) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.Menu,
-                                        contentDescription = null,
-                                        tint = Color.White
-                                    )
+                                    // Menu and back arrow cross-fade and turn with the drawer, instead of swapping in one
+                                    // frame; driven by the slide's own progress in the layer phase (no recomposition).
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Menu,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.graphicsLayer {
+                                                val p = drawerProgressState.value.coerceIn(0f, 1f)
+                                                alpha = 1f - p
+                                                rotationZ = 90f * p
+                                            }
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.graphicsLayer {
+                                                val p = drawerProgressState.value.coerceIn(0f, 1f)
+                                                alpha = p
+                                                rotationZ = -90f * (1f - p)
+                                            }
+                                        )
+                                    }
                                 }
 
                                 // Centered Title - Unique & Premium
@@ -4905,7 +4930,9 @@ items(artistSongs, key = { it.id }) { song ->
 
         // Floating Add button on Playlists view to create new playlists
         RecomposeScopeBox {
-            if (uiState.currentView == LibraryView.PLAYLISTS && drawerFullyClosed && !showFullPlayer) {
+            // Stays composed while the drawer moves and fades out / back in with it (it used to vanish and pop back
+            // in a single frame); it only takes taps once the page is fully back.
+            if (uiState.currentView == LibraryView.PLAYLISTS && !showFullPlayer) {
                 val isMiniPlayerVisible = uiState.currentSong != null
                 val bottomPadding by animateDpAsState(
                     targetValue = if (isMiniPlayerVisible) 80.dp else 16.dp,
@@ -4914,7 +4941,16 @@ items(artistSongs, key = { it.id }) { song ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = bottomPadding, end = 16.dp),
+                        .padding(bottom = bottomPadding, end = 16.dp)
+                        .graphicsLayer {
+                            val fade = (drawerProgressState.value / 0.6f).coerceIn(0f, 1f)
+                            alpha = 1f - fade
+                            val s = 1f - 0.15f * fade
+                            scaleX = s
+                            scaleY = s
+                            // scale about the button's own corner, not the middle of the whole screen
+                            transformOrigin = TransformOrigin(1f, 1f)
+                        },
                     contentAlignment = Alignment.BottomEnd
                 ) {
                     Surface(
@@ -4923,7 +4959,7 @@ items(artistSongs, key = { it.id }) { song ->
                         tonalElevation = 6.dp,
                         modifier = Modifier
                             .size(56.dp)
-                            .clickable {
+                            .clickable(enabled = drawerFullyClosed) {
                                 playlistDialogSong = null
                                 showPlaylistDialog = true
                             }
