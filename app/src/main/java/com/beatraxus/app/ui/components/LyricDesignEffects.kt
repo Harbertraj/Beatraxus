@@ -122,7 +122,8 @@ fun Modifier.lyricDesignMotion(
                     scaleY = s
                 } else {
                     // Every line that is not playing, above or below, is the same size and brightness (the list sets
-                    // the brightness); only a light tilt and sway tell the room's depth.
+                    // the brightness); only a fixed light tilt tells the room's depth. Only the ACTIVE line follows the
+                    // sound-source ball (stereo pan), so the lines below it stay still instead of swaying with it.
                     val d = distance.coerceIn(1, 4)
                     scaleX = 1.08f
                     scaleY = 1.08f
@@ -130,7 +131,6 @@ fun Modifier.lyricDesignMotion(
                         translationY = -6f * density
                     } else {
                         rotationX = -3f * d
-                        translationX += -p * 4f * density * d.coerceAtMost(3)
                     }
                 }
             }
