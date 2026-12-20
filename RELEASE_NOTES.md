@@ -12,6 +12,9 @@ Includes all changes since 3.4.3.8-beta.
 #### Update card
 - **A rebuilt release of the same version is now offered**: when a release is replaced with a new build of the same version, phones that run the older build see the update card ("A new build of this version is ready") with the small patch when there is one for their build, and the full APK as the second choice. The app compares its installed APK with the published one, so the version number does not have to change. Needs this version installed once to start working.
 
+#### FPS Booster
+- **Multiple is now a switch**: the Generate / Multiple choice is gone. Generate is always the method. With the new "Multiple" switch on, Multiple takes over only while your phone cannot render the target FPS: it lowers the output to a rate the phone can reach that is an even multiple of the video (24 FPS to 60 FPS is 2.5x), and Generate and your target come back once the phone has headroom again. If you had Multiple selected before, the switch is turned on for you.
+
 #### Fixes
 - **FPS Booster: RIFE AI and Hybrid removed**: on phones they could not make a frame in time, so they only repeated real frames (0 generated frames). The engines are now Auto, Optical flow and Classic. If you had RIFE AI or Hybrid selected, the booster now uses Optical flow. The app is also about 22 MB smaller.
 - **FPS Booster: sharper picture**: an output frame that falls right on a real video frame now shows that real frame untouched, and AI fusion keeps more fine detail instead of averaging it away.

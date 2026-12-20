@@ -89,7 +89,10 @@ data class BoosterStats(
     val multipleRequested: Boolean = false,
     /** Output : source pattern of the running Multiple target, e.g. 12 : 5 for 25 -> 60 (0 when there is none, e.g. a whole or unpatterned rate). */
     val patternOutputs: Int = 0,
-    val patternSources: Int = 0
+    val patternSources: Int = 0,
+    /** The Multiple toggle is on for this session, and whether Multiple is running right now because the target was not reachable. */
+    val multipleFallbackOn: Boolean = false,
+    val multipleFallbackActive: Boolean = false
 ) {
     /** target / source of the running plan (0 when the source rate is not known yet). */
     val multiplier: Double get() = MultipleMode.multiplier(targetFps, SourceRate.snap(sourceFps))

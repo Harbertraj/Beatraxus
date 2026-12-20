@@ -102,7 +102,8 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
     /** Applies an output target (initial, or chosen at run time by the governor) to every live renderer and the display mode. */
     private fun applyTarget(fps: Int) {
         renderer?.setTargetFps(fps)
-        renderer?.setPhaseLock(plan?.phaseLock == true)   // Multiple style (the Optical flow presenter)
+        // Multiple (the Optical flow presenter): the plan's own choice, or the toggle's fallback while the target is not reachable.
+        renderer?.setPhaseLock(manager?.currentPhaseLock ?: (plan?.phaseLock == true))
         applyDisplayMode()
     }
 
@@ -174,7 +175,7 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
         }, context.applicationContext)
         renderer = created
         created.setTargetFps(effectiveTarget(p))
-        created.setPhaseLock(p.phaseLock)
+        created.setPhaseLock(manager?.currentPhaseLock ?: p.phaseLock)
         manager?.let { created.setLevel(it.initialLevel) }
         created.setColorGrade(brightness, contrast, saturation)
         created.setColorTune(hue, temperature)
