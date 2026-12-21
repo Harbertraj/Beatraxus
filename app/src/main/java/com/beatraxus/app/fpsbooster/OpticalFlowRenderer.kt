@@ -1090,6 +1090,8 @@ class OpticalFlowRenderer(
             GLES30.glUniform1i(cut.loc("uPrevValid"), if (a.hasFlow) 1 else 0)
             // Brightness fade / flash / dissolve test: mean luma of the coarsest level of both frames
             tex(3, cut, "uLumaA", a.luma[n - 1]); tex(4, cut, "uLumaB", b.luma[n - 1])
+            // Colour strobe test (red / blue flashes barely move the luma): mean R-Y / B-Y of the two full frames
+            tex(5, cut, "uFullA", a.full); tex(6, cut, "uFullB", b.full)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         }
 

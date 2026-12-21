@@ -118,9 +118,10 @@ const float RISK_HI = 0.12;
 // flat, above FLAT_HI fully detailed (textured content keeps the loose thresholds, so zooms / rotations / sharp film are untouched).
 const float FLAT_RISK_LO = 0.03;
 const float FLAT_RISK_HI = 0.12;
-const float FLAT_LO = 0.020;
-const float FLAT_HI = 0.060;
+const float FLAT_LO = 0.040;
+const float FLAT_HI = 0.110;
 const float FLAT_TAP = 2.0;           // tap distance, work px
+const float FLAT_BASE = 0.5;          // share of the flat-area blend that applies even where the regional risk is low
 const float AI_MIN_WEIGHT = 0.02;     // a candidate with less weight than this is not fetched at all
 // Hand-tuned path only: minimum weight of a warp for a pixel that moves against the picture's dominant motion (a walking
 // person in a static shot). Plateau 0.35..0.40 on real pedestrian footage; 0.2 does nothing, 0.5 and above starts to smear.
@@ -674,29 +675,24 @@ void main() {
       float riskRaw = texture(uRisk, vUv).r;
       float risk = smoothstep(riskLo, riskHi, riskRaw);
       rgb = mix(rgb, plainBlend, risk);
-#if AI_FUSION
-      // Flat / motion-blurred area: no detail to anchor a motion vector (any shift matches), so the vectors there are
+      // Flat / motion-blurred area (both paths): no detail to anchor a motion vector (any shift matches), so the vectors there are
       // arbitrary and neighbouring patches take different ones: the picture breaks into smeared "peeling paint" patches
-      // with hard borders, and the learned fusion is looser about it (RISK_LO / RISK_HI above) than the hand-tuned logic.
-      // A blend of the two real frames of a smooth area is visually exact (nothing to ghost), so use it there once the
-      // regional risk shows the flow fields disagree. Detail = largest luma step to the 4 neighbours FLAT_TAP work px away in
-      // the nearer real frame; only evaluated where there is some risk (clean content costs nothing).
-      if (riskRaw > FLAT_RISK_LO) {
+      // with hard borders (rain-streaked car glass, out-of-focus walls, smoke). Where the picture has (almost) no detail around this
+      // pixel in BOTH real frames, a blend of the two is visually exact (nothing to ghost), so show it. Detail = largest luma step
+      // to the 4 neighbours FLAT_TAP work px away, in A and in B (the larger of the two: a pixel that is an edge in either frame is
+      // NOT flat, so moving edges keep their warp). The guard is strict where the regional risk shows the two flow fields disagree
+      // and still active (FLAT_BASE) where they do not, because the risk map alone missed these patches (it is a 16 px average).
+      {
         vec2 st = FLAT_TAP * inv;
-        float lc = lum((uT < 0.5) ? pa : pb);
-        float dl, dr, du, dd;
-        if (uT < 0.5) {
-          dl = lum(texture(uA, vUv - vec2(st.x, 0.0)).rgb); dr = lum(texture(uA, vUv + vec2(st.x, 0.0)).rgb);
-          du = lum(texture(uA, vUv - vec2(0.0, st.y)).rgb); dd = lum(texture(uA, vUv + vec2(0.0, st.y)).rgb);
-        } else {
-          dl = lum(texture(uB, vUv - vec2(st.x, 0.0)).rgb); dr = lum(texture(uB, vUv + vec2(st.x, 0.0)).rgb);
-          du = lum(texture(uB, vUv - vec2(0.0, st.y)).rgb); dd = lum(texture(uB, vUv + vec2(0.0, st.y)).rgb);
-        }
-        float detail = max(max(abs(lc - dl), abs(lc - dr)), max(abs(lc - du), abs(lc - dd)));
-        float flatAmt = 1.0 - smoothstep(FLAT_LO, FLAT_HI, detail);
-        rgb = mix(rgb, plainBlend, smoothstep(FLAT_RISK_LO, FLAT_RISK_HI, riskRaw) * flatAmt);
+        float la = lum(pa), lb = lum(pb);
+        float dA = max(max(abs(la - lum(texture(uA, vUv - vec2(st.x, 0.0)).rgb)), abs(la - lum(texture(uA, vUv + vec2(st.x, 0.0)).rgb))),
+                       max(abs(la - lum(texture(uA, vUv - vec2(0.0, st.y)).rgb)), abs(la - lum(texture(uA, vUv + vec2(0.0, st.y)).rgb))));
+        float dB = max(max(abs(lb - lum(texture(uB, vUv - vec2(st.x, 0.0)).rgb)), abs(lb - lum(texture(uB, vUv + vec2(st.x, 0.0)).rgb))),
+                       max(abs(lb - lum(texture(uB, vUv - vec2(0.0, st.y)).rgb)), abs(lb - lum(texture(uB, vUv + vec2(0.0, st.y)).rgb))));
+        float flatAmt = 1.0 - smoothstep(FLAT_LO, FLAT_HI, max(dA, dB));
+        float flatRisk = mix(FLAT_BASE, 1.0, smoothstep(FLAT_RISK_LO, FLAT_RISK_HI, riskRaw));
+        rgb = mix(rgb, plainBlend, flatAmt * flatRisk);
       }
-#endif
 
       if (uRifeValid == 1) {
         vec3 rifeRgb = texture(uRife, vUv).rgb;
