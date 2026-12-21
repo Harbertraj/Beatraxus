@@ -94,6 +94,9 @@ const float TEXT_LAP_HI = 0.34;
 // Colour disagreement between the two warps (RGB length) at which a warp is rejected on text; the normal gate is 0.03 .. 0.10.
 const float TEXT_WARP_LO = 0.012;
 const float TEXT_WARP_HI = 0.050;
+const float LOW_MOTION_LO = 0.7;     // work px: flow speed below which a pair counts as (nearly) static
+const float LOW_MOTION_HI = 1.6;     // ... and above which the warp is used in full
+const float LOW_MOTION_BLEND = 1.0;  // how far the near-static pair is pulled to the plain blend
 const float GLOBAL_MIN_SHARE = 0.30;  // dominant motion needs this share of the picture behind it (as in flow_search.frag)
 const float GLOBAL_MIN_SPEED = 1.0;   // below this (px) the nearest frame is as good as a warp
 // Regional safeguard (risk_map.frag): where the forward and the backward field predict different pictures over a whole
@@ -616,6 +619,15 @@ void main() {
 #endif
       // flow unreliable around here: soft blend of the two real frames instead of patchwork
       // Lite: fade to the plain blend earlier, so an unreliable region shows two real frames mixed rather than a wrong warp.
+      // Near-static pair: when both flow fields move the picture by about a pixel or less, a plain blend of the two real frames
+      // is visually exact (the offset is below the blur of the picture), while any warp mostly resamples codec noise and grain
+      // (dark scenes, slow pans) and makes the generated frames noisier and softer than the real ones around them.
+#if !AI_FUSION
+      // (hand-tuned path only: the learned fusion already weighs the nearest-frame candidate for these pixels, and a forced blend
+      // measured 0.1 dB worse there on the test clips)
+      float lowSpeed = max(length(f.xy), length(b.xy));
+      rgb = mix(rgb, plainBlend, (1.0 - smoothstep(LOW_MOTION_LO, LOW_MOTION_HI, lowSpeed)) * LOW_MOTION_BLEND);
+#endif
       float riskLo = (uLite == 1) ? RISK_LO * 0.6 : RISK_LO;
       float riskHi = (uLite == 1) ? RISK_HI * 0.8 : RISK_HI;
       float riskRaw = texture(uRisk, vUv).r;
