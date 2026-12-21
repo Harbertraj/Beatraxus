@@ -167,8 +167,10 @@ class VideoRenderersFactory(
             VideoDecoderMode.HW -> decoderInfos.filter { it.isHardwareDecoder() }
             // sortedBy is stable, so the platform's own preference order is kept within each group.
             VideoDecoderMode.HW_PLUS -> decoderInfos.sortedBy { if (it.isHardwareDecoder()) 0 else 1 }
-            // Devices without a software decoder for the stream fall back to whatever exists.
-            VideoDecoderMode.SW -> decoderInfos.filter { it.softwareOnly }.ifEmpty { decoderInfos }
+            // SW means CPU decoding only. Do not silently fall back to a hardware decoder:
+            // when no Android software MediaCodec exists, the gated FFmpeg renderer below may
+            // handle the stream instead.
+            VideoDecoderMode.SW -> decoderInfos.filter { it.softwareOnly }
         }
 
         private fun MediaCodecInfo.isHardwareDecoder() = hardwareAccelerated && !softwareOnly
@@ -188,14 +190,15 @@ class VideoRenderersFactory(
         /**
          * Whether the FFmpeg software renderer may claim [format]:
          *  - never in HW mode (hardware only);
-         *  - always in SW mode (the viewer asked for software);
+         *  - in SW mode only when Android exposes no software MediaCodec for this format; otherwise
+         *    the Android software MediaCodec is preferred over the much slower FFmpeg renderer;
          *  - in HW+ only when the phone has no hardware decoder for the stream, or every one of them crashed on it
          *    (see [VideoPlaybackTuning.blockedVideoDecoders]).
          */
         internal fun mayUseSoftwareDecoder(format: Format, tuning: VideoPlaybackTuning): Boolean {
             val allowed = when (tuning.decoderMode) {
                 VideoDecoderMode.HW -> false
-                VideoDecoderMode.SW -> true
+                VideoDecoderMode.SW -> decoderInfosFor(format).none { it.softwareOnly }
                 VideoDecoderMode.HW_PLUS -> {
                     val blocked = tuning.blockedVideoDecoders
                     decoderInfosFor(format).none { it.isHardwareDecoder() && it.name !in blocked }
