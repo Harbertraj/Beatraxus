@@ -4025,7 +4025,11 @@ private fun applyVideoAspect(view: PlayerView, mode: VideoAspectRatio, size: Vid
             if (natural > 0f) frame.setAspectRatio(natural)
         }
         VideoAspectRatio.FILL -> {
-            view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+            // "Fill screen" must cover the complete PlayerView while preserving the source
+            // aspect ratio. RESIZE_MODE_FILL stretches the picture (and can still expose
+            // letterboxing from a constrained content frame); ZOOM scales past the bounds
+            // and crops only the excess edges, like the fill/cover mode in modern players.
+            view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             if (natural > 0f) frame.setAspectRatio(natural)
         }
         VideoAspectRatio.ZOOM -> {
