@@ -1929,24 +1929,27 @@ fun PlayerCenterControls(
         val showFrameStep = !uiState.isPlaying &&
             uiState.playbackState == androidx.media3.common.Player.STATE_READY &&
             uiState.scrubbingTimeMs == null
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(gap)
-        ) {
+        // The gaps are NOT Arrangement.spacedBy: it keeps a gap next to a hidden (zero-width) frame-step button, which left an
+        // empty slot and shifted the row. Each gap is a Spacer, and the frame-step buttons carry their own gap inside their
+        // AnimatedVisibility, so the row is evenly spaced and centred with the buttons shown or hidden, and animates smoothly.
+        val stepEnter = fadeIn(tween(240)) + expandHorizontally(tween(280), expandFrom = Alignment.CenterHorizontally)
+        val stepExit = fadeOut(tween(180)) + shrinkHorizontally(tween(240), shrinkTowards = Alignment.CenterHorizontally)
+        Row(verticalAlignment = Alignment.CenterVertically) {
             VpFlatButton(onClick = onPlayPrevious, size = 48.dp) {
                 Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(32.dp))
             }
+            Spacer(Modifier.width(gap))
             VpFlatButton(onClick = { onSeekBy(false) }, size = 48.dp) {
                 Icon(Icons.Rounded.Replay, "Seek back", tint = Color.White, modifier = Modifier.size(34.dp))
             }
+            Spacer(Modifier.width(gap))
 
-            AnimatedVisibility(
-                visible = showFrameStep,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally()
-            ) {
-                VpGlassButton(onClick = { onStepFrame(false) }, size = 36.dp) {
-                    Icon(Icons.Rounded.KeyboardArrowLeft, "Previous frame", tint = Color.White.copy(0.9f), modifier = Modifier.size(25.dp))
+            AnimatedVisibility(visible = showFrameStep, enter = stepEnter, exit = stepExit) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    VpGlassButton(onClick = { onStepFrame(false) }, size = 36.dp) {
+                        Icon(Icons.Rounded.KeyboardArrowLeft, "Previous frame", tint = Color.White.copy(0.9f), modifier = Modifier.size(25.dp))
+                    }
+                    Spacer(Modifier.width(gap))
                 }
             }
 
@@ -1967,22 +1970,23 @@ fun PlayerCenterControls(
                 )
             }
 
-            AnimatedVisibility(
-                visible = showFrameStep,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally()
-            ) {
-                VpGlassButton(onClick = { onStepFrame(true) }, size = 36.dp) {
-                    Icon(Icons.Rounded.KeyboardArrowRight, "Next frame", tint = Color.White.copy(0.9f), modifier = Modifier.size(25.dp))
+            AnimatedVisibility(visible = showFrameStep, enter = stepEnter, exit = stepExit) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(gap))
+                    VpGlassButton(onClick = { onStepFrame(true) }, size = 36.dp) {
+                        Icon(Icons.Rounded.KeyboardArrowRight, "Next frame", tint = Color.White.copy(0.9f), modifier = Modifier.size(25.dp))
+                    }
                 }
             }
 
+            Spacer(Modifier.width(gap))
             VpFlatButton(onClick = { onSeekBy(true) }, size = 48.dp) {
                 Icon(
                     Icons.Rounded.Replay, "Seek forward", tint = Color.White,
                     modifier = Modifier.size(34.dp).graphicsLayer { scaleX = -1f }
                 )
             }
+            Spacer(Modifier.width(gap))
             VpFlatButton(onClick = onPlayNext, size = 48.dp) {
                 Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(32.dp))
             }
