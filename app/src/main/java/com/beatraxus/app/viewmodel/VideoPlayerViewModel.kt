@@ -2128,19 +2128,13 @@ class VideoPlayerViewModel(
     ): Boolean {
         if (tuning.decoderMode != VideoDecoderMode.SW || decoderModeAutoSwitched) return false
         val player = playerOverride ?: exoPlayer ?: return false
-        // A codec can be selected and playing audio while Media3 has no active videoFormat
-        // because it never produced a renderable frame. The selected (unrendered) track still
-        // carries the MIME type / dimensions needed to probe HW+ alternatives.
-        val format = player.videoFormat ?: unrenderedVideoTrackFormat(player) ?: return false
+        val format = player.videoFormat ?: return false
         if (!VideoRenderersFactory.hasAlternativeDecoder(
-                format, emptySet(), VideoDecoderMode.HW_PLUS
+                format, tuning.blockedVideoDecoders, VideoDecoderMode.HW_PLUS
             )
-        ) {
-            Log.w(TAG, "No HW+ decoder alternative for ${format.sampleMimeType} ${format.width}x${format.height}")
-            return false
-        }
+        ) return false
 
-        Log.w(TAG, "SW decoder $videoDecoderName is starving or produced no picture; switching this video to HW+ (preference unchanged)")
+        Log.w(TAG, "SW decoder $videoDecoderName is starving; switching this video to HW+ (preference unchanged)")
         decoderModeAutoSwitched = true
         tuning.blockedVideoDecoders = emptySet()
         tuning.decoderMode = VideoDecoderMode.HW_PLUS
