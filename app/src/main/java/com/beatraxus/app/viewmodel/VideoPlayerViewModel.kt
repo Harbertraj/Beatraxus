@@ -793,12 +793,16 @@ class VideoPlayerViewModel(
      * Instead of asking the viewer to replay the video, the player is rebuilt here at the same spot, with the same
      * play / pause state, so either toggle takes effect at once.
      */
-    private fun reopenPlayerInPlace() {
+    private var pendingResumePlayOverride = false
+
+    private fun reopenPlayerInPlace(removeClockShift: Boolean = false) {
         val old = exoPlayer ?: return
         if (videoQueue.isEmpty()) return
         val index = old.currentMediaItemIndex.coerceIn(0, videoQueue.lastIndex)
-        pendingResumeMs = old.currentPosition.coerceAtLeast(0L)
-        pendingResumePlay = old.playWhenReady
+        // currentPosition includes the clock shift (audio delay + booster A/V compensation); a decoder change takes it back out.
+        pendingResumeMs = (old.currentPosition - if (removeClockShift) tuning.clockShiftMs else 0).coerceAtLeast(0L)
+        pendingResumePlay = old.playWhenReady || pendingResumePlayOverride
+        pendingResumePlayOverride = false
         _uiState.value.currentVideo?.let { recordVideoPlayed(it) }
         old.release()
         exoPlayer = null
@@ -1794,15 +1798,13 @@ class VideoPlayerViewModel(
 
         val player = exoPlayer ?: return
         if (_uiState.value.routeAudioToEngine || player.playbackState == Player.STATE_IDLE) return
-        // currentPosition includes the clock shift (audio delay + booster A/V compensation), so take it back out.
-        val positionMs = (player.currentPosition - tuning.clockShiftMs).coerceAtLeast(0L)
-        val resumePlayback = player.playWhenReady
+        // A decoder change used to stop() and prepare() the SAME player on the SAME video surface. That left the picture black or
+        // stuck: the old codec may still hold the surface when the other kind of decoder (MediaCodec <-> FFmpeg) starts drawing
+        // into it, and the old renderer state carried over. Replaying the video worked because it builds a new player and a new
+        // surface, so a decoder change now does exactly that, at the same position and play / pause state.
         firstFrameRendered = false
         firstFrameWatchdog?.cancel()
-        player.stop()
-        player.seekTo(player.currentMediaItemIndex, positionMs)
-        player.prepare()
-        player.playWhenReady = resumePlayback
+        reopenPlayerInPlace(removeClockShift = true)
     }
 
     private var decoderRetryMediaId: String? = null
@@ -1918,11 +1920,8 @@ class VideoPlayerViewModel(
         Log.w(TAG, "Video decoder $name shows no picture; retrying on another decoder")
         tuning.blockedVideoDecoders = blocked
         firstFrameRendered = false
-        val positionMs = (player.currentPosition - tuning.clockShiftMs).coerceAtLeast(0L)
-        player.stop()
-        player.seekTo(player.currentMediaItemIndex, positionMs)
-        player.prepare()
-        player.playWhenReady = true
+        pendingResumePlayOverride = true
+        reopenPlayerInPlace(removeClockShift = true) // new player + new surface, like a replay
     }
 
     /** Format of a video track that no renderer is playing (the phone's decoders all refused it), or null. */
@@ -1967,11 +1966,8 @@ class VideoPlayerViewModel(
         viewModelScope.launch { delay(5000); _uiState.update { it.copy(aspectRatioMessage = null) } }
         if (_uiState.value.routeAudioToEngine) return
         firstFrameRendered = false
-        val positionMs = (player.currentPosition - tuning.clockShiftMs).coerceAtLeast(0L)
-        player.stop()
-        player.seekTo(player.currentMediaItemIndex, positionMs)
-        player.prepare()
-        player.playWhenReady = true
+        pendingResumePlayOverride = true
+        reopenPlayerInPlace(removeClockShift = true) // new player + new surface, like a replay
     }
 
     private fun isCodecSupportError(error: androidx.media3.common.PlaybackException): Boolean =
@@ -1980,8 +1976,14 @@ class VideoPlayerViewModel(
             error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
             error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED
 
+    private var lastDecoderCycleMs = 0L
+
     /** Switches to the next decoder mode (HW -> HW+ -> SW -> HW) and returns it. */
     fun cycleVideoDecoderMode(): VideoDecoderMode {
+        // Each change rebuilds the player: taps that arrive while it is still starting would pile up rebuilds.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastDecoderCycleMs < DECODER_CYCLE_MIN_GAP_MS) return tuning.decoderMode
+        lastDecoderCycleMs = now
         val modes = VideoDecoderMode.entries
         val next = modes[(modes.indexOf(tuning.decoderMode) + 1) % modes.size]
         setVideoDecoderMode(next)
@@ -3830,6 +3832,9 @@ private const val BACKGROUND_SCAN_DELAY_BOOSTER_MS = 20_000L
 
 /** Booster windows in a row with the (software) decoder delivering under half the file's frame rate before the booster steps aside. */
 private const val STARVED_WINDOWS_LIMIT = 6
+
+/** Shortest time between two decoder-icon changes (each one rebuilds the player). */
+private const val DECODER_CYCLE_MIN_GAP_MS = 900L
 
 /** Android's own and FFmpeg decoders run on the CPU; vendor decoders (c2.qti, c2.mtk, OMX.qcom, ...) are hardware. */
 internal fun isSoftwareVideoDecoder(name: String?): Boolean {
