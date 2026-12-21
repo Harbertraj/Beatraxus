@@ -91,6 +91,7 @@ const float AI_TEXT_PULL = 0.90;      // AI fusion, text / fine detail: never av
 // Fine-detail (text) guard, see textGuard(): Laplacian of the nearer real frame, in luma 0..1. A 1 px stroke of contrast c gives about 2c.
 const float TEXT_LAP_LO = 0.12;
 const float TEXT_LAP_HI = 0.34;
+const float LINE_TAP = 3.0;           // frame texels along a line at which the line must carry on (both sides) to not count as text
 // Colour disagreement between the two warps (RGB length) at which a warp is rejected on text; the normal gate is 0.03 .. 0.10.
 const float TEXT_WARP_LO = 0.012;
 const float TEXT_WARP_HI = 0.050;
@@ -124,6 +125,8 @@ const float AI_MIN_WEIGHT = 0.02;     // a candidate with less weight than this 
 // Hand-tuned path only: minimum weight of a warp for a pixel that moves against the picture's dominant motion (a walking
 // person in a static shot). Plateau 0.35..0.40 on real pedestrian footage; 0.2 does nothing, 0.5 and above starts to smear.
 const float SUBJECT_TRUST_FLOOR = 0.38;
+const float FLOOR_INCONS_LO = 10.0;     // px of forward/backward inconsistency (scaled by speed) above which the subject floor starts to fade
+const float FLOOR_INCONS_HI = 30.0;    // ... and is gone
 
 // Bilinear fetch of a flow field with the VECTOR weighted by how trustworthy each of the 4 neighbouring blocks
 // is. Plain bilinear blends the vectors of two different objects at a motion edge into a third vector that
@@ -274,6 +277,14 @@ vec4 bwR(vec2 uv, vec2 b0, float t) { return bw(uv - (1.0 - t) * b0 / uWork); }
 
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
+// Second difference of the nearer real frame at uv across a line whose direction is perpendicular to `across`.
+float lineAcross(bool nearA, vec2 uv, vec2 across) {
+  float m = nearA ? lum(texture(uA, uv).rgb) : lum(texture(uB, uv).rgb);
+  float p = nearA ? lum(texture(uA, uv + across).rgb) : lum(texture(uB, uv + across).rgb);
+  float q = nearA ? lum(texture(uA, uv - across).rgb) : lum(texture(uB, uv - across).rgb);
+  return abs(2.0 * m - p - q);
+}
+
 // 0..1: how much this pixel belongs to text, a logo, a thin line or other fine high-contrast detail. Interpolation damages
 // exactly this content: a plain blend of two frames doubles every letter, and a vector that is half a pixel off makes a
 // stroke wobble or smear. Measured on the NEARER real frame (the one a clean fallback would show) with a 4-tap Laplacian at
@@ -285,7 +296,31 @@ float textGuard(vec3 centre) {
   float r = (uT < 0.5) ? lum(texture(uA, vUv + vec2(px.x, 0.0)).rgb) : lum(texture(uB, vUv + vec2(px.x, 0.0)).rgb);
   float u = (uT < 0.5) ? lum(texture(uA, vUv - vec2(0.0, px.y)).rgb) : lum(texture(uB, vUv - vec2(0.0, px.y)).rgb);
   float d = (uT < 0.5) ? lum(texture(uA, vUv + vec2(0.0, px.y)).rgb) : lum(texture(uB, vUv + vec2(0.0, px.y)).rgb);
-  return smoothstep(TEXT_LAP_LO, TEXT_LAP_HI, abs(4.0 * c - l - r - u - d));
+  float tg = smoothstep(TEXT_LAP_LO, TEXT_LAP_HI, abs(4.0 * c - l - r - u - d));
+  if (tg <= 0.0) return 0.0;
+  // Long straight lines are not text. Window blinds, shelves, door and table edges are thin, high-contrast and (almost) endless
+  // in one direction, so the Laplacian above takes them for letter strokes: the plain-blend fallback then shows the nearest real
+  // frame along every such line and the blend between them, and the lines break into wavy, torn contours (measured on a courtroom
+  // clip with a bright blinds window). A letter stroke ends within a few pixels; a line carries on. So the pixel is exempt from the
+  // guard when the same line signature (strong second difference across the line, none along it) also holds LINE_TAP pixels
+  // further along the line on BOTH sides. Evaluated only for pixels that already look like fine detail.
+  bool nearA = uT < 0.5;
+  vec2 tapX = vec2(LINE_TAP * px.x, 0.0);
+  vec2 tapY = vec2(0.0, LINE_TAP * px.y);
+  float cy = abs(2.0 * c - u - d);
+  float cx = abs(2.0 * c - l - r);
+  float lineH = 0.0;
+  float lineV = 0.0;
+  if (cy > 1.5 * cx) {   // across-line second difference dominates: candidate horizontal line
+    float yl = lineAcross(nearA, vUv - tapX, vec2(0.0, px.y));
+    float yr = lineAcross(nearA, vUv + tapX, vec2(0.0, px.y));
+    lineH = smoothstep(0.55, 0.85, min(yl, yr) / max(cy, 1e-3));
+  } else if (cx > 1.5 * cy) {   // candidate vertical line
+    float xl = lineAcross(nearA, vUv - tapY, vec2(px.x, 0.0));
+    float xr = lineAcross(nearA, vUv + tapY, vec2(px.x, 0.0));
+    lineV = smoothstep(0.55, 0.85, min(xl, xr) / max(cx, 1e-3));
+  }
+  return tg * (1.0 - max(lineH, lineV));
 }
 
 // Final colour grade shared by every path.
@@ -557,8 +592,14 @@ void main() {
       vec2 gRef = gDom.xy * smoothstep(GLOBAL_MIN_SHARE, GLOBAL_MIN_SHARE + 0.25, gDom.z);
       float subjMove = smoothstep(0.8, 2.5, max(length(f0.xy - gRef), length(b0.xy + gRef)));
       subjMove *= 1.0 - smoothstep(0.50, 0.75, gDom.z) * smoothstep(2.0, 6.0, length(gDom.xy));
-      wf = max(wf, SUBJECT_TRUST_FLOOR * subjMove);
-      wb = max(wb, SUBJECT_TRUST_FLOOR * subjMove);
+      // The floor is for vectors that are real but fail the strict checks. A vector whose forward and backward fields disagree by tens
+      // of pixels is not a moving subject, it is a failed search (repeating or blown-out texture such as window blinds, where any shift
+      // matches): it "moves against the camera" more than any real subject, so the floor trusted exactly the worst vectors and drew them
+      // as wavy torn lines. A real subject is consistent apart from occlusion edges, so the floor fades out between FLOOR_INCONS_LO and HI px.
+      float floorF = SUBJECT_TRUST_FLOOR * subjMove * (1.0 - smoothstep(FLOOR_INCONS_LO * sf, FLOOR_INCONS_HI * sf, f.a));
+      float floorB = SUBJECT_TRUST_FLOOR * subjMove * (1.0 - smoothstep(FLOOR_INCONS_LO * sb, FLOOR_INCONS_HI * sb, b.a));
+      wf = max(wf, floorF);
+      wb = max(wb, floorB);
       // Text and fine detail: a warp is accepted only where both warps show (almost) the same letter pixels. This applies after
       // the subject floor on purpose: a moving subject may keep a minimum trust, a stroke of text may not.
       wf *= 1.0 - tg * smoothstep(TEXT_WARP_LO, TEXT_WARP_HI, length(fa - fb));
