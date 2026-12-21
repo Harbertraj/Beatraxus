@@ -19,9 +19,19 @@
 // from the previous pair's own texture) the break is "sustained": b = 2, and the interpolation shader cross-fades the two
 // frames, which is what a real blurred whip pan looks like. Measured on a real film (19 s clip, 3 cuts, 1 whip pan):
 // the cut flag fired on all 13 pairs of the whip pan; the share test alone cannot tell them from cuts (0.56-0.85 vs 0.79-0.94).
+//
+// Brightness fade / flash / dissolve (b = 3): when the picture's brightness changes between the two frames (a flash, a fade
+// to white or black, a dissolve) the motion search is matching two pictures that really differ in exposure, so it finds
+// confident-looking but wrong vectors: faces and walls come out torn, smeared and warped, and no per-pixel trust check can
+// see it. The truth in such a step IS a cross-fade, so that is what is shown (the interpolation shader treats b > 1.5 as
+// "plain blend of the two real frames"). Test: change of the mean luma of the coarsest pyramid level between A and B.
+// Measured on real footage (per pair of distinct frames): ordinary scenes, pans and fast action <= 0.010; the flash / fade
+// transitions in the reported clip 0.03 .. 0.13. A hard cut keeps priority over a fade (b = 1 or 2, not 3).
 precision highp float;
 precision highp int;
 precision highp sampler2D;
+uniform sampler2D uLumaA;    // R8 coarsest luma level of frame A
+uniform sampler2D uLumaB;    // R8 coarsest luma level of frame B
 uniform sampler2D uFlow;     // RGBA16F coarsest field (after refinement)
 uniform ivec2 uGrid;
 uniform sampler2D uCons;     // RGBA16F final forward field: .xy = flow (work px), .b = match cost, .a = fw/bw inconsistency (px)
@@ -35,6 +45,20 @@ out vec4 o;
 const float CUT_COST = 0.012;    // match cost above which a block matches badly (real motion: median 0.003-0.010)
 const float CUT_INCONS = 2.0;    // forward/backward inconsistency (px, at zero speed) above which the vector is arbitrary
 const float CUT_SHARE = 0.55;    // share of lattice points that must be both: between 0.45 (action) and 0.65 (cuts)
+const float FADE_SHIFT = 0.025;  // change of the mean luma (0..1) between A and B above which the pair is a fade / flash / dissolve
+
+// Mean luma of a (small) R8 level on a 32 x 18 lattice.
+float meanLuma(sampler2D s) {
+  ivec2 sz = textureSize(s, 0);
+  float acc = 0.0;
+  for (int j = 0; j < 18; j++) {
+    for (int i = 0; i < 32; i++) {
+      ivec2 p = ivec2((vec2(float(i), float(j)) + 0.5) / vec2(32.0, 18.0) * vec2(sz));
+      acc += texelFetch(s, clamp(p, ivec2(0), sz - 1), 0).r;
+    }
+  }
+  return acc / (32.0 * 18.0);
+}
 
 void main() {
   float sum = 0.0;
@@ -62,6 +86,9 @@ void main() {
   }
   float share = unrelated / float(SX * SY);
   bool cut = (mean > uMeanThresh && frac > 0.5) || share > CUT_SHARE;
-  bool prevFlagged = (uPrevValid == 1) && texture(uPrev, vec2(0.5)).b >= 0.5;
-  o = vec4(mean, frac, cut ? (prevFlagged ? 2.0 : 1.0) : 0.0, share);
+  // a fade / flash pair (b = 3) is not a cut: it must not turn the next hard cut into a "sustained break"
+  float prevB = (uPrevValid == 1) ? texture(uPrev, vec2(0.5)).b : 0.0;
+  bool prevFlagged = prevB >= 0.5 && prevB < 2.5;
+  bool fade = !cut && abs(meanLuma(uLumaB) - meanLuma(uLumaA)) > FADE_SHIFT;
+  o = vec4(mean, frac, cut ? (prevFlagged ? 2.0 : 1.0) : (fade ? 3.0 : 0.0), share);
 }

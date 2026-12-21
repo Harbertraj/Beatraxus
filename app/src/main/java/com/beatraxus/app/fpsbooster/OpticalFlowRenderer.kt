@@ -1088,6 +1088,8 @@ class OpticalFlowRenderer(
             // (one isolated flagged pair: show the nearest real frame). a.cut is the previous pair's result.
             tex(2, cut, "uPrev", a.cut)
             GLES30.glUniform1i(cut.loc("uPrevValid"), if (a.hasFlow) 1 else 0)
+            // Brightness fade / flash / dissolve test: mean luma of the coarsest level of both frames
+            tex(3, cut, "uLumaA", a.luma[n - 1]); tex(4, cut, "uLumaB", b.luma[n - 1])
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         }
 

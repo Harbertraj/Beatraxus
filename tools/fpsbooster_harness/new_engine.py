@@ -299,6 +299,7 @@ class NewEngine(Engine):
         self.p_cut.tex(1, "uCons", self.final["fw"]).i2("uConsGrid", gw, gh)
         self.p_cut.tex(2, "uPrev", prev_cut).i1("uPrevValid", 1 if self.prev_pair_valid else 0)
         self.p_cut.f1("uMeanThresh", 0.12).f1("uPoorThresh", 0.10)
+        self.p_cut.tex(3, "uLumaA", A["luma"][n - 1]).tex(4, "uLumaB", B["luma"][n - 1])
         gl.draw()
         self.prev_pair_valid = True
         self.warm_idx = (self.warm_idx + 2) % 3      # the texture the backward search just finished in is the next prior

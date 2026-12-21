@@ -42,7 +42,7 @@ class MotionComplexityClassifier {
      * @param support share (0..1) of examined blocks that agree with the dominant motion (global_motion.frag b)
      * @param meanCost mean best-match cost of the coarse field (cut_detect.frag r)
      * @param poorShare share (0..1) of coarse blocks that match poorly (cut_detect.frag g)
-     * @param cutVerdict cut_detect.frag b: 0 none, 1 hard cut, 2 sustained break (whip pan)
+     * @param cutVerdict cut_detect.frag b: 0 none, 1 hard cut, 2 sustained break (whip pan), 3 brightness fade / flash / dissolve
      * @param workEdge longest side of the work image in pixels (converts the vector to a share of the picture)
      * @return the complexity to plan the NEXT estimate with
      */
