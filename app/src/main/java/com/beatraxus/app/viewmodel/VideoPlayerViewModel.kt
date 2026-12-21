@@ -975,7 +975,7 @@ class VideoPlayerViewModel(
             override fun onDroppedVideoFrames(
                 eventTime: AnalyticsListener.EventTime,
                 droppedFrames: Int,
-                elapsedMs: Int
+                elapsedMs: Long
             ) {
                 if (tuning.decoderMode != VideoDecoderMode.SW ||
                     !isSoftwareVideoDecoder(videoDecoderName) ||
@@ -2124,9 +2124,10 @@ class VideoPlayerViewModel(
      * and onMediaItemTransition restores it for the next item.
      */
     private fun switchToHardwareFirstAfterSoftwareStarvation(
-        player: ExoPlayer = exoPlayer ?: return false
+        playerOverride: ExoPlayer? = null
     ): Boolean {
         if (tuning.decoderMode != VideoDecoderMode.SW || decoderModeAutoSwitched) return false
+        val player = playerOverride ?: exoPlayer ?: return false
         val format = player.videoFormat ?: return false
         if (!VideoRenderersFactory.hasAlternativeDecoder(
                 format, tuning.blockedVideoDecoders, VideoDecoderMode.HW_PLUS
