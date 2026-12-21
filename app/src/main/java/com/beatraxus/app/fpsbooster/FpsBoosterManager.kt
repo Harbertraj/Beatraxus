@@ -146,6 +146,8 @@ class FpsBoosterManager(
                 targetNote = targetNote,
                 liteDrawPct = w.liteDrawPct,
                 loadShed = controller.shedNote,
+                presetLabel = plan.quality.label,
+                belowPreset = controller.belowPreset,
                 renderedFps = w.renderedFps,
                 generatedFps = w.generatedFps,
                 originalFps = w.originalFps,

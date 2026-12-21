@@ -145,6 +145,9 @@ class AdaptiveQualityController(
     /** False while load shedding has switched the AI fusion pass off. */
     val aiFusionAllowed: Boolean get() = !fusionShed
 
+    /** True while the running rung is below the one the user chose (adaptive resolution or load shedding moved it): the statistics must say so. */
+    val belowPreset: Boolean get() = index > bestIndex
+
     /** Short text for the live statistics: what load shedding has given up right now ("" when nothing). */
     val shedNote: String
         get() = buildList {

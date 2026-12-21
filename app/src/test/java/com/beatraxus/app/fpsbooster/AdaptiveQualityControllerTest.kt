@@ -119,6 +119,18 @@ class AdaptiveQualityControllerTest {
         assertEquals("never below Performance", 2, c.index)
     }
 
+    @Test fun belowPresetIsReportedSoTheStatisticsNeverHideALowerRung() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
+        assertTrue(!c.belowPreset)
+        repeat(AdaptiveQualityController.SHED_COOLDOWN * 4) { c.feed(overload) }
+        assertEquals(2, c.index)
+        assertTrue("running Performance while the user chose Quality", c.belowPreset)
+        // A user who chose Performance is never \"below\" it.
+        val p = AdaptiveQualityController(BoosterQuality.PERFORMANCE, false, false)
+        repeat(40) { p.feed(overload) }
+        assertTrue(!p.belowPreset)
+    }
+
     @Test fun sheddingNeverTouchesTheShownFrameSize() {
         val c = AdaptiveQualityController(BoosterQuality.QUALITY, false, false)
         repeat(40) { assertEquals(FRAME_EDGE_ORIGINAL, c.feed(overload).level.frameEdge) }

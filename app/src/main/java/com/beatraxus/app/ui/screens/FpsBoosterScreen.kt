@@ -200,7 +200,13 @@ fun FpsBoosterSheetContent(
                 if (!plan.active || !stats.running && stats.sourceFps <= 0f) {
                     StatLine("Status", if (plan.active) "Waiting for playback…" else "Not running")
                 } else {
-                    StatLine("Engine", stats.engine.label + if (stats.qualityLabel.isNotEmpty()) " · ${stats.qualityLabel}" else "")
+                    // Say plainly when the running rung is not the preset the user chose (load shedding / adaptive resolution moved it).
+                    StatLine("Engine", stats.engine.label + when {
+                        stats.qualityLabel.isEmpty() -> ""
+                        stats.belowPreset && stats.presetLabel.isNotEmpty() ->
+                            " · ${stats.qualityLabel} (your preset: ${stats.presetLabel})"
+                        else -> " · ${stats.qualityLabel}"
+                    })
                     StatLine("Source", "%.1f FPS".format(stats.sourceFps))
                     // The running target (the governor may be below what was asked for), never the plan's own number.
                     StatLine("Target", when {
@@ -217,8 +223,8 @@ fun FpsBoosterSheetContent(
                     if (stats.motionComplexity.isNotEmpty()) StatLine("Motion", stats.motionComplexity)
                     StatLine("Missed vsyncs", "%d".format(stats.missedVsyncs))
                     if (stats.deadlineShedFrames > 0) StatLine("Deadline-shed frames", "%d".format(stats.deadlineShedFrames))
-                    // Lite draw: the GPU was late, so generated frames are drawn a little softer (no bicubic resample).
-                    if (stats.liteDrawPct >= 1f) StatLine("Lite draw (softer frames)", "%.0f %% of frames".format(stats.liteDrawPct))
+                    // Lite draw: the GPU was late, so these frames skip the costly vector vote; the picture itself keeps its bicubic resample.
+                    if (stats.liteDrawPct >= 1f) StatLine("Lite draw (cheaper pass)", "%.0f %% of frames".format(stats.liteDrawPct))
                     if (stats.loadShed.isNotEmpty()) StatLine("Load shedding", stats.loadShed)
                     if (stats.thermalState.isNotEmpty()) {
                         StatLine("Thermal", if (stats.thermalHeadroom >= 0f) "%s (headroom %.2f)".format(stats.thermalState, stats.thermalHeadroom) else stats.thermalState)
@@ -236,7 +242,7 @@ fun FpsBoosterSheetContent(
                     StatLine("Dropped frames", stats.droppedFrames.toString())
                     if (stats.engine == BoosterEngine.OPTICAL_FLOW) {
                         StatLine("Processing latency", "%.1f ms / frame pair".format(stats.estimateLatencyMs))
-                        StatLine("Motion analysis size", "${stats.workEdge} px")
+                        StatLine("Motion analysis size", "${stats.workEdge} px" + if (stats.belowPreset) " (below your ${stats.presetLabel} preset)" else "")
                         StatLine("Video delay", "%.0f ms%s".format(stats.addedDelayMs, if (s.avSync) " (sound follows)" else ""))
                     }
                 }
