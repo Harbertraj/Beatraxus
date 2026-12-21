@@ -209,9 +209,9 @@ def prepare(args):
         full.write_bytes(target.read_bytes())
         checksums.append(f"{meta['sha256']}  {full_name}")
         patches, accepted = [], 0
-        # A beta gets one patch, from the previous release. A stable release gets two: from the last beta (for beta
-        # testers) and from the last stable (for everyone else). Older versions update with the full APK.
-        wanted = {"previous"} if target_is_beta else {"beta", "stable"}
+        # A beta gets one patch, from the previous release. A stable release gets one patch, from the last beta (for
+        # beta testers moving to stable) and none from the last stable: stable-to-stable updates use the full APK.
+        wanted = {"previous"} if target_is_beta else {"beta"}
         for release in releases:
             if not wanted: break
             kind = patch_wanted(release, wanted)
