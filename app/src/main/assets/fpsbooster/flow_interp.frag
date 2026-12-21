@@ -682,14 +682,20 @@ void main() {
       // to the 4 neighbours FLAT_TAP work px away, in A and in B (the larger of the two: a pixel that is an edge in either frame is
       // NOT flat, so moving edges keep their warp). The guard is strict where the regional risk shows the two flow fields disagree
       // and still active (FLAT_BASE) where they do not, because the risk map alone missed these patches (it is a 16 px average).
-      {
+      // Cost guard (runs for every pixel of every output frame): the mix below can only change a pixel that differs from the plain
+      // blend, so near-static / already blended pixels skip the 8 taps, and an edge in A (detail >= FLAT_HI) skips the 4 taps of B
+      // (the result is the same: max(dA, dB) >= FLAT_HI means "not flat").
+      if (length(rgb - plainBlend) > 0.004) {
         vec2 st = FLAT_TAP * inv;
         float la = lum(pa), lb = lum(pb);
-        float dA = max(max(abs(la - lum(texture(uA, vUv - vec2(st.x, 0.0)).rgb)), abs(la - lum(texture(uA, vUv + vec2(st.x, 0.0)).rgb))),
-                       max(abs(la - lum(texture(uA, vUv - vec2(0.0, st.y)).rgb)), abs(la - lum(texture(uA, vUv + vec2(0.0, st.y)).rgb))));
-        float dB = max(max(abs(lb - lum(texture(uB, vUv - vec2(st.x, 0.0)).rgb)), abs(lb - lum(texture(uB, vUv + vec2(st.x, 0.0)).rgb))),
-                       max(abs(lb - lum(texture(uB, vUv - vec2(0.0, st.y)).rgb)), abs(lb - lum(texture(uB, vUv + vec2(0.0, st.y)).rgb))));
-        float flatAmt = 1.0 - smoothstep(FLAT_LO, FLAT_HI, max(dA, dB));
+        float detail = max(max(abs(la - lum(texture(uA, vUv - vec2(st.x, 0.0)).rgb)), abs(la - lum(texture(uA, vUv + vec2(st.x, 0.0)).rgb))),
+                           max(abs(la - lum(texture(uA, vUv - vec2(0.0, st.y)).rgb)), abs(la - lum(texture(uA, vUv + vec2(0.0, st.y)).rgb))));
+        if (detail < FLAT_HI) {
+          float dB = max(max(abs(lb - lum(texture(uB, vUv - vec2(st.x, 0.0)).rgb)), abs(lb - lum(texture(uB, vUv + vec2(st.x, 0.0)).rgb))),
+                         max(abs(lb - lum(texture(uB, vUv - vec2(0.0, st.y)).rgb)), abs(lb - lum(texture(uB, vUv + vec2(0.0, st.y)).rgb))));
+          detail = max(detail, dB);
+        }
+        float flatAmt = 1.0 - smoothstep(FLAT_LO, FLAT_HI, detail);
         float flatRisk = mix(FLAT_BASE, 1.0, smoothstep(FLAT_RISK_LO, FLAT_RISK_HI, riskRaw));
         rgb = mix(rgb, plainBlend, flatAmt * flatRisk);
       }
