@@ -2020,7 +2020,16 @@ class VideoPlayerViewModel(
         ) {
             if (++starvedWindows >= STARVED_WINDOWS_LIMIT) {
                 starvedWindows = 0
-                Log.w(TAG, "Booster source ${stats.sourceFps} fps vs file $nominalFps fps on $videoDecoderName: decoder too slow, booster steps aside")
+                Log.w(TAG, "Booster source ${stats.sourceFps} fps vs file $nominalFps fps on $videoDecoderName: software decoder starvation")
+                // SW is an explicit CPU-decoding mode. On devices that also expose a usable hardware
+                // decoder, staying in SW mode leaves ordinary playback capped at the decoder's
+                // throughput (e.g. 8-10 fps for a 24 fps stream). Switch this item to HW+ rather than
+                // merely disabling interpolation; the saved user preference is restored on the next item.
+                if (tuning.decoderMode == VideoDecoderMode.SW && switchToHardwareFirstAfterSoftwareStarvation()) {
+                    return
+                }
+                // No usable hardware alternative: stop the extra GPU work and preserve normal
+                // software-decoder playback rather than claiming that interpolation can fix decode starvation.
                 onFpsBoosterFallback(FallbackReason.DECODER_TOO_SLOW)
                 return
             }
@@ -2051,6 +2060,42 @@ class VideoPlayerViewModel(
             running = s.fpsBoosterStats.running,
             holdMs = s.fpsBoosterStats.addedDelayMs
         )
+    }
+
+    /**
+     * A sustained SW-decoder starvation is a decoder-selection problem, not an optical-flow problem.
+     * Prefer a supported hardware decoder for this video only; the persisted SW preference is not changed
+     * and onMediaItemTransition restores it for the next item.
+     */
+    private fun switchToHardwareFirstAfterSoftwareStarvation(): Boolean {
+        val player = exoPlayer ?: return false
+        val format = player.videoFormat ?: return false
+        if (!VideoRenderersFactory.hasAlternativeDecoder(
+                format, tuning.blockedVideoDecoders, VideoDecoderMode.HW_PLUS
+            )
+        ) return false
+
+        Log.w(TAG, "SW decoder $videoDecoderName is starving; switching this video to HW+ (preference unchanged)")
+        decoderModeAutoSwitched = true
+        tuning.blockedVideoDecoders = emptySet()
+        tuning.decoderMode = VideoDecoderMode.HW_PLUS
+        firstFrameRendered = false
+        firstFrameWatchdog?.cancel()
+        pendingResumePlayOverride = true
+        _uiState.update {
+            it.copy(
+                videoDecoderMode = VideoDecoderMode.HW_PLUS,
+                aspectRatioMessage = "Software decoding is too slow: switched to hardware-first HW+ for this video."
+            )
+        }
+        viewModelScope.launch {
+            delay(5000)
+            _uiState.update { it.copy(aspectRatioMessage = null) }
+        }
+        if (!_uiState.value.routeAudioToEngine && player.playbackState != Player.STATE_IDLE) {
+            reopenPlayerInPlace(removeClockShift = true)
+        }
+        return true
     }
 
     /** The booster could not keep up / overheated / hit a GPU error: play normally for the rest of this video. */
