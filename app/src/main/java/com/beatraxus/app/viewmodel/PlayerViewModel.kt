@@ -4513,6 +4513,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         applyDspConfig { it.copy(aiEqDeviceStrength = percent.coerceIn(0, 100)) }
     }
 
+    /** Taste nudges on top of every song's AI EQ, in half-dB steps (bass, vocal presence, air). */
+    fun setAiEqTaste(bassSteps: Int, presenceSteps: Int, airSteps: Int) {
+        applyDspConfig {
+            it.copy(
+                aiEqTasteBass = com.beatraxus.app.engine.aieq.AiEqTaste.clampSteps(bassSteps),
+                aiEqTastePresence = com.beatraxus.app.engine.aieq.AiEqTaste.clampSteps(presenceSteps),
+                aiEqTasteAir = com.beatraxus.app.engine.aieq.AiEqTaste.clampSteps(airSteps)
+            )
+        }
+    }
+
     private fun refreshOutputLabels() {
         _uiState.update { it.copy(dsp = it.dsp.withOutputLabels()) }
     }

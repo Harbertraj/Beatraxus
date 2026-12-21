@@ -224,6 +224,10 @@ data class DspConfig(
     val aiEqEnabled: Boolean = false, // New AI EQ
     /** How much of the output device's default EQ is merged into each song's AI EQ, 0..100 (%). */
     val aiEqDeviceStrength: Int = 100,
+    /** The listener's taste on top of every song's AI EQ, in half-dB steps (-6..6): bass, vocal presence, air. */
+    val aiEqTasteBass: Int = 0,
+    val aiEqTastePresence: Int = 0,
+    val aiEqTasteAir: Int = 0,
     val bassEnabled: Boolean = false,
     val bassDb: Float = 0f,
     val trebleEnabled: Boolean = false,

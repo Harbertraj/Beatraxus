@@ -656,7 +656,9 @@ fun DspScreen(
                         val currentAiProfile = uiState.currentSong?.id?.let { aiProfiles[it] }
                         // What the engine really applies: the song's own EQ merged with the output device's EQ at the
                         // chosen strength. The graph and faders must show this, not the song-only (0 % device) curve.
-                        val appliedAiGains = remember(currentAiProfile, aiDeviceNow, uiState.dsp.config.aiEqDeviceStrength) {
+                        val tasteCfg = uiState.dsp.config
+                        val appliedAiGains = remember(currentAiProfile, aiDeviceNow, tasteCfg.aiEqDeviceStrength, tasteCfg.aiEqTasteBass, tasteCfg.aiEqTastePresence, tasteCfg.aiEqTasteAir) {
+                            com.beatraxus.app.engine.aieq.AiEqTaste.apply(
                             if (currentAiProfile != null) {
                                 com.beatraxus.app.engine.aieq.AiEqBlendCache
                                     .get(currentAiProfile, aiDeviceNow, uiState.dsp.config.aiEqDeviceStrength).gains
@@ -664,7 +666,9 @@ fun DspScreen(
                                 // No song profile yet: the pipeline applies the device correction alone.
                                 com.beatraxus.app.engine.aieq.AiEqBlend
                                     .blend(FloatArray(com.beatraxus.app.engine.aieq.AiEqKnowledge.BAND_COUNT), aiDeviceNow, uiState.dsp.config.aiEqDeviceStrength).gains
-                            }
+                            },
+                            tasteCfg.aiEqTasteBass, tasteCfg.aiEqTastePresence, tasteCfg.aiEqTasteAir
+                            )
                         }
                         PremiumGraphicCard(
                             uiState = uiState,
@@ -1895,7 +1899,8 @@ private fun AiOptionsPopup(
                         )
                     }
                     AiEqBandBars(
-                        gains = blend.gains.toList(),
+                        gains = com.beatraxus.app.engine.aieq.AiEqTaste
+                            .apply(blend.gains, config.aiEqTasteBass, config.aiEqTastePresence, config.aiEqTasteAir).toList(),
                         active = enabled && !bypassed
                     )
                     // What the measurement found in this recording (only for songs the audio of which was analysed).
@@ -1908,6 +1913,14 @@ private fun AiOptionsPopup(
                         )
                     }
                 }
+
+                // ── Your taste ─────────────────────────────────────────────────────────────────────
+                AiTastePanel(
+                    bass = config.aiEqTasteBass,
+                    presence = config.aiEqTastePresence,
+                    air = config.aiEqTasteAir,
+                    onChange = { b, p, a -> viewModel.setAiEqTaste(b, p, a) }
+                )
             }
 
             // ── How it works (collapsed by default: it is the tallest block and only needed once) ───
@@ -2053,6 +2066,71 @@ private fun AiDevicePanel(
                 color = Color.White.copy(0.45f), fontSize = 10.sp, lineHeight = 13.sp
             )
         }
+    }
+}
+
+/** Bass / presence / air nudges that stay on top of every song's AI EQ (half-dB steps). */
+@Composable
+private fun AiTastePanel(bass: Int, presence: Int, air: Int, onChange: (Int, Int, Int) -> Unit) {
+    @Composable
+    fun StepRow(name: String, steps: Int, set: (Int) -> Unit) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(name, color = Color.White.copy(0.75f), fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(
+                "−",
+                color = PremiumAccent,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.clickable { set(steps - 1) }.padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+            Text(
+                com.beatraxus.app.engine.aieq.AiEqTaste.label(steps),
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(56.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Text(
+                "+",
+                color = PremiumAccent,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.clickable { set(steps + 1) }.padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .dspPanel(12.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AiSheetLabel("YOUR TASTE · ON EVERY SONG")
+            if (!com.beatraxus.app.engine.aieq.AiEqTaste.isNeutral(bass, presence, air)) {
+                Text(
+                    "RESET",
+                    color = PremiumAccent,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.clickable { onChange(0, 0, 0) }
+                )
+            }
+        }
+        StepRow("Bass", bass) { onChange(it, presence, air) }
+        StepRow("Vocal presence", presence) { onChange(bass, it, air) }
+        StepRow("Air", air) { onChange(bass, presence, it) }
     }
 }
 

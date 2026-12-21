@@ -145,6 +145,9 @@ class DspPreferences(private val context: Context) {
             eqEnabled = pref(EQ_ENABLED, false),
             aiEqEnabled = pref(AI_EQ_ENABLED, false),
             aiEqDeviceStrength = pref(AI_EQ_DEVICE_STRENGTH, 100),
+            aiEqTasteBass = pref(AI_EQ_TASTE_BASS, 0),
+            aiEqTastePresence = pref(AI_EQ_TASTE_PRESENCE, 0),
+            aiEqTasteAir = pref(AI_EQ_TASTE_AIR, 0),
             eqBands = deserializeBands(prefNullable(EQ_BANDS)),
             eqMasterGainDb = pref(EQ_MASTER_GAIN, 0f),
             eqPhaseMode = runCatching {
@@ -323,6 +326,9 @@ class DspPreferences(private val context: Context) {
             set(EQ_ENABLED, config.eqEnabled)
             set(AI_EQ_ENABLED, config.aiEqEnabled)
             set(AI_EQ_DEVICE_STRENGTH, config.aiEqDeviceStrength)
+            set(AI_EQ_TASTE_BASS, config.aiEqTasteBass)
+            set(AI_EQ_TASTE_PRESENCE, config.aiEqTastePresence)
+            set(AI_EQ_TASTE_AIR, config.aiEqTasteAir)
             set(EQ_BANDS, serializeBands(config.eqBands))
             set(EQ_MASTER_GAIN, config.eqMasterGainDb)
             set(EQ_PHASE_MODE, config.eqPhaseMode.name)
@@ -520,6 +526,9 @@ class DspPreferences(private val context: Context) {
                 set(EQ_ENABLED, config.eqEnabled)
                 set(AI_EQ_ENABLED, config.aiEqEnabled)
                 set(AI_EQ_DEVICE_STRENGTH, config.aiEqDeviceStrength)
+                set(AI_EQ_TASTE_BASS, config.aiEqTasteBass)
+                set(AI_EQ_TASTE_PRESENCE, config.aiEqTastePresence)
+                set(AI_EQ_TASTE_AIR, config.aiEqTasteAir)
                 set(EQ_BANDS, serializeBands(config.eqBands))
                 set(EQ_MASTER_GAIN, config.eqMasterGainDb)
                 set(EQ_PHASE_MODE, config.eqPhaseMode.name)
@@ -986,6 +995,9 @@ class DspPreferences(private val context: Context) {
         private val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         private val AI_EQ_ENABLED = booleanPreferencesKey("ai_eq_enabled")
         private val AI_EQ_DEVICE_STRENGTH = intPreferencesKey("ai_eq_device_strength")
+        private val AI_EQ_TASTE_BASS = intPreferencesKey("ai_eq_taste_bass")
+        private val AI_EQ_TASTE_PRESENCE = intPreferencesKey("ai_eq_taste_presence")
+        private val AI_EQ_TASTE_AIR = intPreferencesKey("ai_eq_taste_air")
         private val EQ_BANDS = stringPreferencesKey("eq_bands")
         private val EQ_MASTER_GAIN = floatPreferencesKey("eq_master_gain")
         private val EQ_PHASE_MODE = stringPreferencesKey("eq_phase_mode")

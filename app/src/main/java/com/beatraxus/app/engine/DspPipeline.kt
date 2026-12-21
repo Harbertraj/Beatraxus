@@ -856,8 +856,11 @@ private class NativeDspProcessor(
             } else {
                 com.beatraxus.app.engine.aieq.AiEqBlend.blend(FloatArray(freqs.size), device, config.aiEqDeviceStrength)
             }
+            val tasted = com.beatraxus.app.engine.aieq.AiEqTaste.apply(
+                blended.gains, config.aiEqTasteBass, config.aiEqTastePresence, config.aiEqTasteAir
+            )
             for (index in freqs.indices) {
-                dsp.setAiBand(index, freqs[index], blended.gains[index], 1.41f, 0)
+                dsp.setAiBand(index, freqs[index], tasted[index], 1.41f, 0)
             }
         }
 
