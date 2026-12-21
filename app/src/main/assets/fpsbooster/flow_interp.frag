@@ -128,6 +128,8 @@ const float AI_MIN_WEIGHT = 0.02;     // a candidate with less weight than this 
 const float SUBJECT_TRUST_FLOOR = 0.38;
 const float FLOOR_INCONS_LO = 10.0;     // px of forward/backward inconsistency (scaled by speed) above which the subject floor starts to fade
 const float FLOOR_INCONS_HI = 30.0;    // ... and is gone
+const float FLOOR_BND_LO = 3.0;         // px of vector step between neighbouring flow cells above which the subject floor starts to fade
+const float FLOOR_BND_HI = 9.0;         // ... and is gone (a motion boundary: do not trust a subject vector on the background side)
 
 // Bilinear fetch of a flow field with the VECTOR weighted by how trustworthy each of the 4 neighbouring blocks
 // is. Plain bilinear blends the vectors of two different objects at a motion edge into a third vector that
@@ -597,8 +599,14 @@ void main() {
       // of pixels is not a moving subject, it is a failed search (repeating or blown-out texture such as window blinds, where any shift
       // matches): it "moves against the camera" more than any real subject, so the floor trusted exactly the worst vectors and drew them
       // as wavy torn lines. A real subject is consistent apart from occlusion edges, so the floor fades out between FLOOR_INCONS_LO and HI px.
-      float floorF = SUBJECT_TRUST_FLOOR * subjMove * (1.0 - smoothstep(FLOOR_INCONS_LO * sf, FLOOR_INCONS_HI * sf, f.a));
-      float floorB = SUBJECT_TRUST_FLOOR * subjMove * (1.0 - smoothstep(FLOOR_INCONS_LO * sb, FLOOR_INCONS_HI * sb, b.a));
+      // Motion boundary: a flow cell next to a much faster / slower one straddles a subject edge, so a pixel there may carry the
+      // SUBJECT's vector although it is background (disocclusion). Trusting it drags a hard-edged chunk of glass / wall along with
+      // the face or hand ("pasted patch" beside the moving subject). The floor therefore fades out at strong flow discontinuities
+      // and those pixels fall back to the strict checks / the plain blend. Subject interiors have uniform vectors, so they keep it.
+      float bnd = max(flowEdge(uFw, vUv - uT * f0.xy * inv), flowEdge(uBw, vUv - (1.0 - uT) * b0.xy * inv));
+      float floorK = SUBJECT_TRUST_FLOOR * subjMove * (1.0 - smoothstep(FLOOR_BND_LO, FLOOR_BND_HI, bnd));
+      float floorF = floorK * (1.0 - smoothstep(FLOOR_INCONS_LO * sf, FLOOR_INCONS_HI * sf, f.a));
+      float floorB = floorK * (1.0 - smoothstep(FLOOR_INCONS_LO * sb, FLOOR_INCONS_HI * sb, b.a));
       wf = max(wf, floorF);
       wb = max(wb, floorB);
       // Text and fine detail: a warp is accepted only where both warps show (almost) the same letter pixels. This applies after
