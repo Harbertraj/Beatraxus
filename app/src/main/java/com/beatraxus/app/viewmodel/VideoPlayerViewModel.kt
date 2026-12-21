@@ -3193,29 +3193,53 @@ class VideoPlayerViewModel(
 
     private var lastAudioSessionId: Int = -1
 
+    @Synchronized
     private fun setupLoudnessEnhancer(audioSessionId: Int) {
         if (audioSessionId <= 0 || audioSessionId == AudioEffect.ERROR_BAD_VALUE) return
         if (audioSessionId == lastAudioSessionId && loudnessEnhancer != null && equalizer != null) return
-        
-        try {
-            lastAudioSessionId = audioSessionId
-            
-            loudnessEnhancer?.release()
-            loudnessEnhancer = android.media.audiofx.LoudnessEnhancer(audioSessionId).apply {
-                // Enabled state will be managed by updateLoudness
-            }
-            updateLoudness()
 
+        // AudioEffect objects are tied to one audio session. Clear the old references before
+        // releasing them so callbacks can never operate on a released instance.
+        try {
+            loudnessEnhancer?.release()
+        } catch (_: Exception) {
+        } finally {
+            loudnessEnhancer = null
+        }
+        try {
             equalizer?.release()
-            equalizer = android.media.audiofx.Equalizer(0, audioSessionId).apply {
-                applyEqGains()
-                enabled = _uiState.value.isEqEnabled
-            }
+        } catch (_: Exception) {
+        } finally {
+            equalizer = null
+        }
+        lastAudioSessionId = -1
+
+        try {
+            val newLoudness = android.media.audiofx.LoudnessEnhancer(audioSessionId)
+            loudnessEnhancer = newLoudness
+
+            // IMPORTANT: publish the new Equalizer reference BEFORE applying gains.
+            // Calling applyEqGains() inside Equalizer.apply{} reads the property, which
+            // still points to the previous (already released) effect until assignment ends.
+            val newEqualizer = android.media.audiofx.Equalizer(0, audioSessionId)
+            equalizer = newEqualizer
+            lastAudioSessionId = audioSessionId
+
+            applyEqGains()
+            newEqualizer.enabled = _uiState.value.isEqEnabled
+            updateLoudness()
+            Log.i(TAG, "Audio effects attached to session $audioSessionId")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to setup Audio Effects", e)
+            Log.e(TAG, "Failed to setup Audio Effects for session $audioSessionId", e)
+            try { loudnessEnhancer?.release() } catch (_: Exception) {}
+            try { equalizer?.release() } catch (_: Exception) {}
+            loudnessEnhancer = null
+            equalizer = null
+            lastAudioSessionId = -1
         }
     }
 
+    @Synchronized
     private fun applyEqGains() {
         val eq = equalizer ?: return
         val state = _uiState.value
@@ -3253,6 +3277,7 @@ class VideoPlayerViewModel(
         }
     }
 
+    @Synchronized
     private fun updateLoudness() {
         val state = _uiState.value
         val systemMax = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -3841,8 +3866,13 @@ class VideoPlayerViewModel(
         super.onCleared()
         getApplication<Application>().unregisterReceiver(volumeReceiver)
         _uiState.value.currentVideo?.let { recordVideoPlayed(it) }
-        loudnessEnhancer?.release()
-        equalizer?.release()
+        synchronized(this) {
+            try { loudnessEnhancer?.release() } catch (_: Exception) {}
+            try { equalizer?.release() } catch (_: Exception) {}
+            loudnessEnhancer = null
+            equalizer = null
+            lastAudioSessionId = -1
+        }
         extSyncJob?.cancel()
         extPlayer?.release()
         extPlayer = null
