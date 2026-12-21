@@ -653,7 +653,10 @@ fun VideoPlayerScreen(
             uiState.colorContrast != 1f ||
             uiState.colorSaturation != 1f ||
             uiState.colorHue != 0f ||
-            uiState.colorTemperature != 0f
+            uiState.colorTemperature != 0f ||
+            // Sharpness is processed by the Media3 GPU effect, but it also requires the
+            // TextureView presentation path (rather than silently leaving the default SurfaceView).
+            uiState.colorSharpness > 0.001f
         // FPS Booster: the video is drawn by FpsBoosterSurfaceView (optical flow) or MotionBoostSurfaceView
         // (classic engine). Both do the colour grading themselves, so the TextureView path is not used.
         // HDR streams are excluded by the planner (no tone mapping in the interpolation pipeline).
