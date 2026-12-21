@@ -1947,10 +1947,14 @@ class VideoPlayerViewModel(
             Log.w(TAG, "No other video decoder to try for ${format.sampleMimeType} in ${tuning.decoderMode} mode")
             // HW mode must not end in a black screen: this phone's hardware decoder cannot show this stream, so
             // this video is played in HW+ (hardware first, software fallback). The saved choice stays HW.
-            if (tuning.decoderMode == VideoDecoderMode.HW && !isSoftwareVideoDecoder(name)) {
+            // Auto-switch: HW or SW mode that shows no picture moves to HW+ for this video (saved choice unchanged).
+            if (tuning.decoderMode != VideoDecoderMode.HW_PLUS) {
                 fallBackFromHardwareOnly(player, blocked)
                 return
             }
+            // Already HW+ and the only MediaCodec decoder draws nothing (typical for 4K HEVC / HDR10 on some chips):
+            // block it so the software (FFmpeg) renderer, which HW+ allows once no hardware decoder is left, takes over.
+            if (name != null && !isSoftwareVideoDecoder(name) && retryWithSoftwareAfterHardwareBlank(player, name, blocked)) return
             _uiState.update {
                 it.copy(aspectRatioMessage = "This phone's video decoder shows no picture for this video. Try another decoder mode.")
             }
@@ -1988,6 +1992,24 @@ class VideoPlayerViewModel(
             Log.i(TAG, "decoder ${info.name} (hw=${info.hardwareAccelerated} swOnly=${info.softwareOnly}) " +
                 "${format.sampleMimeType} ${format.width}x${format.height} ${format.codecs ?: ""} @${format.frameRate}: supported=$ok")
         }
+    }
+
+    private fun retryWithSoftwareAfterHardwareBlank(player: ExoPlayer, name: String, blocked: Set<String>): Boolean {
+        val mediaId = player.currentMediaItem?.mediaId
+        if (mediaId != decoderRetryMediaId) {
+            decoderRetryMediaId = mediaId
+            decoderRetryCount = 0
+        }
+        if (decoderRetryCount >= MAX_DECODER_RETRIES) return false
+        decoderRetryCount++
+        Log.w(TAG, "HW+ decoder $name shows no picture and has no MediaCodec alternative: trying software decoder")
+        tuning.blockedVideoDecoders = blocked + name
+        _uiState.update { it.copy(aspectRatioMessage = "Hardware decoder showed no picture: switching to software decoding for this video.") }
+        viewModelScope.launch { delay(5000); _uiState.update { it.copy(aspectRatioMessage = null) } }
+        firstFrameRendered = false
+        pendingResumePlayOverride = true
+        reopenPlayerInPlace(removeClockShift = true)
+        return true
     }
 
     // Set while a video is played in HW+ only because HW mode could not show it; the HW choice comes back with the next video.
@@ -3849,6 +3871,22 @@ class VideoPlayerViewModel(
         // No-op when the layout already is 5.1 (applySurroundConfig skips unchanged configs).
         setSurroundLayout(SurroundLayout.FIVE_ONE)
         if (!_uiState.value.surroundSimulatorEnabled) setSurroundSimulatorEnabled(true)
+    }
+
+    /**
+     * One tap "Cam print cleanup" for soft, washed-out, colour-cast recordings (theatre / camcorder prints):
+     * Clean upscaler at 45%, auto deinterlace, a little contrast and warmth to cancel the blue cast,
+     * slightly less saturation, and light sharpening (strong sharpening only exaggerates noise on such files).
+     * Every value stays changeable afterwards in the Upscaler and Color Grading sheets.
+     */
+    fun applyCamPrintCleanupPreset() {
+        setUpscaleMode(VideoUpscaleMode.CLEAN)
+        setUpscaleStrength(0.45f)
+        setDeinterlaceMode(DeinterlaceMode.AUTO)
+        _uiState.update { it.copy(colorGamma = 0.95f, colorHue = 0f, colorTemperature = 0.12f, colorSharpness = 0.25f) }
+        setColorGrading(0f, 1.12f, 0.9f) // persists and refreshes the effects
+        _uiState.update { it.copy(aspectRatioMessage = "Cam print cleanup applied") }
+        viewModelScope.launch { delay(2000); _uiState.update { it.copy(aspectRatioMessage = null) } }
     }
 
     /** Sharpening strength of the upscaler, 0..1. Applies on the next frame. */

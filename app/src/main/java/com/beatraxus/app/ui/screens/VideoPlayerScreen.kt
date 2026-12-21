@@ -3490,6 +3490,25 @@ fun VideoUpscalerSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerView
                 )
             }
         }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+                .clip(RoundedCornerShape(BxRadius.Sm))
+                .background(mxOrange.copy(0.10f))
+                .border(1.dp, mxOrange.copy(0.5f), RoundedCornerShape(BxRadius.Sm))
+                .clickable { viewModel.applyCamPrintCleanupPreset() }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Cam print cleanup", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Upscale, light sharpen, contrast and colour-cast fix for theatre / camcorder prints",
+                    color = Color.White.copy(0.6f), fontSize = 12.sp
+                )
+            }
+        }
         VideoUpscaleMode.entries.forEach { mode ->
             val selected = uiState.upscaleMode == mode
             Row(

@@ -18,6 +18,8 @@ class ColorGradeShaderProgram(
     private val glProgram: GlProgram
     private var texelWidth = 0f
     private var texelHeight = 0f
+    // Sharpening radius in texels: 1 at <=1080p, grows with resolution so 4K detail (shown on a ~1080p screen) is visibly sharpened.
+    private var radius = 1f
 
     init {
         val vertexShader = """
@@ -43,6 +45,7 @@ class ColorGradeShaderProgram(
             uniform float uGamma;
             uniform float uSharpness;
             uniform vec2 uTexel;
+            uniform float uRadius;
             varying vec2 vTexSamplingCoords;
             
             void main() {
@@ -54,8 +57,8 @@ class ColorGradeShaderProgram(
                 // making all neighbour samples identical and the sharpness slider appear ineffective.
                 // A 3x3 Gaussian-like neighbourhood gives a cleaner unsharp mask than four axial taps.
                 if (uSharpness > 0.001) {
-                    vec2 dx = vec2(uTexel.x, 0.0);
-                    vec2 dy = vec2(0.0, uTexel.y);
+                    vec2 dx = vec2(uTexel.x * uRadius, 0.0);
+                    vec2 dy = vec2(0.0, uTexel.y * uRadius);
                     vec3 blur = texture2D(uTexSampler, vTexSamplingCoords + dx).rgb * 0.125
                               + texture2D(uTexSampler, vTexSamplingCoords - dx).rgb * 0.125
                               + texture2D(uTexSampler, vTexSamplingCoords + dy).rgb * 0.125
@@ -66,7 +69,7 @@ class ColorGradeShaderProgram(
                               + texture2D(uTexSampler, vTexSamplingCoords - dx - dy).rgb * 0.125;
                     vec3 detail = rgb - blur;
                     // Strong enough to be visible at 100%, while limiting extreme halos/clipping.
-                    rgb += clamp(detail * (uSharpness * 3.0), vec3(-0.18), vec3(0.18));
+                    rgb += clamp(detail * (uSharpness * 3.0 * uRadius), vec3(-0.22), vec3(0.22));
                 }
 
                 // 2. Brightness
@@ -91,6 +94,7 @@ class ColorGradeShaderProgram(
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         texelWidth = 1f / inputWidth.coerceAtLeast(1)
         texelHeight = 1f / inputHeight.coerceAtLeast(1)
+        radius = (maxOf(inputWidth, inputHeight) / 1920f).coerceIn(1f, 2.5f)
         return Size(inputWidth, inputHeight)
     }
 
@@ -102,6 +106,7 @@ class ColorGradeShaderProgram(
         glProgram.setFloatUniform("uSaturation", effect.saturation)
         glProgram.setFloatUniform("uGamma", effect.gamma)
         glProgram.setFloatUniform("uSharpness", effect.sharpness)
+        glProgram.setFloatUniform("uRadius", radius)
         glProgram.setFloatsUniform("uTexel", floatArrayOf(texelWidth, texelHeight))
         
         glProgram.setBufferAttribute(
