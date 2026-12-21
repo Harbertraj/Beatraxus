@@ -31,7 +31,11 @@ class ColorGradeShaderProgram(
         """.trimIndent()
         
         val fragmentShader = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
             precision mediump float;
+            #endif
             uniform sampler2D uTexSampler;
             uniform float uBrightness;
             uniform float uContrast;
@@ -45,15 +49,24 @@ class ColorGradeShaderProgram(
                 vec4 color = texture2D(uTexSampler, vTexSamplingCoords);
                 vec3 rgb = color.rgb;
 
-                // 1. Sharpness first, on the untouched picture: unsharp mask against the four neighbouring pixels.
-                //    (Doing it after gamma compared a gamma-shifted centre with un-shifted neighbours, which
-                //    added a mid-tone shift of its own whenever both sliders were in use.)
-                if (uSharpness > 0.0) {
-                    vec3 blur = (texture2D(uTexSampler, vTexSamplingCoords + vec2(uTexel.x, 0.0)).rgb
-                               + texture2D(uTexSampler, vTexSamplingCoords - vec2(uTexel.x, 0.0)).rgb
-                               + texture2D(uTexSampler, vTexSamplingCoords + vec2(0.0, uTexel.y)).rgb
-                               + texture2D(uTexSampler, vTexSamplingCoords - vec2(0.0, uTexel.y)).rgb) * 0.25;
-                    rgb += (rgb - blur) * (uSharpness * 2.0);
+                // 1. Sharpness first, on the untouched picture. Use highp UV arithmetic above:
+                // mediump can quantize a 1/1920 or 1/3840 texel offset to the centre coordinate,
+                // making all neighbour samples identical and the sharpness slider appear ineffective.
+                // A 3x3 Gaussian-like neighbourhood gives a cleaner unsharp mask than four axial taps.
+                if (uSharpness > 0.001) {
+                    vec2 dx = vec2(uTexel.x, 0.0);
+                    vec2 dy = vec2(0.0, uTexel.y);
+                    vec3 blur = texture2D(uTexSampler, vTexSamplingCoords + dx).rgb * 0.125
+                              + texture2D(uTexSampler, vTexSamplingCoords - dx).rgb * 0.125
+                              + texture2D(uTexSampler, vTexSamplingCoords + dy).rgb * 0.125
+                              + texture2D(uTexSampler, vTexSamplingCoords - dy).rgb * 0.125
+                              + texture2D(uTexSampler, vTexSamplingCoords + dx + dy).rgb * 0.125
+                              + texture2D(uTexSampler, vTexSamplingCoords + dx - dy).rgb * 0.125
+                              + texture2D(uTexSampler, vTexSamplingCoords - dx + dy).rgb * 0.125
+                              + texture2D(uTexSampler, vTexSamplingCoords - dx - dy).rgb * 0.125;
+                    vec3 detail = rgb - blur;
+                    // Strong enough to be visible at 100%, while limiting extreme halos/clipping.
+                    rgb += clamp(detail * (uSharpness * 3.0), vec3(-0.18), vec3(0.18));
                 }
 
                 // 2. Brightness
