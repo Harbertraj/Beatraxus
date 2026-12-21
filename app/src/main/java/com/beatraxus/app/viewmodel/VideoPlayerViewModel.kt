@@ -19,6 +19,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Effect
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -1082,6 +1083,14 @@ class VideoPlayerViewModel(
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 firstFrameRendered = false
                 firstFrameWatchdog?.cancel()
+                if (decoderModeAutoSwitched) {
+                    // The next video gets the viewer's own decoder choice again (the saved one was never changed).
+                    decoderModeAutoSwitched = false
+                    tuning.blockedVideoDecoders = emptySet()
+                    val saved = VideoDecoderMode.fromName(prefs.getString(PREF_VIDEO_DECODER_MODE, null))
+                    tuning.decoderMode = saved
+                    _uiState.update { it.copy(videoDecoderMode = saved) }
+                }
                 updateCurrentVideo()
                 updateTracks()
             }
@@ -1089,6 +1098,7 @@ class VideoPlayerViewModel(
             override fun onRenderedFirstFrame() {
                 firstFrameRendered = true
                 firstFrameWatchdog?.cancel()
+                checkBackgroundTasks() // scans waited for the first picture
                 // A seek issued while scrubbing has put its frame on screen: the next one may go.
                 scrubFrameSignal?.complete(Unit)
             }
@@ -1210,6 +1220,15 @@ class VideoPlayerViewModel(
         )
     }
 
+    /**
+     * Scene scanning and scrub-sprite generation each decode hundreds of frames through MediaMetadataRetriever. Run
+     * next to a software video decoder they take the CPU the player needs (the picture dropped to 8-10 fps on a 25 fps
+     * file), and next to a hardware decoder they compete for its few codec instances. So they wait for the first
+     * picture, never run while the player decodes in software, and start later while the FPS Booster is on.
+     */
+    private fun backgroundScanAllowed(): Boolean =
+        firstFrameRendered && !isSoftwareVideoDecoder(videoDecoderName)
+
     private fun checkBackgroundTasks() {
         val player = exoPlayer ?: return
         val currentVideo = _uiState.value.currentVideo ?: return
@@ -1217,9 +1236,12 @@ class VideoPlayerViewModel(
         loadSceneCast(currentVideo)
         if (currentVideo.isCloud || processedBackgroundVideos.contains(videoId)) return
         if (player.playbackState == Player.STATE_READY && player.isPlaying) {
+            // Not allowed yet (no picture so far, or software decoding): keep waiting, it is asked again on every state change.
+            if (!backgroundScanAllowed()) return
             if (backgroundTasksTimerJob?.isActive != true) {
-                // Begin immediately instead of waiting ten seconds before scene scanning starts.
                 backgroundTasksTimerJob = viewModelScope.launch {
+                    delay(if (_uiState.value.fpsBoosterPlan.active) BACKGROUND_SCAN_DELAY_BOOSTER_MS else BACKGROUND_SCAN_DELAY_MS)
+                    if (!backgroundScanAllowed()) return@launch
                     processedBackgroundVideos.add(videoId)
                     observeAndDetectChapters(currentVideo)
                     generateScrubPreviews(currentVideo)
@@ -1758,10 +1780,17 @@ class VideoPlayerViewModel(
      * the next time playback starts.
      */
     fun setVideoDecoderMode(mode: VideoDecoderMode) {
-        if (mode == tuning.decoderMode) return
+        if (mode == tuning.decoderMode && !decoderModeAutoSwitched) return
+        decoderModeAutoSwitched = false
+        tuning.blockedVideoDecoders = emptySet()
         tuning.decoderMode = mode
         prefs.edit().putString(PREF_VIDEO_DECODER_MODE, mode.name).apply()
-        _uiState.update { it.copy(videoDecoderMode = mode) }
+        starvedWindows = 0
+        _uiState.update {
+            // A booster that stepped aside because software decoding was too slow gets another chance with the new decoder.
+            val retryBooster = it.fpsBoosterSuspended == FallbackReason.DECODER_TOO_SLOW.message
+            withFpsPlan(it.copy(videoDecoderMode = mode, fpsBoosterSuspended = if (retryBooster) null else it.fpsBoosterSuspended))
+        }
 
         val player = exoPlayer ?: return
         if (_uiState.value.routeAudioToEngine || player.playbackState == Player.STATE_IDLE) return
@@ -1831,7 +1860,10 @@ class VideoPlayerViewModel(
      */
     private fun armFirstFrameWatchdog(player: ExoPlayer) {
         if (firstFrameRendered || firstFrameWatchdog?.isActive == true) return
-        if (player.videoFormat == null || !player.playWhenReady || player.playbackState != Player.STATE_READY) return
+        // videoFormat is null both before a video renderer is enabled and when NO renderer accepted the video track
+        // (HW mode on a phone whose hardware decoder refuses the stream): the sound plays over a black screen then.
+        if ((player.videoFormat == null && unrenderedVideoTrackFormat(player) == null) ||
+            !player.playWhenReady || player.playbackState != Player.STATE_READY) return
         firstFrameWatchdog = viewModelScope.launch {
             delay(FIRST_FRAME_TIMEOUT_MS)
             val st = _uiState.value
@@ -1850,14 +1882,24 @@ class VideoPlayerViewModel(
      * (just slow to start) decoder is never swapped for nothing. Gives up after [MAX_DECODER_RETRIES] tries per video.
      */
     private fun recoverFromMissingPicture(player: ExoPlayer) {
-        val name = videoDecoderName
-        val format = player.videoFormat
-        Log.w(TAG, "No video frame ${FIRST_FRAME_TIMEOUT_MS} ms after playback became ready (decoder=$name, mode=${tuning.decoderMode})")
-        if (name == null || format == null || name.contains("ffmpeg", ignoreCase = true)) return
+        // No video renderer took the track (videoFormat null): there is no decoder to blame, and a name left over
+        // from the previous video must not be blocked.
+        val noRenderer = player.videoFormat == null
+        val name = if (noRenderer) null else videoDecoderName
+        val format = player.videoFormat ?: unrenderedVideoTrackFormat(player)
+        Log.w(TAG, "No video frame ${FIRST_FRAME_TIMEOUT_MS} ms after playback became ready (decoder=$name, noRenderer=$noRenderer, mode=${tuning.decoderMode})")
+        if (format == null || (name != null && name.contains("ffmpeg", ignoreCase = true))) return
+        logDecoderSupport(format)
 
-        val blocked = tuning.blockedVideoDecoders + name
+        val blocked = if (name != null) tuning.blockedVideoDecoders + name else tuning.blockedVideoDecoders
         if (!VideoRenderersFactory.hasAlternativeDecoder(format, blocked, tuning.decoderMode)) {
             Log.w(TAG, "No other video decoder to try for ${format.sampleMimeType} in ${tuning.decoderMode} mode")
+            // HW mode must not end in a black screen: this phone's hardware decoder cannot show this stream, so
+            // this video is played in HW+ (hardware first, software fallback). The saved choice stays HW.
+            if (tuning.decoderMode == VideoDecoderMode.HW && !isSoftwareVideoDecoder(name)) {
+                fallBackFromHardwareOnly(player, blocked)
+                return
+            }
             _uiState.update {
                 it.copy(aspectRatioMessage = "This phone's video decoder shows no picture for this video. Try another decoder mode.")
             }
@@ -1875,6 +1917,55 @@ class VideoPlayerViewModel(
 
         Log.w(TAG, "Video decoder $name shows no picture; retrying on another decoder")
         tuning.blockedVideoDecoders = blocked
+        firstFrameRendered = false
+        val positionMs = (player.currentPosition - tuning.clockShiftMs).coerceAtLeast(0L)
+        player.stop()
+        player.seekTo(player.currentMediaItemIndex, positionMs)
+        player.prepare()
+        player.playWhenReady = true
+    }
+
+    /** Format of a video track that no renderer is playing (the phone's decoders all refused it), or null. */
+    private fun unrenderedVideoTrackFormat(player: ExoPlayer): Format? {
+        if (C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes) return null
+        return player.currentTracks.groups
+            .firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.length > 0 && !it.isSelected }
+            ?.getTrackFormat(0)
+    }
+
+    /** Writes which decoders the phone has for [format] and whether each accepts it: the log line that explains a black picture. */
+    private fun logDecoderSupport(format: Format) {
+        VideoRenderersFactory.decoderInfosFor(format).forEach { info ->
+            val ok = try { info.isFormatSupported(format) } catch (t: Throwable) { false }
+            Log.i(TAG, "decoder ${info.name} (hw=${info.hardwareAccelerated} swOnly=${info.softwareOnly}) " +
+                "${format.sampleMimeType} ${format.width}x${format.height} ${format.codecs ?: ""} @${format.frameRate}: supported=$ok")
+        }
+    }
+
+    // Set while a video is played in HW+ only because HW mode could not show it; the HW choice comes back with the next video.
+    private var decoderModeAutoSwitched = false
+
+    private fun fallBackFromHardwareOnly(player: ExoPlayer, blocked: Set<String>) {
+        val mediaId = player.currentMediaItem?.mediaId
+        if (mediaId != decoderRetryMediaId) {
+            decoderRetryMediaId = mediaId
+            decoderRetryCount = 0
+        }
+        if (decoderRetryCount >= MAX_DECODER_RETRIES) return
+        decoderRetryCount++
+
+        Log.w(TAG, "HW mode cannot show this video: playing it in HW+ (software fallback)")
+        decoderModeAutoSwitched = true
+        tuning.blockedVideoDecoders = blocked
+        tuning.decoderMode = VideoDecoderMode.HW_PLUS
+        _uiState.update {
+            it.copy(
+                videoDecoderMode = VideoDecoderMode.HW_PLUS,
+                aspectRatioMessage = "The hardware decoder cannot play this video: using software decoding (HW+) for it."
+            )
+        }
+        viewModelScope.launch { delay(5000); _uiState.update { it.copy(aspectRatioMessage = null) } }
+        if (_uiState.value.routeAudioToEngine) return
         firstFrameRendered = false
         val positionMs = (player.currentPosition - tuning.clockShiftMs).coerceAtLeast(0L)
         player.stop()
@@ -1915,7 +2006,25 @@ class VideoPlayerViewModel(
         reopenPlayerIfSetupNoLongerFits() // no "replay the video" step: the player is rebuilt at the same spot
     }
 
+    private var starvedWindows = 0
+
     fun updateFpsBoosterStats(stats: BoosterStats) {
+        // A software decoder that delivers well under half of the file's frame rate (a 25 fps file at 8-10 fps) leaves the
+        // booster interpolating between frames that are far apart: no smoother picture, only extra delay and GPU load.
+        // Only software decoding is judged: a variable-frame-rate recording legitimately delivers fewer frames.
+        val nominalFps = _uiState.value.sourceFps
+        if (stats.running && nominalFps > 0f && stats.sourceFps > 0f && stats.sourceFps < nominalFps * 0.5f &&
+            isSoftwareVideoDecoder(videoDecoderName)
+        ) {
+            if (++starvedWindows >= STARVED_WINDOWS_LIMIT) {
+                starvedWindows = 0
+                Log.w(TAG, "Booster source ${stats.sourceFps} fps vs file $nominalFps fps on $videoDecoderName: decoder too slow, booster steps aside")
+                onFpsBoosterFallback(FallbackReason.DECODER_TOO_SLOW)
+                return
+            }
+        } else {
+            starvedWindows = 0
+        }
         val activePlan = _uiState.value.fpsBoosterPlan
         // The running target (what the governor really runs) is reported as it is. The plan's own number only fills in before the
         // renderer has reported anything, so the panel can never claim a rate the output is not running.
@@ -3714,6 +3823,20 @@ private const val MAX_AUTO_START_RETRIES = 3
 
 /** How long a ready, playing video may go without drawing any frame before its decoder is blocked (see armFirstFrameWatchdog). */
 private const val FIRST_FRAME_TIMEOUT_MS = 4500L
+
+/** Background scene / sprite scans start this long after playback is running (longer with the FPS Booster, which already loads the GPU). */
+private const val BACKGROUND_SCAN_DELAY_MS = 6_000L
+private const val BACKGROUND_SCAN_DELAY_BOOSTER_MS = 20_000L
+
+/** Booster windows in a row with the (software) decoder delivering under half the file's frame rate before the booster steps aside. */
+private const val STARVED_WINDOWS_LIMIT = 6
+
+/** Android's own and FFmpeg decoders run on the CPU; vendor decoders (c2.qti, c2.mtk, OMX.qcom, ...) are hardware. */
+internal fun isSoftwareVideoDecoder(name: String?): Boolean {
+    if (name == null) return false
+    val n = name.lowercase()
+    return n.startsWith("c2.android.") || n.startsWith("omx.google.") || n.contains("ffmpeg") || n.contains(".sw.") || n.endsWith(".sw")
+}
 
 // Remembered player settings (SharedPreferences "beatraxus").
 private const val KEY_COLOR_BRIGHTNESS = "video_color_brightness"

@@ -20,7 +20,9 @@ enum class FallbackReason(val message: String) {
     /** No longer produced by [AdaptiveQualityController]: the booster keeps running when the device is loaded. */
     CANNOT_KEEP_UP("Device could not keep up: playing normally. Try a lower Quality or turn on Adaptive resolution"),
     THERMAL("Device is too hot: playing normally"),
-    GPU_ERROR("FPS Booster could not start (GPU error): playing normally")
+    GPU_ERROR("FPS Booster could not start (GPU error): playing normally"),
+    /** The video decoder (software) delivers far fewer frames than the file has: interpolating them only adds latency. */
+    DECODER_TOO_SLOW("Software video decoding is too slow for the FPS Booster: playing normally. Use the HW decoder")
 }
 
 /** One rung of the quality ladder: the processing sizes the renderer should use. */
