@@ -877,22 +877,6 @@ fun VideoPlayerScreen(
         // Gesture Overlays: all indicators sit near the top, clear of the middle of the picture. They share one column, so
         // two of them (hold-for-2X speed with a volume or brightness swipe, say) stack instead of drawing on top of each other.
         Box(modifier = Modifier.fillMaxSize()) {
-            // Decoder / aspect-ratio feedback uses the same low-profile indicator styling,
-            // but sits near the bottom like a preset confirmation instead of covering the picture.
-            AnimatedVisibility(
-                visible = uiState.aspectRatioMessage != null,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                uiState.aspectRatioMessage?.let { message ->
-                    VpIndicatorPill {
-                        VpIndicatorIcon(Icons.Rounded.Info)
-                        VpIndicatorText(message)
-                    }
-                }
-            }
-
             Column(
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -904,6 +888,14 @@ fun VideoPlayerScreen(
                     exit = fadeOut()
                 ) {
                     GestureOverlay(type = gestureType, value = gestureValue, subText = gestureSubText)
+                }
+
+                // Aspect Ratio Overlay
+                uiState.aspectRatioMessage?.let { message ->
+                    VpIndicatorPill {
+                        VpIndicatorIcon(Icons.Rounded.AspectRatio)
+                        VpIndicatorText(message)
+                    }
                 }
 
                 AnimatedVisibility(
