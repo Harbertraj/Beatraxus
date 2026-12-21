@@ -966,7 +966,43 @@ class VideoPlayerViewModel(
                 initializedTimestampMs: Long, initializationDurationMs: Long
             ) {
                 videoDecoderName = decoderName
+                resetSoftwareDropWindow()
                 Log.i(TAG, "Video decoder $decoderName ready after ${initializationDurationMs} ms (mode ${tuning.decoderMode})")
+            }
+
+            // Monitor dropped output frames even when FPS Booster is disabled. Sustained renderer
+            // drops on a CPU decoder indicate that software playback cannot keep up with the stream.
+            override fun onDroppedVideoFrames(
+                eventTime: AnalyticsListener.EventTime,
+                droppedFrames: Int,
+                elapsedMs: Int
+            ) {
+                if (tuning.decoderMode != VideoDecoderMode.SW ||
+                    !isSoftwareVideoDecoder(videoDecoderName) ||
+                    droppedFrames <= 0 || elapsedMs <= 0
+                ) {
+                    if (tuning.decoderMode != VideoDecoderMode.SW) resetSoftwareDropWindow()
+                    return
+                }
+
+                softwareDropWindowMs += elapsedMs.toLong()
+                softwareDroppedFrames += droppedFrames
+                val nominalFps = player.videoFormat?.frameRate
+                    ?.takeIf { it > 0f } ?: _uiState.value.sourceFps
+                if (softwareDropWindowMs >= SOFTWARE_DROP_WINDOW_MS && nominalFps > 0f) {
+                    val expectedFrames = nominalFps * (softwareDropWindowMs / 1000f)
+                    val dropRatio = softwareDroppedFrames / expectedFrames
+                    Log.i(TAG, "SW decoder drop monitor: decoder=" + videoDecoderName +
+                        " dropped=" + softwareDroppedFrames + " expected=" + expectedFrames.toInt() +
+                        " ratio=" + String.format(java.util.Locale.US, "%.2f", dropRatio) +
+                        " window=" + softwareDropWindowMs + "ms")
+                    val starved = dropRatio >= SOFTWARE_DROP_RATIO_LIMIT
+                    resetSoftwareDropWindow()
+                    if (starved && tuning.decoderMode == VideoDecoderMode.SW) {
+                        Log.w(TAG, "SW decoder sustained renderer starvation during normal playback; attempting HW+")
+                        switchToHardwareFirstAfterSoftwareStarvation(player)
+                    }
+                }
             }
 
             override fun onAudioDecoderInitialized(
@@ -1087,6 +1123,8 @@ class VideoPlayerViewModel(
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 firstFrameRendered = false
                 firstFrameWatchdog?.cancel()
+                resetSoftwareDropWindow()
+                starvedWindows = 0
                 if (decoderModeAutoSwitched) {
                     // The next video gets the viewer's own decoder choice again (the saved one was never changed).
                     decoderModeAutoSwitched = false
@@ -1790,6 +1828,7 @@ class VideoPlayerViewModel(
         tuning.decoderMode = mode
         prefs.edit().putString(PREF_VIDEO_DECODER_MODE, mode.name).apply()
         starvedWindows = 0
+        resetSoftwareDropWindow()
         _uiState.update {
             // A booster that stepped aside because software decoding was too slow gets another chance with the new decoder.
             val retryBooster = it.fpsBoosterSuspended == FallbackReason.DECODER_TOO_SLOW.message
@@ -1846,6 +1885,11 @@ class VideoPlayerViewModel(
         decoderRetryCount++
 
         Log.w(TAG, "Video decoder $failed failed (${error.errorCodeName}); retrying on another decoder")
+        if (tuning.decoderMode == VideoDecoderMode.SW &&
+            switchToHardwareFirstAfterSoftwareStarvation(player)
+        ) {
+            return true
+        }
         tuning.blockedVideoDecoders = tuning.blockedVideoDecoders + failed
         firstFrameRendered = false
         firstFrameWatchdog?.cancel()
@@ -1892,6 +1936,11 @@ class VideoPlayerViewModel(
         Log.w(TAG, "No video frame ${FIRST_FRAME_TIMEOUT_MS} ms after playback became ready (decoder=$name, noRenderer=$noRenderer, mode=${tuning.decoderMode})")
         if (format == null || (name != null && name.contains("ffmpeg", ignoreCase = true))) return
         logDecoderSupport(format)
+
+        // SW is best-effort: if it initializes but never draws a picture, try HW+ for this item.
+        if (tuning.decoderMode == VideoDecoderMode.SW &&
+            switchToHardwareFirstAfterSoftwareStarvation(player)
+        ) return
 
         val blocked = if (name != null) tuning.blockedVideoDecoders + name else tuning.blockedVideoDecoders
         if (!VideoRenderersFactory.hasAlternativeDecoder(format, blocked, tuning.decoderMode)) {
@@ -2009,6 +2058,13 @@ class VideoPlayerViewModel(
     }
 
     private var starvedWindows = 0
+    private var softwareDropWindowMs = 0L
+    private var softwareDroppedFrames = 0
+
+    private fun resetSoftwareDropWindow() {
+        softwareDropWindowMs = 0L
+        softwareDroppedFrames = 0
+    }
 
     fun updateFpsBoosterStats(stats: BoosterStats) {
         // A software decoder that delivers well under half of the file's frame rate (a 25 fps file at 8-10 fps) leaves the
@@ -2067,8 +2123,10 @@ class VideoPlayerViewModel(
      * Prefer a supported hardware decoder for this video only; the persisted SW preference is not changed
      * and onMediaItemTransition restores it for the next item.
      */
-    private fun switchToHardwareFirstAfterSoftwareStarvation(): Boolean {
-        val player = exoPlayer ?: return false
+    private fun switchToHardwareFirstAfterSoftwareStarvation(
+        player: ExoPlayer = exoPlayer ?: return false
+    ): Boolean {
+        if (tuning.decoderMode != VideoDecoderMode.SW || decoderModeAutoSwitched) return false
         val format = player.videoFormat ?: return false
         if (!VideoRenderersFactory.hasAlternativeDecoder(
                 format, tuning.blockedVideoDecoders, VideoDecoderMode.HW_PLUS
@@ -3905,8 +3963,13 @@ private const val FIRST_FRAME_TIMEOUT_MS = 4500L
 private const val BACKGROUND_SCAN_DELAY_MS = 6_000L
 private const val BACKGROUND_SCAN_DELAY_BOOSTER_MS = 20_000L
 
-/** Booster windows in a row with the (software) decoder delivering under half the file's frame rate before the booster steps aside. */
+/** Booster telemetry windows in a row with the software decoder delivering under half the file's frame rate. */
 private const val STARVED_WINDOWS_LIMIT = 6
+
+/** Evaluate dropped frames over a sustained interval, including when FPS Booster is OFF. */
+private const val SOFTWARE_DROP_WINDOW_MS = 4_000L
+/** Switch away from SW when the renderer discards at least 35% of expected source frames. */
+private const val SOFTWARE_DROP_RATIO_LIMIT = 0.35f
 
 /** Shortest time between two decoder-icon changes (each one rebuilds the player). */
 private const val DECODER_CYCLE_MIN_GAP_MS = 900L
