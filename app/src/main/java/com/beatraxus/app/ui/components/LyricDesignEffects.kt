@@ -38,7 +38,7 @@ fun LyricDesign.info(): LyricDesignInfo = when (this) {
         "Classic", "The original look: white words fill in as they are sung.", Color.White
     )
     LyricDesign.SPECTRAL_INK -> LyricDesignInfo(
-        "Spectral Ink", "Every letter fills from left to right in one soft, light colour that matches the album art, and it shimmers gently with the music. Nothing is coloured before it is sung.", Color(0xFFB9A8FF)
+        "Liquid Ink", "Ink in the colour of the album art pours into the letters as they are sung, with a moving wave at its front and a wet shine that brightens on the beat. The ink never leaves the letters.", Color(0xFFB9A8FF)
     )
     LyricDesign.SHOCKWAVE -> LyricDesignInfo(
         "Shockwave", "Each kick sends a ring through the line. Letters jump, split into red and cyan, and every sung word bursts into sparks.", Color(0xFFFF9EC7)

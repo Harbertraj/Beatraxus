@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.components
 
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlin.math.sin
 import kotlin.math.exp
 import com.beatraxus.app.ui.theme.BxRadius
@@ -1055,7 +1056,10 @@ fun SyncedLyricLine(
                 text = line.text,
                 style = baseStyle,
                 color = if (stageLine) Color(0xFFC9C9C9)
-                    else Color.White.copy(alpha = 0.6f * (if (perLetter) 1f - filledAlpha else 1f)),
+                    else Color.White.copy(
+                        alpha = (if (design == LyricDesign.SPECTRAL_INK && isCurrent) 0.32f else 0.6f) *
+                            (if (perLetter) 1f - filledAlpha else 1f)
+                    ),
                 modifier = Modifier.fillMaxWidth().padding(vertical = ribbonPad),
                 onTextLayout = { baseLayout = it }
             )
@@ -1082,7 +1086,7 @@ fun SyncedLyricLine(
                     baseLayout = baseLayout,
                     filledAlpha = filledAlpha,
                     modifier = Modifier.fillMaxWidth(),
-                    // Spectral Ink without the live signal is one flat colour: the album-art colour, if there is one.
+                    // Liquid Ink pours in the album-art colour, if there is one.
                     fillColor = (if (design == LyricDesign.SPECTRAL_INK) LocalLyricInkColor.current else null)
                         ?: (if (design == LyricDesign.SOUNDSTAGE) albumTone(LocalLyricAlbumColor.current, 0.9f, design.fillColor()) else null)
                         ?: design.fillColor(),
@@ -1204,7 +1208,6 @@ fun KaraokeText(
                     blurRadius = glowRadiusPx * (1f + 1.6f * bass + 1.2f * beat)
                 )
             } else glowShadow
-            val inkMode = reactive && design == LyricDesign.SPECTRAL_INK
             val splitMode = reactive && design == LyricDesign.SHOCKWAVE && beat > 0.05f
             val splitPx = glowRadiusPx * 0.7f * beat
 
@@ -1232,6 +1235,20 @@ fun KaraokeText(
                 val mini = miniLayouts[l]
                 val isRtl = textLayoutResult.getParagraphDirection(lStart) == ResolvedTextDirection.Rtl
 
+                if (design == LyricDesign.SPECTRAL_INK) {
+                    // Rows already sung are full, the row being sung is filled up to the pen, later rows stay empty.
+                    if (l <= activeLine) {
+                        drawLiquidInk(
+                            row = mini, topLeft = Offset(lLeft, lTop),
+                            front = if (l < activeLine || forceComplete) null else activeX,
+                            rtl = isRtl, ink = inkColor ?: fillColor, alpha = filledAlpha,
+                            // The wave moves with the song position, so it stands still when the song is paused.
+                            time = (currentProgress % 100_000L) / 1000f, bass = bass, beat = beat
+                        )
+                    }
+                    continue
+                }
+
                 if (l < activeLine) {
                     clipRect(
                         left = lLeft - featherPx,
@@ -1243,48 +1260,14 @@ fun KaraokeText(
                             drawText(mini, color = Color(0xFFFF2E6E).copy(alpha = 0.55f * beat * filledAlpha), topLeft = Offset(lLeft - splitPx, lTop))
                             drawText(mini, color = Color(0xFF2EE6FF).copy(alpha = 0.55f * beat * filledAlpha), topLeft = Offset(lLeft + splitPx, lTop))
                         }
-                        if (inkMode) {
-                            drawText(
-                                textLayoutResult = mini,
-                                brush = Brush.horizontalGradient(
-                                    spectralInkColors(signal, filledAlpha, ink = inkColor),
-                                    startX = lLeft,
-                                    endX = lRight.coerceAtLeast(lLeft + 1f)
-                                ),
-                                topLeft = Offset(lLeft, lTop),
-                                shadow = lineShadow
-                            )
-                        } else {
-                            drawText(
-                                textLayoutResult = mini,
-                                color = fillColor.copy(alpha = filledAlpha),
-                                topLeft = Offset(lLeft, lTop),
-                                shadow = lineShadow
-                            )
-                        }
+                        drawText(
+                            textLayoutResult = mini,
+                            color = fillColor.copy(alpha = filledAlpha),
+                            topLeft = Offset(lLeft, lTop),
+                            shadow = lineShadow
+                        )
                     }
                 } else if (l == activeLine) {
-                    val inkLtr = inkMode && !isRtl
-                    if (inkLtr && activeX - featherPx > lLeft - featherPx) {
-                        // Sung part in live spectrum colours; the soft edge below is drawn in the plain ink colour.
-                        clipRect(
-                            left = lLeft - featherPx,
-                            top = lTop - 3 * glowRadiusPx,
-                            right = activeX - featherPx,
-                            bottom = lBottom + 3 * glowRadiusPx
-                        ) {
-                            drawText(
-                                textLayoutResult = mini,
-                                brush = Brush.horizontalGradient(
-                                    spectralInkColors(signal, filledAlpha, ink = inkColor),
-                                    startX = lLeft,
-                                    endX = lRight.coerceAtLeast(lLeft + 1f)
-                                ),
-                                topLeft = Offset(lLeft, lTop),
-                                shadow = lineShadow
-                            )
-                        }
-                    }
                     if (splitMode && !isRtl) {
                         clipRect(
                             left = lLeft - featherPx,
@@ -1297,14 +1280,16 @@ fun KaraokeText(
                         }
                     }
                     clipRect(
-                        left = if (inkLtr) activeX - featherPx else lLeft - featherPx,
+                        left = lLeft - featherPx,
                         top = lTop - 3 * glowRadiusPx,
                         right = lRight + featherPx,
                         bottom = lBottom + 3 * glowRadiusPx
                     ) {
+                        // drawText paints the brush in the row's own coordinates (0 at its left edge), so the
+                        // pen position is made relative to the row; without this the fill ran ahead of the singing.
                         val brush = if (!isRtl) {
-                            val startX = activeX - featherPx
-                            val endX = activeX
+                            val startX = activeX - lLeft - featherPx
+                            val endX = activeX - lLeft
                             Brush.horizontalGradient(
                                 0.0f to fillColor.copy(alpha = filledAlpha),
                                 0.65f to fillColor.copy(alpha = filledAlpha),
@@ -1313,8 +1298,8 @@ fun KaraokeText(
                                 endX = endX
                             )
                         } else {
-                            val startX = activeX
-                            val endX = activeX + featherPx
+                            val startX = activeX - lLeft
+                            val endX = activeX - lLeft + featherPx
                             Brush.horizontalGradient(
                                 0.0f to fillColor.copy(alpha = 0f),
                                 0.35f to fillColor.copy(alpha = filledAlpha),
@@ -1334,6 +1319,69 @@ fun KaraokeText(
                 }
             }
         }
+    }
+}
+
+/**
+ * One wrapped row of "Liquid Ink": the ink pours into the letters up to [front] (canvas x; null = the whole row).
+ * Its leading edge is a moving wave with a bright wet band behind it. Everything is painted through the glyphs
+ * themselves, so no colour or glow ever appears outside a letter.
+ */
+private fun DrawScope.drawLiquidInk(
+    row: TextLayoutResult,
+    topLeft: Offset,
+    front: Float?,
+    rtl: Boolean,
+    ink: Color,
+    alpha: Float,
+    time: Float,
+    bass: Float,
+    beat: Float
+) {
+    val height = row.size.height.toFloat()
+    val body = Brush.verticalGradient(
+        0.15f to lerp(ink, Color.White, 0.45f).copy(alpha = alpha),
+        0.85f to ink.copy(alpha = alpha),
+        startY = 0f, endY = height
+    )
+    if (front == null) {
+        drawText(textLayoutResult = row, brush = body, topLeft = topLeft)
+        return
+    }
+
+    val margin = 12.dp.toPx()
+    val amp = 3.dp.toPx() + bass * 4.dp.toPx()
+    val top = topLeft.y - margin
+    val bottom = topLeft.y + height + margin
+    // the far side of the filled area: left of the row, or right of it for right-to-left text
+    val start = if (rtl) topLeft.x + row.size.width + margin else topLeft.x - margin
+    val wave = Path().apply {
+        moveTo(start, top)
+        var y = top
+        while (y <= bottom) {
+            val k = y / 1.dp.toPx()
+            lineTo(front + amp * sin(k * 0.16f + time * 5f) + amp * 0.45f * sin(k * 0.37f - time * 3.3f), y)
+            y += 2.dp.toPx()
+        }
+        lineTo(start, bottom)
+        close()
+    }
+    clipPath(wave) {
+        drawText(textLayoutResult = row, brush = body, topLeft = topLeft)
+        // the wet shine just behind the wave
+        val band = 22.dp.toPx()
+        val local = front - topLeft.x
+        val shine = Color.White.copy(alpha = ((0.75f + 0.25f * beat) * alpha).coerceIn(0f, 1f))
+        val clear = Color.White.copy(alpha = 0f)
+        drawText(
+            textLayoutResult = row,
+            brush = Brush.horizontalGradient(
+                0f to clear, 0.8f to shine, 1f to shine,
+                startX = if (rtl) local + band else local - band,
+                endX = local
+            ),
+            topLeft = topLeft
+        )
     }
 }
 

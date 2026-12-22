@@ -4,6 +4,10 @@
 - Motion interpolation is back to the 21 Dec (3 PM) version; the later blur and blend changes are removed.
 - Fast-moving black lines on a white picture jump to the wrong line less often.
 
+#### Liquid Ink lyrics (was Spectral Ink)
+- Redesigned: ink pours into the letters with a moving wave and a wet shine, and never leaves the letters.
+- Lyric fill on centred lines no longer runs ahead of the singing.
+
 #### 3D Soundstage lyrics
 - The floor no longer shows cut edges while it fades on pause and play.
 - New in Lyric Style: the current line moves with the ball while Surround is on.

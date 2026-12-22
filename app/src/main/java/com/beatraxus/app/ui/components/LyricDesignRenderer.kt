@@ -60,7 +60,7 @@ import kotlin.random.Random
 
 /** Designs drawn letter by letter by [DesignLyricText]. */
 fun LyricDesign.isPerLetter(): Boolean =
-    this == LyricDesign.SPECTRAL_INK || this == LyricDesign.SHOCKWAVE ||
+    this == LyricDesign.SHOCKWAVE ||
         this == LyricDesign.SUSTAIN_STRETCH || this == LyricDesign.WAVEFORM_RIBBON
 
 /** Side room a 3D Soundstage line keeps free so its scale, pan slide and echoes are never cut off at the edges. */
@@ -316,9 +316,6 @@ fun DesignLyricText(
         }
     }
     val fx = remember(line) { FxState() }
-    // Spectral Ink takes its colour from the album art; hue and saturation are worked out once, not per frame.
-    val inkColor = LocalLyricInkColor.current
-    val inkHs = remember(inkColor) { inkColor?.let { colorHsl(it) } }
 
     Canvas(modifier) {
         signal?.frame?.floatValue // new audio frame -> redraw
@@ -332,12 +329,10 @@ fun DesignLyricText(
         val c = DCtx(
             line, words, glyphs, boxes, baseLayout, units, now, signal, filledAlpha,
             fsPx / 30f, fsPx, (ns - T0) / 1e9f, fx, ns,
-            inkHue = inkHs?.get(0) ?: -1f, inkSat = inkHs?.get(1) ?: 1f,
             prog = fx.prog
         )
         withTransform({ translate(0f, topOffsetPx) }) {
             when (design) {
-                LyricDesign.SPECTRAL_INK -> drawInk(c)
                 LyricDesign.SHOCKWAVE -> drawShock(c)
                 LyricDesign.SUSTAIN_STRETCH -> drawStretch(c)
                 LyricDesign.WAVEFORM_RIBBON -> drawRibbon(c)
@@ -384,44 +379,6 @@ private fun DrawScope.glyph(
     }
 }
 
-/**
- * One letter filled like ink soaking into paper: the fill moves left to right, its front edge is a soft wobbling line
- * (never a straight cut), and the freshly soaked part just behind the edge is a little deeper ([wet]) and dries to
- * the settled [color] a short way behind it. Everything is clipped to the filled side, so nothing is coloured ahead.
- */
-private fun DrawScope.inkGlyph(c: DCtx, i: Int, color: Color, wet: Color, p: Float) {
-    val gl = c.glyphs[i] ?: return
-    val b = c.boxes[i]
-    if (p >= 1f) {
-        drawText(gl, color = color, topLeft = Offset(b.left, b.top), alpha = c.a)
-        return
-    }
-    val w = max(1f, b.right - b.left)
-    val amp = c.fsPx * 0.07f
-    val edge = b.left - amp * 2f + (w + amp * 4f) * lyEase(p)
-    val top = b.top - c.fsPx * 0.3f
-    val bottom = b.bottom + c.fsPx * 0.3f
-    val ph = c.nowS
-    val clip = Path().apply {
-        moveTo(b.left - c.fsPx, top)
-        var y = top
-        while (y <= bottom) {
-            lineTo(edge + amp * sin(y * 0.30f / c.u + ph * 3.2f) + amp * 0.55f * sin(y * 0.71f / c.u - ph * 2.1f), y)
-            y += 3f * c.u
-        }
-        lineTo(b.left - c.fsPx, bottom)
-        close()
-    }
-    // drawText paints a brush in the letter's own coordinates (0 .. its width).
-    val local = edge - b.left
-    val wetW = c.fsPx * 0.55f
-    val brush = Brush.horizontalGradient(
-        colorStops = arrayOf(0f to color, 1f to wet),
-        startX = local - wetW, endX = local + amp
-    )
-    clipPath(clip) { drawText(gl, brush = brush, topLeft = Offset(b.left, b.top), alpha = c.a) }
-}
-
 private fun DrawScope.paintGlyph(
     gl: TextLayoutResult, b: Rect, fillBrush: Brush?, color: Color, alpha: Float, shadow: Shadow?, drawStyle: DrawStyle?
 ) {
@@ -455,36 +412,6 @@ private fun settledGlow(c: DCtx, i: Int, p: Float, dt: Float): Float {
     val next = if (p >= 1f) cur + (1f - cur) * (1f - exp(-6f * dt)) else 0f
     fx.lvl[i] = next
     return next
-}
-
-/* ---------- Spectral Ink: each letter fills from left to right with one soft, light colour ---------- */
-private fun DrawScope.drawInk(c: DCtx) {
-    val n = c.glyphs.size
-    val dt = frameDt(c)
-    for (i in 0 until n) {
-        if (c.glyphs[i] == null) continue
-        val f = i / max(1, n - 1).toFloat()
-        val e = c.signal?.bandAt(f) ?: 0.5f
-        val p = c.prog[i]
-        // Album-art ink: one hue, the colour of the cover. Without art colour it is a soft violet-to-cyan sweep.
-        val fromArt = c.inkHue >= 0f
-        val neutral = fromArt && c.inkSat < NEUTRAL_INK_SAT
-        val hue = if (fromArt) c.inkHue else 190f + f * 170f + (c.t / 1000f) * 18f
-        val sat = if (fromArt) min(c.inkSat, INK_MAX_SAT) else INK_MAX_SAT
-        // The live spectrum only shimmers the brightness a little; the colour itself stays steady.
-        val ink = if (neutral) Color.White else hsl(hue, sat, INK_LIGHTNESS + 0.05f * min(1f, e * 1.3f))
-        // The part of a letter that is not sung yet is always plain and dim. Colour exists only where the fill has passed.
-        glyph(c, i, color = Color.White, alpha = DIM * c.a)
-        if (p <= 0f) continue
-        // The ink soaks across the letter from left to right: a wobbling edge with a slightly deeper wet front.
-        val wet = if (neutral) Color.White else hsl(hue, min(1f, sat + 0.14f), INK_LIGHTNESS - 0.09f)
-        inkGlyph(c, i, ink, wet, p)
-        // A soft glow, only once the letter is completely filled (never ahead of the fill).
-        val glow = settledGlow(c, i, p, dt)
-        if (glow > 0.02f) {
-            glyph(c, i, color = ink, alpha = c.a, shadow = Shadow(ink.copy(alpha = 0.5f * glow), blurRadius = 10f * c.u))
-        }
-    }
 }
 
 /* ---------- Shockwave: a ring on every kick, letters jump and split into red and cyan, sparks on every word ---------- */
@@ -1070,7 +997,7 @@ fun LyricDesignPreview(design: LyricDesign, modifier: Modifier = Modifier) {
         Text(
             text = PREVIEW_LINE.text,
             style = style,
-            color = Color.White.copy(alpha = if (perLetter) 0f else 0.6f),
+            color = Color.White.copy(alpha = if (perLetter) 0f else if (design == LyricDesign.SPECTRAL_INK) 0.32f else 0.6f),
             modifier = Modifier.fillMaxWidth().padding(vertical = pad),
             onTextLayout = { layout = it }
         )
