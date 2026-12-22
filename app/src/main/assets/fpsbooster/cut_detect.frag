@@ -27,20 +27,11 @@
 // "plain blend of the two real frames"). Test: change of the mean luma of the coarsest pyramid level between A and B.
 // Measured on real footage (per pair of distinct frames): ordinary scenes, pans and fast action <= 0.010; the flash / fade
 // transitions in the reported clip 0.03 .. 0.13. A hard cut keeps priority over a fade (b = 1 or 2, not 3).
-//
-// Colour strobe (also b = 3): red / blue police-light, club or lightning flashes change the COLOUR of the whole picture
-// while the luma hardly moves (measured on a real red/blue strobe clip: mean luma step <= 0.016, below FADE_SHIFT, so the
-// luma test above never fired). The warps then see two differently lit pictures: faces come out blotchy blue/red patches
-// and soft, and no per-pixel trust check can see it either. Test: change of the mean R-Y and B-Y of the two real frames
-// (32 x 18 lattice of the full frames). Measured: strobe clip 0.03 .. 0.064 on most flash steps (the weakest ones 0.01 ..
-// 0.02); ordinary scenes, pans and a shot cut-free courtroom / car interior <= 0.006.
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 uniform sampler2D uLumaA;    // R8 coarsest luma level of frame A
 uniform sampler2D uLumaB;    // R8 coarsest luma level of frame B
-uniform sampler2D uFullA;    // RGBA8 frame A, LINEAR (colour strobe test)
-uniform sampler2D uFullB;    // RGBA8 frame B, LINEAR
 uniform sampler2D uFlow;     // RGBA16F coarsest field (after refinement)
 uniform ivec2 uGrid;
 uniform sampler2D uCons;     // RGBA16F final forward field: .xy = flow (work px), .b = match cost, .a = fw/bw inconsistency (px)
@@ -55,7 +46,6 @@ const float CUT_COST = 0.012;    // match cost above which a block matches badly
 const float CUT_INCONS = 2.0;    // forward/backward inconsistency (px, at zero speed) above which the vector is arbitrary
 const float CUT_SHARE = 0.55;    // share of lattice points that must be both: between 0.45 (action) and 0.65 (cuts)
 const float FADE_SHIFT = 0.025;  // change of the mean luma (0..1) between A and B above which the pair is a fade / flash / dissolve
-const float STROBE_CHROMA = 0.02; // change of the mean R-Y or B-Y between A and B above which the pair is a colour strobe (3x the largest step seen on non-strobe footage)
 
 // Mean luma of a (small) R8 level on a 32 x 18 lattice.
 float meanLuma(sampler2D s) {
@@ -65,19 +55,6 @@ float meanLuma(sampler2D s) {
     for (int i = 0; i < 32; i++) {
       ivec2 p = ivec2((vec2(float(i), float(j)) + 0.5) / vec2(32.0, 18.0) * vec2(sz));
       acc += texelFetch(s, clamp(p, ivec2(0), sz - 1), 0).r;
-    }
-  }
-  return acc / (32.0 * 18.0);
-}
-
-// Mean (R - Y, B - Y) of a full RGBA frame on a 32 x 18 lattice.
-vec2 meanChroma(sampler2D s) {
-  vec2 acc = vec2(0.0);
-  for (int j = 0; j < 18; j++) {
-    for (int i = 0; i < 32; i++) {
-      vec3 c = texture(s, (vec2(float(i), float(j)) + 0.5) / vec2(32.0, 18.0)).rgb;
-      float y = dot(c, vec3(0.299, 0.587, 0.114));
-      acc += vec2(c.r - y, c.b - y);
     }
   }
   return acc / (32.0 * 18.0);
@@ -112,10 +89,6 @@ void main() {
   // a fade / flash pair (b = 3) is not a cut: it must not turn the next hard cut into a "sustained break"
   float prevB = (uPrevValid == 1) ? texture(uPrev, vec2(0.5)).b : 0.0;
   bool prevFlagged = prevB >= 0.5 && prevB < 2.5;
-  bool fade = false;
-  if (!cut) {
-    vec2 dc = abs(meanChroma(uFullB) - meanChroma(uFullA));
-    fade = abs(meanLuma(uLumaB) - meanLuma(uLumaA)) > FADE_SHIFT || max(dc.x, dc.y) > STROBE_CHROMA;
-  }
+  bool fade = !cut && abs(meanLuma(uLumaB) - meanLuma(uLumaA)) > FADE_SHIFT;
   o = vec4(mean, frac, cut ? (prevFlagged ? 2.0 : 1.0) : (fade ? 3.0 : 0.0), share);
 }

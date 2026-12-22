@@ -8,9 +8,7 @@
 // (A and B warped to the middle by the A->B vectors) and the backward field (same with the B->A vectors) each predict a
 // picture, and where the two warped frames do not agree the vectors are wrong for that area. Flat areas agree whatever the
 // vectors, so they never raise the risk.
-// Off on rigid pans (see main), but only when the dominant motion is a real pan: a locked-off camera (dominant motion ~0 px)
-// also "agrees" over most of the picture (the static room), yet whatever moves differently there (the street seen through a
-// car window, a walking person) is exactly where the vectors go wrong, so the guard must stay on for it. r = mean over a ~66 px window (7x7 taps) of max(|fwdA - fwdB|, |bwdA - bwdB|) at t = 0.5, RGB length.
+// Off on rigid pans (see main). r = mean over a ~66 px window (7x7 taps) of max(|fwdA - fwdB|, |bwdA - bwdB|) at t = 0.5, RGB length.
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -24,7 +22,6 @@ uniform vec2 uFlowUv;        // work size / (flow grid * 4): uv scale into the f
 in vec2 vUv;
 out vec4 o;
 
-const float RIGID_MIN_PAN = 1.0;  // work px: dominant motion below this is a static camera, not a rigid pan: no switch-off
 const int HALF = 3;          // taps per side: (2*3+1)^2 = 49
 const float STEP_PX = 11.0;  // tap spacing in work px: window = 66 px
 
@@ -34,7 +31,7 @@ void main() {
   // flow_interp.frag handles exactly: nothing to guard against. Measured: action footage <= 0.48 of the picture
   // agrees with its dominant motion, every rigid synthetic pan >= 0.79.
   vec4 g4 = texelFetch(uGlobal, ivec2(0), 0);
-  float rigid = smoothstep(0.50, 0.75, g4.z) * smoothstep(RIGID_MIN_PAN * 0.5, RIGID_MIN_PAN, length(g4.xy));
+  float rigid = smoothstep(0.50, 0.75, g4.z);
   if (rigid >= 1.0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
   float acc = 0.0;
   for (int j = -HALF; j <= HALF; j++) {

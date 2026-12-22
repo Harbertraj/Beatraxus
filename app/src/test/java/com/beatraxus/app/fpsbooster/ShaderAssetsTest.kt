@@ -25,7 +25,7 @@ class ShaderAssetsTest {
         ),
         "global_motion.frag" to listOf("uFlow", "uGrid", "uSamples", "uMaxCost"),
         "flow_consistency.frag" to listOf("uSelf", "uOther", "uGrid"),
-        "cut_detect.frag" to listOf("uFlow", "uGrid", "uMeanThresh", "uPoorThresh", "uCons", "uConsGrid", "uPrev", "uPrevValid", "uLumaA", "uLumaB", "uFullA", "uFullB"),
+        "cut_detect.frag" to listOf("uFlow", "uGrid", "uMeanThresh", "uPoorThresh", "uCons", "uConsGrid", "uPrev", "uPrevValid", "uLumaA", "uLumaB"),
         "risk_map.frag" to listOf("uA", "uB", "uFw", "uBw", "uGlobal", "uWork", "uFlowUv"),
         "flow_interp.frag" to listOf("uA", "uB", "uFw", "uBw", "uCut", "uRisk", "uGlobal", "uT", "uWarp", "uWork", "uFlowUv", "uGrade", "uColorDelta", "uConsLo", "uConsHi", "uSharp", "uLite", "uFuse0", "uFuse1", "uRife", "uRifeValid")
     )

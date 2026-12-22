@@ -1,5 +1,8 @@
 ### What's new in 3.4.4.4-beta
 
+#### FPS Booster
+- Motion interpolation is back to the 21 Dec (3 PM) version; the later blur and blend changes are removed.
+
 #### 3D Soundstage lyrics
 - The floor under the ball is a 3D grid again, redesigned: it scrolls in perspective and rises into hills at the sides with the bass.
 - A light pool follows the ball, and each kick sends a ring of light along the grid lines.
