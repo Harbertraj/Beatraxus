@@ -1,5 +1,7 @@
 package com.beatraxus.app.ui.components
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlin.math.sin
 import kotlin.math.exp
@@ -103,27 +105,51 @@ private val IndicLineHeightStyle = LineHeightStyle(
     trim = LineHeightStyle.Trim.None
 )
 
-private suspend fun LazyListState.bouncyScrollToItem(index: Int, targetOffset: Int) {
-    val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-    if (itemInfo == null) {
-        scrollToItem(index, -targetOffset)
-        return
-    }
-    val delta = (itemInfo.offset - targetOffset).toFloat()
-    if (abs(delta) < 1f) return
+/** Speed of the auto-follow, kept between restarts so a new target bends the movement instead of stopping it. */
+private class FollowMotion {
+    var velocity = 0f
+    var lastNanos = 0L // time of the last step, kept so a restart still moves on its very first frame
+    var placed = false // false until the first line has been centred; that first time it must not glide
+}
 
+/** How far (px) the middle of item [index] is below the middle of the list, or null when it is not laid out. */
+private fun LazyListState.centreError(index: Int): Float? {
+    val info = layoutInfo
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return null
+    return item.offset + item.size / 2f - (info.viewportStartOffset + info.viewportEndOffset) / 2f
+}
+
+/**
+ * Moves line [index] to the middle of the list with a soft spring. The target is read again on every frame, so it
+ * stays right while the view grows or shrinks (full screen opening and closing) and while a line re-wraps.
+ */
+private suspend fun LazyListState.followToCentre(index: Int, motion: FollowMotion) {
+    if (centreError(index) == null) {
+        scrollToItem(index) // far away (seek or tap): bring it on screen first
+        motion.velocity = 0f
+        withFrameNanos { }
+    }
     scroll {
-        var previous = 0f
-        Animatable(0f).animateTo(
-            targetValue = delta,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessVeryLow
-            )
-        ) {
-            dispatchRawDelta(value - previous)
-            previous = value
+        if (!motion.placed) {
+            centreError(index)?.let {
+                scrollBy(it)
+                motion.placed = true
+            }
+            return@scroll
         }
+        while (true) {
+            val now = withFrameNanos { it }
+            val gap = now - motion.lastNanos
+            val dt = if (gap in 1L..50_000_000L) (gap / 1e9f).coerceAtMost(1f / 30f) else 1f / 60f
+            motion.lastNanos = now
+            val error = centreError(index) ?: break
+            if (abs(error) < 0.5f && abs(motion.velocity) < 8f) break
+            // Spring: stiffness 110, damping ratio 0.9.
+            motion.velocity += (110f * error - 18.9f * motion.velocity) * dt
+            val step = motion.velocity * dt
+            if (abs(step) > 0.01f && scrollBy(step) == 0f) break // end of the list
+        }
+        motion.velocity = 0f
     }
 }
 
@@ -208,17 +234,22 @@ fun KaraokeLyricsView(
         listState.scrollToItem(0)
     }
 
-    var scrolledHeight by remember { mutableIntStateOf(0) }
-    LaunchedEffect(currentIndex, autoScrollEnabled, containerHeight, isPlainLyrics) {
-        if (!isPlainLyrics && autoScrollEnabled && currentIndex in lyrics.indices && containerHeight > 0) {
-            val offset = (containerHeight * 0.35f).toInt()
-            // While the view is resizing (full screen opening or closing) hold the line in place every frame;
-            // a spring restarted on each frame would wobble.
-            val resized = scrolledHeight != containerHeight
-            scrolledHeight = containerHeight
-            if (resized) listState.scrollToItem(currentIndex, -offset)
-            else listState.bouncyScrollToItem(index = currentIndex, targetOffset = offset)
+    // The current line sits in the middle of the lyric area, in the normal and in the full screen view.
+    val followMotion = remember(songKey, isPlainLyrics) { FollowMotion() }
+    LaunchedEffect(currentIndex, autoScrollEnabled, isPlainLyrics, lyrics, followMotion) {
+        if (isPlainLyrics || !autoScrollEnabled || currentIndex !in lyrics.indices) {
+            followMotion.velocity = 0f
+            return@LaunchedEffect
         }
+        // Run again whenever the view or the line changes size.
+        snapshotFlow {
+            val info = listState.layoutInfo
+            info.viewportSize.height to info.visibleItemsInfo.firstOrNull { it.index == currentIndex }?.size
+        }
+            .distinctUntilChanged()
+            .collectLatest {
+                if (containerHeight > 0) listState.followToCentre(currentIndex, followMotion)
+            }
     }
 
     // Where the ball is, -1 (left) .. 1 (right). One value shared by the ball and the current line, so they move together.
@@ -332,6 +363,9 @@ fun KaraokeLyricsView(
                 }
             }
             val density = LocalDensity.current
+            // Half a screen of space above and below, so the first and last lines can reach the middle too. It grows
+            // and shrinks with the view, which keeps the centred line centred while full screen opens or closes.
+            val halfHeight = with(density) { (containerHeight / 2).toDp() }
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
             LazyColumn(
                 state = listState,
@@ -353,7 +387,12 @@ fun KaraokeLyricsView(
                             blendMode = BlendMode.DstIn
                         )
                     },
-                contentPadding = PaddingValues(top = 64.dp, bottom = 450.dp, start = (32f * (1f - expandFraction)).dp, end = (32f - 24f * expandFraction).dp),
+                contentPadding = PaddingValues(
+                    top = if (isPlainLyrics) 64.dp else maxOf(64.dp, halfHeight),
+                    bottom = if (isPlainLyrics) 450.dp else maxOf(64.dp, halfHeight),
+                    // Equal sides, so a centred line is in the middle of the screen.
+                    start = (32f * (1f - expandFraction)).dp, end = (32f * (1f - expandFraction)).dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.Start
             ) {

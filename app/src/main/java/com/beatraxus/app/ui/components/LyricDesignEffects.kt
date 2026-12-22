@@ -44,13 +44,13 @@ fun LyricDesign.info(): LyricDesignInfo = when (this) {
         "Shockwave", "Each kick sends a ring through the line. Letters jump, split into red and cyan, and every sung word bursts into sparks.", Color(0xFFFF9EC7)
     )
     LyricDesign.SUSTAIN_STRETCH -> LyricDesignInfo(
-        "Sustain Lift", "A held word rises and grows gently while it is sung, with a bar under it showing how long the note is held. Letters keep their shape.", Color(0xFF8EF5DF)
+        "Sustain Lift", "The letters of a held word float up one by one and ride a soft crest, over a gentle light and a line that grows with the note.", Color(0xFF8EF5DF)
     )
     LyricDesign.SOUNDSTAGE -> LyricDesignInfo(
         "3D Soundstage", "Lyrics sit in a 3D room in the colour of the album art. The line slides with the stereo position of the sound, leaves reverb echoes and a glowing source moves along the floor.", Color(0xFFFFC38A)
     )
     LyricDesign.WAVEFORM_RIBBON -> LyricDesignInfo(
-        "Waveform Ribbon", "The words ride the real waveform of the song and tilt along its slope, as if printed on a vibrating string. The wave and each letter take colour only as the fill reaches them.", Color(0xFF9AD7FF)
+        "Waveform Ribbon", "A silk ribbon shaped by the live sound flows under the words. It takes colour as they are sung, and a ripple of light moves with the voice.", Color(0xFF9AD7FF)
     )
 }
 

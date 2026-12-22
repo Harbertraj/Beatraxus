@@ -9,7 +9,13 @@
 - Lyric fill on centred lines no longer runs ahead of the singing.
 
 #### Sustain Lift lyrics (was Sustain Stretch)
-- Redesigned: a held word rises and grows gently with a hold bar under it; letters are no longer stretched or shaken.
+- Redesigned: the letters of a held word float up one by one and ride a soft crest, with a gentle light and a line that grows with the note. Words no longer run into each other.
+
+#### Waveform Ribbon lyrics
+- Redesigned: a silk ribbon shaped by the live sound flows under the words and takes colour as they are sung, with a ripple that moves with the voice.
+
+#### Lyrics screen
+- The current line now sits in the centre, in both the normal and the full screen view, and glides there when you switch.
 
 #### 3D Soundstage lyrics
 - The floor no longer shows cut edges while it fades on pause and play.
