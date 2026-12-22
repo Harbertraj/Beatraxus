@@ -112,11 +112,6 @@ const float RISK_HI = 0.32;
 const float RISK_LO = 0.03;
 const float RISK_HI = 0.12;
 #endif
-// Lost-motion areas (risk_map.frag .g): where the vectors are simply wrong over a whole region, any warp tears it into patches
-// and any cross-fade washes it out / doubles it. The nearest real frame is shown there instead: sharp, whole and aligned,
-// exactly what playback without the booster shows. The map is bilinear at 16 work px, so the hand-over has no hard border.
-const float LOST_LO = 0.10;
-const float LOST_HI = 0.28;
 // AI composite only, flat-area guard (see "Flat / motion-blurred area" in main). Where the regional risk is already above
 // FLAT_RISK_LO (the two flow fields disagree somewhat) AND the picture has little detail, fade to the plain blend with the
 // strictness of the hand-tuned path (0.03 .. 0.12) instead of the AI path's looser 0.12 .. 0.32. Detail below FLAT_LO is fully
@@ -712,9 +707,6 @@ void main() {
         float flatRisk = mix(FLAT_BASE, 1.0, smoothstep(FLAT_RISK_LO, FLAT_RISK_HI, riskRaw));
         rgb = mix(rgb, plainBlend, flatAmt * flatRisk);
       }
-
-      float lost = smoothstep(LOST_LO, LOST_HI, texture(uRisk, vUv).g);
-      if (lost > 0.0) rgb = mix(rgb, nearestReal(pa, pb, sharpReal), lost);
 
       if (uRifeValid == 1) {
         vec3 rifeRgb = texture(uRife, vUv).rgb;
