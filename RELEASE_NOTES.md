@@ -1,5 +1,9 @@
 ### What's new in 3.4.4.3-beta
 
+#### FPS Booster
+- Fixed torn, washed-out patches when a repeating background (such as a striped wall or fence) moves fast behind a still subject.
+- Where motion tracking fails, that area now shows the real video frame. It stays sharp, but is not smoothed there.
+
 #### Video playback
 - Fixed the fallback from software (SW) to HW+ decoding showing its message but not switching, for example on 4K video. It now stays on HW+ for that video; your saved decoder choice is unchanged.
 - The same fix applies to the HW to HW+ fallback.
