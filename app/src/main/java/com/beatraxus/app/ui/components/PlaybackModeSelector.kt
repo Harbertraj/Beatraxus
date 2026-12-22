@@ -11,9 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
-import com.beatraxus.app.model.IconStyle
 import com.beatraxus.app.ui.theme.Icon
-import com.beatraxus.app.ui.theme.LocalIconStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,8 +28,6 @@ fun PlaybackModeSelector(
     onModeSelected: (PlaybackMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // The audio / video switch always keeps its own plain icons, whatever Icon Style the screen around it uses.
-    CompositionLocalProvider(LocalIconStyle provides IconStyle.DEFAULT) {
     val modes = listOf(PlaybackMode.AUDIO, PlaybackMode.VIDEO)
     val selectedIndex = modes.indexOf(currentMode)
 
@@ -115,6 +111,5 @@ fun PlaybackModeSelector(
                 }
             }
         }
-    }
     }
 }

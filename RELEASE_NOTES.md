@@ -1,5 +1,8 @@
 ### What's new in 3.4.4.4-beta
 
+#### New icon sets
+- Icon Style now replaces the icons themselves: Android, iPhone style, Ionic, Duotone, Fluent and Line, with previews, for every screen. The old shapes, dots and lines are gone.
+
 #### FPS Booster
 - Motion interpolation is back to the 21 Dec (3 PM) version; the later blur and blend changes are removed.
 - Fast-moving black lines on a white picture jump to the wrong line less often.

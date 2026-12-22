@@ -5277,8 +5277,19 @@ items(artistSongs, key = { it.id }) { song ->
             val flyBarStyle = MaterialTheme.typography.bodyLarge
             val flyMeasurer = rememberTextMeasurer()
             val flyTransport = remember { transportIcons() }
-            val flyBarIcon = rememberVectorPainter(if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
-            val flyPlayerIcon = rememberVectorPainter(if (uiState.isPlaying) flyTransport.pause else flyTransport.play)
+            // These are painted directly, so each takes the icon set of the screen it flies from or to.
+            val flyBarIcon = rememberVectorPainter(
+                com.beatraxus.app.ui.theme.rememberStyledIcon(if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
+            )
+            val flyContext = LocalContext.current
+            val flyPlayerIcon = rememberVectorPainter(
+                remember(uiState.isPlaying, uiState.appearance.nowPlayingIconStyle) {
+                    com.beatraxus.app.ui.theme.IconPacks.styled(
+                        flyContext, uiState.appearance.nowPlayingIconStyle,
+                        if (uiState.isPlaying) flyTransport.pause else flyTransport.play
+                    )
+                }
+            )
             Spacer(
                 modifier = Modifier
                     .fillMaxSize()
@@ -7987,17 +7998,12 @@ fun SlideDrawerMenu(
                                     .border(1.dp, accentColor.copy(0.45f), RoundedCornerShape(themeCorner(BxRadius.Lg))),
                                 contentAlignment = Alignment.Center
                             ) {
-                                // Shows the audio / video mode, so like the switch it keeps plain icons.
-                                androidx.compose.runtime.CompositionLocalProvider(
-                                    com.beatraxus.app.ui.theme.LocalIconStyle provides com.beatraxus.app.model.IconStyle.DEFAULT
-                                ) {
-                                    Icon(
-                                        if (playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) Icons.Rounded.Movie else Icons.Rounded.Headphones,
-                                        null,
-                                        modifier = Modifier.size(28.dp),
-                                        tint = accentColor
-                                    )
-                                }
+                                Icon(
+                                    if (playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) Icons.Rounded.Movie else Icons.Rounded.Headphones,
+                                    null,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = accentColor
+                                )
                             }
                             Spacer(Modifier.height(BxSpace.Xs))
 

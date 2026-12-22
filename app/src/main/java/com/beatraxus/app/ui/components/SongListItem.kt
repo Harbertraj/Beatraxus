@@ -371,7 +371,7 @@ private fun VerdictChip(verdict: LosslessVerdict?) {
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
-        androidx.compose.material3.Icon(
+        com.beatraxus.app.ui.theme.Icon(
             imageVector = icon,
             contentDescription = null,
             tint = color,

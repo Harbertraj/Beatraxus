@@ -676,7 +676,8 @@ fun SettingsScreen(
                                 screenName = "Now Playing",
                                 scope = com.beatraxus.app.model.IconScope.NOW_PLAYING,
                                 selected = uiState.appearance.nowPlayingIconStyle,
-                                onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.NOW_PLAYING, it) }
+                                onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.NOW_PLAYING, it) },
+                                onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
                             )
                             "Appearance: Lyrics" -> LyricsDatabaseContent(uiState, playerViewModel)
                             "Replay Gain" -> ReplayGainContent(uiState, playerViewModel, onEditValue = { editingValue = it })
@@ -1346,7 +1347,8 @@ fun MainScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
             screenName = "Main",
             scope = com.beatraxus.app.model.IconScope.MAIN,
             selected = appearance.mainIconStyle,
-            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.MAIN, it) }
+            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.MAIN, it) },
+            onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
@@ -1896,7 +1898,8 @@ fun HomeScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
             screenName = "Home",
             scope = com.beatraxus.app.model.IconScope.HOME,
             selected = appearance.homeIconStyle,
-            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.HOME, it) }
+            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.HOME, it) },
+            onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
@@ -2062,7 +2065,8 @@ fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: Pla
             screenName = "Settings",
             scope = com.beatraxus.app.model.IconScope.SETTINGS,
             selected = appearance.settingsIconStyle,
-            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.SETTINGS, it) }
+            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.SETTINGS, it) },
+            onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
         )
     }
 }

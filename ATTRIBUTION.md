@@ -10,3 +10,8 @@ Add a line like this to your app's "Open Source Licenses" / credits screen:
 - Jamendo Music add-on (Add-ons > Jamendo Music): music and metadata from the official Jamendo API (https://developer.jamendo.com/v3.0). Each track is credited to its artist, shows "Provided by Jamendo Music", and links to its Jamendo page and Creative Commons licence from the info (ⓘ) button. Tracks are streamed only; Beatraxus does not download or cache Jamendo music for offline use. Jamendo is a trademark of its owner; this app is not affiliated with or endorsed by Jamendo.
 - Internet Archive add-on: items are streamed from https://archive.org and each shows a link to its Archive page; licences are set per item by the uploader.
 - YTXTube (launched by the YTXTube add-on, not bundled; GPL-3.0): https://github.com/Koustubh12345/YTXTube
+
+## Icon sets (app/src/main/assets/iconpacks)
+
+Material Symbols (Apache 2.0), Framework7 Icons, Ionicons, Phosphor Icons, Tabler Icons and Fluent UI System Icons
+(all MIT). Full license texts: app/src/main/assets/iconpacks/LICENSES.txt.
