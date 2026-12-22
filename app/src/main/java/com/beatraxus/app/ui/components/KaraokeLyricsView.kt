@@ -159,7 +159,9 @@ fun KaraokeLyricsView(
     /** 0 = normal, 1 = full screen. Full screen drops the list's side inset so lines align with the header. */
     expandFraction: Float = 0f,
     /** Lyric design for the current line (Settings > Lyric Style). */
-    lyricDesign: LyricDesign = LyricDesign.CLASSIC
+    lyricDesign: LyricDesign = LyricDesign.CLASSIC,
+    /** False while the song is paused or stopped: the 3D Soundstage floor and ball fade away until it plays again. */
+    isPlaying: Boolean = true
 ) {
     val listState = rememberLazyListState()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
@@ -267,7 +269,23 @@ fun KaraokeLyricsView(
             }
         } else {
             if (lyricDesign == LyricDesign.SOUNDSTAGE) {
-                LyricStageBackdrop(signal = LocalLyricSignal.current, modifier = Modifier.fillMaxSize())
+                // 0 = hidden (not playing), 1 = fully shown. Fading out sinks the stage a little; playing again reverses it.
+                val stage = animateFloatAsState(
+                    targetValue = if (isPlaying) 1f else 0f,
+                    animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                    label = "soundstage"
+                )
+                // Removed once fully faded, so a paused screen draws nothing.
+                val stageShown by remember(isPlaying) { derivedStateOf { isPlaying || stage.value > 0.001f } }
+                if (stageShown) {
+                    LyricStageBackdrop(
+                        signal = LocalLyricSignal.current,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            alpha = stage.value
+                            translationY = (1f - stage.value) * 28.dp.toPx()
+                        }
+                    )
+                }
             }
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
