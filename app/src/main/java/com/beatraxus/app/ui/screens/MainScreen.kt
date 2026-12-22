@@ -5281,7 +5281,6 @@ items(artistSongs, key = { it.id }) { song ->
             val flyBarIcon = rememberVectorPainter(
                 com.beatraxus.app.ui.theme.rememberStyledIcon(if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow)
             )
-            val flyContext = LocalContext.current
             val flyPlayerIcon = rememberVectorPainter(
                 remember(uiState.isPlaying, uiState.appearance.nowPlayingIconStyle) {
                     com.beatraxus.app.ui.theme.IconPacks.styled(
