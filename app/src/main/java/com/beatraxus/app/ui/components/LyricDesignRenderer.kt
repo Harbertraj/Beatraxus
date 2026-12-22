@@ -786,34 +786,7 @@ private fun DrawScope.drawRibbon(c: DCtx) {
     }
 }
 
-/* ---------- 3D Soundstage extras: reverb-style echoes behind the line, and the room behind the list ---------- */
-
-/** Four outlined copies of the current line fading backwards, spread along the stereo position of the sound. */
-@Composable
-fun StageEchoes(
-    baseLayout: TextLayoutResult, signal: LyricSignal?, filledAlpha: Float, fontPx: Float, modifier: Modifier = Modifier,
-    tint: Color? = LocalLyricAlbumColor.current
-) {
-    Canvas(modifier) {
-        signal?.frame?.floatValue
-        val pan = signal?.pan?.floatValue ?: 0f
-        val beat = signal?.beat?.floatValue ?: 0f
-        val u = fontPx / 30f
-        val pivot = Offset(size.width / 2f, size.height / 2f)
-        val panSpreadPx = 26.dp.toPx()
-        for (k in 4 downTo 1) {
-            withTransform({
-                translate(pan * panSpreadPx * 0.2f * k, -9f * k * u)
-                scale(1f - 0.06f * k, 1f - 0.06f * k, pivot)
-            }) {
-                drawText(
-                    baseLayout, color = albumTone(tint, 0.65f, hsl(30f + 14f * k, 1f, 0.65f)), alpha = (0.16f / k * (0.5f + beat) * filledAlpha).coerceIn(0f, 1f),
-                    drawStyle = Stroke(1.2f * u)
-                )
-            }
-        }
-    }
-}
+/* ---------- 3D Soundstage extras: the room behind the list ---------- */
 
 /** Motion state of the sound-source ball; plain fields, only touched while drawing. */
 private class OrbState {
@@ -848,7 +821,7 @@ private fun floorLight(center: Offset, radius: Float, stops: Array<out Pair<Floa
  */
 @Composable
 fun LyricStageBackdrop(
-    signal: LyricSignal?, anchorFraction: Float = 0.35f, modifier: Modifier = Modifier,
+    signal: LyricSignal?, modifier: Modifier = Modifier,
     tint: Color? = LocalLyricAlbumColor.current
 ) {
     val orb = remember { OrbState() }
@@ -871,10 +844,12 @@ fun LyricStageBackdrop(
         val tS = (now - T0) / 1e9f
         val dt = if (orb.lastNs == 0L) 0.016f else ((now - orb.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
         orb.lastNs = now
-        // The room sits at a fixed place under the current line (which the list keeps at [anchorFraction] of its height),
-        // so the floor and the sound source stay clear of the player controls at the bottom.
-        val orbY = min(h - 26.dp.toPx(), h * anchorFraction + 170.dp.toPx())
-        val vy = orbY - 90.dp.toPx()
+        // The floor lies along the bottom of the lyrics view, below the current line, so the words being sung stay clear
+        // of the grid. It gets shallower when the view is small (not full screen).
+        val floorDepth = min(146.dp.toPx(), h * 0.24f)
+        val squeeze = floorDepth / 146.dp.toPx()
+        val orbY = h - 56.dp.toPx() * squeeze
+        val vy = h - floorDepth
         // --- motion ---
         orb.x += (pan - orb.x) * (1f - exp(-7f * dt))
         orb.trailClock += dt
@@ -892,13 +867,13 @@ fun LyricStageBackdrop(
         val bob = sin(tS * 2.1f) * 3.dp.toPx()
         val ox = cx + orb.x * w * 0.38f
         val hover = 24.dp.toPx() + bass * 6.dp.toPx()
-        val floorY = orbY + 20.dp.toPx()
+        val floorY = orbY + 20.dp.toPx() * squeeze
         val oy = floorY - hover + bob
         val r = 9.dp.toPx() + bass * 11.dp.toPx() + beat * 4.dp.toPx()
 
         // --- the floor: a perspective wire grid that scrolls towards the listener. It stays flat under the ball, rises into
         // hills at the sides with the bass, is lit by the ball and carries the light of each kick ripple along its lines. ---
-        val floorEnd = min(h, orbY + 56.dp.toPx())
+        val floorEnd = h
         val depth = floorEnd - vy
         val phase = tS * 0.7f % 1f
         val zMax = 8f
@@ -919,14 +894,6 @@ fun LyricStageBackdrop(
             }
             val py = y - lift / sqrt(z)
             if (first) path.moveTo(x, py) else path.lineTo(x, py)
-        }
-
-        // the glow on the horizon
-        withTransform({ scale(1f, 0.16f, Offset(cx, vy)) }) {
-            drawCircle(
-                Brush.radialGradient(listOf(amber.copy(alpha = 0.2f + bass * 0.18f), Color.Transparent), center = Offset(cx, vy), radius = w * 0.6f),
-                radius = w * 0.6f, center = Offset(cx, vy)
-            )
         }
 
         val mesh = orb.mesh
@@ -975,7 +942,7 @@ fun LyricStageBackdrop(
             drawPath(mesh, floorLight(Offset(ox, floorY), radius, stops), style = Stroke(width))
         light(
             105.dp.toPx() + bass * 30.dp.toPx(), 1.5.dp.toPx(),
-            0f to amberHi.copy(alpha = (0.75f + beat * 0.25f).coerceAtMost(1f)),
+            0f to amberHi.copy(alpha = (0.55f + beat * 0.25f).coerceAtMost(1f)),
             0.45f to amberHi.copy(alpha = 0.35f),
             1f to Color.Transparent
         )
@@ -994,7 +961,7 @@ fun LyricStageBackdrop(
 
         // The ball sits behind the lyrics, so everything about it is kept soft and dim: it should give the room some
         // light without ever competing with the words.
-        val lineY = floorY + 12.dp.toPx()
+        val lineY = floorY + 12.dp.toPx() * squeeze
         if (lineY < h) {
             drawLine(amber.copy(alpha = 0.09f), Offset(w * 0.1f, lineY), Offset(w * 0.9f, lineY), strokeWidth = 1.5f)
             drawLine(amberHi.copy(alpha = 0.3f), Offset(cx, lineY), Offset(ox, lineY), strokeWidth = 2f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
@@ -1083,9 +1050,6 @@ fun LyricDesignPreview(design: LyricDesign, modifier: Modifier = Modifier) {
                     topOffsetPx = with(density) { pad.toPx() }
                 )
             } else {
-                if (design == LyricDesign.SOUNDSTAGE) {
-                    StageEchoes(bl, signal, 1f, with(density) { style.fontSize.toPx() }, Modifier.matchParentSize())
-                }
                 KaraokeText(
                     line = PREVIEW_LINE, isCurrent = true, progressMs = elapsed, style = style, baseLayout = bl,
                     filledAlpha = 1f, modifier = Modifier.fillMaxWidth(), fillColor = design.fillColor(),

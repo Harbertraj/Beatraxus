@@ -961,10 +961,15 @@ fun SyncedLyricLine(
         ) {
         val ribbonPad = 0.dp // line spacing is the same in every design now (see the padding above)
         Box(modifier = Modifier.fillMaxWidth()) {
+            // 3D Soundstage draws a lit floor behind the list: the current line is brighter and casts a dark shadow so
+            // it reads clearly on top of it.
+            val stageLine = design == LyricDesign.SOUNDSTAGE && isCurrent
             Text(
                 text = line.text,
-                style = baseStyle,
-                color = Color.White.copy(alpha = 0.6f * (if (perLetter) 1f - filledAlpha else 1f)),
+                style = if (stageLine) baseStyle.copy(
+                    shadow = Shadow(Color.Black, blurRadius = with(LocalDensity.current) { 10.dp.toPx() })
+                ) else baseStyle,
+                color = Color.White.copy(alpha = (if (stageLine) 0.85f else 0.6f) * (if (perLetter) 1f - filledAlpha else 1f)),
                 modifier = Modifier.fillMaxWidth().padding(vertical = ribbonPad),
                 onTextLayout = { baseLayout = it }
             )
@@ -983,15 +988,6 @@ fun SyncedLyricLine(
                     topOffsetPx = with(LocalDensity.current) { ribbonPad.toPx() }
                 )
             } else if (filledAlpha > 0.01f) {
-                if (design == LyricDesign.SOUNDSTAGE && bl != null) {
-                    StageEchoes(
-                        baseLayout = bl,
-                        signal = lyricSignal,
-                        filledAlpha = filledAlpha,
-                        fontPx = with(LocalDensity.current) { baseStyle.fontSize.toPx() },
-                        modifier = Modifier.matchParentSize()
-                    )
-                }
                 KaraokeText(
                     line = line,
                     isCurrent = isCurrent,
@@ -1002,7 +998,7 @@ fun SyncedLyricLine(
                     modifier = Modifier.fillMaxWidth(),
                     // Spectral Ink without the live signal is one flat colour: the album-art colour, if there is one.
                     fillColor = (if (design == LyricDesign.SPECTRAL_INK) LocalLyricInkColor.current else null)
-                        ?: (if (design == LyricDesign.SOUNDSTAGE) albumTone(LocalLyricAlbumColor.current, 0.78f, design.fillColor()) else null)
+                        ?: (if (design == LyricDesign.SOUNDSTAGE) albumTone(LocalLyricAlbumColor.current, 0.9f, design.fillColor()) else null)
                         ?: design.fillColor(),
                     design = design,
                     signal = lyricSignal
