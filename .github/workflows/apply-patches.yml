@@ -1,23 +1,22 @@
-name: Apply Git Patches to Main
+name: Apply Uploaded Patch to Main
 
 on:
   push:
     branches:
       - main
     paths:
-      - "patches/*.patch"
-  workflow_dispatch:
+      - "patch-inbox/*.patch"
 
 permissions:
   contents: write
 
 concurrency:
-  group: apply-patches-main
+  group: apply-uploaded-patch-main
   cancel-in-progress: false
 
 jobs:
-  apply-patches:
-    name: Validate and apply patch files
+  apply-patch:
+    name: Validate and apply uploaded patch
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
@@ -27,37 +26,42 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Find patch files
+      - name: Find uploaded patch files
         id: patches
         shell: bash
         run: |
+          set -euo pipefail
           shopt -s nullglob
-          files=(patches/*.patch)
+          files=(patch-inbox/*.patch)
           if (( ${#files[@]} == 0 )); then
             echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "No .patch files found in patches/. Nothing to do."
+            echo "No uploaded patch files found."
             exit 0
           fi
-          printf '%s\n' "${files[@]}" > /tmp/patch-files.txt
+          printf '%s\\n' "${files[@]}" > /tmp/patch-files.txt
           echo "found=true" >> "$GITHUB_OUTPUT"
-          echo "Found ${#files[@]} patch file(s):"
-          printf ' - %s\n' "${files[@]}"
+          echo "Found ${#files[@]} patch file(s)."
 
-      - name: Validate and apply every patch
+      - name: Validate all patches before applying any
         if: steps.patches.outputs.found == 'true'
         shell: bash
         run: |
           set -euo pipefail
           while IFS= read -r patch; do
-            echo "::group::Validate $patch"
+            test -s "$patch"
             git apply --check "$patch"
-            echo "::endgroup::"
-            echo "::group::Apply $patch"
-            git apply "$patch"
-            echo "::endgroup::"
           done < /tmp/patch-files.txt
 
-      - name: Commit and push all changes
+      - name: Apply patches
+        if: steps.patches.outputs.found == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r patch; do
+            git apply "$patch"
+          done < /tmp/patch-files.txt
+
+      - name: Commit changes and remove uploaded patches
         if: steps.patches.outputs.found == 'true'
         shell: bash
         run: |
@@ -69,8 +73,8 @@ jobs:
           done < /tmp/patch-files.txt
           git add -A
           if git diff --cached --quiet; then
-            echo "No repository changes were produced by the patch files."
+            echo "No changes to commit."
             exit 0
           fi
-          git commit -m "Apply uploaded patch changes"
+          git commit -m "Apply uploaded patch"
           git push origin HEAD:main
