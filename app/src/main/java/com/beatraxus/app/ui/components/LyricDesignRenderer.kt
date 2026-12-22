@@ -853,7 +853,9 @@ private fun floorLight(center: Offset, radius: Float, stops: Array<out Pair<Floa
 @Composable
 fun LyricStageBackdrop(
     signal: LyricSignal?, modifier: Modifier = Modifier,
-    tint: Color? = LocalLyricAlbumColor.current
+    tint: Color? = LocalLyricAlbumColor.current,
+    /** Ball position -1..1 given by the lyrics view (so the current line can move with it); null = stereo position. */
+    ballX: (() -> Float)? = null
 ) {
     val orb = remember { OrbState() }
     // The warm amber of the room, or the album colour at the same lightness when the song has a cover.
@@ -882,7 +884,7 @@ fun LyricStageBackdrop(
         val orbY = h - 56.dp.toPx() * squeeze
         val vy = h - floorDepth
         // --- motion ---
-        orb.x += (pan - orb.x) * (1f - exp(-7f * dt))
+        orb.x = if (ballX != null) ballX() else orb.x + (pan - orb.x) * (1f - exp(-7f * dt))
         orb.trailClock += dt
         if (orb.trailClock >= 0.035f) {
             orb.trailClock = 0f

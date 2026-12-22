@@ -6965,6 +6965,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setLyricStageFollowBall(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricStageFollowBall(enabled)
+        }
+    }
+
     fun setLyricDesignReactive(enabled: Boolean) {
         viewModelScope.launch {
             appearancePreferences.setLyricDesignReactive(enabled)

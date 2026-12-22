@@ -309,6 +309,8 @@ data class AppearanceConfig(
     val lyricDesign: LyricDesign = LyricDesign.CLASSIC,
     /** Lyric designs react to the live audio (beat, bass, stereo pan). Off = they only follow the song timeline. */
     val lyricDesignReactive: Boolean = true,
+    /** 3D Soundstage: while Surround is on, the current line travels from side to side with the ball. */
+    val lyricStageFollowBall: Boolean = true,
     /** Spectral Ink uses the opposite colour of the album art. Off, or a song with no cover = white ink. */
     val lyricInkAlbumColor: Boolean = true,
     // Swipe left / right on the Now Playing screen to change the track. On by default.

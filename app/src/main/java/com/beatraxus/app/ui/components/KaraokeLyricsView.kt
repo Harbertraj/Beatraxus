@@ -1,5 +1,7 @@
 package com.beatraxus.app.ui.components
 
+import kotlin.math.sin
+import kotlin.math.exp
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.animation.*
@@ -161,7 +163,9 @@ fun KaraokeLyricsView(
     /** Lyric design for the current line (Settings > Lyric Style). */
     lyricDesign: LyricDesign = LyricDesign.CLASSIC,
     /** False while the song is paused or stopped: the 3D Soundstage floor and ball fade away until it plays again. */
-    isPlaying: Boolean = true
+    isPlaying: Boolean = true,
+    /** 3D Soundstage with Surround on: the ball sweeps the stage and the current line moves with it. */
+    followBall: Boolean = false
 ) {
     val listState = rememberLazyListState()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
@@ -213,6 +217,30 @@ fun KaraokeLyricsView(
             scrolledHeight = containerHeight
             if (resized) listState.scrollToItem(currentIndex, -offset)
             else listState.bouncyScrollToItem(index = currentIndex, targetOffset = offset)
+        }
+    }
+
+    // Where the ball is, -1 (left) .. 1 (right). One value shared by the ball and the current line, so they move together.
+    // It is only read while drawing, so moving it does not recompose the list.
+    val ballX = remember { mutableFloatStateOf(0f) }
+    val ballActive = followBall && lyricDesign == LyricDesign.SOUNDSTAGE
+    val ballSignal = LocalLyricSignal.current
+    LaunchedEffect(ballActive, isPlaying, ballSignal) {
+        if (!ballActive) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        var phase = 0f
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f)
+            last = now
+            // A slow sweep (about 7 s from left to right and back), leaning with the real stereo position of the sound.
+            phase += dt * 0.9f
+            val target = if (isPlaying) (sin(phase) * 0.75f + (ballSignal?.pan?.floatValue ?: 0f) * 0.35f).coerceIn(-1f, 1f) else 0f
+            ballX.floatValue += (target - ballX.floatValue) * (1f - exp(-7f * dt))
+            if (!isPlaying && abs(ballX.floatValue) < 0.005f) {
+                ballX.floatValue = 0f
+                break
+            }
         }
     }
 
@@ -280,10 +308,25 @@ fun KaraokeLyricsView(
                 if (stageShown) {
                     LyricStageBackdrop(
                         signal = LocalLyricSignal.current,
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            alpha = stage.value
-                            translationY = (1f - stage.value) * 28.dp.toPx()
-                        }
+                        // Always drawn into its own layer with the sides faded out: a layer is only as large as the view,
+                        // so without the fade the grid showed hard cut edges while it faded on pause and play.
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                compositingStrategy = CompositingStrategy.Offscreen
+                                alpha = stage.value
+                                translationY = (1f - stage.value) * 28.dp.toPx()
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        0f to Color.Transparent, 0.14f to Color.Black,
+                                        0.86f to Color.Black, 1f to Color.Transparent
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            },
+                        ballX = if (ballActive) ({ ballX.floatValue }) else null
                     )
                 }
             }
@@ -345,7 +388,8 @@ fun KaraokeLyricsView(
                             },
                             speaker = speakerToUse,
                             design = lyricDesign,
-                            isPast = index < currentIndex
+                            isPast = index < currentIndex,
+                            ballX = if (ballActive) ({ ballX.floatValue }) else null
                         )
                     }
                 }
@@ -862,7 +906,9 @@ fun SyncedLyricLine(
     speaker: LyricSpeaker = LyricSpeaker.NONE,
     design: LyricDesign = LyricDesign.CLASSIC,
     /** The line is before the current one (3D Soundstage sends those over the listener's head). */
-    isPast: Boolean = false
+    isPast: Boolean = false,
+    /** Position of the 3D Soundstage ball (-1..1) when the current line should travel with it. */
+    ballX: (() -> Float)? = null
 ) {
     val lyricSignal = LocalLyricSignal.current
     val infiniteTransition = rememberInfiniteTransition(label = "ambient")
@@ -962,6 +1008,16 @@ fun SyncedLyricLine(
                 transformOrigin = lineTransformOrigin
             }
             .lyricDesignMotion(design, isCurrent, distance, line, progressMs, lyricSignal, perLetter, isPast)
+            .then(
+                if (isCurrent && ballX != null) Modifier.graphicsLayer {
+                    // Travel only as far as the widest wrapped row has room, so no letter leaves the screen.
+                    val layout = baseLayout ?: return@graphicsLayer
+                    var widest = 0f
+                    for (i in 0 until layout.lineCount) widest = maxOf(widest, layout.getLineRight(i) - layout.getLineLeft(i))
+                    val room = (size.width - widest) / 2f + STAGE_SIDE_MARGIN.toPx() * 0.6f
+                    translationX = ballX() * room.coerceAtLeast(0f)
+                } else Modifier
+            )
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -982,12 +1038,24 @@ fun SyncedLyricLine(
             // 3D Soundstage draws a lit floor behind the list: the current line is brighter and casts a dark shadow so
             // it reads clearly on top of it.
             val stageLine = design == LyricDesign.SOUNDSTAGE && isCurrent
+            val depthLayout = baseLayout
+            if (stageLine && depthLayout != null) {
+                // 3D letters: solid darker copies stepped down behind the text form its side faces. No blur, so nothing
+                // spreads outside the letter shapes. The sides lean away from the ball as it moves.
+                val side = albumTone(LocalLyricAlbumColor.current, 0.28f, Color(0xFF6B4A2E))
+                Canvas(Modifier.matchParentSize()) {
+                    val dx = -(ballX?.invoke() ?: 0f) * 0.6.dp.toPx()
+                    val dy = 0.75.dp.toPx()
+                    for (i in 6 downTo 1) {
+                        drawText(depthLayout, color = lerp(side, Color.Black, i / 9f).copy(alpha = filledAlpha), topLeft = Offset(dx * i, dy * i))
+                    }
+                }
+            }
             Text(
                 text = line.text,
-                style = if (stageLine) baseStyle.copy(
-                    shadow = Shadow(Color.Black, blurRadius = with(LocalDensity.current) { 10.dp.toPx() })
-                ) else baseStyle,
-                color = Color.White.copy(alpha = (if (stageLine) 0.85f else 0.6f) * (if (perLetter) 1f - filledAlpha else 1f)),
+                style = baseStyle,
+                color = if (stageLine) Color(0xFFC9C9C9)
+                    else Color.White.copy(alpha = 0.6f * (if (perLetter) 1f - filledAlpha else 1f)),
                 modifier = Modifier.fillMaxWidth().padding(vertical = ribbonPad),
                 onTextLayout = { baseLayout = it }
             )
@@ -1127,7 +1195,10 @@ fun KaraokeText(
             val reactive = signal != null && design != LyricDesign.CLASSIC
             val beat = if (reactive) signal!!.beat.floatValue else 0f
             val bass = if (reactive) signal!!.bass.floatValue else 0f
-            val lineShadow = if (reactive) {
+            // 3D Soundstage fills the letter shapes only: a blurred glow spilled outside them and was cut into boxes.
+            val lineShadow = if (design == LyricDesign.SOUNDSTAGE) {
+                Shadow.None
+            } else if (reactive) {
                 Shadow(
                     color = (inkColor ?: fillColor).copy(alpha = ((0.35f + 0.4f * beat) * filledAlpha).coerceAtMost(1f)),
                     blurRadius = glowRadiusPx * (1f + 1.6f * bass + 1.2f * beat)

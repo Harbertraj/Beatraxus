@@ -117,6 +117,7 @@ fun Modifier.lyricDesignMotion(
                 if (isCurrent) {
                     translationX += p * 16f * density
                     rotationY = p * 12f
+                    rotationX = 9f // leans back like a standing sign: the 3D look of the current line
                     val s = 1f + 0.02f * bass
                     scaleX = s
                     scaleY = s

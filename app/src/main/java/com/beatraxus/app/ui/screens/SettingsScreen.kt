@@ -7593,6 +7593,16 @@ fun LyricsSubtitleContent(uiState: PlayerUiState, playerViewModel: PlayerViewMod
                     )
                     HorizontalDivider(color = Color.White.copy(0.06f))
                 }
+                if (design == com.beatraxus.app.model.LyricDesign.SOUNDSTAGE) {
+                    AppearanceToggleRow(
+                        title = "Lyric moves with the ball",
+                        subtitle = "While Surround is on, the ball sweeps across the stage and the current line moves with it. " +
+                            if (uiState.dsp.config.surroundEnabled) "Surround is on now." else "Surround is off now: turn it on in the Surround page.",
+                        checked = uiState.appearance.lyricStageFollowBall,
+                        onCheckedChange = { playerViewModel.setLyricStageFollowBall(it) }
+                    )
+                    HorizontalDivider(color = Color.White.copy(0.06f))
+                }
                 AppearanceToggleRow(
                     title = "React to the music",
                     subtitle = "The design pulses with the beat and bass and leans with the stereo position of the sound. Off = it only follows the song timing",

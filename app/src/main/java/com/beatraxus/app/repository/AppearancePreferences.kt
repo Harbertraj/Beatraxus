@@ -49,6 +49,7 @@ class AppearancePreferences(context: Context) {
             lyricDesign = runCatching { com.beatraxus.app.model.LyricDesign.valueOf(preferences[LYRIC_DESIGN] ?: "") }
                 .getOrDefault(com.beatraxus.app.model.LyricDesign.CLASSIC),
             lyricDesignReactive = preferences[LYRIC_DESIGN_REACTIVE] ?: true,
+            lyricStageFollowBall = preferences[LYRIC_STAGE_FOLLOW_BALL] ?: true,
             lyricInkAlbumColor = preferences[LYRIC_INK_ALBUM_COLOR] ?: true,
             nowPlayingSwipeChangeTrack = preferences[NOW_PLAYING_SWIPE_CHANGE_TRACK] ?: true,
             nowPlayingHideTopBar = preferences[NOW_PLAYING_HIDE_TOP_BAR] ?: true,
@@ -427,6 +428,10 @@ class AppearancePreferences(context: Context) {
         dataStore.edit { it[LYRIC_DESIGN] = design.name }
     }
 
+    suspend fun setLyricStageFollowBall(enabled: Boolean) {
+        dataStore.edit { it[LYRIC_STAGE_FOLLOW_BALL] = enabled }
+    }
+
     suspend fun setLyricDesignReactive(enabled: Boolean) {
         dataStore.edit { it[LYRIC_DESIGN_REACTIVE] = enabled }
     }
@@ -782,6 +787,7 @@ class AppearancePreferences(context: Context) {
         private val NOW_PLAYING_ALWAYS_EXPAND_LYRICS = booleanPreferencesKey("now_playing_always_expand_lyrics")
         private val LYRIC_DESIGN = stringPreferencesKey("lyric_design")
         private val LYRIC_DESIGN_REACTIVE = booleanPreferencesKey("lyric_design_reactive")
+        private val LYRIC_STAGE_FOLLOW_BALL = booleanPreferencesKey("lyric_stage_follow_ball")
         private val LYRIC_INK_ALBUM_COLOR = booleanPreferencesKey("lyric_ink_album_color")
         private val NOW_PLAYING_SWIPE_CHANGE_TRACK = booleanPreferencesKey("now_playing_swipe_change_track")
         private val NOW_PLAYING_HIDE_TOP_BAR = booleanPreferencesKey("now_playing_hide_top_bar")
