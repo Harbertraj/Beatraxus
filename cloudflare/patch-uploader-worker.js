@@ -36,6 +36,13 @@ export default {
       return json({ error: "Uploaded content is not a recognised Git patch" }, 400);
     }
 
+    const bytes = new TextEncoder().encode(payload.patch);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    const encodedPatch = btoa(binary);
+
     const filename = "patch-" + crypto.randomUUID() + ".patch";
     const path = "patch-inbox/" + filename;
     const api = "https://api.github.com/repos/Harbertraj/Beatraxus/contents/" + path;
@@ -49,7 +56,7 @@ export default {
       },
       body: JSON.stringify({
         message: "Upload patch for automatic application",
-        content: btoa(String.fromCharCode(...new TextEncoder().encode(payload.patch))),
+        content: encodedPatch,
         branch: "main"
       })
     });
