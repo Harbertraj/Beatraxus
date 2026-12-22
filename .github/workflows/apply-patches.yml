@@ -38,7 +38,7 @@ jobs:
             echo "No uploaded patch files found."
             exit 0
           fi
-          printf '%s\\n' "${files[@]}" > /tmp/patch-files.txt
+          printf '%s\n' "${files[@]}" > /tmp/patch-files.txt
           echo "found=true" >> "$GITHUB_OUTPUT"
           echo "Found ${#files[@]} patch file(s)."
 
