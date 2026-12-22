@@ -19,12 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawStyle
@@ -822,10 +823,25 @@ private class OrbState {
     val trail = FloatArray(12)   // recent x positions (px), newest first
     var trailClock = 0f
     val ripple = FloatArray(3) { -1f } // age in seconds of each floor ripple, -1 = idle
+    // floor grid lines, kept here so they are not allocated again on every frame
+    val rows = Array(14) { Path() }
+    val columns = Array(37) { Path() }
+    val mesh = Path()
+}
+
+/** A radial light lying flat on the floor: [stops] run from [center] out to [radius], squashed like the floor itself. */
+private fun floorLight(center: Offset, radius: Float, stops: Array<out Pair<Float, Color>>): Brush {
+    val shader = android.graphics.RadialGradient(
+        center.x, center.y, radius,
+        IntArray(stops.size) { stops[it].second.toArgb() }, FloatArray(stops.size) { stops[it].first },
+        android.graphics.Shader.TileMode.CLAMP
+    )
+    shader.setLocalMatrix(android.graphics.Matrix().apply { setScale(1f, 0.28f, center.x, center.y) })
+    return ShaderBrush(shader)
 }
 
 /**
- * A rolling dot-wave floor and the "sound source": a lit glass ball hovering above the floor. It glides with the
+ * A 3D wire-grid floor and the "sound source": a lit glass ball hovering above the floor. It glides with the
  * stereo position (springy, leaves a short comet trail), swells with the bass, sends a ripple across the floor on every
  * kick, throws a reflection and shadow on the floor and has sparks orbiting it that follow the treble. A thin stereo
  * field line under it shows where the sound sits between left and right.
@@ -880,46 +896,100 @@ fun LyricStageBackdrop(
         val oy = floorY - hover + bob
         val r = 9.dp.toPx() + bass * 11.dp.toPx() + beat * 4.dp.toPx()
 
-        // --- the floor: a field of light dots in perspective that rolls like a sound wave, swells with the bass,
-        // lights up under the ball and lifts as each kick ripple passes through it. Far rows are small and faint. ---
+        // --- the floor: a perspective wire grid that scrolls towards the listener. It stays flat under the ball, rises into
+        // hills at the sides with the bass, is lit by the ball and carries the light of each kick ripple along its lines. ---
         val floorEnd = min(h, orbY + 56.dp.toPx())
-        val rows = 15
-        val half = 18
-        val drift = tS * 0.35f % 1f
-        for (j in 0 until rows) {
-            val q = (j + drift) / rows          // 0 = horizon, 1 = front
-            val persp = q * q * 0.75f + q * 0.25f
-            val y = vy + persp * (floorEnd - vy)
-            val spacing = w * (0.022f + 0.05f * persp)
-            val amp = (2.dp.toPx() + bass * 9.dp.toPx()) * persp
-            val dots = ArrayList<Offset>(half * 2 + 1)
-            val lit = ArrayList<Offset>()
-            for (i in -half..half) {
-                val x = cx + i * spacing
-                if (x < 0f || x > w) continue
-                var lift = sin(i * 0.42f + tS * 2.2f - q * 7f) * amp + sin(i * 0.17f - tS * 1.3f + q * 11f) * amp * 0.6f
-                // distance from the ball's spot, with depth stretched back to the floor's 0.28 squash
-                val d = kotlin.math.hypot(x - ox, (y - floorY) / 0.28f)
-                var glow = d < 70.dp.toPx()
-                for (age in orb.ripple) {
-                    if (age < 0f) continue
-                    val life = age / 1.1f
-                    val off = kotlin.math.abs(d - (r * 1.2f + life * 120.dp.toPx())) / 22.dp.toPx()
-                    if (off < 1f) {
-                        lift += (1f - off) * (1f - life) * 8.dp.toPx()
-                        glow = true
-                    }
-                }
-                (if (glow) lit else dots).add(Offset(x, y - lift))
+        val depth = floorEnd - vy
+        val phase = tS * 0.7f % 1f
+        val zMax = 8f
+        val waveAmp = 2.5.dp.toPx() + bass * 16.dp.toPx()
+
+        // Adds the floor point at world position (wx, z) to [path]; z = 1 is the front edge, larger is further away.
+        fun vertex(path: Path, wx: Float, z: Float, first: Boolean) {
+            val x = cx + wx / z
+            val y = vy + depth / z
+            val s = ((kotlin.math.abs(wx) / w - 0.12f) / 0.55f).coerceIn(0f, 1f)
+            val side = s * s * (3f - 2f * s)
+            var lift = waveAmp * side * (0.6f * sin(wx / w * 7f + tS * 1.7f) + 0.4f * sin(z * 1.9f - tS * 2.6f + wx / w * 3f))
+            for (age in orb.ripple) {
+                if (age < 0f) continue
+                val life = (age / 1.1f).coerceAtMost(1f)
+                val off = kotlin.math.abs(hypot(x - ox, (y - floorY) / 0.28f) - (r * 1.2f + life * 120.dp.toPx())) / 36.dp.toPx()
+                if (off < 1f) lift += (1f - off * off) * (1f - off * off) * (1f - life) * 7.dp.toPx()
             }
-            // fade in from the horizon and out at the front edge, so no row pops in or out
-            val fade = min(1f, q * 2.2f) * min(1f, (1f - q) * 5f)
-            val dot = 1.2.dp.toPx() + 2.4.dp.toPx() * persp
-            fun edges(c: Color) = Brush.horizontalGradient(
-                0f to Color.Transparent, 0.25f to c, 0.75f to c, 1f to Color.Transparent, startX = 0f, endX = w
+            val py = y - lift / sqrt(z)
+            if (first) path.moveTo(x, py) else path.lineTo(x, py)
+        }
+
+        // the glow on the horizon
+        withTransform({ scale(1f, 0.16f, Offset(cx, vy)) }) {
+            drawCircle(
+                Brush.radialGradient(listOf(amber.copy(alpha = 0.2f + bass * 0.18f), Color.Transparent), center = Offset(cx, vy), radius = w * 0.6f),
+                radius = w * 0.6f, center = Offset(cx, vy)
             )
-            drawPoints(dots, PointMode.Points, edges(amber.copy(alpha = (0.3f + bass * 0.2f) * fade)), strokeWidth = dot, cap = StrokeCap.Round)
-            drawPoints(lit, PointMode.Points, edges(amberHi.copy(alpha = (0.6f + beat * 0.25f).coerceAtMost(1f) * fade)), strokeWidth = dot * 1.35f, cap = StrokeCap.Round)
+        }
+
+        val mesh = orb.mesh
+        mesh.reset()
+        // cross lines: nearer ones are brighter and a little thicker
+        for (j in orb.rows.indices) {
+            val z = 1f + (j + 1 - phase) * 0.5f
+            val path = orb.rows[j]
+            path.reset()
+            for (k in 0..48) {
+                val x = -0.05f * w + k / 48f * 1.1f * w
+                vertex(path, (x - cx) * z, z, k == 0)
+            }
+            val near = 1f - (z - 1f) / (zMax - 1f)
+            val c = amber.copy(alpha = ((0.07f + 0.36f * near * near + bass * 0.1f * near) * min(1f, (z - 1f) / 0.45f)).coerceIn(0f, 1f))
+            drawPath(
+                path,
+                Brush.horizontalGradient(0f to Color.Transparent, 0.22f to c, 0.78f to c, 1f to Color.Transparent, startX = 0f, endX = w),
+                style = Stroke((0.6f + near).dp.toPx())
+            )
+            mesh.addPath(path)
+        }
+        // depth lines, running to the vanishing point; the outer ones are fainter
+        val half = orb.columns.size / 2
+        for (n in orb.columns.indices) {
+            val i = n - half
+            val path = orb.columns[n]
+            path.reset()
+            for (k in 0..30) {
+                val z = 1f / (1f - k / 30f * (1f - 1f / zMax))
+                vertex(path, i * w * 0.155f, z, k == 0)
+            }
+            val a = (0.36f + bass * 0.12f) / (1f + kotlin.math.abs(i) * 0.11f)
+            drawPath(
+                path,
+                Brush.verticalGradient(
+                    0f to Color.Transparent, 0.3f to amber.copy(alpha = a * 0.45f), 0.8f to amber.copy(alpha = a),
+                    1f to Color.Transparent, startY = vy, endY = floorEnd
+                ),
+                style = Stroke(1.1.dp.toPx())
+            )
+            mesh.addPath(path)
+        }
+        // light falling on the grid lines: a pool under the ball, then one ring per kick
+        fun light(radius: Float, width: Float, vararg stops: Pair<Float, Color>) =
+            drawPath(mesh, floorLight(Offset(ox, floorY), radius, stops), style = Stroke(width))
+        light(
+            105.dp.toPx() + bass * 30.dp.toPx(), 1.5.dp.toPx(),
+            0f to amberHi.copy(alpha = (0.75f + beat * 0.25f).coerceAtMost(1f)),
+            0.45f to amberHi.copy(alpha = 0.35f),
+            1f to Color.Transparent
+        )
+        for (age in orb.ripple) {
+            if (age < 0f) continue
+            val life = (age / 1.1f).coerceAtMost(1f)
+            val outer = r * 1.2f + life * 120.dp.toPx() + 28.dp.toPx()
+            light(
+                outer, 2.2.dp.toPx(),
+                0f to Color.Transparent,
+                (1f - 56.dp.toPx() / outer).coerceAtLeast(0f) to Color.Transparent,
+                (1f - 28.dp.toPx() / outer).coerceAtLeast(0f) to amberHi.copy(alpha = (1f - life) * 0.9f),
+                1f to Color.Transparent
+            )
         }
 
         // The ball sits behind the lyrics, so everything about it is kept soft and dim: it should give the room some
