@@ -1125,7 +1125,7 @@ class VideoPlayerViewModel(
                 firstFrameWatchdog?.cancel()
                 resetSoftwareDropWindow()
                 starvedWindows = 0
-                if (decoderModeAutoSwitched) {
+                if (decoderModeAutoSwitched && mediaItem?.mediaId != autoSwitchedMediaId) {
                     // The next video gets the viewer's own decoder choice again (the saved one was never changed).
                     decoderModeAutoSwitched = false
                     tuning.blockedVideoDecoders = emptySet()
@@ -2014,6 +2014,9 @@ class VideoPlayerViewModel(
 
     // Set while a video is played in HW+ only because HW mode could not show it; the HW choice comes back with the next video.
     private var decoderModeAutoSwitched = false
+    // The video the automatic switch belongs to. The rebuilt player reports a "media item transition" when it seeks to
+    // this same video in the queue; that must not put the old decoder back.
+    private var autoSwitchedMediaId: String? = null
 
     private fun fallBackFromHardwareOnly(player: ExoPlayer, blocked: Set<String>) {
         val mediaId = player.currentMediaItem?.mediaId
@@ -2026,6 +2029,7 @@ class VideoPlayerViewModel(
 
         Log.w(TAG, "HW mode cannot show this video: playing it in HW+ (software fallback)")
         decoderModeAutoSwitched = true
+        autoSwitchedMediaId = mediaId
         tuning.blockedVideoDecoders = blocked
         tuning.decoderMode = VideoDecoderMode.HW_PLUS
         _uiState.update {
@@ -2158,6 +2162,7 @@ class VideoPlayerViewModel(
 
         Log.w(TAG, "SW decoder $videoDecoderName is starving; switching this video to HW+ (preference unchanged)")
         decoderModeAutoSwitched = true
+        autoSwitchedMediaId = player.currentMediaItem?.mediaId
         tuning.blockedVideoDecoders = emptySet()
         tuning.decoderMode = VideoDecoderMode.HW_PLUS
         firstFrameRendered = false
@@ -2173,8 +2178,12 @@ class VideoPlayerViewModel(
             delay(5000)
             _uiState.update { it.copy(aspectRatioMessage = null) }
         }
-        if (!_uiState.value.routeAudioToEngine && player.playbackState != Player.STATE_IDLE) {
-            reopenPlayerInPlace(removeClockShift = true)
+        // The switch only happens with a new player. That is also needed after a decoder error (player IDLE), and the
+        // Audio Engine route can't survive it, so the route is stopped first (the saved audio-mode choice is kept).
+        if (_uiState.value.routeAudioToEngine || _uiState.value.isConnectingEngineRoute) setRouteAudioToEngine(false)
+        // Dispatchers.Main (not the immediate default) runs this after the current player callback has returned.
+        viewModelScope.launch(Dispatchers.Main) {
+            if (exoPlayer === player) reopenPlayerInPlace(removeClockShift = true)
         }
         return true
     }

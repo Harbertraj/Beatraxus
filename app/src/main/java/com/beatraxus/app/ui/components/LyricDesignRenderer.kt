@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -823,7 +825,7 @@ private class OrbState {
 }
 
 /**
- * A perspective floor grid and the "sound source": a lit glass ball hovering above the floor. It glides with the
+ * A rolling dot-wave floor and the "sound source": a lit glass ball hovering above the floor. It glides with the
  * stereo position (springy, leaves a short comet trail), swells with the bass, sends a ripple across the floor on every
  * kick, throws a reflection and shadow on the floor and has sparks orbiting it that follow the treble. A thin stereo
  * field line under it shows where the sound sits between left and right.
@@ -854,19 +856,9 @@ fun LyricStageBackdrop(
         val dt = if (orb.lastNs == 0L) 0.016f else ((now - orb.lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
         orb.lastNs = now
         // The room sits at a fixed place under the current line (which the list keeps at [anchorFraction] of its height),
-        // so the grid and the sound source stay clear of the player controls at the bottom.
+        // so the floor and the sound source stay clear of the player controls at the bottom.
         val orbY = min(h - 26.dp.toPx(), h * anchorFraction + 170.dp.toPx())
         val vy = orbY - 90.dp.toPx()
-        val gridColor = amber.copy(alpha = 0.12f + bass * 0.2f)
-        val floorEnd = min(h, orbY + 40.dp.toPx())
-        for (i in -8..8) drawLine(gridColor, Offset(cx + i * w * 0.04f, vy), Offset(cx + i * w * 0.34f, floorEnd), strokeWidth = 1f)
-        val phase = tS * 0.8f % 1f
-        for (j in 0 until 7) {
-            val q = (j + phase) / 7f
-            val y = vy + Math.pow(q.toDouble(), 2.1).toFloat() * (floorEnd - vy)
-            drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-        }
-
         // --- motion ---
         orb.x += (pan - orb.x) * (1f - exp(-7f * dt))
         orb.trailClock += dt
@@ -887,6 +879,48 @@ fun LyricStageBackdrop(
         val floorY = orbY + 20.dp.toPx()
         val oy = floorY - hover + bob
         val r = 9.dp.toPx() + bass * 11.dp.toPx() + beat * 4.dp.toPx()
+
+        // --- the floor: a field of light dots in perspective that rolls like a sound wave, swells with the bass,
+        // lights up under the ball and lifts as each kick ripple passes through it. Far rows are small and faint. ---
+        val floorEnd = min(h, orbY + 56.dp.toPx())
+        val rows = 15
+        val half = 18
+        val drift = tS * 0.35f % 1f
+        for (j in 0 until rows) {
+            val q = (j + drift) / rows          // 0 = horizon, 1 = front
+            val persp = q * q * 0.75f + q * 0.25f
+            val y = vy + persp * (floorEnd - vy)
+            val spacing = w * (0.022f + 0.05f * persp)
+            val amp = (2.dp.toPx() + bass * 9.dp.toPx()) * persp
+            val dots = ArrayList<Offset>(half * 2 + 1)
+            val lit = ArrayList<Offset>()
+            for (i in -half..half) {
+                val x = cx + i * spacing
+                if (x < 0f || x > w) continue
+                var lift = sin(i * 0.42f + tS * 2.2f - q * 7f) * amp + sin(i * 0.17f - tS * 1.3f + q * 11f) * amp * 0.6f
+                // distance from the ball's spot, with depth stretched back to the floor's 0.28 squash
+                val d = kotlin.math.hypot(x - ox, (y - floorY) / 0.28f)
+                var glow = d < 70.dp.toPx()
+                for (age in orb.ripple) {
+                    if (age < 0f) continue
+                    val life = age / 1.1f
+                    val off = kotlin.math.abs(d - (r * 1.2f + life * 120.dp.toPx())) / 22.dp.toPx()
+                    if (off < 1f) {
+                        lift += (1f - off) * (1f - life) * 8.dp.toPx()
+                        glow = true
+                    }
+                }
+                (if (glow) lit else dots).add(Offset(x, y - lift))
+            }
+            // fade in from the horizon and out at the front edge, so no row pops in or out
+            val fade = min(1f, q * 2.2f) * min(1f, (1f - q) * 5f)
+            val dot = 1.2.dp.toPx() + 2.4.dp.toPx() * persp
+            fun edges(c: Color) = Brush.horizontalGradient(
+                0f to Color.Transparent, 0.25f to c, 0.75f to c, 1f to Color.Transparent, startX = 0f, endX = w
+            )
+            drawPoints(dots, PointMode.Points, edges(amber.copy(alpha = (0.3f + bass * 0.2f) * fade)), strokeWidth = dot, cap = StrokeCap.Round)
+            drawPoints(lit, PointMode.Points, edges(amberHi.copy(alpha = (0.6f + beat * 0.25f).coerceAtMost(1f) * fade)), strokeWidth = dot * 1.35f, cap = StrokeCap.Round)
+        }
 
         // The ball sits behind the lyrics, so everything about it is kept soft and dim: it should give the room some
         // light without ever competing with the words.
