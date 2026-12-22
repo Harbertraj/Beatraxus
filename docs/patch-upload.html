@@ -15,6 +15,7 @@ input{width:100%;padding:13px;border-radius:11px;border:1px solid #454550;backgr
 input[type=file]{padding:12px}
 button{width:100%;margin-top:20px;padding:14px;border:0;border-radius:12px;background:#c76b2a;color:white;font-weight:750;font-size:15px}
 button:disabled{opacity:.55}
+button.secondary{margin-top:8px;background:#33333d;color:#ddd}
 #status{margin-top:16px;padding:12px;border-radius:10px;background:#111116;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;display:none}
 .note{font-size:12px;color:#92929e}
 </style>
@@ -22,46 +23,48 @@ button:disabled{opacity:.55}
 <body>
 <main>
 <h1>BeatRaxus Patch Uploader</h1>
-<p>Select a <b>.patch</b> file and upload it. The patch is committed temporarily to the repository; GitHub Actions validates, applies it to <b>main</b>, and removes the uploaded patch file automatically.</p>
-<label for="token">GitHub fine-grained token</label>
-<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required>
-<p class="note">Create a token for only Harbertraj/Beatraxus with Contents: Read and write. It is used only for this upload and is not saved by this page.</p>
+<p>Select a <b>.patch</b> file. Your GitHub token stays on the backend and is never sent to this page. After the one-time uploader passcode is saved on this device, future uploads won't ask for it.</p>
+<label for="passcode">Uploader passcode</label>
+<input id="passcode" type="password" autocomplete="current-password" spellcheck="false" placeholder="Enter your uploader passcode">
+<p class="note">This is NOT your GitHub token. The backend passcode is configured once during setup. You can clear the saved passcode below.</p>
 <label for="patch">Patch file (.patch)</label>
 <input id="patch" type="file" accept=".patch,text/plain" required>
 <button id="upload">Upload patch and start</button>
+<button id="clear" class="secondary" type="button">Forget saved passcode on this device</button>
 <div id="status" role="status" aria-live="polite"></div>
-<p class="note">Maximum file size: 5 MB. Do not upload patches from untrusted sources.</p>
+<p class="note">Maximum file size: 5 MB. Only upload patches you trust.</p>
 </main>
 <script>
-const owner="Harbertraj",repo="Beatraxus",branch="main";
-const tokenEl=document.getElementById("token"),fileEl=document.getElementById("patch"),button=document.getElementById("upload"),statusEl=document.getElementById("status");
+const UPLOAD_ENDPOINT="REPLACE_WITH_CLOUDFLARE_WORKER_URL";
+const passEl=document.getElementById("passcode"),fileEl=document.getElementById("patch"),button=document.getElementById("upload"),clearButton=document.getElementById("clear"),statusEl=document.getElementById("status");
+const saved=localStorage.getItem("beatraxus_patch_upload_passcode");if(saved)passEl.value=saved;
 function status(message){statusEl.style.display="block";statusEl.textContent=message}
-function b64utf8(text){const bytes=new TextEncoder().encode(text);let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary)}
 button.addEventListener("click",async()=>{
- const token=tokenEl.value.trim(),file=fileEl.files[0];
- if(!token){status("Enter your fine-grained GitHub token.");return}
+ const passcode=passEl.value.trim(),file=fileEl.files[0];
+ if(!passcode){status("Enter the uploader passcode.");return}
  if(!file){status("Choose a .patch file.");return}
  if(!file.name.toLowerCase().endsWith(".patch")){status("Only .patch files are accepted.");return}
  if(file.size===0||file.size>5*1024*1024){status("File must be between 1 byte and 5 MB.");return}
+ if(UPLOAD_ENDPOINT.startsWith("REPLACE_")){status("Uploader backend is not configured yet. Complete the one-time Cloudflare Worker setup first.");return}
  button.disabled=true;status("Reading patch…");
  try{
   const patch=await file.text();
   if(!patch.includes("diff --git ")&&!patch.startsWith("From ")){throw new Error("This does not look like a Git patch (missing diff headers).")}
-  const safeName="patch-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+crypto.randomUUID().slice(0,8)+".patch";
-  const path="patch-inbox/"+safeName;
-  status("Uploading to BeatRaxus…");
-  const response=await fetch("https://api.github.com/repos/"+owner+"/"+repo+"/contents/"+path,{
-   method:"PUT",
-   headers:{ "Accept":"application/vnd.github+json","Authorization":"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},
-   body:JSON.stringify({message:"Upload patch for automatic application",content:b64utf8(patch),branch})
+  status("Uploading securely…");
+  const response=await fetch(UPLOAD_ENDPOINT,{
+   method:"POST",
+   headers:{"Authorization":"Bearer "+passcode,"Content-Type":"application/json"},
+   body:JSON.stringify({filename:file.name,patch})
   });
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.message||("GitHub API error "+response.status));
-  tokenEl.value="";
-  status("Upload successful. GitHub Actions has been triggered by the upload commit.\n\nPatch: "+safeName+"\nCommit: "+(data.commit?.html_url||"created")+"\n\nTrack progress: https://github.com/"+owner+"/"+repo+"/actions");
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||("Upload failed ("+response.status+")"));
+  localStorage.setItem("beatraxus_patch_upload_passcode",passcode);
+  status("Patch uploaded successfully. GitHub Actions has been triggered.\n\nFile: "+file.name+"\nCommit: "+(data.commitUrl||"created")+"\n\nTrack progress: https://github.com/Harbertraj/Beatraxus/actions");
+  fileEl.value="";
  }catch(error){status("Upload failed: "+error.message)}
  finally{button.disabled=false}
 });
+clearButton.addEventListener("click",()=>{localStorage.removeItem("beatraxus_patch_upload_passcode");passEl.value="";status("Saved uploader passcode cleared from this browser.")});
 </script>
 </body>
 </html>
