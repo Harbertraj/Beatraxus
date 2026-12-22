@@ -111,6 +111,8 @@ private class FxState {
     val sparks = ArrayList<Spark>()
     var lvl = FloatArray(0) // per-letter glow level, rises only after the letter is completely filled (Ink, Ribbon)
     var wave = 0f // smoothed energy that sets how tall the Waveform Ribbon is
+    var kickNs = 0L // when the last kick was heard (Shockwave)
+    var lastBeat = 0f
     var prog = FloatArray(0) // this frame's fill (0..1) of every letter, filled left to right (see gateFill)
     // Reused every frame (rewind keeps the buffer) so drawing allocates no path.
     val wire = Path()
@@ -488,26 +490,30 @@ private fun DrawScope.drawInk(c: DCtx) {
 /* ---------- Shockwave: a ring on every kick, letters jump and split into red and cyan, sparks on every word ---------- */
 private fun DrawScope.drawShock(c: DCtx) {
     val beat = c.signal?.beat?.floatValue ?: 0f
-    val age = if (beat > 0.01f) min(1f, -ln(beat) / 5.28f) else 1f // seconds since the kick (beat decays 0.84 per 33 ms)
+    val bass = c.signal?.bass?.floatValue ?: 0f
+    // The wave starts the moment a kick is heard and then grows on the screen clock, so it moves smoothly.
+    if (beat > 0.9f && c.fx.lastBeat <= 0.9f) c.fx.kickNs = c.ns
+    c.fx.lastBeat = beat
+    val age = if (c.fx.kickNs == 0L) 1f else min(1f, (c.ns - c.fx.kickNs) / 1e9f)
     val ws = size.width / 360f
-    val ringR = age * 900f * ws
-    val kk = exp(-age * 4f)
+    val ringR = 20f * c.u + age * 420f * ws
+    val kk = if (age < 1f) exp(-age * 4f) else 0f
     val center = Offset(size.width / 2f, size.height / 2f)
     val shake = beat * 3f * c.u
     // Smooth, deterministic shake: per-frame random offsets looked like the text was glitching.
     val shakeX = sin(c.nowS * 61f) * shake * 0.5f
     val shakeY = sin(c.nowS * 47f + 1.3f) * shake * 0.5f
     withTransform({ translate(shakeX, shakeY) }) {
-        if (kk > 0.02f && beat > 0.01f) {
-            drawCircle(hsl(330f, 1f, 0.7f, kk * 0.6f * c.a), radius = ringR, center = center, style = Stroke(2f * c.u))
-        }
+        // A soft ring that breathes with the bass of the song, and on every kick a brighter one that travels outwards.
+        if (bass > 0.04f) soundRing(c, center, size.width / 2f * (0.3f + 0.35f * bass), 12f * c.u * bass, 0.45f * bass, 1.5f * c.u)
+        if (kk > 0.02f) soundRing(c, center, ringR, 18f * c.u, kk * 0.8f, (1.5f + 2f * kk) * c.u)
         val n = c.glyphs.size
         for (i in 0 until n) {
             if (c.glyphs[i] == null) continue
             val b = c.boxes[i]
             val d = hypot((b.left + b.right) / 2f - center.x, (b.top + b.bottom) / 2f - center.y)
             val z = (d - ringR) / (70f * ws)
-            val k = exp(-z * z) * kk * (if (beat > 0.01f) 1f else 0f)
+            val k = exp(-z * z) * kk
             val off = -k * 24f * c.u
             val sc = 1f + k * 0.35f
             val p = c.prog[i]
@@ -526,6 +532,31 @@ private fun DrawScope.drawShock(c: DCtx) {
         }
         sparks(c, ws)
     }
+}
+
+/**
+ * A ring whose edge is shaped by the live spectrum of the song ([wobble] is how far a full-level band pushes it out).
+ * It fades to nothing before it reaches the sides of the line, so it is never cut off with a straight edge.
+ */
+private fun DrawScope.soundRing(c: DCtx, center: Offset, radius: Float, wobble: Float, alpha: Float, width: Float) {
+    val reach = ((radius + wobble) / (size.width / 2f) - 0.6f) / 0.4f
+    val x = reach.coerceIn(0f, 1f)
+    val a = alpha * (1f - x * x * (3f - 2f * x)) * c.a
+    if (a <= 0.01f) return
+    val path = c.fx.wire
+    path.rewind()
+    val points = 96
+    for (i in 0 until points) {
+        val angle = i * (2f * PI.toFloat() / points)
+        // Low notes at the top, high notes at the bottom, mirrored so the ring closes without a step.
+        val band = c.signal?.bandAt(1f - kotlin.math.abs(i - points / 2) / (points / 2f)) ?: 0f
+        val r = radius + band * wobble
+        val px = center.x + sin(angle) * r
+        val py = center.y - kotlin.math.cos(angle) * r
+        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+    }
+    path.close()
+    drawPath(path, hsl(330f, 1f, 0.7f, a), style = Stroke(width))
 }
 
 private fun DrawScope.sparks(c: DCtx, ws: Float) {
