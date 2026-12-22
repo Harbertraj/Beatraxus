@@ -248,7 +248,11 @@ enum class IconStyle(val label: String, val pack: String?, val description: Stri
     IONIC("Ionic", "ionic", "Bold, rounded mobile icons"),
     DUOTONE("Duotone", "phosphor", "Two-tone icons (Phosphor)"),
     FLUENT("Fluent", "fluent", "Soft, solid Windows 11 icons"),
-    LINE("Line", "tabler", "Clean outline icons (Tabler)")
+    LINE("Line", "tabler", "Clean outline icons (Tabler)"),
+    LUCIDE("Lucide", "lucide", "Crisp rounded outlines (Lucide)"),
+    THIN("Thin", "iconoir", "Light, fine-line icons (Iconoir)"),
+    SOLID("Solid", "bootstrap", "Compact filled icons (Bootstrap)"),
+    BUBBLY("Bubbly", "mingcute", "Chunky, friendly filled icons (MingCute)")
 }
 
 enum class SeekbarStyle {

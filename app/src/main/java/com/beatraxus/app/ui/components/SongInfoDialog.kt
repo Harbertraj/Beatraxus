@@ -237,7 +237,7 @@ fun SongInfoDialog(
                                     .clip(RoundedCornerShape(BxRadius.Sm))
                                     .background(Color.White.copy(0.05f)),
                                 contentScale = ContentScale.Crop,
-                                error = rememberVectorPainter(Icons.Rounded.Album)
+                                error = rememberVectorPainter(com.beatraxus.app.ui.theme.rememberStyledIcon(Icons.Rounded.Album))
                             )
 
                             Spacer(Modifier.width(12.dp))

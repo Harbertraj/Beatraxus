@@ -2,6 +2,7 @@
 
 #### New icon sets
 - Icon Style now replaces the icons themselves: Android, iPhone style, Ionic, Duotone, Fluent and Line, with previews, for every screen. The old shapes, dots and lines are gone.
+- Four more icon sets: Lucide, Thin, Solid and Bubbly.
 
 #### FPS Booster
 - Motion interpolation is back to the 21 Dec (3 PM) version; the later blur and blend changes are removed.
