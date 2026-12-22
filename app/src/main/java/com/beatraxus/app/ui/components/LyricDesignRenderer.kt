@@ -1,5 +1,8 @@
 package com.beatraxus.app.ui.components
 
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -514,159 +517,97 @@ private fun DrawScope.sparks(c: DCtx, ws: Float) {
     }
 }
 
-/* ---------- Sustain Stretch: held words stretch and wobble, with a live wire growing under them ---------- */
+/* ---------- Sustain Lift: a held word rises and grows calmly, with a bar under it showing how long it is held ---------- */
+private const val LIFT_RISE_MS = 280f
+private const val LIFT_FALL_MS = 380f
+
 private fun DrawScope.drawStretch(c: DCtx) {
     val n = c.glyphs.size
     if (n == 0) return
-    val mid = c.signal?.mid?.floatValue ?: 0f
-    val wob = 0.3f + mid * 1.6f
-    val margin = c.fsPx * 0.12f
-
-    // 1. How much each letter stretches (all letters of a word share it), plus its wobble and glow.
-    val sArr = FloatArray(n)
-    val ampArr = FloatArray(n)
-    val glowArr = FloatArray(n)
-    val assigned = BooleanArray(n)
-    val wpArr = FloatArray(c.words.size)
-    val liveArr = FloatArray(c.words.size)
-    val ampW = FloatArray(c.words.size)
-    c.words.forEachIndexed { wi, w ->
-        if (w.e <= w.s) return@forEachIndexed
-        val end = w.start + w.dur
-        val wp = if (w.dur <= 0L) 1f else ((c.t - w.start).toFloat() / w.dur).coerceIn(0f, 1f)
-        val act = c.t >= w.start && c.t <= end
-        // After the word ends it relaxes back over ~0.3 s instead of snapping to its normal size.
-        val relax = if (c.t > end) lyEase(1f - (c.t - end) / 320f) else 0f
-        val live = if (act) 1f else relax
-        val sRaw = when {
-            c.t < w.start -> 0f
-            w.isLong -> 0.45f * sqrt(wp)
-            else -> 0.1f * sin(PI.toFloat() * wp)
-        }
-        val amp = (if (w.isLong) 7f else 2f) * wob * c.u * live
-        val glowK = if (c.t < w.start) 0f else if (act) 1f else relax
-        wpArr[wi] = wp; liveArr[wi] = live; ampW[wi] = amp
-        for (i in w.s until min(w.e, n)) {
-            assigned[i] = true
-            sArr[i] = sRaw * live
-            ampArr[i] = amp
-            glowArr[i] = glowK
-        }
-    }
-
-    // 2. Lay every text row out again with the stretched widths. Letters beside a stretched word are pushed aside
-    // instead of being overlapped, and a row that would be wider than the view is eased back so that nothing is ever
-    // cut off at the left or right edge (words that wrap onto a second row are handled row by row).
     val maxOff = (c.layout.layoutInput.text.length - 1).coerceAtLeast(0)
     val rowOf = IntArray(n) { c.layout.getLineForOffset(c.units[it].first.coerceAtMost(maxOff)) }
-    val align = c.layout.layoutInput.style.textAlign
-    val sK = FloatArray(n)
-    val dxArr = FloatArray(n)
-    val nl = FloatArray(n)
-    val nr = FloatArray(n)
-    val off = FloatArray(n)
-    var r0 = 0
-    while (r0 < n) {
-        var r1 = r0
-        while (r1 + 1 < n && rowOf[r1 + 1] == rowOf[r0]) r1++
-        var rowLeft0 = Float.MAX_VALUE
-        var rowRight0 = -Float.MAX_VALUE
-        for (j in r0..r1) { rowLeft0 = min(rowLeft0, c.boxes[j].left); rowRight0 = max(rowRight0, c.boxes[j].right) }
-        val w0 = rowRight0 - rowLeft0
-        fun rowWidth(k: Float): Float {
-            var wMax = 0f
-            for (j in r0..r1) {
-                off[j] = if (j == r0) c.boxes[j].left - rowLeft0
-                else off[j - 1] + (c.boxes[j].left - c.boxes[j - 1].left) * (1f + k * sArr[j - 1])
-                wMax = max(wMax, off[j] + (c.boxes[j].right - c.boxes[j].left).coerceAtLeast(0f) * (1f + k * sArr[j]))
+    val mint = Color(0xFF8EF5DF)
+    val pad = c.fsPx * 0.08f
+
+    // Whole words are cut out of the finished line layout, so letters keep their real shapes and joins.
+    fun piece(from: Int, to: Int, word: DWord?) {
+        val row = rowOf[from]
+        var left = Float.MAX_VALUE
+        var right = -Float.MAX_VALUE
+        var edge = -Float.MAX_VALUE // how far the fill has reached
+        var open = true
+        for (i in from until to) {
+            val box = c.boxes[i]
+            left = min(left, box.left)
+            right = max(right, box.right)
+            if (open) {
+                val p = c.prog[i]
+                if (p > 0f) edge = max(edge, box.left + (box.right - box.left) * p)
+                if (p < 1f) open = false
             }
-            return wMax
         }
-        val wFull = rowWidth(1f)
-        val avail = max(size.width - 2f * margin, w0)
-        val k = when {
-            wFull <= avail -> 1f
-            wFull - w0 < 0.001f -> 0f
-            else -> ((avail - w0) / (wFull - w0)).coerceIn(0f, 1f)
+        if (right <= left) return
+        val top = c.layout.getLineTop(row)
+        val bottom = c.layout.getLineBottom(row)
+
+        // 0..1: how much this word is lifted now. It eases up when the word starts and back down after it ends.
+        var lift = 0f
+        var hold = 0f
+        if (word != null && c.t >= word.start) {
+            val end = word.start + word.dur
+            val rise = lyEase(((c.t - word.start) / LIFT_RISE_MS).coerceIn(0f, 1f))
+            val fall = if (c.t <= end) 1f else lyEase((1f - (c.t - end) / LIFT_FALL_MS).coerceIn(0f, 1f))
+            hold = ((word.dur - 500L) / 1400f).coerceIn(0f, 1f)
+            lift = rise * fall
         }
-        val wk = rowWidth(k)
-        var left = when (align) {
-            TextAlign.Center -> rowLeft0 + w0 / 2f - wk / 2f
-            TextAlign.End, TextAlign.Right -> rowLeft0 + w0 - wk
-            else -> rowLeft0
+        val wordWidth = right - left
+        val centre = (left + right) / 2f
+        // Grow by at most a third of a letter in total, and never past either side of the view.
+        val grow = min(0.16f, c.fsPx * 0.4f / wordWidth) * hold * lift
+        val room = (2f * min(centre, size.width - centre) / wordWidth - 1f).coerceAtLeast(0f)
+        val scaleBy = 1f + min(grow, room)
+        val dy = -c.fsPx * (0.05f + 0.13f * hold) * lift
+
+        withTransform({
+            translate(0f, dy)
+            scale(scaleBy, scaleBy, Offset(centre, (top + bottom) / 2f))
+        }) {
+            clipRect(left - pad, top, right + pad, bottom) {
+                drawText(c.layout, color = Color.White.copy(alpha = DIM * c.a))
+                if (edge > left) {
+                    val filled = lyMix(mint, Color.White, 0.55f * hold * lift)
+                    val feather = c.fsPx * 0.3f
+                    clipRect(left - pad, top, min(edge + feather, right + pad), bottom) {
+                        drawText(
+                            c.layout,
+                            brush = if (edge >= right) SolidColor(filled.copy(alpha = c.a)) else Brush.horizontalGradient(
+                                0f to filled.copy(alpha = c.a), 1f to filled.copy(alpha = 0f),
+                                startX = edge - feather, endX = edge + feather
+                            )
+                        )
+                    }
+                }
+            }
+            // The hold bar: only under words that are really held.
+            if (word != null && hold > 0f && lift > 0.01f) {
+                val wp = ((c.t - word.start).toFloat() / word.dur.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                val thick = 3f * c.u
+                val y = bottom - thick
+                val radius = CornerRadius(thick / 2f, thick / 2f)
+                drawRoundRect(Color.White.copy(alpha = 0.18f * lift * c.a), Offset(left, y), Size(wordWidth, thick), radius)
+                drawRoundRect(mint.copy(alpha = lift * c.a), Offset(left, y), Size(wordWidth * wp, thick), radius)
+            }
         }
-        val lo = min(margin, rowLeft0)
-        val hi = max(size.width - margin, rowRight0) - wk
-        left = if (hi < lo) lo else left.coerceIn(lo, hi)
-        for (j in r0..r1) {
-            sK[j] = k * sArr[j]
-            val wj = (c.boxes[j].right - c.boxes[j].left).coerceAtLeast(0f) * (1f + sK[j])
-            nl[j] = left + off[j]
-            nr[j] = nl[j] + wj
-            dxArr[j] = (nl[j] + nr[j]) / 2f - (c.boxes[j].left + c.boxes[j].right) / 2f
-        }
-        r0 = r1 + 1
     }
 
-    // 3. Letters: dim base, then the lit part filling left to right.
-    for (i in 0 until n) {
-        if (c.glyphs[i] == null) continue
-        if (!assigned[i]) {
-            val on = lyLit(c.prog[i])
-            glyph(c, i, dx = dxArr[i], color = lyMix(Color.White, Color(0xFF7EF7DC), on), alpha = (DIM + (1f - DIM) * on) * c.a)
-            continue
-        }
-        val s = sK[i]
-        val dy = sin(c.nowS * 22f + i * 0.7f) * ampArr[i]
-        val p = c.prog[i]
-        val glowK = glowArr[i]
-        glyph(c, i, dx = dxArr[i], dy = dy, sx = 1f + s, sy = 1f + s * 0.25f, color = Color.White, alpha = DIM * c.a)
-        if (p > 0f) {
-            glyph(
-                c, i, dx = dxArr[i], dy = dy, sx = 1f + s, sy = 1f + s * 0.25f,
-                color = lyMix(Color(0xFF7EF7DC), Color(0xFFE6FFF9), glowK), alpha = c.a,
-                shadow = if (glowK > 0.02f) Shadow(Color(0xFF2EF2C9).copy(alpha = lyEase(p)), blurRadius = 24f * c.u * glowK) else null,
-                clipFrac = p
-            )
-        }
-    }
-
-    // 4. The live wire under a held word: one piece under every row the word touches, each kept inside its row.
-    c.words.forEachIndexed { wi, w ->
-        if (!w.isLong || w.e <= w.s || liveArr[wi] <= 0.01f || c.t < w.start) return@forEachIndexed
-        val last = min(w.e, n) - 1
-        if (last < w.s) return@forEachIndexed
-        var total = 0f
-        var a = w.s
-        while (a <= last) {
-            var z = a
-            while (z + 1 <= last && rowOf[z + 1] == rowOf[a]) z++
-            total += (nr[z] - nl[a]).coerceAtLeast(0f)
-            a = z + 1
-        }
-        var remaining = total * wpArr[wi]
-        a = w.s
-        while (a <= last && remaining > 0f) {
-            var z = a
-            while (z + 1 <= last && rowOf[z + 1] == rowOf[a]) z++
-            val seg = (nr[z] - nl[a]).coerceAtLeast(0f)
-            val len = min(seg, remaining)
-            remaining -= seg
-            val row = rowOf[a]
-            val rowMid = (c.layout.getLineTop(row) + c.layout.getLineBottom(row)) / 2f
-            val y0 = min(rowMid + c.fsPx * 0.68f, c.layout.getLineBottom(row) - 2f * c.u)
-            val path = c.fx.wire
-            path.rewind()
-            var xx = 0f
-            while (xx <= len) {
-                val yy = y0 + sin(xx * 0.25f - c.nowS * 26f) * ampW[wi] * 0.7f
-                if (xx == 0f) path.moveTo(nl[a], yy) else path.lineTo(nl[a] + xx, yy)
-                xx += 3f * c.u
-            }
-            drawPath(path, Color(0xFF2EF2C9).copy(alpha = 0.25f * c.a * liveArr[wi]), style = Stroke(9f * c.u))
-            drawPath(path, Color(0xFF2EF2C9).copy(alpha = c.a * liveArr[wi]), style = Stroke(3f * c.u))
-            a = z + 1
-        }
+    // Every run of letters that belongs to one word on one row is drawn once; anything between words is drawn still.
+    var i = 0
+    while (i < n) {
+        val word = c.words.firstOrNull { i >= it.s && i < it.e }
+        var j = i + 1
+        while (j < n && rowOf[j] == rowOf[i] && c.words.firstOrNull { j >= it.s && j < it.e } === word) j++
+        piece(i, j, word)
+        i = j
     }
 }
 

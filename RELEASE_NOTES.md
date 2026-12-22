@@ -8,6 +8,9 @@
 - Redesigned: ink pours into the letters with a moving wave and a wet shine, and never leaves the letters.
 - Lyric fill on centred lines no longer runs ahead of the singing.
 
+#### Sustain Lift lyrics (was Sustain Stretch)
+- Redesigned: a held word rises and grows gently with a hold bar under it; letters are no longer stretched or shaken.
+
 #### 3D Soundstage lyrics
 - The floor no longer shows cut edges while it fades on pause and play.
 - New in Lyric Style: the current line moves with the ball while Surround is on.
