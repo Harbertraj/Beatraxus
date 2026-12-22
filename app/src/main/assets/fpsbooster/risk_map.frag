@@ -25,6 +25,14 @@ in vec2 vUv;
 out vec4 o;
 
 const float RIGID_MIN_PAN = 1.0;  // work px: dominant motion below this is a static camera, not a rigid pan: no switch-off
+// g = share of the same window where the motion search has LOST the picture: the area moves, the forward and backward vectors
+// contradict each other AND the two fields predict different pictures. Typical case: a repeating background (striped wall,
+// fence, railing) passing fast behind a still foreground, where a shift of one whole period matches as well as the truth.
+// Both conditions are needed: along a straight edge the vectors are inconsistent but predict the same picture (harmless),
+// and at a clean occlusion only a small share of the window fails.
+const float LOST_MOVE = 3.0;    // work px: slower than this is not "moving"
+const float LOST_INCONS = 3.0;  // work px of forward/backward inconsistency (grows with speed like uConsHi)
+const float LOST_DIFF = 0.10;   // RGB length between the in-between picture of the forward and of the backward field
 const int HALF = 3;          // taps per side: (2*3+1)^2 = 49
 const float STEP_PX = 11.0;  // tap spacing in work px: window = 66 px
 
@@ -37,21 +45,28 @@ void main() {
   float rigid = smoothstep(0.50, 0.75, g4.z) * smoothstep(RIGID_MIN_PAN * 0.5, RIGID_MIN_PAN, length(g4.xy));
   if (rigid >= 1.0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
   float acc = 0.0;
+  float lost = 0.0;
   for (int j = -HALF; j <= HALF; j++) {
     for (int i = -HALF; i <= HALF; i++) {
       vec2 uv = clamp(vUv + vec2(float(i), float(j)) * STEP_PX * inv, vec2(0.0), vec2(1.0));
       // the same vector refinement as flow_interp.frag: take the vector where the content is at t = 0.5
       vec2 f0 = texture(uFw, uv * uFlowUv).xy;
-      vec2 f = texture(uFw, (uv - 0.5 * f0 * inv) * uFlowUv).xy;
+      vec4 ff = texture(uFw, (uv - 0.5 * f0 * inv) * uFlowUv);
+      vec2 f = ff.xy;
       vec2 b0 = texture(uBw, uv * uFlowUv).xy;
-      vec2 b = texture(uBw, (uv - 0.5 * b0 * inv) * uFlowUv).xy;
+      vec4 bf = texture(uBw, (uv - 0.5 * b0 * inv) * uFlowUv);
+      vec2 b = bf.xy;
       vec3 fa = texture(uA, uv - 0.5 * f * inv).rgb;
       vec3 fb = texture(uB, uv + 0.5 * f * inv).rgb;
       vec3 ba = texture(uA, uv + 0.5 * b * inv).rgb;
       vec3 bb = texture(uB, uv - 0.5 * b * inv).rgb;
       acc += max(length(fa - fb), length(ba - bb));
+      float speed = max(length(f), length(b));
+      bool broken = max(ff.a, bf.a) > LOST_INCONS * (1.0 + 0.02 * speed);
+      if (speed > LOST_MOVE && broken && length(0.5 * (fa + fb) - 0.5 * (ba + bb)) > LOST_DIFF) lost += 1.0;
     }
   }
   float risk = acc / float((2 * HALF + 1) * (2 * HALF + 1));
-  o = vec4(risk * (1.0 - rigid), 0.0, 0.0, 1.0);
+  lost /= float((2 * HALF + 1) * (2 * HALF + 1));
+  o = vec4(risk * (1.0 - rigid), lost * (1.0 - rigid), 0.0, 1.0);
 }
