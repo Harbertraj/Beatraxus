@@ -1,11 +1,13 @@
 name: Apply Uploaded Patch to Main
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "patch-inbox/*.patch"
+  # Upload and commit the .patch file to patch-inbox first, then run this workflow manually.
+  workflow_dispatch:
+    inputs:
+      patch_file:
+        description: "Optional filename inside patch-inbox (for example: changes.patch). Leave empty to apply all uploaded patches."
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -28,19 +30,37 @@ jobs:
 
       - name: Find uploaded patch files
         id: patches
+        env:
+          PATCH_FILE: ${{ inputs.patch_file }}
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
-          files=(patch-inbox/*.patch)
-          if (( ${#files[@]} == 0 )); then
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "No uploaded patch files found."
-            exit 0
+
+          if [ -n "$PATCH_FILE" ]; then
+            # Accept only a filename, never a path supplied by the workflow input.
+            if [[ "$PATCH_FILE" != *.patch || "$PATCH_FILE" == */* || "$PATCH_FILE" == *..* ]]; then
+              echo "::error::Enter only a .patch filename, for example changes.patch"
+              exit 1
+            fi
+            files=("patch-inbox/$PATCH_FILE")
+            if [ ! -s "${files[0]}" ]; then
+              echo "::error::Patch file not found or empty: ${files[0]}"
+              exit 1
+            fi
+          else
+            files=(patch-inbox/*.patch)
           fi
+
+          if (( ${#files[@]} == 0 )); then
+            echo "::error::No uploaded .patch files found in patch-inbox/. Upload and commit a patch first."
+            exit 1
+          fi
+
           printf '%s\n' "${files[@]}" > /tmp/patch-files.txt
           echo "found=true" >> "$GITHUB_OUTPUT"
-          echo "Found ${#files[@]} patch file(s)."
+          echo "Found ${#files[@]} patch file(s):"
+          printf ' - %s\n' "${files[@]}"
 
       - name: Validate all patches before applying any
         if: steps.patches.outputs.found == 'true'
