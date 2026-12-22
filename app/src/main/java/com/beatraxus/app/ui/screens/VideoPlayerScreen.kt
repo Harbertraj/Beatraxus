@@ -653,10 +653,7 @@ fun VideoPlayerScreen(
             uiState.colorContrast != 1f ||
             uiState.colorSaturation != 1f ||
             uiState.colorHue != 0f ||
-            uiState.colorTemperature != 0f ||
-            // Sharpness is processed by the Media3 GPU effect, but it also requires the
-            // TextureView presentation path (rather than silently leaving the default SurfaceView).
-            uiState.colorSharpness > 0.001f
+            uiState.colorTemperature != 0f
         // FPS Booster: the video is drawn by FpsBoosterSurfaceView (optical flow) or MotionBoostSurfaceView
         // (classic engine). Both do the colour grading themselves, so the TextureView path is not used.
         // HDR streams are excluded by the planner (no tone mapping in the interpolation pipeline).
@@ -3546,7 +3543,8 @@ fun VideoUpscalerSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerView
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Redraws each frame larger on the GPU, up to 2x the file size and never beyond 4K. " +
+            text = "Redraws each frame on the GPU at your screen's size and sharpens it. The difference is clearest on " +
+                "480p and 720p video; a sharp 1080p file has little left to gain. " +
                 "Uses more battery, and is not used while the FPS Booster is on. Saved for all videos.",
             color = Color.White.copy(0.55f),
             fontSize = 12.sp

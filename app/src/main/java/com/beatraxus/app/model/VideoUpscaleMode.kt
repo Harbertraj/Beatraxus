@@ -34,28 +34,25 @@ enum class VideoUpscaleMode(val label: String, val description: String) {
     }
 }
 
-/** Decides how large the upscaled frame is. Pure maths so it can be unit tested. */
+/** Decides how large the processed frame is. Pure maths so it can be unit tested. */
 object UpscaleSizing {
     /** Never draw more pixels than a 4K frame, whatever the screen says. */
     const val MAX_OUTPUT_PIXELS = 3840L * 2160L
 
-    /** Largest enlargement. More than this costs a lot of GPU for no visible gain. */
-    const val MAX_SCALE = 2f
-
-    /** Below this enlargement the frame is only sharpened, not resized. */
-    const val MIN_SCALE = 1.15f
-
-    /** Returns the output width and height for an input frame on a screen whose long side is [displayLongSide] px. */
-    fun outputSize(inputWidth: Int, inputHeight: Int, displayLongSide: Int): Pair<Int, Int> {
-        if (inputWidth <= 0 || inputHeight <= 0) return inputWidth to inputHeight
-        val inputLong = max(inputWidth, inputHeight)
-        var scale = min(MAX_SCALE, displayLongSide.toFloat() / inputLong)
-        if (scale < MIN_SCALE) return inputWidth to inputHeight
-        val area = inputWidth.toLong() * inputHeight * scale.toDouble() * scale
-        if (area > MAX_OUTPUT_PIXELS) scale = kotlin.math.sqrt(MAX_OUTPUT_PIXELS / (inputWidth.toDouble() * inputHeight)).toFloat()
-        if (scale < MIN_SCALE) return inputWidth to inputHeight
-        val w = (inputWidth * scale).roundToInt().coerceAtLeast(inputWidth)
-        val h = (inputHeight * scale).roundToInt().coerceAtLeast(inputHeight)
-        return w to h
+    /**
+     * The size the frame is shown at when it fits the screen, so it is scaled once, by the shader, and sharpened at
+     * that size. Drawing any other size makes the screen scale it again, which blurs the sharpening away.
+     * A frame larger than the screen is shrunk, a smaller one enlarged.
+     */
+    fun outputSize(inputWidth: Int, inputHeight: Int, displayLongSide: Int, displayShortSide: Int): Pair<Int, Int> {
+        if (inputWidth <= 0 || inputHeight <= 0 || displayLongSide <= 0 || displayShortSide <= 0) return inputWidth to inputHeight
+        var scale = min(
+            displayLongSide.toDouble() / max(inputWidth, inputHeight),
+            displayShortSide.toDouble() / min(inputWidth, inputHeight)
+        )
+        val area = inputWidth.toDouble() * inputHeight * scale * scale
+        if (area > MAX_OUTPUT_PIXELS) scale = kotlin.math.sqrt(MAX_OUTPUT_PIXELS / (inputWidth.toDouble() * inputHeight))
+        if (kotlin.math.abs(scale - 1.0) < 0.02) return inputWidth to inputHeight
+        return (inputWidth * scale).roundToInt().coerceAtLeast(1) to (inputHeight * scale).roundToInt().coerceAtLeast(1)
     }
 }

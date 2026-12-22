@@ -7,16 +7,25 @@ import androidx.media3.effect.GlShaderProgram
 import com.beatraxus.app.model.VideoUpscaleMode
 
 /**
- * A [GlEffect] that upscales each frame. [mode] and [strength] (0 = no sharpening .. 1 = strong) are read on every
- * frame, so they can change while the video plays. The output size is fixed when the effect starts.
+ * The player's one picture effect: scaling to the size the video is shown at, contrast adaptive sharpening and gamma.
+ * Every value is read on every frame, so it can change while the video plays; the output size is fixed at start.
+ *
+ * [strength] is the upscaler's sharpening (used while [mode] is on), [sharpness] the Color Grading slider (both 0..1).
+ * [gamma] 1 = off, above 1 brightens the mid-tones.
  */
 @UnstableApi
 class VideoUpscaleEffect(
     @Volatile var mode: VideoUpscaleMode,
-    @Volatile var strength: Float
+    @Volatile var strength: Float,
+    @Volatile var sharpness: Float = 0f,
+    @Volatile var gamma: Float = 1f
 ) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         val metrics = context.resources.displayMetrics
-        return VideoUpscaleShaderProgram(useHdr, this, maxOf(metrics.widthPixels, metrics.heightPixels))
+        return VideoUpscaleShaderProgram(
+            useHdr, this,
+            maxOf(metrics.widthPixels, metrics.heightPixels),
+            minOf(metrics.widthPixels, metrics.heightPixels)
+        )
     }
 }

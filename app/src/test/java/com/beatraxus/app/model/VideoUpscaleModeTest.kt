@@ -22,35 +22,29 @@ class VideoUpscaleModeTest {
     }
 
     @Test
-    fun `720p on a 1080p-long-side screen is doubled at most`() {
-        // 1280x720 on a 2400 px long side: scale would be 1.875
-        val (w, h) = UpscaleSizing.outputSize(1280, 720, 2400)
-        assertEquals(2400, w)
-        assertEquals(1350, h)
+    fun `720p fills a 2400x1080 screen at the height`() {
+        assertEquals(1920 to 1080, UpscaleSizing.outputSize(1280, 720, 2400, 1080))
     }
 
     @Test
-    fun `scale never goes above the maximum`() {
-        val (w, h) = UpscaleSizing.outputSize(640, 360, 3840)
-        assertEquals(1280, w)
-        assertEquals(720, h)
+    fun `portrait video fits the screen the same way`() {
+        assertEquals(1080 to 1920, UpscaleSizing.outputSize(720, 1280, 2400, 1080))
     }
 
     @Test
-    fun `video already as large as the screen is left alone`() {
-        assertEquals(1920 to 1080, UpscaleSizing.outputSize(1920, 1080, 1920))
-        assertEquals(1920 to 1080, UpscaleSizing.outputSize(1920, 1080, 2000)) // scale 1.04 is under the minimum
+    fun `4K is shrunk to the screen and 1080p is left alone`() {
+        assertEquals(1920 to 1080, UpscaleSizing.outputSize(3840, 2160, 2400, 1080))
+        assertEquals(1920 to 1080, UpscaleSizing.outputSize(1920, 1080, 2400, 1080))
     }
 
     @Test
-    fun `output is never smaller than the input and never above 4K pixels`() {
-        val (w, h) = UpscaleSizing.outputSize(2560, 1440, 7680)
-        assertTrue(w >= 2560 && h >= 1440)
-        assertTrue(w.toLong() * h <= UpscaleSizing.MAX_OUTPUT_PIXELS + 2L * (w + h))
+    fun `output never exceeds 4K pixels`() {
+        val (w, h) = UpscaleSizing.outputSize(1280, 720, 7680, 4320)
+        assertTrue(w.toLong() * h <= UpscaleSizing.MAX_OUTPUT_PIXELS + (w + h))
     }
 
     @Test
     fun `invalid input is passed through`() {
-        assertEquals(0 to 0, UpscaleSizing.outputSize(0, 0, 2400))
+        assertEquals(0 to 0, UpscaleSizing.outputSize(0, 0, 2400, 1080))
     }
 }

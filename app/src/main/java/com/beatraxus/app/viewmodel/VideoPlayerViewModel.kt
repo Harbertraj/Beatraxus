@@ -99,7 +99,6 @@ import com.beatraxus.app.model.withSurroundTestChannel
 import com.beatraxus.app.model.withSurroundTrim
 import com.beatraxus.app.model.withSurroundTrimsReset
 import com.beatraxus.app.model.VideoRecentlyPlayedEntity
-import com.beatraxus.app.colorgrade.ColorGradeEffect
 import com.beatraxus.app.deinterlace.DeinterlaceEffect
 import com.beatraxus.app.upscale.VideoUpscaleEffect
 import com.beatraxus.app.model.VideoUpscaleMode
@@ -547,7 +546,6 @@ class VideoPlayerViewModel(
     private var equalizer: android.media.audiofx.Equalizer? = null
     private var sleepTimerJob: Job? = null
     
-    private val colorGradeEffect = ColorGradeEffect(0f, 1f, 1f)
     private val deinterlaceEffect = DeinterlaceEffect(DeinterlaceMode.OFF)
     private val upscaleEffect = VideoUpscaleEffect(VideoUpscaleMode.OFF, VideoUpscaleMode.DEFAULT_STRENGTH)
 
@@ -3687,9 +3685,11 @@ class VideoPlayerViewModel(
 
     /** Gamma, hue, colour temperature and sharpness (the second group of sliders in Color Grading). */
     fun setColorExtras(gamma: Float, hue: Float, temperature: Float, sharpness: Float) {
+        val needsShader = gamma != _uiState.value.colorGamma || sharpness != _uiState.value.colorSharpness
         _uiState.update { it.copy(colorGamma = gamma, colorHue = hue, colorTemperature = temperature, colorSharpness = sharpness) }
         persistColorGrade()
         updateVideoEffects()
+        if (needsShader) pictureEffectsBlocker()?.let { showPictureMessage(it) }
     }
 
     /** Gamma and sharpness need the GPU effect; it is only added to the player while one of them is in use. */
@@ -3865,9 +3865,9 @@ class VideoPlayerViewModel(
     /** Picks the video upscaler; remembered for the next video. */
     fun setUpscaleMode(mode: VideoUpscaleMode) {
         prefs.edit().putString(VideoUpscaleMode.PREF_KEY, mode.name).apply()
-        _uiState.update { it.copy(upscaleMode = mode, aspectRatioMessage = "Upscaler: ${mode.label}") }
+        _uiState.update { it.copy(upscaleMode = mode) }
         updateVideoEffects()
-        viewModelScope.launch { delay(2000); _uiState.update { it.copy(aspectRatioMessage = null) } }
+        showPictureMessage(pictureEffectsBlocker().takeIf { mode.isOn } ?: "Upscaler: ${mode.label}")
     }
 
     /**
@@ -3904,6 +3904,7 @@ class VideoPlayerViewModel(
         prefs.edit().putFloat(VideoUpscaleMode.STRENGTH_KEY, v).apply()
         _uiState.update { it.copy(upscaleStrength = v) }
         upscaleEffect.strength = v
+        exoPlayer?.let { if (effectsInstalled) redrawPausedFrame(it) }
     }
 
     /**
@@ -3923,8 +3924,8 @@ class VideoPlayerViewModel(
         val state = _uiState.value
         val mode = state.deinterlaceMode
         deinterlaceEffect.mode = mode
-        colorGradeEffect.gamma = state.colorGamma
-        colorGradeEffect.sharpness = state.colorSharpness
+        upscaleEffect.gamma = state.colorGamma
+        upscaleEffect.sharpness = state.colorSharpness
         upscaleEffect.mode = state.upscaleMode
         upscaleEffect.strength = state.upscaleStrength
         if (!effectsPipelineAllowed || state.fpsBoosterPlan.active) return
@@ -3932,22 +3933,68 @@ class VideoPlayerViewModel(
         // SDR (or show black for Dolby Vision), so it is never installed for an HDR video. (Once installed it cannot be
         // taken out again, hence the check on effectsInstalled.)
         if (hdrContent && !effectsInstalled) return
-        val wantGrade = needsGradeEffect()
-        // The FPS Booster draws the video itself at the file's size, so the upscaler stays out of its way.
-        val wantUpscale = state.upscaleMode.isOn && !state.fpsBoosterPlan.active
-        val key = (if (mode.isOn) 1 else 0) or (if (wantGrade) 2 else 0) or (if (wantUpscale) 4 else 0)
+        // Upscaling, sharpness and gamma share one shader, so sharpening happens after scaling, at screen size.
+        val wantPicture = state.upscaleMode.isOn || needsGradeEffect()
+        val key = (if (mode.isOn) 1 else 0) or (if (wantPicture) 2 else 0)
+        // media3 only builds its effect pipeline when the effects are there BEFORE the video renderer starts; set on
+        // a playing player that never had any, they are silently ignored. So that player is rebuilt at the same spot.
+        if (key != 0 && !effectsInstalled && player.playbackState != Player.STATE_IDLE) {
+            rebuildForEffects(player)
+            return
+        }
         // Only touch the player when the set of effects changes; slider moves just update the values above.
-        if (key == appliedEffectsKey) return
+        if (key == appliedEffectsKey) {
+            if (effectsInstalled) redrawPausedFrame(player)
+            return
+        }
         effectsInstalled = true
         player.setVideoEffects(buildList {
             if (mode.isOn) add(deinterlaceEffect)
-            if (wantGrade) add(colorGradeEffect)
-            if (wantUpscale) add(upscaleEffect) // last: it enlarges the frame
+            if (wantPicture) add(upscaleEffect) // last: it resizes the frame
         })
         appliedEffectsKey = key
+        redrawPausedFrame(player)
         _uiState.update { withFpsPlan(it) } // a booster that was waiting for "no effects" now knows it cannot start
     }
 
+
+    private var lastEffectsRebuildMs = 0L
+
+    /** Rebuilds the player so effects switched on during playback take hold (see [updateVideoEffects]). */
+    private fun rebuildForEffects(player: ExoPlayer) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastEffectsRebuildMs < EFFECTS_REBUILD_MIN_GAP_MS) return
+        lastEffectsRebuildMs = now
+        // Posted: this can be reached from a player callback, which must return before the player is released.
+        viewModelScope.launch(Dispatchers.Main) {
+            if (exoPlayer === player && !effectsInstalled) reopenPlayerInPlace(removeClockShift = true)
+        }
+    }
+
+    /** A paused player draws nothing new, so a slider change would not be seen: draw the paused frame again. */
+    private fun redrawPausedFrame(player: ExoPlayer) {
+        if (player.playWhenReady || player.playbackState != Player.STATE_READY) return
+        if (!player.isCurrentMediaItemSeekable || _uiState.value.castDeviceName != null) return
+        val positionMs = (player.currentPosition - tuning.clockShiftMs).coerceAtLeast(0L)
+        player.seekTo(if (positionMs > 0L) positionMs - 1L else 1L)
+    }
+
+    /** Why sharpness, gamma and upscaling cannot change the picture right now, or null when they can. */
+    private fun pictureEffectsBlocker(): String? {
+        val st = _uiState.value
+        return when {
+            hdrContent || st.isHdr -> "Sharpness and upscaling are not available for HDR video"
+            !effectsPipelineAllowed || st.fpsBoosterPlan.active -> "Turn off the FPS Booster to use sharpness and upscaling"
+            videoDecoderName?.contains("ffmpeg", ignoreCase = true) == true ->
+                "Sharpness and upscaling need HW or HW+ decoding for this video"
+            else -> null
+        }
+    }
+
+    private fun showPictureMessage(message: String) {
+        _uiState.update { it.copy(aspectRatioMessage = message) }
+        viewModelScope.launch { delay(2500); _uiState.update { if (it.aspectRatioMessage == message) it.copy(aspectRatioMessage = null) else it } }
+    }
 
     fun setPresentationSurface(surface: Surface?) {
         exoPlayer?.setVideoSurface(surface)
@@ -4037,6 +4084,7 @@ private const val KEY_COLOR_GAMMA = "video_color_gamma"
 private const val KEY_COLOR_HUE = "video_color_hue"
 private const val KEY_COLOR_TEMPERATURE = "video_color_temperature"
 private const val KEY_COLOR_SHARPNESS = "video_color_sharpness"
+private const val EFFECTS_REBUILD_MIN_GAP_MS = 2000L
 private const val KEY_FORCE_SDR = "video_force_sdr"
 private const val KEY_ORIENT_TURNS = "video_orient_turns"
 private const val KEY_ORIENT_FLIP_H = "video_orient_flip_h"
