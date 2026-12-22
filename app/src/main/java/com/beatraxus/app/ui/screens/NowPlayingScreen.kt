@@ -280,6 +280,9 @@ fun NowPlayingScreen(
     var showLyricsSourcesSheet by remember { mutableStateOf(false) }
     var showLyricsTranslateSheet by remember { mutableStateOf(false) }
 
+    // The full screen lyrics arrow goes through the same path as the system Back button.
+    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+
     // Sink the one-shot ViewModel flag: MainActivity sets uiState.showSongInfo = true right
     // before popping back from the Inspector screen (when it was opened from here). Local
     // `remember` state doesn't survive this screen leaving/re-entering composition across
@@ -751,10 +754,17 @@ fun NowPlayingScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .windowInsetsPadding(TopAppBarDefaults.windowInsets)
-                                .padding(start = 24.dp, end = 12.dp)
+                                .padding(start = 12.dp, end = 12.dp)
                                 .height(56.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            IconButton(onClick = { backDispatcher?.onBackPressed() }) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown, contentDescription = "Back",
+                                    tint = Color.White, modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     song.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,

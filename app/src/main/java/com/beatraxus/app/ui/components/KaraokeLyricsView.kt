@@ -213,17 +213,19 @@ fun KaraokeLyricsView(
             if (!isPlainLyrics) autoScrollEnabled = false
             showSyncControls = true
             lastInteractionTime = System.currentTimeMillis()
-        } else {
-            if (isPlainLyrics && lastInteractionTime == 0L) {
-                showSyncControls = true
-                lastInteractionTime = System.currentTimeMillis()
-            }
-            delay(3000)
-            if (System.currentTimeMillis() - lastInteractionTime >= 3000) {
-                if (!isPlainLyrics) autoScrollEnabled = true
-                showSyncControls = false
-            }
+        } else if (isPlainLyrics && lastInteractionTime == 0L) {
+            showSyncControls = true
+            lastInteractionTime = System.currentTimeMillis()
         }
+    }
+
+    // Hide the controls and follow the song again 3 s after the last scroll or tap. Every tap restarts the countdown,
+    // so the controls can never be left on screen.
+    LaunchedEffect(isDragged, isPlainLyrics, lastInteractionTime) {
+        if (isDragged) return@LaunchedEffect
+        delay(3000)
+        if (!isPlainLyrics) autoScrollEnabled = true
+        showSyncControls = false
     }
 
     // A new song always starts at the top. The scroll position belongs to this view, which stays on screen across
@@ -571,7 +573,9 @@ fun KaraokeLyricsView(
                         if (onToggleExpand != null) {
                             LyricsExpandButton(isExpanded) {
                                 onToggleExpand()
-                                lastInteractionTime = System.currentTimeMillis()
+                                // The controls leave with the screen change and the lyrics go back to the current line.
+                                showSyncControls = false
+                                if (!isPlainLyrics) autoScrollEnabled = true
                             }
                         }
                     }
