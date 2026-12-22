@@ -2,6 +2,7 @@
 
 #### FPS Booster
 - Motion interpolation is back to the 21 Dec (3 PM) version; the later blur and blend changes are removed.
+- Fast-moving black lines on a white picture jump to the wrong line less often.
 
 #### 3D Soundstage lyrics
 - The floor under the ball is a 3D grid again, redesigned: it scrolls in perspective and rises into hills at the sides with the bass.

@@ -105,7 +105,10 @@ float pullW = 0.0;           // weight of the pull towards pv: PRIOR_PULL once t
 float total(vec2 v) { return sad16(v) + uLambda * length(v - pred) + pullW * length(v - pv); }
 // coarsest level only: the image is tiny (a few dozen blocks), so the exact cost is affordable there and avoids
 // the false matches that a 16-tap cost finds in aliased, low-detail pictures when the search range is wide
-float totalExact(vec2 v) { return sad64(v) + uLambda * length(v - pred) + pullW * length(v - pv); }
+// Its smoothness penalty is COARSE_LAMBDA times stronger: repeating lines shrink to a few pixels at this level and match
+// every period alike, so without it the search jumps one or more stripes and every finer level inherits the wrong vector.
+const float COARSE_LAMBDA = 6.0;
+float totalExact(vec2 v) { return sad64(v) + COARSE_LAMBDA * uLambda * length(v - pred) + pullW * length(v - pv); }
 
 void main() {
   ivec2 blk = ivec2(gl_FragCoord.xy);
