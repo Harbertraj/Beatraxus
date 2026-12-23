@@ -168,7 +168,7 @@ private fun HiResVaultCard(song: Song, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .width(156.dp)
-            .clip(shape)
+            .clip(RoundedCornerShape(topStart = BxRadius.Lg, topEnd = BxRadius.Lg))
             .clickable(role = Role.Button, onClick = onClick)
     ) {
         Box(

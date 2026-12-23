@@ -692,7 +692,7 @@ private fun RadioStationCard(
     Column(
         modifier = Modifier
             .width(140.dp)
-            .clip(RoundedCornerShape(BxRadius.Lg))
+            .clip(RoundedCornerShape(topStart = BxRadius.Lg, topEnd = BxRadius.Lg))
             .clickable(onClick = onClick)
     ) {
         Box(

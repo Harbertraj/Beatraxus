@@ -82,7 +82,7 @@ fun VideoFolderItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(BxRadius.Md))
+            .clip(RoundedCornerShape(topStart = BxRadius.Md, topEnd = BxRadius.Md))
             .clickable { onClick() }
     ) {
         Box(

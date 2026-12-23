@@ -811,7 +811,7 @@ private fun ChannelBubble(channel: LiveChannel, accent: Color, onClick: () -> Un
     Column(
         modifier = Modifier
             .width(74.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

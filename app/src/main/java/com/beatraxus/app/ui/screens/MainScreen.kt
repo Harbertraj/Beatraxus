@@ -6730,7 +6730,7 @@ fun HomeSongItem(song: com.beatraxus.app.model.Song, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .width(144.dp)
-            .clip(artShape)
+            .clip(RoundedCornerShape(topStart = BxRadius.Lg, topEnd = BxRadius.Lg))
             .clickable { onClick() }
     ) {
         Box(

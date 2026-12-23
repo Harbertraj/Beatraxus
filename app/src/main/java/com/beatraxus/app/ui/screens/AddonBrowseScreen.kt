@@ -421,7 +421,7 @@ fun AddonGridItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
+            .clip(RoundedCornerShape(topStart = BxRadius.Md, topEnd = BxRadius.Md))
             .clickable(onClick = onClick)
     ) {
         Box(

@@ -200,7 +200,7 @@ fun ContinueWatchingItem(
     Column(
         modifier = Modifier
             .width(180.dp)
-            .clip(RoundedCornerShape(BxRadius.Sm))
+            .clip(RoundedCornerShape(topStart = BxRadius.Sm, topEnd = BxRadius.Sm))
             .clickable(onClick = onClick)
     ) {
         Box(
