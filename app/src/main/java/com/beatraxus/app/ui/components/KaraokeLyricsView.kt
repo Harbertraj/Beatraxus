@@ -368,6 +368,14 @@ fun KaraokeLyricsView(
             // Half a screen of space above and below, so the first and last lines can reach the middle too. It grows
             // and shrinks with the view, which keeps the centred line centred while full screen opens or closes.
             val halfHeight = with(density) { (containerHeight / 2).toDp() }
+            val introEndMs = lyrics.firstOrNull()?.startTime ?: 0L
+            if (!isPlainLyrics && autoScrollEnabled && currentIndex < 0 && introEndMs >= MIN_INTRO_MS) {
+                LyricIntroDots(
+                    progressMs = progressMs,
+                    endMs = introEndMs,
+                    modifier = Modifier.align(Alignment.TopCenter).offset(y = halfHeight - 40.dp)
+                )
+            }
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
             LazyColumn(
                 state = listState,
@@ -1040,7 +1048,14 @@ fun SyncedLyricLine(
             .padding(linePadding)
             // The same breathing room between lines in every design: halfway between Classic (tight) and Waveform
             // 3D Soundstage scales and slides lines; keep room at both sides so the first and last letters are not cut.
-            .padding(horizontal = if (design == LyricDesign.SOUNDSTAGE) STAGE_SIDE_MARGIN else 0.dp)
+            .padding(
+                horizontal = when (design) {
+                    LyricDesign.SOUNDSTAGE -> STAGE_SIDE_MARGIN
+                    // Liquid Ink grows with the beat; without this room a wide line lost both ends at the screen edges.
+                    LyricDesign.SPECTRAL_INK -> INK_SIDE_ROOM
+                    else -> 0.dp
+                }
+            )
             // Ribbon (wide, because it used to add its own padding).
             .padding(vertical = 8.dp)
             .graphicsLayer {
@@ -1138,6 +1153,29 @@ fun SyncedLyricLine(
         if (!line.translation.isNullOrBlank()) {
             TranslationText(line.translation, lineTextAlign)
         }
+        }
+    }
+}
+
+private val INK_SIDE_ROOM = 14.dp
+private const val MIN_INTRO_MS = 3000L // a shorter intro needs no countdown
+
+/** Three dots that fill one after another while the intro plays; gone once the first line starts. */
+@Composable
+private fun LyricIntroDots(progressMs: () -> Long, endMs: Long, modifier: Modifier = Modifier) {
+    var now by remember { mutableLongStateOf(progressMs()) }
+    LaunchedEffect(endMs) {
+        while (true) withFrameNanos { now = progressMs() }
+    }
+    if (now >= endMs) return
+    Canvas(modifier.size(width = 72.dp, height = 16.dp)) {
+        val filled = (now.toFloat() / endMs).coerceIn(0f, 1f) * 3f
+        repeat(3) { i ->
+            drawCircle(
+                Color.White.copy(alpha = 0.25f + 0.75f * (filled - i).coerceIn(0f, 1f)),
+                radius = 6.dp.toPx(),
+                center = Offset((12 + 24 * i).dp.toPx(), size.height / 2f)
+            )
         }
     }
 }
