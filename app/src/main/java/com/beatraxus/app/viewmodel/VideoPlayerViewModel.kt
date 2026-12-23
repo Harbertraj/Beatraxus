@@ -209,6 +209,7 @@ data class VideoPlayerUiState(
     val onlineScenes: List<com.beatraxus.app.repository.OnlineScene> = emptyList(),
     val isOnlineScenesLoading: Boolean = false,
     val onlineScenesMessage: String? = null,
+    val sceneNetworkFailed: Boolean = false,
     /** Verified TMDB match (overview, runtime, director, full cast); null until/unless a title is matched. */
     val xrayMovie: com.beatraxus.app.xray.XRayMatch? = null,
     val sceneCastRetryable: Boolean = false,
@@ -1337,7 +1338,8 @@ class VideoPlayerViewModel(
                 sceneCastCandidates = emptyList(), sceneCastSearching = false,
                 isSceneCastLoading = true, sceneCastMessage = null, sceneCastRetryable = false,
                 onlineScenes = emptyList(), isOnlineScenesLoading = true,
-                onlineScenesMessage = null, onlineScenesApproximate = false, onlineSceneAttribution = null
+                onlineScenesMessage = null, onlineScenesApproximate = false, onlineSceneAttribution = null,
+                sceneNetworkFailed = false
             )
         }
         viewModelScope.launch {
@@ -1364,6 +1366,11 @@ class VideoPlayerViewModel(
                     sceneCastCandidates = if (outcome.candidates.size > 1) outcome.candidates else emptyList(),
                     onlineScenes = sceneMatch?.scenes.orEmpty(),
                     isOnlineScenesLoading = false,
+                    sceneNetworkFailed = listOf(outcome.failure, sceneResult?.failure).any { f ->
+                        f == com.beatraxus.app.xray.XRayFailure.NETWORK_UNAVAILABLE ||
+                            f == com.beatraxus.app.xray.XRayFailure.NETWORK_TIMEOUT ||
+                            f == com.beatraxus.app.xray.XRayFailure.DATABASE_UNAVAILABLE
+                    },
                     onlineScenesApproximate = sceneMatch?.approximate == true,
                     onlineSceneAttribution = sceneMatch?.attribution,
                     onlineScenesMessage = when {

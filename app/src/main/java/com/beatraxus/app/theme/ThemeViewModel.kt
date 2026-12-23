@@ -22,7 +22,9 @@ data class StoreUiState(
     val loading: Boolean = false,
     val entries: List<ThemeIndexEntry> = emptyList(),
     val fromCache: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    /** The list couldn't be refreshed from the network. */
+    val networkFailed: Boolean = false
 )
 
 data class ThemesUiState(
@@ -33,7 +35,11 @@ data class ThemesUiState(
     /** A short one-off message ("Applied Neon Night"), shown once. */
     val message: String? = null,
     /** Full themes of store cards (by id), loaded in the background so the gallery can show a real UI preview. */
-    val previews: Map<String, ThemeSpec> = emptyMap()
+    val previews: Map<String, ThemeSpec> = emptyMap(),
+    /** A theme download that didn't get through, so it can be tried again. */
+    val failedDownload: ThemeIndexEntry? = null,
+    /** An applied theme whose icons couldn't be downloaded. */
+    val failedIcons: ThemeSpec? = null
 )
 
 class ThemeViewModel(application: Application) : AndroidViewModel(application) {
@@ -49,15 +55,18 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshStore(force: Boolean = false) {
-        _state.update { it.copy(store = it.store.copy(loading = true, error = null)) }
+        _state.update { it.copy(store = it.store.copy(loading = true, error = null, networkFailed = false)) }
         viewModelScope.launch {
             try {
                 val index = repo.loadIndex(force)
-                _state.update { it.copy(store = StoreUiState(entries = index.entries, fromCache = index.fromCache)) }
+                val failed = index.failed || (index.fromCache && !isOnline())
+                _state.update {
+                    it.copy(store = StoreUiState(entries = index.entries, fromCache = index.fromCache, networkFailed = failed))
+                }
                 // Refresh also retries the previews that failed (e.g. opened while offline).
                 if (force) loadPreviews(index.entries)
             } catch (e: Exception) {
-                _state.update { it.copy(store = it.store.copy(loading = false, error = e.message ?: "Couldn't load themes")) }
+                _state.update { it.copy(store = it.store.copy(loading = false, error = e.message ?: "Couldn't load themes", networkFailed = true)) }
             }
         }
     }
@@ -87,7 +96,7 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
             val iconsOk = repo.ensureIconPack(spec)
             prefs.applyTheme(spec)
             _state.update {
-                it.copy(message = if (iconsOk) "Applied ${spec.name}" else "Applied ${spec.name} (some icons couldn't be downloaded)")
+                it.copy(failedIcons = if (iconsOk) null else spec, message = if (iconsOk) "Applied ${spec.name}" else "Applied ${spec.name} (some icons couldn't be downloaded)")
             }
         }
     }
@@ -103,7 +112,7 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
     /** Downloads (or updates) a store theme, saves it to Installed and applies it. */
     fun installAndApply(entry: ThemeIndexEntry) {
         if (_state.value.busyId != null) return
-        _state.update { it.copy(busyId = entry.id) }
+        _state.update { it.copy(busyId = entry.id, failedDownload = null) }
         viewModelScope.launch {
             repo.installFromStore(entry)
                 .onSuccess { spec ->
@@ -112,7 +121,10 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
                     reloadInstalled()
                 }
                 .onFailure { e ->
-                    _state.update { it.copy(busyId = null, message = e.message ?: "Couldn't download that theme") }
+                    _state.update {
+                        if (e is java.io.IOException) it.copy(busyId = null, failedDownload = entry)
+                        else it.copy(busyId = null, message = e.message ?: "Couldn't download that theme")
+                    }
                 }
         }
     }
@@ -146,6 +158,19 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun parseImport(input: String): Result<ThemeSpec> = repo.parseImport(input)
+
+    private fun isOnline() = com.beatraxus.app.util.NetworkUtils.isOnline(getApplication())
+
+    fun retryNetwork() {
+        val current = _state.value
+        current.failedDownload?.let { installAndApply(it) }
+        current.failedIcons?.let { _state.update { s -> s.copy(failedIcons = null) }; apply(it) }
+        refreshStore(force = true)
+    }
+
+    fun dismissNetworkNotice() = _state.update {
+        it.copy(failedDownload = null, failedIcons = null, store = it.store.copy(networkFailed = false))
+    }
 
     fun messageShown() = _state.update { it.copy(message = null) }
 }

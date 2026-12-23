@@ -11,7 +11,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** The store's index plus whether it came from the network or from the offline cache. */
-data class StoreIndex(val entries: List<ThemeIndexEntry>, val fromCache: Boolean)
+data class StoreIndex(val entries: List<ThemeIndexEntry>, val fromCache: Boolean, val failed: Boolean = false)
 
 /**
  * Downloads themes from the theme repo and keeps everything on the phone so it works offline.
@@ -49,7 +49,7 @@ class ThemeRepository(context: Context) {
             writeAtomic(indexFile, text)
             StoreIndex(entries, fromCache = false)
         } catch (e: Exception) {
-            if (cached != null) StoreIndex(cached, fromCache = true)
+            if (cached != null) StoreIndex(cached, fromCache = true, failed = true)
             else throw IOException("Couldn't load themes. Check your connection and try again.", e)
         }
     }

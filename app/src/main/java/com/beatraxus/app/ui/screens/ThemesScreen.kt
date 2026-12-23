@@ -96,6 +96,12 @@ fun ThemesContent(appearance: AppearanceConfig) {
         }
     }
 
+    com.beatraxus.app.ui.components.NetworkNoticeBar(
+        visible = state.store.networkFailed || state.failedDownload != null || state.failedIcons != null,
+        onRetry = vm::retryNetwork,
+        onDismiss = vm::dismissNetworkNotice
+    )
+
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ActiveThemeCard(active, onDetach = vm::detachActive)
 

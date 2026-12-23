@@ -60,6 +60,17 @@ object FontStore {
 
     fun status(id: String): Status? = statuses[id]
 
+    val hasFailures: Boolean get() = statuses.values.any { it == Status.FAILED }
+
+    /** True while at least one downloadable font is not on the phone. */
+    val hasMissing: Boolean get() = REMOTE.keys.any { it !in families }
+
+    private fun failedIds() = statuses.filterValues { it == Status.FAILED }.keys.toList()
+
+    fun retryFailed() = failedIds().forEach(::request)
+
+    fun dismissFailures() = failedIds().forEach { statuses.remove(it) }
+
     /** Downloads [id] if it is a downloadable font that is missing. Call from the main thread. */
     fun request(id: String) {
         val files = REMOTE[id] ?: return

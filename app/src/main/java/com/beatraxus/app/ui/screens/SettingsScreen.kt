@@ -1082,6 +1082,20 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
     val currentFontItem = remember(selectedFontId) { FontRepository.getFontItem(selectedFontId) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
+    val context = LocalContext.current
+    var offlineNotice by remember {
+        mutableStateOf(!com.beatraxus.app.util.NetworkUtils.isOnline(context) && FontStore.hasMissing)
+    }
+    LaunchedEffect(Unit) { FontStore.retryFailed() }
+    com.beatraxus.app.ui.components.NetworkNoticeBar(
+        visible = offlineNotice || FontStore.hasFailures,
+        onRetry = {
+            offlineNotice = !com.beatraxus.app.util.NetworkUtils.isOnline(context)
+            FontStore.retryFailed()
+            FontStore.request(selectedFontId)
+        },
+        onDismiss = { offlineNotice = false; FontStore.dismissFailures() }
+    )
 
     val categories = remember {
         listOf("All", "System", "Sans-Serif", "Display", "Serif", "Handwritten", "Monospace", "Retro")

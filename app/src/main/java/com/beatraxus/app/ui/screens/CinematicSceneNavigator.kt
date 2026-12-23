@@ -131,6 +131,12 @@ fun CinematicSceneNavigatorPanel(
         positionFlow.map { timeline.indexAt(it) }.distinctUntilChanged().collect { value = it }
     }
     var tab by rememberSaveable { mutableStateOf(XRayTab.IN_SCENE) }
+    var noticeDismissed by remember(uiState.sceneNetworkFailed) { mutableStateOf(false) }
+    com.beatraxus.app.ui.components.NetworkNoticeBar(
+        visible = uiState.sceneNetworkFailed && !noticeDismissed,
+        onRetry = onRetry,
+        onDismiss = { noticeDismissed = true }
+    )
 
     // Same pitch-black panel as the other option sheets: square, fading out on the side that faces the video.
     Column(
