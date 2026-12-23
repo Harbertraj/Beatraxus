@@ -137,22 +137,6 @@ class ThemeRepository(context: Context) {
             .sortedBy { it.name.lowercase() }
     }
 
-    /**
-     * Themes that ship inside the app (`assets/themes/`). They need no download, work offline
-     * and cannot be removed. Parsed with the same [ThemeCodec] checks as any other theme file.
-     */
-    suspend fun builtIn(): List<ThemeSpec> = withContext(Dispatchers.IO) {
-        appContext.assets.list(BUILT_IN_DIR).orEmpty()
-            .filter { it.endsWith(".json") }
-            .mapNotNull { name ->
-                runCatching {
-                    val text = appContext.assets.open("$BUILT_IN_DIR/$name").use { it.readBytes().toString(Charsets.UTF_8) }
-                    ThemeCodec.parseTheme(text).getOrThrow()
-                }.getOrNull()
-            }
-            .sortedBy { it.name.lowercase() }
-    }
-
     suspend fun save(spec: ThemeSpec) = withContext(Dispatchers.IO) {
         require(ThemeCodec.isValidId(spec.id))
         writeAtomic(File(installedDir, "${spec.id}.json"), ThemeCodec.toJson(spec))
@@ -245,13 +229,13 @@ class ThemeRepository(context: Context) {
     }
 
     companion object {
-        const val REPO = "Harbertraj/Beatraxus-themes"
-        const val BRANCH = "main"
+        const val REPO = "Harbertraj/Beatraxus"
+        /** The themes live in their own branch, so none of them ship inside the app. */
+        const val BRANCH = "Beatraxus-themes"
         private val BASES = listOf(
             "https://raw.githubusercontent.com/$REPO/$BRANCH/",
             "https://cdn.jsdelivr.net/gh/$REPO@$BRANCH/"
         )
-        private const val BUILT_IN_DIR = "themes"
         private const val INDEX_FRESH_MS = 10 * 60 * 1000L
     }
 }

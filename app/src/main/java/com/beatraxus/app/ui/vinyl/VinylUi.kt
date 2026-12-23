@@ -59,7 +59,7 @@ import java.util.Locale
 /*
  * "Vinyl Lounge" layout.
  *
- * The theme file (assets/themes/vinyl-lounge.json) restyles the app through the normal theme settings: a warm
+ * The theme file (themes/vinyl-lounge.json on the Beatraxus-themes branch) restyles the app through the normal theme settings: a warm
  * espresso palette, a serif font, a wavy-glass seekbar, blurred album-art backgrounds, very round corners, a pill
  * mini player with a progress ring and a golden quality badge. This file adds the Home screen with its own
  * structure (a spinning record instead of cards and tables), shown only while the theme "vinyl-lounge" is active.

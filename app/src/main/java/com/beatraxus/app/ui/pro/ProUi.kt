@@ -49,7 +49,7 @@ import java.util.Locale
 /*
  * "Graphite Pro" layout.
  *
- * The theme file (assets/themes/graphite-pro.json) restyles the whole app through the normal theme settings:
+ * The theme file (themes/graphite-pro.json on the Beatraxus-themes branch) restyles the whole app through the normal theme settings:
  * flat black backgrounds, graphite panels, a brass accent, tight corners, a hairline quality badge, a classic
  * mini player, a thin seekbar and soft icons. This file adds the one screen that needs its own structure, the
  * Home screen, shown only while the theme with the id "graphite-pro" is active (see [isPro]). Every other theme

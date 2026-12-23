@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import androidx.compose.material.icons.rounded.Search
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.PremiumTeal
 import android.content.Intent
@@ -103,7 +104,6 @@ fun ThemesContent(appearance: AppearanceConfig) {
             0 -> BrowseTab(
                 store = state.store,
                 installed = state.installed,
-                builtIn = state.builtIn,
                 activeId = active?.id,
                 busyId = state.busyId,
                 previews = state.previews,
@@ -131,7 +131,6 @@ fun ThemesContent(appearance: AppearanceConfig) {
 private fun BrowseTab(
     store: com.beatraxus.app.theme.StoreUiState,
     installed: List<ThemeSpec>,
-    builtIn: List<ThemeSpec>,
     activeId: String?,
     busyId: String?,
     previews: Map<String, ThemeSpec>,
@@ -142,19 +141,24 @@ private fun BrowseTab(
     onApplyDefault: () -> Unit
 ) {
     val installedById = remember(installed) { installed.associateBy { it.id } }
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = remember(store.entries, query) {
+        val q = query.trim()
+        store.entries.filter { it.name.contains(q, ignoreCase = true) || it.author.contains(q, ignoreCase = true) }
+    }
     // Fetch the full theme behind each card in the background so it can show a real UI preview.
     LaunchedEffect(store.entries) { onLoadPreviews(store.entries) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DefaultThemeCard(onApplyDefault)
-        builtIn.forEach { spec ->
-            ThemeCard(
-                name = spec.name, author = spec.author, swatches = spec.preview,
-                note = "Built-in", spec = spec
-            ) {
-                if (activeId == spec.id) AppliedChip() else SmallButton("Apply") { onApplyInstalled(spec) }
-            }
-        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Search themes") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color.White.copy(0.6f)) }
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = if (store.fromCache) "Showing saved list (offline)" else "Official themes",
@@ -171,7 +175,8 @@ private fun BrowseTab(
             }
             store.error != null && store.entries.isEmpty() -> InfoCard(store.error)
             store.entries.isEmpty() -> InfoCard("No themes in the store yet.")
-            else -> store.entries.forEach { entry ->
+            shown.isEmpty() -> InfoCard("No themes match your search.")
+            else -> shown.forEach { entry ->
                 val local = installedById[entry.id]
                 val needsUpdate = local != null && local.version < entry.version
                 ThemeCard(
