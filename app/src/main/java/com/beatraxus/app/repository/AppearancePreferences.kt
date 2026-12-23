@@ -16,6 +16,7 @@ import com.beatraxus.app.model.IconScope
 import com.beatraxus.app.model.SliderStyle
 import com.beatraxus.app.repository.lyrics.LyricsProviderRegistry
 import com.beatraxus.app.theme.ThemeCodec
+import com.beatraxus.app.theme.ThemeHome
 import com.beatraxus.app.theme.ThemeSpec
 import com.beatraxus.app.theme.ThemeSurface
 import com.beatraxus.app.theme.backgroundFor
@@ -208,6 +209,12 @@ class AppearancePreferences(context: Context) {
      */
     suspend fun applyTheme(spec: ThemeSpec) {
         dataStore.edit { p ->
+            // Drop what only the previous theme set, so it doesn't leak into this one.
+            p[ACTIVE_THEME_JSON]
+                ?.let { runCatching { ThemeCodec.parseTheme(it).getOrThrow() }.getOrNull() }
+                ?.let { removeThemeExtras(p, it) }
+            applyThemeHome(p, spec.home)
+
             p[SEEKBAR_STYLE] = spec.seekbarStyle
             p[SELECTED_FONT_ID] = spec.fontId
 
@@ -275,6 +282,11 @@ class AppearancePreferences(context: Context) {
                 sr.animated?.let { p[SURROUND_ANIMATED] = it }
                 sr.arcs?.let { p[SURROUND_SHOW_ARCS] = it }
                 sr.screen?.let { p[SURROUND_SHOW_SCREEN] = it }
+                sr.colorFront?.let { p[SURROUND_COLOR_FRONT] = it }
+                sr.colorSurround?.let { p[SURROUND_COLOR_SURROUND] = it }
+                sr.colorRear?.let { p[SURROUND_COLOR_REAR] = it }
+                sr.colorSub?.let { p[SURROUND_COLOR_SUB] = it }
+                sr.colorGlow?.let { p[SURROUND_COLOR_GLOW] = it }
             }
 
             spec.style?.let { st ->
@@ -287,6 +299,15 @@ class AppearancePreferences(context: Context) {
                     p[NOW_PLAYING_ANIMATED_BG] = it
                     p[MINI_PLAYER_ANIMATED_BG] = it
                 }
+                st.miniAnimatedBackground?.let { p[MINI_PLAYER_ANIMATED_BG] = it }
+                IconScope.entries.forEach { scope ->
+                    st.screenIconSets[scope.name.lowercase()]?.let { p[iconStyleKey(scope)] = it }
+                }
+                st.hideTopBar?.let { p[NOW_PLAYING_HIDE_TOP_BAR] = it }
+                st.expandLyrics?.let { p[NOW_PLAYING_ALWAYS_EXPAND_LYRICS] = it }
+                st.lyricReactive?.let { p[LYRIC_DESIGN_REACTIVE] = it }
+                st.lyricFollowBall?.let { p[LYRIC_STAGE_FOLLOW_BALL] = it }
+                st.lyricAlbumInk?.let { p[LYRIC_INK_ALBUM_COLOR] = it }
             }
 
             p[ACTIVE_THEME_JSON] = ThemeCodec.toJson(spec)
@@ -374,8 +395,63 @@ class AppearancePreferences(context: Context) {
             p.remove(NOW_PLAYING_ANIMATED_BG)
             p.remove(MINI_PLAYER_ANIMATED_BG)
 
+            // The theme-only extras, and the Home sections the user had before a theme rearranged them.
+            listOf(SURROUND_COLOR_FRONT, SURROUND_COLOR_SURROUND, SURROUND_COLOR_REAR, SURROUND_COLOR_SUB, SURROUND_COLOR_GLOW)
+                .forEach { p.remove(it) }
+            p.remove(NOW_PLAYING_HIDE_TOP_BAR)
+            p.remove(NOW_PLAYING_ALWAYS_EXPAND_LYRICS)
+            p.remove(LYRIC_DESIGN_REACTIVE)
+            p.remove(LYRIC_STAGE_FOLLOW_BALL)
+            p.remove(LYRIC_INK_ALBUM_COLOR)
+            applyThemeHome(p, null)
+
             p.remove(ACTIVE_THEME_JSON)
         }
+    }
+
+    /** Removes the settings that exist only because [old] set them. */
+    private fun removeThemeExtras(p: MutablePreferences, old: ThemeSpec) {
+        old.surround?.let { s ->
+            if (s.colorFront != null) p.remove(SURROUND_COLOR_FRONT)
+            if (s.colorSurround != null) p.remove(SURROUND_COLOR_SURROUND)
+            if (s.colorRear != null) p.remove(SURROUND_COLOR_REAR)
+            if (s.colorSub != null) p.remove(SURROUND_COLOR_SUB)
+            if (s.colorGlow != null) p.remove(SURROUND_COLOR_GLOW)
+        }
+        old.style?.let { st ->
+            if (st.hideTopBar != null) p.remove(NOW_PLAYING_HIDE_TOP_BAR)
+            if (st.expandLyrics != null) p.remove(NOW_PLAYING_ALWAYS_EXPAND_LYRICS)
+            if (st.lyricReactive != null) p.remove(LYRIC_DESIGN_REACTIVE)
+            if (st.lyricFollowBall != null) p.remove(LYRIC_STAGE_FOLLOW_BALL)
+            if (st.lyricAlbumInk != null) p.remove(LYRIC_INK_ALBUM_COLOR)
+        }
+    }
+
+    /**
+     * Applies a theme's Home arrangement. The user's own order and hidden sections are kept aside the
+     * first time, and put back when the next theme (or Default) says nothing about Home.
+     */
+    private fun applyThemeHome(p: MutablePreferences, home: ThemeHome?) {
+        if (p[HOME_THEMED] == true) {
+            val order = p[HOME_BACKUP_ORDER]
+            if (order != null) p[HOME_SCREEN_SECTIONS_ORDER] = order else p.remove(HOME_SCREEN_SECTIONS_ORDER)
+            val hidden = p[HOME_BACKUP_HIDDEN]
+            if (hidden != null) p[HIDDEN_HOME_SECTIONS] = hidden else p.remove(HIDDEN_HOME_SECTIONS)
+            forgetHomeBackup(p)
+        }
+        if (home == null) return
+        p[HOME_SCREEN_SECTIONS_ORDER]?.let { p[HOME_BACKUP_ORDER] = it }
+        p[HIDDEN_HOME_SECTIONS]?.let { p[HOME_BACKUP_HIDDEN] = it }
+        p[HOME_THEMED] = true
+        home.order?.let { p[HOME_SCREEN_SECTIONS_ORDER] = it.joinToString(",") }
+        home.hidden?.let { p[HIDDEN_HOME_SECTIONS] = it }
+    }
+
+    /** Once the user edits Home by hand, what's on screen is theirs and nothing older is restored. */
+    private fun forgetHomeBackup(p: MutablePreferences) {
+        p.remove(HOME_THEMED)
+        p.remove(HOME_BACKUP_ORDER)
+        p.remove(HOME_BACKUP_HIDDEN)
     }
 
     suspend fun setSurroundRoomTheme(id: String) { dataStore.edit { it[SURROUND_ROOM_THEME] = id } }
@@ -685,11 +761,15 @@ class AppearancePreferences(context: Context) {
         dataStore.edit {
             val hidden = it[HIDDEN_HOME_SECTIONS] ?: emptySet()
             it[HIDDEN_HOME_SECTIONS] = if (visible) hidden - sectionKey else hidden + sectionKey
+            forgetHomeBackup(it)
         }
     }
 
     suspend fun setHomeScreenSectionsOrder(order: List<String>) {
-        dataStore.edit { it[HOME_SCREEN_SECTIONS_ORDER] = order.joinToString(",") }
+        dataStore.edit {
+            it[HOME_SCREEN_SECTIONS_ORDER] = order.joinToString(",")
+            forgetHomeBackup(it)
+        }
     }
 
     suspend fun setLyricsProviderOrder(order: List<String>) {
@@ -873,6 +953,9 @@ class AppearancePreferences(context: Context) {
 
         private val HOME_SCREEN_SECTIONS_ORDER = stringPreferencesKey("home_screen_sections_order")
         private val HIDDEN_HOME_SECTIONS = stringSetPreferencesKey("hidden_home_sections")
+        private val HOME_THEMED = booleanPreferencesKey("home_arranged_by_theme")
+        private val HOME_BACKUP_ORDER = stringPreferencesKey("home_sections_order_before_theme")
+        private val HOME_BACKUP_HIDDEN = stringSetPreferencesKey("hidden_home_sections_before_theme")
         
         private val LYRICS_PROVIDER_ORDER = stringPreferencesKey("lyrics_provider_order")
         private val LYRICS_PROVIDERS_ENABLED = stringPreferencesKey("lyrics_providers_enabled")

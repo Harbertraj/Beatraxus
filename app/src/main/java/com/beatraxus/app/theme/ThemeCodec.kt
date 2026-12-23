@@ -5,6 +5,7 @@ import android.util.Base64
 import androidx.compose.ui.graphics.toArgb
 import com.beatraxus.app.model.AlbumArtTransform
 import com.beatraxus.app.model.HomeLayout
+import com.beatraxus.app.model.IconScope
 import com.beatraxus.app.model.IconStyle
 import com.beatraxus.app.model.LyricDesign
 import com.beatraxus.app.model.SliderStyle
@@ -152,17 +153,17 @@ object ThemeCodec {
             .takeIf { f -> FontRepository.availableFonts.any { it.id == f } }
             ?: "system"
 
-        val bg = o.optJSONObject("background")
-        val mode = bg?.optString("mode")?.trim()?.uppercase()
-            ?.let { m -> NowPlayingBackgroundMode.entries.firstOrNull { it.name == m } }
-            ?: NowPlayingBackgroundMode.BLUR
-        val background = ThemeBackground(
-            mode = mode,
-            blurScale = number(bg, "blurScale", 1f, 0.25f, 2f),
-            blurDarkness = number(bg, "blurDarkness", 0.4f, 0f, 1f),
-            solidIntensity = number(bg, "solidIntensity", 0.6f, 0f, 1f),
-            solidDarkness = number(bg, "solidDarkness", 0.4f, 0f, 1f)
+        val background = parseBackground(
+            o.optJSONObject("background"),
+            ThemeBackground(NowPlayingBackgroundMode.BLUR, 1f, 0.4f, 0.6f, 0.4f)
         )
+        // Per-screen overrides; anything a screen leaves out comes from the shared background.
+        val backgrounds = LinkedHashMap<ThemeSurface, ThemeBackground>()
+        o.optJSONObject("backgrounds")?.let { all ->
+            for (surface in ThemeSurface.entries) {
+                all.optJSONObject(surfaceKey(surface))?.let { backgrounds[surface] = parseBackground(it, background) }
+            }
+        }
 
         ThemeSpec(
             id = id, name = name, author = author, version = version, isDark = isDark,
@@ -180,8 +181,50 @@ object ThemeCodec {
             surround = parseSurround(o.optJSONObject("surround")),
             icons = parseIcons(o.optJSONObject("icons")),
             layout = parseLayout(o.optJSONObject("layout")),
-            style = parseStyle(o.optJSONObject("style"))
+            style = parseStyle(o.optJSONObject("style")),
+            backgrounds = backgrounds,
+            home = parseHome(o.optJSONObject("home"))
         )
+    }
+
+    /** "NOW_PLAYING" -> "nowPlaying", the name used under "backgrounds" in a theme file. */
+    private fun surfaceKey(surface: ThemeSurface): String = surface.name.lowercase().split('_')
+        .mapIndexed { i, part -> if (i == 0) part else part.replaceFirstChar { it.uppercase() } }
+        .joinToString("")
+
+    private fun parseBackground(bg: JSONObject?, fallback: ThemeBackground): ThemeBackground {
+        val mode = bg?.optString("mode")?.trim()?.uppercase()
+            ?.let { m -> NowPlayingBackgroundMode.entries.firstOrNull { it.name == m } }
+            ?: fallback.mode
+        return ThemeBackground(
+            mode = mode,
+            blurScale = number(bg, "blurScale", fallback.blurScale, 0.25f, 2f),
+            blurDarkness = number(bg, "blurDarkness", fallback.blurDarkness, 0f, 1f),
+            solidIntensity = number(bg, "solidIntensity", fallback.solidIntensity, 0f, 1f),
+            solidDarkness = number(bg, "solidDarkness", fallback.solidDarkness, 0f, 1f)
+        )
+    }
+
+    private fun backgroundJson(bg: ThemeBackground): JSONObject = JSONObject()
+        .put("mode", bg.mode.name)
+        .put("blurScale", bg.blurScale.toDouble())
+        .put("blurDarkness", bg.blurDarkness.toDouble())
+        .put("solidIntensity", bg.solidIntensity.toDouble())
+        .put("solidDarkness", bg.solidDarkness.toDouble())
+
+    private fun parseHome(h: JSONObject?): ThemeHome? {
+        if (h == null) return null
+        fun keys(name: String, allowed: Collection<String>): List<String>? = h.optJSONArray(name)?.let { a ->
+            (0 until minOf(a.length(), 40)).map { a.optString(it).trim().uppercase() }
+                .filter { it in allowed }.distinct()
+        }
+        val out = ThemeHome(
+            // A partial order is completed with the rest, so no section ever disappears by being left out.
+            order = keys("order", ThemeHome.SECTION_KEYS)?.takeIf { it.isNotEmpty() }
+                ?.let { it + (ThemeHome.SECTION_KEYS - it.toSet()) },
+            hidden = keys("hidden", ThemeHome.HIDEABLE_KEYS)?.toSet()
+        )
+        return out.takeIf { it != ThemeHome() }
     }
 
     private fun parseStyle(s: JSONObject?): ThemeStyle? {
@@ -192,7 +235,19 @@ object ThemeCodec {
             iconSet = enumName(s, "iconSet", IconStyle.entries.map { it.name }),
             lyrics = enumName(s, "lyrics", LyricDesign.entries.map { it.name }),
             fullCoverArt = optionalBool(s, "fullCoverArt"),
-            animatedBackground = optionalBool(s, "animatedBackground")
+            animatedBackground = optionalBool(s, "animatedBackground"),
+            miniAnimatedBackground = optionalBool(s, "miniAnimatedBackground"),
+            screenIconSets = s.optJSONObject("screenIconSets")?.let { sets ->
+                IconScope.entries.mapNotNull { scope ->
+                    val key = scope.name.lowercase()
+                    enumName(sets, key, IconStyle.entries.map { it.name })?.let { key to it }
+                }.toMap()
+            }.orEmpty(),
+            hideTopBar = optionalBool(s, "hideTopBar"),
+            expandLyrics = optionalBool(s, "expandLyrics"),
+            lyricReactive = optionalBool(s, "lyricReactive"),
+            lyricFollowBall = optionalBool(s, "lyricFollowBall"),
+            lyricAlbumInk = optionalBool(s, "lyricAlbumInk")
         )
         return out.takeIf { it != ThemeStyle() }
     }
@@ -234,7 +289,12 @@ object ThemeCodec {
             beams = optionalBool(s, "beams"),
             animated = optionalBool(s, "animated"),
             arcs = optionalBool(s, "arcs"),
-            screen = optionalBool(s, "screen")
+            screen = optionalBool(s, "screen"),
+            colorFront = optionalColor(s, "colorFront"),
+            colorSurround = optionalColor(s, "colorSurround"),
+            colorRear = optionalColor(s, "colorRear"),
+            colorSub = optionalColor(s, "colorSub"),
+            colorGlow = optionalColor(s, "colorGlow")
         )
         return out.takeIf { it != ThemeSurround() }
     }
@@ -286,15 +346,18 @@ object ThemeCodec {
             .put("dsp", dsp)
             .put("seekbar", spec.seekbarStyle)
             .put("font", spec.fontId)
-            .put(
-                "background",
-                JSONObject()
-                    .put("mode", bg.mode.name)
-                    .put("blurScale", bg.blurScale.toDouble())
-                    .put("blurDarkness", bg.blurDarkness.toDouble())
-                    .put("solidIntensity", bg.solidIntensity.toDouble())
-                    .put("solidDarkness", bg.solidDarkness.toDouble())
-            )
+            .put("background", backgroundJson(bg))
+        if (spec.backgrounds.isNotEmpty()) {
+            val all = JSONObject()
+            spec.backgrounds.forEach { (surface, value) -> all.put(surfaceKey(surface), backgroundJson(value)) }
+            root.put("backgrounds", all)
+        }
+        spec.home?.let { h ->
+            val o = JSONObject()
+            h.order?.let { o.put("order", JSONArray(it)) }
+            h.hidden?.let { o.put("hidden", JSONArray(it.toList())) }
+            root.put("home", o)
+        }
         spec.shape?.let { root.put("shape", JSONObject().put("cornerScale", it.cornerScale.toDouble())) }
         spec.player?.let { p ->
             val o = JSONObject()
@@ -320,6 +383,11 @@ object ThemeCodec {
             s.animated?.let { o.put("animated", it) }
             s.arcs?.let { o.put("arcs", it) }
             s.screen?.let { o.put("screen", it) }
+            s.colorFront?.let { o.put("colorFront", hex(it)) }
+            s.colorSurround?.let { o.put("colorSurround", hex(it)) }
+            s.colorRear?.let { o.put("colorRear", hex(it)) }
+            s.colorSub?.let { o.put("colorSub", hex(it)) }
+            s.colorGlow?.let { o.put("colorGlow", hex(it)) }
             root.put("surround", o)
         }
         spec.icons?.let { i ->
@@ -338,6 +406,13 @@ object ThemeCodec {
             s.lyrics?.let { o.put("lyrics", it) }
             s.fullCoverArt?.let { o.put("fullCoverArt", it) }
             s.animatedBackground?.let { o.put("animatedBackground", it) }
+            s.miniAnimatedBackground?.let { o.put("miniAnimatedBackground", it) }
+            if (s.screenIconSets.isNotEmpty()) o.put("screenIconSets", JSONObject(s.screenIconSets as Map<*, *>))
+            s.hideTopBar?.let { o.put("hideTopBar", it) }
+            s.expandLyrics?.let { o.put("expandLyrics", it) }
+            s.lyricReactive?.let { o.put("lyricReactive", it) }
+            s.lyricFollowBall?.let { o.put("lyricFollowBall", it) }
+            s.lyricAlbumInk?.let { o.put("lyricAlbumInk", it) }
             root.put("style", o)
         }
         spec.layout?.let { l ->

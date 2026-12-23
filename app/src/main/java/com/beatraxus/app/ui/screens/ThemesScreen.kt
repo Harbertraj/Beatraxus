@@ -65,6 +65,7 @@ import com.beatraxus.app.theme.ThemeSurround
 import com.beatraxus.app.ui.theme.AccentBlue
 import com.beatraxus.app.ui.theme.AppPalette
 import com.beatraxus.app.theme.ThemeBackground
+import com.beatraxus.app.theme.ThemeSurface
 import com.beatraxus.app.theme.ThemeCodec
 import com.beatraxus.app.theme.ThemeIndexEntry
 import com.beatraxus.app.theme.ThemeInbox
@@ -544,7 +545,16 @@ private fun shareText(context: android.content.Context, title: String, text: Str
     context.startActivity(Intent.createChooser(send, "Share theme"))
 }
 
-/** Builds a shareable theme from the live settings. Backgrounds are taken from the main screen. */
+private fun surfaceLook(
+    surface: ThemeSurface,
+    mode: com.beatraxus.app.model.NowPlayingBackgroundMode,
+    blur: Float,
+    blurDarkness: Float,
+    solid: Float,
+    solidDarkness: Float
+) = ThemeBackground(mode, (blur / surface.defaultBlur).coerceIn(0.25f, 2f), blurDarkness, solid, solidDarkness)
+
+/** Builds a shareable theme from the live settings, each screen with its own background. */
 private fun themeFromCurrentLook(a: AppearanceConfig, name: String): ThemeSpec {
     val palette = DspPalette.from(a)
     val accent = a.activeTheme?.accent ?: palette.primary.toArgb()
@@ -586,7 +596,13 @@ private fun themeFromCurrentLook(a: AppearanceConfig, name: String): ThemeSpec {
             room = a.surroundRoomTheme, visualizer = a.surroundVisualizerStyle,
             visualizerEnabled = a.surroundVisualizerEnabled, speakerIcons = a.surroundShowSpeakerIcons,
             labels = a.surroundShowLabels, beams = a.surroundShowBeams, animated = a.surroundAnimated,
-            arcs = a.surroundShowArcs, screen = a.surroundShowScreen
+            arcs = a.surroundShowArcs, screen = a.surroundShowScreen,
+            // 0 means "follow the palette", which a theme expresses by leaving the colour out.
+            colorFront = a.surroundColorFront.takeIf { it != 0 },
+            colorSurround = a.surroundColorSurround.takeIf { it != 0 },
+            colorRear = a.surroundColorRear.takeIf { it != 0 },
+            colorSub = a.surroundColorSub.takeIf { it != 0 },
+            colorGlow = a.surroundColorGlow.takeIf { it != 0 }
         ),
         // Icon recolour/size travel with the share link; icon images are fetched from the store by theme id.
         icons = a.activeTheme?.icons,
@@ -595,7 +611,40 @@ private fun themeFromCurrentLook(a: AppearanceConfig, name: String): ThemeSpec {
         style = com.beatraxus.app.theme.ThemeStyle(
             toggle = a.toggleStyle.name, slider = a.sliderStyle.name, iconSet = a.mainIconStyle.name,
             lyrics = a.lyricDesign.name, fullCoverArt = a.nowPlayingFullCoverArt,
-            animatedBackground = a.nowPlayingAnimatedBackground
+            animatedBackground = a.nowPlayingAnimatedBackground,
+            miniAnimatedBackground = a.miniPlayerAnimatedBackground,
+            screenIconSets = mapOf(
+                "main" to a.mainIconStyle.name, "now_playing" to a.nowPlayingIconStyle.name,
+                "home" to a.homeIconStyle.name, "settings" to a.settingsIconStyle.name,
+                "dsp" to a.dspIconStyle.name, "video" to a.videoIconStyle.name
+            ),
+            hideTopBar = a.nowPlayingHideTopBar,
+            expandLyrics = a.nowPlayingAlwaysExpandLyrics,
+            lyricReactive = a.lyricDesignReactive,
+            lyricFollowBall = a.lyricStageFollowBall,
+            lyricAlbumInk = a.lyricInkAlbumColor
+        ),
+        backgrounds = mapOf(
+            ThemeSurface.NOW_PLAYING to surfaceLook(
+                ThemeSurface.NOW_PLAYING, a.nowPlayingBackgroundMode, a.nowPlayingBlurIntensity,
+                a.nowPlayingBlurDarkness, a.nowPlayingSolidColorIntensity, a.nowPlayingSolidColorDarkness
+            ),
+            ThemeSurface.HOME to surfaceLook(
+                ThemeSurface.HOME, a.homeBackgroundMode, a.homeBlurIntensity,
+                a.homeBlurDarkness, a.homeSolidColorIntensity, a.homeSolidColorDarkness
+            ),
+            ThemeSurface.SETTINGS to surfaceLook(
+                ThemeSurface.SETTINGS, a.settingsBackgroundMode, a.settingsBlurIntensity,
+                a.settingsBlurDarkness, a.settingsSolidColorIntensity, a.settingsSolidColorDarkness
+            ),
+            ThemeSurface.MINI_PLAYER to surfaceLook(
+                ThemeSurface.MINI_PLAYER, a.miniPlayerBackgroundMode, a.miniPlayerBlurIntensity,
+                a.miniPlayerBlurDarkness, a.miniPlayerSolidColorIntensity, a.miniPlayerSolidColorDarkness
+            )
+        ),
+        home = com.beatraxus.app.theme.ThemeHome(
+            order = a.homeScreenSectionsOrder,
+            hidden = a.hiddenHomeSections.intersect(com.beatraxus.app.theme.ThemeHome.HIDEABLE_KEYS)
         )
     )
 }

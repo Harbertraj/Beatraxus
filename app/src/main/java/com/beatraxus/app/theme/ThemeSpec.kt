@@ -37,8 +37,29 @@ data class ThemeSpec(
     val surround: ThemeSurround? = null,
     val icons: ThemeIcons? = null,
     val layout: ThemeLayout? = null,
-    val style: ThemeStyle? = null
+    val style: ThemeStyle? = null,
+    /** Screens that differ from [background]. A screen not listed here uses [background]. */
+    val backgrounds: Map<ThemeSurface, ThemeBackground> = emptyMap(),
+    val home: ThemeHome? = null
 )
+
+/**
+ * The classic Home screen's sections: their [order] (HomeSectionKeys / section keys) and which of the extra
+ * sections are switched off ([hidden]). Null means the theme leaves that part alone.
+ */
+data class ThemeHome(val order: List<String>? = null, val hidden: Set<String>? = null) {
+    companion object {
+        /** Every section key the Home screen knows, in the app's own default order. */
+        val SECTION_KEYS: List<String> = listOf(
+            "GREETING", "ACTION_CHIPS", "CLOUD_LIBRARY", "MOODS",
+            "GENRES", "DECADES", "HI_RES_VAULT", "REDISCOVER",
+            "MADE_FOR_YOU", "LISTEN_AGAIN", "RECENTLY_ADDED",
+            "YOUR_FAVORITES", "FEATURED_ALBUMS", "ARTISTS_YOU_LOVE", "YOUR_PLAYLISTS"
+        )
+        /** Only these sections can be switched off through [hidden]. */
+        val HIDEABLE_KEYS: Set<String> = setOf("GENRES", "DECADES", "HI_RES_VAULT", "REDISCOVER")
+    }
+}
 
 /** Control and player styles the app already has. Any field may be null. */
 data class ThemeStyle(
@@ -52,7 +73,18 @@ data class ThemeStyle(
     val lyrics: String? = null,
     val fullCoverArt: Boolean? = null,
     /** Moving cover-art background on Now Playing and the mini player. */
-    val animatedBackground: Boolean? = null
+    val animatedBackground: Boolean? = null,
+    /** Overrides [animatedBackground] for the mini player only. */
+    val miniAnimatedBackground: Boolean? = null,
+    /** Icon set per screen (lower-case IconScope name to IconStyle name); overrides [iconSet] for that screen. */
+    val screenIconSets: Map<String, String> = emptyMap(),
+    /** Now Playing: hide the title bar while Full Cover Art is on. */
+    val hideTopBar: Boolean? = null,
+    /** Opening lyrics goes straight to full screen. */
+    val expandLyrics: Boolean? = null,
+    val lyricReactive: Boolean? = null,
+    val lyricFollowBall: Boolean? = null,
+    val lyricAlbumInk: Boolean? = null
 )
 
 /**
@@ -105,7 +137,13 @@ data class ThemeSurround(
     val beams: Boolean? = null,
     val animated: Boolean? = null,
     val arcs: Boolean? = null,
-    val screen: Boolean? = null
+    val screen: Boolean? = null,
+    /** Speaker group and glow colours (ARGB). Null follows the DSP palette. */
+    val colorFront: Int? = null,
+    val colorSurround: Int? = null,
+    val colorRear: Int? = null,
+    val colorSub: Int? = null,
+    val colorGlow: Int? = null
 )
 
 /**
@@ -200,14 +238,17 @@ data class SurfaceBackground(
     val solidDarkness: Float
 )
 
-fun ThemeSpec.backgroundFor(surface: ThemeSurface): SurfaceBackground = SurfaceBackground(
-    mode = background.mode,
-    // The settings slider runs from 10 to 250.
-    blurIntensity = (surface.defaultBlur * background.blurScale).coerceIn(10f, 250f),
-    blurDarkness = background.blurDarkness,
-    solidIntensity = background.solidIntensity,
-    solidDarkness = background.solidDarkness
-)
+fun ThemeSpec.backgroundFor(surface: ThemeSurface): SurfaceBackground {
+    val bg = backgrounds[surface] ?: background
+    return SurfaceBackground(
+        mode = bg.mode,
+        // The settings slider runs from 10 to 250.
+        blurIntensity = (surface.defaultBlur * bg.blurScale).coerceIn(10f, 250f),
+        blurDarkness = bg.blurDarkness,
+        solidIntensity = bg.solidIntensity,
+        solidDarkness = bg.solidDarkness
+    )
+}
 
 /** One row of the store's index.json. */
 data class ThemeIndexEntry(
