@@ -277,6 +277,18 @@ class AppearancePreferences(context: Context) {
                 sr.screen?.let { p[SURROUND_SHOW_SCREEN] = it }
             }
 
+            spec.style?.let { st ->
+                st.toggle?.let { p[TOGGLE_STYLE] = it }
+                st.slider?.let { p[SLIDER_STYLE] = it }
+                st.iconSet?.let { set -> IconScope.entries.forEach { p[iconStyleKey(it)] = set } }
+                st.lyrics?.let { p[LYRIC_DESIGN] = it }
+                st.fullCoverArt?.let { p[NOW_PLAYING_FULL_COVER_ART] = it }
+                st.animatedBackground?.let {
+                    p[NOW_PLAYING_ANIMATED_BG] = it
+                    p[MINI_PLAYER_ANIMATED_BG] = it
+                }
+            }
+
             p[ACTIVE_THEME_JSON] = ThemeCodec.toJson(spec)
         }
     }
@@ -356,6 +368,11 @@ class AppearancePreferences(context: Context) {
             p.remove(SURROUND_ANIMATED)
             p.remove(SURROUND_SHOW_ARCS)
             p.remove(SURROUND_SHOW_SCREEN)
+
+            p.remove(LYRIC_DESIGN)
+            p.remove(NOW_PLAYING_FULL_COVER_ART)
+            p.remove(NOW_PLAYING_ANIMATED_BG)
+            p.remove(MINI_PLAYER_ANIMATED_BG)
 
             p.remove(ACTIVE_THEME_JSON)
         }

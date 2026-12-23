@@ -591,7 +591,12 @@ private fun themeFromCurrentLook(a: AppearanceConfig, name: String): ThemeSpec {
         // Icon recolour/size travel with the share link; icon images are fetched from the store by theme id.
         icons = a.activeTheme?.icons,
         // The layout travels with the share link, so a shared theme keeps its structure.
-        layout = a.activeTheme?.layout
+        layout = a.activeTheme?.layout,
+        style = com.beatraxus.app.theme.ThemeStyle(
+            toggle = a.toggleStyle.name, slider = a.sliderStyle.name, iconSet = a.mainIconStyle.name,
+            lyrics = a.lyricDesign.name, fullCoverArt = a.nowPlayingFullCoverArt,
+            animatedBackground = a.nowPlayingAnimatedBackground
+        )
     )
 }
 

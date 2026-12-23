@@ -36,7 +36,23 @@ data class ThemeSpec(
     val player: ThemePlayer? = null,
     val surround: ThemeSurround? = null,
     val icons: ThemeIcons? = null,
-    val layout: ThemeLayout? = null
+    val layout: ThemeLayout? = null,
+    val style: ThemeStyle? = null
+)
+
+/** Control and player styles the app already has. Any field may be null. */
+data class ThemeStyle(
+    /** A com.beatraxus.app.model.ToggleStyle name. */
+    val toggle: String? = null,
+    /** A com.beatraxus.app.model.SliderStyle name. */
+    val slider: String? = null,
+    /** A com.beatraxus.app.model.IconStyle name, used on every screen. */
+    val iconSet: String? = null,
+    /** A com.beatraxus.app.model.LyricDesign name. */
+    val lyrics: String? = null,
+    val fullCoverArt: Boolean? = null,
+    /** Moving cover-art background on Now Playing and the mini player. */
+    val animatedBackground: Boolean? = null
 )
 
 /**

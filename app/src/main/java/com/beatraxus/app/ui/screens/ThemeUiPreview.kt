@@ -87,6 +87,10 @@ import androidx.compose.material3.Icon as M3Icon
 fun ThemeUiPreview(spec: ThemeSpec, modifier: Modifier = Modifier) {
     val packIcons by rememberPackIcons(spec, ThemeIconKeys.previewKeys)
     val look = remember(spec, packIcons) { PreviewLook(spec, packIcons) }
+    // Each card draws its icons in that theme's own icon set, not the one currently applied.
+    val iconSet = com.beatraxus.app.model.IconStyle.entries.firstOrNull { it.name == spec.style?.iconSet }
+        ?: com.beatraxus.app.model.IconStyle.DEFAULT
+    com.beatraxus.app.ui.theme.ProvideIconStyle(iconSet) {
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -106,6 +110,7 @@ fun ThemeUiPreview(spec: ThemeSpec, modifier: Modifier = Modifier) {
         LabeledFrame("Settings", look) {
             BrushFrame(Brush.verticalGradient(listOf(look.p.ink, look.p.inkWarm)), Modifier.width(FrameWidth)) { SettingsMock(look) }
         }
+    }
     }
 }
 
@@ -661,6 +666,6 @@ private fun PreviewIcon(key: String, fallback: ImageVector, tint: Color, look: P
         val painter = remember(packed) { BitmapPainter(packed) }
         if (look.packTint) M3Icon(painter, null, modifier, shown) else Image(painter, null, modifier)
     } else {
-        M3Icon(fallback, null, modifier, shown)
+        M3Icon(com.beatraxus.app.ui.theme.rememberStyledIcon(fallback), null, modifier, shown)
     }
 }

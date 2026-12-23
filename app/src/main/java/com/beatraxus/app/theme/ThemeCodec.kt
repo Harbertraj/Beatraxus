@@ -5,6 +5,10 @@ import android.util.Base64
 import androidx.compose.ui.graphics.toArgb
 import com.beatraxus.app.model.AlbumArtTransform
 import com.beatraxus.app.model.HomeLayout
+import com.beatraxus.app.model.IconStyle
+import com.beatraxus.app.model.LyricDesign
+import com.beatraxus.app.model.SliderStyle
+import com.beatraxus.app.model.ToggleStyle
 import com.beatraxus.app.model.MiniPlayerStyle
 import com.beatraxus.app.model.NowPlayingLayout
 import com.beatraxus.app.model.NowPlayingBackgroundMode
@@ -175,8 +179,22 @@ object ThemeCodec {
             player = parsePlayer(o.optJSONObject("player")),
             surround = parseSurround(o.optJSONObject("surround")),
             icons = parseIcons(o.optJSONObject("icons")),
-            layout = parseLayout(o.optJSONObject("layout"))
+            layout = parseLayout(o.optJSONObject("layout")),
+            style = parseStyle(o.optJSONObject("style"))
         )
+    }
+
+    private fun parseStyle(s: JSONObject?): ThemeStyle? {
+        if (s == null) return null
+        val out = ThemeStyle(
+            toggle = enumName(s, "toggle", ToggleStyle.entries.map { it.name }),
+            slider = enumName(s, "slider", SliderStyle.entries.map { it.name }),
+            iconSet = enumName(s, "iconSet", IconStyle.entries.map { it.name }),
+            lyrics = enumName(s, "lyrics", LyricDesign.entries.map { it.name }),
+            fullCoverArt = optionalBool(s, "fullCoverArt"),
+            animatedBackground = optionalBool(s, "animatedBackground")
+        )
+        return out.takeIf { it != ThemeStyle() }
     }
 
     private fun parseLayout(l: JSONObject?): ThemeLayout? {
@@ -311,6 +329,16 @@ object ThemeCodec {
             o.put("packTint", i.packTint)
             if (i.pack.isNotEmpty()) o.put("pack", JSONObject(i.pack as Map<*, *>))
             root.put("icons", o)
+        }
+        spec.style?.let { s ->
+            val o = JSONObject()
+            s.toggle?.let { o.put("toggle", it) }
+            s.slider?.let { o.put("slider", it) }
+            s.iconSet?.let { o.put("iconSet", it) }
+            s.lyrics?.let { o.put("lyrics", it) }
+            s.fullCoverArt?.let { o.put("fullCoverArt", it) }
+            s.animatedBackground?.let { o.put("animatedBackground", it) }
+            root.put("style", o)
         }
         spec.layout?.let { l ->
             val o = JSONObject()
