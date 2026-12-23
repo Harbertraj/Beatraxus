@@ -1162,7 +1162,7 @@ fun SyncedLyricLine(
 }
 
 private val INK_SIDE_ROOM = 14.dp
-private const val MIN_INTRO_MS = 3000L // keep the original three-dot indicator's minimum intro duration
+private const val MIN_INTRO_MS = 3000L // original three-dot indicator minimum intro duration
 
 /** Compact five-bar music visualizer replacing only the original intro three-dot indicator. */
 @Composable
@@ -1400,3 +1400,236 @@ fun KaraokeText(
                             )
                         } else {
                             val startX = activeX - lLeft
+                            val endX = activeX - lLeft + featherPx
+                            Brush.horizontalGradient(
+                                0.0f to fillColor.copy(alpha = 0f),
+                                0.35f to fillColor.copy(alpha = filledAlpha),
+                                1.0f to fillColor.copy(alpha = filledAlpha),
+                                startX = startX,
+                                endX = endX
+                            )
+                        }
+
+                        if (sideColor != null) {
+                            val dx = -(ballX?.invoke() ?: 0f) * 0.6.dp.toPx()
+                            val dy = 0.75.dp.toPx()
+                            val startX = if (!isRtl) activeX - lLeft - featherPx else activeX - lLeft
+                            for (i in 6 downTo 1) {
+                                val side = lerp(sideColor, Color.Black, i / 9f).copy(alpha = filledAlpha)
+                                val clear = side.copy(alpha = 0f)
+                                drawText(
+                                    textLayoutResult = mini,
+                                    brush = Brush.horizontalGradient(
+                                        0.0f to if (isRtl) clear else side,
+                                        (if (isRtl) 0.35f else 0.65f) to side,
+                                        1.0f to if (isRtl) side else clear,
+                                        startX = startX,
+                                        endX = startX + featherPx
+                                    ),
+                                    topLeft = Offset(lLeft + dx * i, lTop + dy * i),
+                                    shadow = Shadow.None
+                                )
+                            }
+                        }
+                        drawText(
+                            textLayoutResult = mini,
+                            brush = brush,
+                            topLeft = Offset(lLeft, lTop),
+                            shadow = lineShadow
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One wrapped row of "Liquid Ink": the ink pours into the letters up to [front] (canvas x; null = the whole row).
+ * Its leading edge is a moving wave with a bright wet band behind it. Everything is painted through the glyphs
+ * themselves, so no colour or glow ever appears outside a letter.
+ */
+private fun DrawScope.drawLiquidInk(
+    row: TextLayoutResult,
+    topLeft: Offset,
+    front: Float?,
+    rtl: Boolean,
+    ink: Color,
+    alpha: Float,
+    time: Float,
+    bass: Float,
+    beat: Float
+) {
+    val height = row.size.height.toFloat()
+    val body = Brush.verticalGradient(
+        0.15f to lerp(ink, Color.White, 0.45f).copy(alpha = alpha),
+        0.85f to ink.copy(alpha = alpha),
+        startY = 0f, endY = height
+    )
+    if (front == null) {
+        drawText(textLayoutResult = row, brush = body, topLeft = topLeft, shadow = Shadow.None)
+        return
+    }
+
+    val margin = 12.dp.toPx()
+    val amp = 3.dp.toPx() + bass * 4.dp.toPx()
+    val top = topLeft.y - margin
+    val bottom = topLeft.y + height + margin
+    // the far side of the filled area: left of the row, or right of it for right-to-left text
+    val start = if (rtl) topLeft.x + row.size.width + margin else topLeft.x - margin
+    val wave = Path().apply {
+        moveTo(start, top)
+        var y = top
+        while (y <= bottom) {
+            val k = y / 1.dp.toPx()
+            lineTo(front + amp * sin(k * 0.16f + time * 5f) + amp * 0.45f * sin(k * 0.37f - time * 3.3f), y)
+            y += 2.dp.toPx()
+        }
+        lineTo(start, bottom)
+        close()
+    }
+    clipPath(wave) {
+        drawText(textLayoutResult = row, brush = body, topLeft = topLeft, shadow = Shadow.None)
+        // the wet shine just behind the wave
+        val band = 22.dp.toPx()
+        val local = front - topLeft.x
+        val shine = Color.White.copy(alpha = ((0.75f + 0.25f * beat) * alpha).coerceIn(0f, 1f))
+        val clear = Color.White.copy(alpha = 0f)
+        drawText(
+            textLayoutResult = row,
+            brush = Brush.horizontalGradient(
+                0f to clear, 0.8f to shine, 1f to shine,
+                startX = if (rtl) local + band else local - band,
+                endX = local
+            ),
+            topLeft = topLeft,
+            shadow = Shadow.None
+        )
+    }
+}
+
+private fun calculateActivePosition(
+    line: LrcLine,
+    progressMs: Long,
+    textLayout: TextLayoutResult,
+    wordRanges: List<WordCharRange>?
+): Pair<Int, Float> {
+    val textLength = line.text.length
+    if (textLength == 0) return Pair(0, 0f)
+
+    if (!wordRanges.isNullOrEmpty()) {
+        val firstWord = wordRanges.first()
+        val lastWord = wordRanges.last()
+
+        if (progressMs < firstWord.startTime) {
+            val x0 = textLayout.getLineLeft(0)
+            return Pair(0, x0)
+        }
+
+        val lastEnd = lastWord.startTime + lastWord.duration
+        if (progressMs >= lastEnd) {
+            val lastLine = textLayout.lineCount - 1
+            val xLast = textLayout.getLineRight(lastLine)
+            return Pair(lastLine, xLast)
+        }
+
+        for (i in wordRanges.indices) {
+            val w = wordRanges[i]
+            val wEnd = w.startTime + w.duration
+
+            if (progressMs in w.startTime until wEnd) {
+                val frac = if (w.duration > 0) {
+                    (progressMs - w.startTime).toFloat() / w.duration.toFloat()
+                } else {
+                    1f
+                }.coerceIn(0f, 1f)
+
+                return interpolateCharPosition(textLayout, w.startChar, w.endChar, frac)
+            } else if (progressMs < w.startTime) {
+                if (i > 0) {
+                    val prev = wordRanges[i - 1]
+                    val safeIdx = prev.endChar.coerceIn(0, textLength)
+                    val prevLine = textLayout.getLineForOffset(safeIdx)
+                    
+                    val endVisible = textLayout.getLineEnd(prevLine, visibleEnd = true)
+                    val prevX = if (safeIdx >= endVisible) {
+                        textLayout.getLineRight(prevLine)
+                    } else {
+                        textLayout.getHorizontalPosition(safeIdx, true)
+                    }
+                    return Pair(prevLine, prevX)
+                } else {
+                    val x0 = textLayout.getLineLeft(0)
+                    return Pair(0, x0)
+                }
+            }
+        }
+
+        val lastLine = textLayout.lineCount - 1
+        return Pair(lastLine, textLayout.getLineRight(lastLine))
+    } else {
+        val duration = if (line.duration > 0) line.duration else 3000L
+        val elapsed = (progressMs - line.startTime).coerceIn(0L, duration)
+        val frac = (elapsed.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+
+        return interpolateCharPosition(textLayout, 0, textLength, frac)
+    }
+}
+
+private fun interpolateCharPosition(
+    textLayout: TextLayoutResult,
+    startChar: Int,
+    endChar: Int,
+    fraction: Float
+): Pair<Int, Float> {
+    val textLength = textLayout.layoutInput.text.length
+    if (startChar >= endChar || textLength == 0) {
+        val safeIdx = startChar.coerceIn(0, maxOf(0, textLength - 1))
+        val line = textLayout.getLineForOffset(safeIdx)
+        val x = textLayout.getHorizontalPosition(safeIdx, true)
+        return Pair(line, x)
+    }
+
+    val totalChars = endChar - startChar
+    val charPos = startChar + fraction * totalChars
+    val charIndex = charPos.toInt().coerceIn(startChar, endChar - 1)
+    val charFrac = charPos - charIndex
+
+    val safeIndex = charIndex.coerceIn(0, textLength - 1)
+    val line = textLayout.getLineForOffset(safeIndex)
+
+    val startX = textLayout.getHorizontalPosition(safeIndex, true)
+    
+    val nextIdx = (safeIndex + 1).coerceAtMost(textLength)
+    val endVisible = textLayout.getLineEnd(line, visibleEnd = true)
+    
+    val endX = if (nextIdx >= endVisible) {
+        textLayout.getLineRight(line)
+    } else {
+        textLayout.getHorizontalPosition(nextIdx, true)
+    }
+
+    val activeX = startX + (endX - startX) * charFrac
+    return Pair(line, activeX)
+}
+
+
+/** Full screen lyrics button. Shown and hidden together with the other lyric icons. */
+@Composable
+private fun LyricsExpandButton(isExpanded: Boolean, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(34.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color.White)
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            if (isExpanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+            contentDescription = if (isExpanded) "Exit full screen lyrics" else "Expand lyrics",
+            tint = Color.Black,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
