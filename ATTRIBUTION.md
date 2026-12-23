@@ -15,3 +15,5 @@ Add a line like this to your app's "Open Source Licenses" / credits screen:
 
 Material Symbols (Apache 2.0), Framework7 Icons, Ionicons, Phosphor Icons, Tabler Icons, Fluent UI System Icons,
 Iconoir and Bootstrap Icons (MIT), Lucide (ISC) and MingCute (Apache 2.0). Full license texts: app/src/main/assets/iconpacks/LICENSES.txt.
+
+Radio globe: land outline and country positions derived from Natural Earth (public domain) via world-atlas.

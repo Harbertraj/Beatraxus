@@ -803,6 +803,7 @@ fun MainScreen(
     var playlistToDelete by remember { mutableStateOf<com.beatraxus.app.model.Playlist?>(null) }
     var showPipelineOverlay by remember { mutableStateOf(false) }
     var showDrawer by rememberSaveable { mutableStateOf(false) }
+    var showRadioGlobe by rememberSaveable { mutableStateOf(false) }
     // Whatever way the player closes (button, back, drag, flick) the pipeline sheet that lives inside it goes too.
     LaunchedEffect(playerOpen) { if (!playerOpen) showPipelineOverlay = false }
 
@@ -1736,6 +1737,23 @@ fun MainScreen(
                                         targetValue = if (uiState.isSearchActive) AccentBlue.copy(0.15f) else Color.White.copy(0.08f),
                                         label = "searchBg"
                                     )
+                                    if (uiState.currentView == LibraryView.RADIO) {
+                                        // 3D globe: choose radio by place.
+                                        IconButton(
+                                            onClick = { showRadioGlobe = !showRadioGlobe },
+                                            modifier = Modifier
+                                                .size(42.dp)
+                                                .clip(CircleShape)
+                                                .background(if (showRadioGlobe) AccentBlue.copy(0.15f) else Color.White.copy(0.08f))
+                                                .border(0.5.dp, if (showRadioGlobe) AccentBlue.copy(0.4f) else Color.White.copy(0.18f), CircleShape)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Public,
+                                                contentDescription = "3D radio globe",
+                                                tint = if (showRadioGlobe) AccentBlue else Color.White
+                                            )
+                                        }
+                                    }
                                     IconButton(
                                         onClick = {
                                             val nextActive = !uiState.isSearchActive
@@ -3631,7 +3649,9 @@ items(artistSongs, key = { it.id }) { song ->
                                                         isPlaying = uiState.isPlaying,
                                                         accent = viewAccentColor,
                                                         onStationClick = { station -> viewModel.playSong(station.toSong()) },
-                                                        favoriteIds = favorites
+                                                        favoriteIds = favorites,
+                                                        showGlobe = showRadioGlobe,
+                                                        onCloseGlobe = { showRadioGlobe = false }
                                                     )
                                                 }
                                                 LibraryView.LIVE_TV -> {

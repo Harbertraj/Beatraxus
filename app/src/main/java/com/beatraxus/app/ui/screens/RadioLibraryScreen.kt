@@ -92,7 +92,7 @@ import com.beatraxus.app.ui.theme.appFontFamily
 //  name and community tag, so what shows up depends on what stations exist for that name.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-private enum class RadioKind { TAMIL, TOP, LANGUAGE, TAG, COUNTRY, TERMS }
+private enum class RadioKind { TAMIL, TOP, LANGUAGE, TAG, PLACE, TERMS }
 
 private data class RadioCategory(
     val id: String,
@@ -111,22 +111,25 @@ private object RadioCatalog {
         RadioCategory("lang_${slug(title)}", title, "$title stations", RadioKind.LANGUAGE, query)
     private fun tag(title: String, tag: String, subtitle: String) =
         RadioCategory("tag_${slug(title)}", title, subtitle, RadioKind.TAG, tag)
-    private fun country(title: String, query: String = title) =
-        RadioCategory("country_${slug(title)}", title, "Stations from $title", RadioKind.COUNTRY, query)
+    /** A country (two-letter code), or one of its states. The id carries everything, so the globe can open any place. */
+    fun place(title: String, code: String, state: String = "") =
+        RadioCategory("place|$code|$state|$title", title, "Stations from $title", RadioKind.PLACE, "$code|$state")
     private fun person(prefix: String, title: String, vararg terms: String) =
         RadioCategory("${prefix}_${slug(title)}", title, "Stations playing $title", RadioKind.TERMS, terms = terms.toList())
 
     val tamil = RadioCategory("tamil", "Tamil Radio", "Live Tamil stations, 24/7", RadioKind.TAMIL)
     val top = RadioCategory("top", "Top Stations", "Most listened worldwide", RadioKind.TOP)
+    val india = place("Indian Radio", "IN")
     private val kollywood = tag("Kollywood Hits", "kollywood", "Tamil film songs on air")
     private val bollywood = tag("Bollywood", "bollywood", "Hindi film music")
     private val rahman = person("artist", "A. R. Rahman", "a r rahman", "ar rahman", "rahman")
 
-    val featured = listOf(tamil, top, kollywood, bollywood, rahman)
+    val featured = listOf(tamil, india, top, kollywood, bollywood, rahman)
 
     private val languages = listOf(
         lang("Hindi"), lang("Telugu"), lang("Malayalam"), lang("Kannada"), lang("Bengali"),
         lang("Marathi"), lang("Punjabi"), lang("Gujarati"), lang("Urdu"), lang("Sinhala"),
+        lang("Odia"), lang("Assamese"), lang("Bhojpuri"), lang("Nepali"), lang("German"), lang("Portuguese"),
         lang("English"), lang("Arabic"), lang("Spanish"), lang("French"), lang("Korean"), lang("Japanese")
     )
 
@@ -207,10 +210,13 @@ private object RadioCatalog {
     )
 
     private val countries = listOf(
-        country("India"), country("Sri Lanka"), country("Malaysia"), country("Singapore"),
-        country("Canada"), country("Australia"),
-        country("United Kingdom", "The United Kingdom Of Great Britain And Northern Ireland"),
-        country("United States", "The United States Of America")
+        place("India", "IN"), place("Sri Lanka", "LK"), place("Malaysia", "MY"), place("Singapore", "SG"),
+        place("United Arab Emirates", "AE"), place("Saudi Arabia", "SA"), place("Qatar", "QA"), place("Kuwait", "KW"),
+        place("Canada", "CA"), place("United States", "US"), place("United Kingdom", "GB"), place("Australia", "AU"),
+        place("New Zealand", "NZ"), place("France", "FR"), place("Germany", "DE"), place("Switzerland", "CH"),
+        place("Netherlands", "NL"), place("Italy", "IT"), place("Spain", "ES"), place("Norway", "NO"),
+        place("Brazil", "BR"), place("Mexico", "MX"), place("Japan", "JP"), place("South Korea", "KR"),
+        place("China", "CN"), place("Indonesia", "ID"), place("South Africa", "ZA"), place("Mauritius", "MU")
     )
 
     val groups = listOf(
@@ -224,6 +230,7 @@ private object RadioCatalog {
 
     val all: List<RadioCategory> = (listOf(tamil, top) + groups.flatMap { it.items }).distinctBy { it.id }
     fun find(id: String): RadioCategory? = all.firstOrNull { it.id == id }
+        ?: id.split('|').takeIf { it.size == 4 && it[0] == "place" }?.let { place(it[3], it[1], it[2]) }
 }
 
 private val RadioGradients = listOf(
@@ -248,12 +255,15 @@ private fun RadioStation.key(): String = id.ifBlank { streamUrl }
 
 private fun loadCategory(cat: RadioCategory): List<RadioStation> {
     val raw = when (cat.kind) {
-        RadioKind.TAMIL -> RadioBrowserApi.tamilStations(limit = 150)
-        RadioKind.TOP -> RadioBrowserApi.topStations(limit = 150)
-        RadioKind.LANGUAGE -> RadioBrowserApi.stationsByLanguage(cat.query, 150)
-        RadioKind.TAG -> RadioBrowserApi.stationsByTag(cat.query, 150)
-        RadioKind.COUNTRY -> RadioBrowserApi.stationsByCountry(cat.query, 150)
-        RadioKind.TERMS -> RadioBrowserApi.stationsForTerms(cat.terms, 100)
+        RadioKind.TAMIL -> RadioBrowserApi.tamilStations(limit = 1000)
+        RadioKind.TOP -> RadioBrowserApi.topStations(limit = 500)
+        RadioKind.LANGUAGE -> RadioBrowserApi.stationsByLanguage(cat.query, 800)
+        RadioKind.TAG -> RadioBrowserApi.stationsByTag(cat.query, 500)
+        RadioKind.PLACE -> {
+            val (code, state) = cat.query.split('|')
+            RadioBrowserApi.stationsByPlace(code, state, if (code == "IN") 3000 else 1000)
+        }
+        RadioKind.TERMS -> RadioBrowserApi.stationsForTerms(cat.terms, 200)
     }
     return raw.distinctBy { it.key() }
 }
@@ -271,8 +281,12 @@ fun RadioLibraryScreen(
     onStationClick: (RadioStation) -> Unit,
     modifier: Modifier = Modifier,
     /** Song ids ("radio_<id>") the user hearted on the radio Now Playing screen. */
-    favoriteIds: Set<String> = emptySet()
+    favoriteIds: Set<String> = emptySet(),
+    /** The 3D globe is open (top bar button). A station list picked on it shows on top and Back returns to it. */
+    showGlobe: Boolean = false,
+    onCloseGlobe: () -> Unit = {}
 ) {
+    val globeCamera = remember { mutableStateOf(GlobeCamera()) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
@@ -285,8 +299,11 @@ fun RadioLibraryScreen(
     var searchResults by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = selected != null || query.isNotEmpty()) {
-        if (selected != null) selectedId = null else query = ""
+    // Opening the globe from a station list leaves the list.
+    LaunchedEffect(showGlobe) { if (showGlobe) selectedId = null }
+
+    BackHandler(enabled = selected != null || showGlobe || query.isNotEmpty()) {
+        if (selected != null) selectedId = null else if (showGlobe) onCloseGlobe() else query = ""
     }
 
     // Home shelves
@@ -294,7 +311,7 @@ fun RadioLibraryScreen(
         tamil = null
         top = null
         coroutineScope {
-            val t = async(Dispatchers.IO) { RadioBrowserApi.tamilStations(limit = 40).distinctBy { it.key() } }
+            val t = async(Dispatchers.IO) { RadioBrowserApi.tamilStations(limit = 60).distinctBy { it.key() } }
             val p = async(Dispatchers.IO) { RadioBrowserApi.topStations(limit = 40).distinctBy { it.key() } }
             val tamilResult = t.await()
             tamil = tamilResult
@@ -328,11 +345,11 @@ fun RadioLibraryScreen(
         searching = true
         delay(400)
         searchResults = withContext(Dispatchers.IO) {
-            (runCatching { RadioBrowserApi.stationsByName(q, 60) }.getOrDefault(emptyList()) +
-                runCatching { RadioBrowserApi.stationsByCountry(q, 60) }.getOrDefault(emptyList()) +
-                runCatching { RadioBrowserApi.stationsByTagLoose(q, 40) }.getOrDefault(emptyList()))
+            (runCatching { RadioBrowserApi.stationsByName(q, 200) }.getOrDefault(emptyList()) +
+                runCatching { RadioBrowserApi.stationsByCountry(q, 200) }.getOrDefault(emptyList()) +
+                runCatching { RadioBrowserApi.stationsByTagLoose(q, 100) }.getOrDefault(emptyList()))
                 .distinctBy { it.key() }
-                .take(120)
+                .take(400)
         }
         searching = false
     }
@@ -358,6 +375,21 @@ fun RadioLibraryScreen(
                 reloadKey++
             },
             onPlay = play,
+            modifier = modifier
+        )
+        return
+    }
+
+    if (showGlobe) {
+        RadioGlobe(
+            camera = globeCamera,
+            accent = accent,
+            onPlace = { p -> selectedId = RadioCatalog.place(p.name, p.countryCode, p.state).id },
+            shortcuts = listOf(
+                "Tamil" to { selectedId = RadioCatalog.tamil.id },
+                "India" to { selectedId = RadioCatalog.india.id },
+                "Worldwide" to { selectedId = RadioCatalog.top.id }
+            ),
             modifier = modifier
         )
         return
