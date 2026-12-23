@@ -370,11 +370,10 @@ fun KaraokeLyricsView(
             // Half a screen of space above and below, so the first and last lines can reach the middle too. It grows
             // and shrinks with the view, which keeps the centred line centred while full screen opens or closes.
             val halfHeight = with(density) { (containerHeight / 2).toDp() }
-            val introEndMs = lyrics.firstOrNull()?.startTime ?: 0L
-            if (!isPlainLyrics && autoScrollEnabled && currentIndex < 0 && introEndMs >= MIN_INTRO_MS) {
-                LyricIntroDots(
-                    progressMs = progressMs,
-                    endMs = introEndMs,
+            // Keep the playing indicator anchored just above the centred active lyric, like the reference.
+            // It is visible only for timed lyrics while playback is running.
+            if (!isPlainLyrics && isPlaying && lyrics.isNotEmpty()) {
+                LyricPlayingBars(
                     modifier = Modifier.align(Alignment.TopCenter).offset(y = halfHeight - 40.dp)
                 )
             }
@@ -405,7 +404,7 @@ fun KaraokeLyricsView(
                     // Equal sides, so a centred line is in the middle of the screen.
                     start = (32f * (1f - expandFraction)).dp, end = (32f * (1f - expandFraction)).dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
                 horizontalAlignment = Alignment.Start
             ) {
                 itemsIndexed(lyrics, key = { index, line -> "${line.startTime}_$index" }) { index, line ->
@@ -1163,23 +1162,29 @@ fun SyncedLyricLine(
 }
 
 private val INK_SIDE_ROOM = 14.dp
-private const val MIN_INTRO_MS = 3000L // a shorter intro needs no countdown
-
-/** Three dots that fill one after another while the intro plays; gone once the first line starts. */
+/** Compact five-bar music visualizer shown above the active lyric while playback is running. */
 @Composable
-private fun LyricIntroDots(progressMs: () -> Long, endMs: Long, modifier: Modifier = Modifier) {
-    var now by remember { mutableLongStateOf(progressMs()) }
-    LaunchedEffect(endMs) {
-        while (true) withFrameNanos { now = progressMs() }
-    }
-    if (now >= endMs) return
-    Canvas(modifier.size(width = 72.dp, height = 16.dp)) {
-        val filled = (now.toFloat() / endMs).coerceIn(0f, 1f) * 3f
-        repeat(3) { i ->
-            drawCircle(
-                Color.White.copy(alpha = 0.25f + 0.75f * (filled - i).coerceIn(0f, 1f)),
-                radius = 6.dp.toPx(),
-                center = Offset((12 + 24 * i).dp.toPx(), size.height / 2f)
+private fun LyricPlayingBars(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "lyricsPlayingBars")
+    val h0 by transition.animateFloat(6f, 15f, infiniteRepeatable(tween(430, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar0")
+    val h1 by transition.animateFloat(10f, 22f, infiniteRepeatable(tween(560, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar1")
+    val h2 by transition.animateFloat(8f, 25f, infiniteRepeatable(tween(390, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar2")
+    val h3 by transition.animateFloat(11f, 20f, infiniteRepeatable(tween(510, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar3")
+    val h4 by transition.animateFloat(5f, 14f, infiniteRepeatable(tween(470, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar4")
+    val heights = listOf(h0, h1, h2, h3, h4)
+
+    Canvas(modifier.size(width = 30.dp, height = 26.dp)) {
+        val barWidth = 3.dp.toPx()
+        val gap = 3.dp.toPx()
+        val totalWidth = barWidth * heights.size + gap * (heights.size - 1)
+        val startX = (size.width - totalWidth) / 2f
+        heights.forEachIndexed { index, height ->
+            val barHeight = height.dp.toPx().coerceAtMost(size.height)
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(startX + index * (barWidth + gap), (size.height - barHeight) / 2f),
+                size = Size(barWidth, barHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
             )
         }
     }
