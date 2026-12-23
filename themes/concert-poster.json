@@ -3,39 +3,73 @@
   "id": "concert-poster",
   "name": "Concert Poster",
   "author": "Beatraxus",
-  "version": 1,
+  "version": 2,
   "mode": "dark",
   "colors": {
-    "accent": "#FF3B30",
-    "accentSecondary": "#FFD60A",
-    "preview": ["#0A0A0A", "#1A1A1A", "#FF3B30", "#FFD60A"],
-    "background": "#0A0A0A",
-    "surface": "#171717",
-    "text": "#FAFAFA"
+    "accent": "#FFE500",
+    "accentSecondary": "#FF2D20",
+    "preview": [
+      "#000000",
+      "#141414",
+      "#FFE500",
+      "#FF2D20"
+    ],
+    "background": "#000000",
+    "surface": "#141414",
+    "text": "#FFFFFF"
   },
-  "dsp": { "primary": "#FF3B30", "secondary": "#FFD60A" },
+  "dsp": {
+    "primary": "#FFE500",
+    "secondary": "#FF2D20"
+  },
   "seekbar": "WAVEFORM",
   "font": "bebas_neue",
   "background": {
-    "mode": "SOLID",
+    "mode": "BLACK",
     "blurScale": 1.0,
-    "blurDarkness": 0.6,
-    "solidIntensity": 0.35,
-    "solidDarkness": 0.7
+    "blurDarkness": 0.8,
+    "solidIntensity": 0.2,
+    "solidDarkness": 0.9
   },
-  "shape": { "cornerScale": 0.3 },
+  "shape": {
+    "cornerScale": 0.2
+  },
   "player": {
-    "albumArt": "SLIDE",
-    "qualityBadge": "MINIMAL_OUTLINE",
+    "albumArt": "FLIP",
+    "qualityBadge": "NONE",
     "miniStyle": "CLASSIC",
-    "miniHeight": 64,
+    "miniHeight": 76,
     "miniCorner": 8,
-    "miniArtCorner": 2,
+    "miniArtCorner": 0,
     "miniProgressRing": false,
     "miniShowTime": true,
     "miniTintFromArt": false
   },
-  "surround": { "room": "dark", "visualizer": "spectrum" },
-  "icons": { "color": "#FAFAFA", "scale": 1.1 },
-  "layout": { "nowPlaying": "POSTER", "home": "PRO" }
+  "surround": {
+    "room": "cinema",
+    "visualizer": "spectrum",
+    "speakerIcons": true,
+    "labels": true,
+    "beams": true,
+    "animated": true,
+    "arcs": false,
+    "screen": true,
+    "visualizerEnabled": true
+  },
+  "icons": {
+    "color": "#FFFFFF",
+    "scale": 1.2
+  },
+  "layout": {
+    "nowPlaying": "POSTER",
+    "home": "PRO"
+  },
+  "style": {
+    "toggle": "SEGMENTED",
+    "slider": "BARS",
+    "iconSet": "SOLID",
+    "lyrics": "SHOCKWAVE",
+    "fullCoverArt": true,
+    "animatedBackground": false
+  }
 }

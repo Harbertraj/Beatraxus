@@ -5,124 +5,126 @@
       "id": "apple-minimal",
       "name": "Apple Minimal",
       "author": "Harbertraj",
-      "version": 1,
+      "version": 2,
       "file": "themes/apple-minimal.json",
       "mode": "dark",
       "preview": [
-        "#0D0D0F",
+        "#000000",
+        "#161618",
         "#FA3348",
-        "#F2F2F7"
+        "#FF8A94"
       ]
     },
     {
       "id": "aurora-glass",
       "name": "Aurora Glass",
       "author": "Beatraxus",
-      "version": 1,
+      "version": 2,
       "file": "themes/aurora-glass.json",
       "mode": "dark",
       "preview": [
-        "#0E0B1F",
-        "#1A1535",
-        "#9B8CFF",
-        "#5EEAD4"
+        "#06121F",
+        "#10263A",
+        "#5EF2D6",
+        "#8AB4FF"
       ]
     },
     {
       "id": "concert-poster",
       "name": "Concert Poster",
       "author": "Beatraxus",
-      "version": 1,
+      "version": 2,
       "file": "themes/concert-poster.json",
       "mode": "dark",
       "preview": [
-        "#0A0A0A",
-        "#1A1A1A",
-        "#FF3B30",
-        "#FFD60A"
+        "#000000",
+        "#141414",
+        "#FFE500",
+        "#FF2D20"
       ]
     },
     {
       "id": "graphite-pro",
       "name": "Graphite Pro",
       "author": "Beatraxus",
-      "version": 1,
+      "version": 2,
       "file": "themes/graphite-pro.json",
       "mode": "dark",
       "preview": [
-        "#0B0D10",
-        "#14181D",
-        "#D4B06A",
-        "#6FA8A0"
+        "#101215",
+        "#1B1F24",
+        "#C9CED6",
+        "#4C9BE8"
       ]
     },
     {
       "id": "midnight-ember",
       "name": "Midnight Ember",
       "author": "Beatraxus",
-      "version": 1,
+      "version": 2,
       "file": "themes/midnight-ember.json",
       "mode": "dark",
       "preview": [
-        "#0C0A0B",
-        "#FF8A4C",
-        "#FF4D6D",
-        "#FFD166"
+        "#120705",
+        "#24100B",
+        "#FF6A1A",
+        "#D7263D"
       ]
     },
     {
       "id": "minimal",
       "name": "Minimal",
       "author": "Harbertraj",
-      "version": 1,
+      "version": 2,
       "file": "themes/minimal.json",
       "mode": "dark",
       "preview": [
-        "#0A0A12",
-        "#FF4D9D",
-        "#9B5CF6"
+        "#0A0A0A",
+        "#1C1C1E",
+        "#FFFFFF",
+        "#8E8E93"
       ]
     },
     {
       "id": "spin-cycle",
       "name": "Spin Cycle",
       "author": "Beatraxus",
-      "version": 1,
+      "version": 2,
       "file": "themes/spin-cycle.json",
       "mode": "dark",
       "preview": [
-        "#07161A",
-        "#0F2A30",
-        "#2DE2C5",
-        "#FF7A59"
+        "#0B0620",
+        "#1A0F3D",
+        "#B6FF3B",
+        "#FF2BD6"
       ]
     },
     {
       "id": "vinyl-lounge",
       "name": "Vinyl Lounge",
       "author": "Beatraxus",
-      "version": 1,
+      "version": 2,
       "file": "themes/vinyl-lounge.json",
       "mode": "dark",
       "preview": [
-        "#17100C",
-        "#261A14",
-        "#E8913A",
-        "#C8553D"
+        "#1C130C",
+        "#2E2015",
+        "#D99A4E",
+        "#8C5A34"
       ]
     },
     {
       "id": "violet-night",
       "name": "Violet Night",
       "author": "Beatraxus",
-      "version": 1,
+      "version": 2,
       "file": "themes/violet-night.json",
       "mode": "dark",
       "preview": [
-        "#0B0A12",
-        "#C77DFF",
-        "#D946EF",
-        "#5EEAD4"
+        "#0D0626",
+        "#1C1045",
+        "#A855F7",
+        "#3B82F6"
       ]
     }
   ]

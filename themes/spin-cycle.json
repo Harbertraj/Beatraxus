@@ -3,39 +3,73 @@
   "id": "spin-cycle",
   "name": "Spin Cycle",
   "author": "Beatraxus",
-  "version": 1,
+  "version": 2,
   "mode": "dark",
   "colors": {
-    "accent": "#2DE2C5",
-    "accentSecondary": "#FF7A59",
-    "preview": ["#07161A", "#0F2A30", "#2DE2C5", "#FF7A59"],
-    "background": "#07161A",
-    "surface": "#0F2A30",
-    "text": "#E6FBF7"
+    "accent": "#B6FF3B",
+    "accentSecondary": "#FF2BD6",
+    "preview": [
+      "#0B0620",
+      "#1A0F3D",
+      "#B6FF3B",
+      "#FF2BD6"
+    ],
+    "background": "#0B0620",
+    "surface": "#1A0F3D",
+    "text": "#F4FFE5"
   },
-  "dsp": { "primary": "#2DE2C5", "secondary": "#FF7A59" },
+  "dsp": {
+    "primary": "#B6FF3B",
+    "secondary": "#FF2BD6"
+  },
   "seekbar": "BEATRAXUS_PULSE",
   "font": "space_grotesk",
   "background": {
     "mode": "BLUR",
-    "blurScale": 1.2,
-    "blurDarkness": 0.55,
-    "solidIntensity": 0.6,
+    "blurScale": 1.3,
+    "blurDarkness": 0.45,
+    "solidIntensity": 0.7,
     "solidDarkness": 0.4
   },
-  "shape": { "cornerScale": 1.4 },
+  "shape": {
+    "cornerScale": 1.6
+  },
   "player": {
     "albumArt": "SPIN",
     "qualityBadge": "NEON_PULSE",
     "miniStyle": "PILL",
-    "miniHeight": 72,
-    "miniCorner": 36,
-    "miniArtCorner": 36,
+    "miniHeight": 84,
+    "miniCorner": 42,
+    "miniArtCorner": 40,
     "miniProgressRing": true,
     "miniShowTime": false,
     "miniTintFromArt": true
   },
-  "surround": { "room": "studio", "visualizer": "circle" },
-  "icons": { "color": "#E6FBF7", "scale": 1.05 },
-  "layout": { "nowPlaying": "VINYL", "home": "VINYL" }
+  "surround": {
+    "room": "midnight",
+    "visualizer": "circle",
+    "speakerIcons": true,
+    "labels": false,
+    "beams": true,
+    "animated": true,
+    "arcs": true,
+    "screen": false,
+    "visualizerEnabled": true
+  },
+  "icons": {
+    "color": "#EFFFD0",
+    "scale": 1.15
+  },
+  "layout": {
+    "nowPlaying": "VINYL",
+    "home": "VINYL"
+  },
+  "style": {
+    "toggle": "GRADIENT",
+    "slider": "DOTS",
+    "iconSet": "BUBBLY",
+    "lyrics": "SUSTAIN_STRETCH",
+    "fullCoverArt": false,
+    "animatedBackground": true
+  }
 }

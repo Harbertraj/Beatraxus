@@ -16,11 +16,18 @@ BG_MODES = {"BLACK", "SOLID", "BLUR"}
 MAX_BYTES = 16 * 1024
 
 # Optional sections (mirror ThemeCodec in the app)
-ALBUM_ART = {"NONE", "SOFT_FADE", "SLIDE", "DEPTH", "POP", "SPIN"}
+ALBUM_ART = {"NONE", "SOFT_FADE", "SLIDE", "DEPTH", "POP", "SPIN",
+             "CUBE", "FLIP", "FLIP_UP", "CARD_STACK", "DOOR", "SWING", "DROP", "ZOOM", "ROLL", "COVER_FLOW"}
 QUALITY_BADGES = {"NONE", "GOLDEN_SHIMMER", "MINIMAL_OUTLINE", "GLASSMORPHIC", "NEON_PULSE"}
 MINI_STYLES = {"PILL", "CLASSIC"}
-SURROUND_ROOMS = {"dark", "studio", "living"}
+SURROUND_ROOMS = {"dark", "studio", "living", "cinema", "midnight", "forest"}
 SURROUND_VISUALIZERS = {"wave", "spectrum", "circle"}
+STYLES = {
+    "toggle": "ONYX IOS MATERIAL NEON GLASS MINIMAL SEGMENTED GRADIENT LED RING DAY_NIGHT ROCKER FILL_BAR",
+    "slider": "CLASSIC HAIRLINE PILL_FILL GLOW GRADIENT ONYX BARS DOTS LED_METER DIAMOND RULER WAVE CAPSULE",
+    "iconSet": "DEFAULT ANDROID IOS IONIC DUOTONE FLUENT LINE LUCIDE THIN SOLID BUBBLY",
+    "lyrics": "CLASSIC SPECTRAL_INK SHOCKWAVE SUSTAIN_STRETCH SOUNDSTAGE WAVEFORM_RIBBON",
+}
 ICON_KEYS = {"play", "pause", "next", "previous", "shuffle", "repeat", "repeat_one", "favorite",
              "favorite_border", "home", "search", "settings", "queue", "more", "back", "add", "close",
              "equalizer", "library", "playlist", "album", "artist", "folder", "share", "download",
@@ -118,6 +125,14 @@ def check(path):
             if "visualizer" in sr and sr["visualizer"] not in SURROUND_VISUALIZERS: errors.append("unknown surround.visualizer")
             for key in ("visualizerEnabled", "speakerIcons", "labels", "beams", "animated", "arcs", "screen"):
                 bool_in(sr, key, errors, "surround")
+
+    st = d.get("style")
+    if st is not None:
+        if not isinstance(st, dict): errors.append("style must be an object")
+        else:
+            for key, allowed in STYLES.items():
+                if key in st and st[key] not in allowed.split(): errors.append(f"unknown style.{key}")
+            for key in ("fullCoverArt", "animatedBackground"): bool_in(st, key, errors, "style")
 
     ic = d.get("icons")
     if ic is not None:

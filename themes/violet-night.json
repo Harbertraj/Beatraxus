@@ -3,36 +3,69 @@
   "id": "violet-night",
   "name": "Violet Night",
   "author": "Beatraxus",
-  "version": 1,
+  "version": 2,
   "mode": "dark",
   "colors": {
-    "accent": "#C77DFF",
-    "accentSecondary": "#D946EF",
-    "preview": ["#0B0A12", "#C77DFF", "#D946EF", "#5EEAD4"],
-    "background": "#0B0A12",
-    "surface": "#16112A",
-    "text": "#FFFFFF"
+    "accent": "#A855F7",
+    "accentSecondary": "#3B82F6",
+    "preview": [
+      "#0D0626",
+      "#1C1045",
+      "#A855F7",
+      "#3B82F6"
+    ],
+    "background": "#0D0626",
+    "surface": "#1C1045",
+    "text": "#F0E9FF"
   },
-  "dsp": { "primary": "#C77DFF", "secondary": "#D946EF" },
+  "dsp": {
+    "primary": "#A855F7",
+    "secondary": "#3B82F6"
+  },
   "seekbar": "BEATRAXUS_PRISM",
-  "font": "plus_jakarta_sans",
+  "font": "orbitron",
   "background": {
     "mode": "BLUR",
     "blurScale": 1.0,
-    "blurDarkness": 0.55,
+    "blurDarkness": 0.35,
     "solidIntensity": 0.6,
     "solidDarkness": 0.4
   },
-  "shape": { "cornerScale": 1.5 },
+  "shape": {
+    "cornerScale": 0.6
+  },
   "player": {
-    "albumArt": "SOFT_FADE",
+    "albumArt": "CUBE",
     "qualityBadge": "GLASSMORPHIC",
     "miniStyle": "PILL",
-    "miniHeight": 64,
-    "miniCorner": 36,
-    "miniArtCorner": 18,
+    "miniHeight": 66,
+    "miniCorner": 12,
+    "miniArtCorner": 10,
     "miniProgressRing": true,
     "miniShowTime": true,
     "miniTintFromArt": true
+  },
+  "surround": {
+    "room": "midnight",
+    "visualizer": "spectrum",
+    "speakerIcons": true,
+    "labels": true,
+    "beams": true,
+    "animated": true,
+    "arcs": true,
+    "screen": true,
+    "visualizerEnabled": true
+  },
+  "icons": {
+    "color": "#DCCBFF",
+    "scale": 1.0
+  },
+  "style": {
+    "toggle": "LED",
+    "slider": "LED_METER",
+    "iconSet": "IONIC",
+    "lyrics": "SPECTRAL_INK",
+    "fullCoverArt": true,
+    "animatedBackground": true
   }
 }

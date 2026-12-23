@@ -3,44 +3,69 @@
   "id": "graphite-pro",
   "name": "Graphite Pro",
   "author": "Beatraxus",
-  "version": 1,
+  "version": 2,
   "mode": "dark",
   "colors": {
-    "accent": "#D4B06A",
-    "accentSecondary": "#6FA8A0",
-    "preview": ["#0B0D10", "#14181D", "#D4B06A", "#6FA8A0"],
-    "background": "#0B0D10",
-    "surface": "#14181D",
-    "text": "#ECEFF4"
+    "accent": "#C9CED6",
+    "accentSecondary": "#4C9BE8",
+    "preview": [
+      "#101215",
+      "#1B1F24",
+      "#C9CED6",
+      "#4C9BE8"
+    ],
+    "background": "#101215",
+    "surface": "#1B1F24",
+    "text": "#E8EBF0"
   },
-  "dsp": { "primary": "#D4B06A", "secondary": "#6FA8A0" },
-  "seekbar": "BEATRAXUS_THREAD",
-  "font": "plus_jakarta_sans",
+  "dsp": {
+    "primary": "#C9CED6",
+    "secondary": "#4C9BE8"
+  },
+  "seekbar": "SPECTRUM_TIMELINE",
+  "font": "jetbrains_mono",
   "background": {
-    "mode": "BLACK",
+    "mode": "SOLID",
     "blurScale": 1.0,
     "blurDarkness": 0.6,
-    "solidIntensity": 0.25,
-    "solidDarkness": 0.6
+    "solidIntensity": 0.12,
+    "solidDarkness": 0.75
   },
-  "shape": { "cornerScale": 0.6 },
+  "shape": {
+    "cornerScale": 0.4
+  },
   "player": {
-    "albumArt": "SOFT_FADE",
+    "albumArt": "NONE",
     "qualityBadge": "MINIMAL_OUTLINE",
     "miniStyle": "CLASSIC",
-    "miniHeight": 64,
-    "miniCorner": 10,
+    "miniHeight": 56,
+    "miniCorner": 8,
     "miniArtCorner": 4,
     "miniProgressRing": false,
     "miniShowTime": true,
     "miniTintFromArt": false
   },
   "surround": {
-    "room": "studio",
-    "visualizer": "spectrum"
+    "room": "midnight",
+    "visualizer": "spectrum",
+    "speakerIcons": false,
+    "labels": true,
+    "beams": false,
+    "animated": false,
+    "arcs": false,
+    "screen": true,
+    "visualizerEnabled": true
   },
   "icons": {
-    "color": "#E6E9EF",
-    "scale": 0.95
+    "color": "#C9CED6",
+    "scale": 0.85
+  },
+  "style": {
+    "toggle": "MINIMAL",
+    "slider": "RULER",
+    "iconSet": "LUCIDE",
+    "lyrics": "CLASSIC",
+    "fullCoverArt": false,
+    "animatedBackground": false
   }
 }

@@ -3,39 +3,73 @@
   "id": "aurora-glass",
   "name": "Aurora Glass",
   "author": "Beatraxus",
-  "version": 1,
+  "version": 2,
   "mode": "dark",
   "colors": {
-    "accent": "#9B8CFF",
-    "accentSecondary": "#5EEAD4",
-    "preview": ["#0E0B1F", "#1A1535", "#9B8CFF", "#5EEAD4"],
-    "background": "#0E0B1F",
-    "surface": "#1A1535",
-    "text": "#F1EEFF"
+    "accent": "#5EF2D6",
+    "accentSecondary": "#8AB4FF",
+    "preview": [
+      "#06121F",
+      "#10263A",
+      "#5EF2D6",
+      "#8AB4FF"
+    ],
+    "background": "#06121F",
+    "surface": "#10263A",
+    "text": "#EAFBFF"
   },
-  "dsp": { "primary": "#9B8CFF", "secondary": "#5EEAD4" },
-  "seekbar": "BEATRAXUS_THREAD",
+  "dsp": {
+    "primary": "#5EF2D6",
+    "secondary": "#8AB4FF"
+  },
+  "seekbar": "WAVY_GLASS",
   "font": "outfit",
   "background": {
     "mode": "BLUR",
-    "blurScale": 1.5,
-    "blurDarkness": 0.45,
-    "solidIntensity": 0.6,
-    "solidDarkness": 0.4
+    "blurScale": 2.0,
+    "blurDarkness": 0.2,
+    "solidIntensity": 0.5,
+    "solidDarkness": 0.3
   },
-  "shape": { "cornerScale": 2.0 },
+  "shape": {
+    "cornerScale": 2.0
+  },
   "player": {
-    "albumArt": "SOFT_FADE",
+    "albumArt": "CARD_STACK",
     "qualityBadge": "GLASSMORPHIC",
     "miniStyle": "PILL",
-    "miniHeight": 68,
-    "miniCorner": 34,
-    "miniArtCorner": 24,
+    "miniHeight": 76,
+    "miniCorner": 40,
+    "miniArtCorner": 28,
     "miniProgressRing": true,
     "miniShowTime": false,
     "miniTintFromArt": true
   },
-  "surround": { "room": "living", "visualizer": "wave" },
-  "icons": { "color": "#F1EEFF", "scale": 1.0 },
-  "layout": { "nowPlaying": "AURA", "home": "CLASSIC" }
+  "surround": {
+    "room": "living",
+    "visualizer": "wave",
+    "speakerIcons": true,
+    "labels": false,
+    "beams": true,
+    "animated": true,
+    "arcs": true,
+    "screen": false,
+    "visualizerEnabled": true
+  },
+  "icons": {
+    "color": "#DDF8FF",
+    "scale": 1.0
+  },
+  "layout": {
+    "nowPlaying": "AURA",
+    "home": "CLASSIC"
+  },
+  "style": {
+    "toggle": "GLASS",
+    "slider": "GLOW",
+    "iconSet": "DUOTONE",
+    "lyrics": "SPECTRAL_INK",
+    "fullCoverArt": true,
+    "animatedBackground": true
+  }
 }

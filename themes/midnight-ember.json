@@ -3,36 +3,69 @@
   "id": "midnight-ember",
   "name": "Midnight Ember",
   "author": "Beatraxus",
-  "version": 1,
+  "version": 2,
   "mode": "dark",
   "colors": {
-    "accent": "#FF8A4C",
-    "accentSecondary": "#FF4D6D",
-    "preview": ["#0C0A0B", "#FF8A4C", "#FF4D6D", "#FFD166"],
-    "background": "#0C0A0B",
-    "surface": "#1A1314",
-    "text": "#FFF4EC"
+    "accent": "#FF6A1A",
+    "accentSecondary": "#D7263D",
+    "preview": [
+      "#120705",
+      "#24100B",
+      "#FF6A1A",
+      "#D7263D"
+    ],
+    "background": "#120705",
+    "surface": "#24100B",
+    "text": "#FFEBDD"
   },
-  "dsp": { "primary": "#FF8A4C", "secondary": "#FF4D6D" },
+  "dsp": {
+    "primary": "#FF6A1A",
+    "secondary": "#D7263D"
+  },
   "seekbar": "BEATRAXUS_COMET",
-  "font": "outfit",
+  "font": "cinzel",
   "background": {
     "mode": "BLUR",
-    "blurScale": 1.0,
-    "blurDarkness": 0.5,
+    "blurScale": 0.7,
+    "blurDarkness": 0.6,
     "solidIntensity": 0.6,
-    "solidDarkness": 0.4
+    "solidDarkness": 0.5
   },
-  "shape": { "cornerScale": 1.25 },
+  "shape": {
+    "cornerScale": 1.0
+  },
   "player": {
     "albumArt": "DEPTH",
     "qualityBadge": "NEON_PULSE",
     "miniStyle": "PILL",
-    "miniHeight": 64,
-    "miniCorner": 36,
-    "miniArtCorner": 18,
+    "miniHeight": 72,
+    "miniCorner": 22,
+    "miniArtCorner": 14,
     "miniProgressRing": true,
     "miniShowTime": true,
     "miniTintFromArt": true
+  },
+  "surround": {
+    "room": "cinema",
+    "visualizer": "circle",
+    "speakerIcons": true,
+    "labels": true,
+    "beams": true,
+    "animated": true,
+    "arcs": true,
+    "screen": true,
+    "visualizerEnabled": true
+  },
+  "icons": {
+    "color": "#FFD9BF",
+    "scale": 1.05
+  },
+  "style": {
+    "toggle": "NEON",
+    "slider": "GRADIENT",
+    "iconSet": "FLUENT",
+    "lyrics": "SOUNDSTAGE",
+    "fullCoverArt": true,
+    "animatedBackground": true
   }
 }

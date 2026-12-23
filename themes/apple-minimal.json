@@ -3,31 +3,69 @@
   "id": "apple-minimal",
   "name": "Apple Minimal",
   "author": "Harbertraj",
-  "version": 1,
+  "version": 2,
   "mode": "dark",
   "colors": {
     "accent": "#FA3348",
-    "accentSecondary": "#FF6B78",
-    "preview": ["#0D0D0F", "#FA3348", "#F2F2F7"],
-    "background": "#0D0D0F",
-    "surface": "#1A1A1D",
-    "text": "#F5F5F7"
+    "accentSecondary": "#FF8A94",
+    "preview": [
+      "#000000",
+      "#161618",
+      "#FA3348",
+      "#FF8A94"
+    ],
+    "background": "#000000",
+    "surface": "#161618",
+    "text": "#FFFFFF"
   },
-  "dsp": { "primary": "#FA3348", "secondary": "#FF6B78" },
+  "dsp": {
+    "primary": "#FA3348",
+    "secondary": "#FF8A94"
+  },
   "seekbar": "BEATRAXUS_THREAD",
   "font": "inter",
-  "background": { "mode": "BLUR", "blurScale": 1.0, "blurDarkness": 0.55, "solidIntensity": 0.4, "solidDarkness": 0.55 },
-  "shape": { "cornerScale": 0.95 },
+  "background": {
+    "mode": "BLUR",
+    "blurScale": 1.6,
+    "blurDarkness": 0.65,
+    "solidIntensity": 0.4,
+    "solidDarkness": 0.6
+  },
+  "shape": {
+    "cornerScale": 1.1
+  },
   "player": {
-    "albumArt": "SOFT_FADE",
-    "qualityBadge": "MINIMAL_OUTLINE",
+    "albumArt": "ZOOM",
+    "qualityBadge": "NONE",
     "miniStyle": "CLASSIC",
     "miniHeight": 60,
-    "miniCorner": 18,
-    "miniArtCorner": 10,
+    "miniCorner": 14,
+    "miniArtCorner": 8,
     "miniProgressRing": false,
-    "miniShowTime": true,
+    "miniShowTime": false,
     "miniTintFromArt": false
   },
-  "surround": { "room": "studio", "visualizer": "spectrum", "beams": false, "animated": false, "arcs": false, "screen": true }
+  "surround": {
+    "room": "studio",
+    "visualizer": "spectrum",
+    "speakerIcons": false,
+    "labels": true,
+    "beams": false,
+    "animated": false,
+    "arcs": false,
+    "screen": false,
+    "visualizerEnabled": true
+  },
+  "icons": {
+    "color": "#F5F5F7",
+    "scale": 0.95
+  },
+  "style": {
+    "toggle": "IOS",
+    "slider": "HAIRLINE",
+    "iconSet": "IOS",
+    "lyrics": "CLASSIC",
+    "fullCoverArt": false,
+    "animatedBackground": false
+  }
 }

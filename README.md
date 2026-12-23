@@ -99,6 +99,11 @@ Keys you can replace: `play`, `pause`, `next`, `previous`, `shuffle`, `repeat`, 
 Icons you do not list stay the app's own. `python3 tools/make_icons.py` (needs Pillow) redraws the packs
 that ship with the official themes; copy and change it for your own.
 
+## Control and player styles (`style`, optional)
+
+`toggle`, `slider`, `iconSet` (every screen), `lyrics`, `fullCoverArt` and `animatedBackground`.
+The allowed names are listed in `tools/validate.py`. Older app builds ignore this section.
+
 ## Sharing without the store
 
 In the app, **Themes → Import → Share my current look** makes a `beatraxus://theme?data=…` link
