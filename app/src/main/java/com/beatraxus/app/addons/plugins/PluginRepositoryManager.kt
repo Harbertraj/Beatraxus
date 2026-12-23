@@ -34,6 +34,12 @@ object PluginRepositoryManager {
     private const val MAX_MANIFEST_BYTES = 128 * 1024
     private const val MAX_REPOSITORIES = 30
     private const val SCHEMA_VERSION = 1
+    private const val KEY_OFFICIAL_ADDED = "official_repository_added"
+    /** The official catalogue: the Beatraxus-plugins branch of the app's own repository. */
+    private const val OFFICIAL_INDEX_URL =
+        "https://raw.githubusercontent.com/Harbertraj/Beatraxus/Beatraxus-plugins/repository.json"
+    /** Where it lived before; saved entries pointing there are moved to the branch. */
+    private const val OLD_OFFICIAL_PREFIX = "https://raw.githubusercontent.com/harbertraj/beatraxus-plugins/"
 
     private val mutex = Mutex()
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -54,12 +60,39 @@ object PluginRepositoryManager {
         appContext = context.applicationContext
         AddonManager.init(appContext)
         loadPersistedState()
+        useOfficialRepository()
         initialized = true
         // Saved repositories are restored without their plugin lists, so reload each index in the
         // background; otherwise the catalogue stays empty until the user taps REFRESH.
         backgroundScope.launch {
             _repositories.value.map { it.id }.forEach { refreshRepository(it) }
         }
+    }
+
+    /**
+     * Moves a saved copy of the old official repository to the branch, and adds the official one once
+     * for everyone else. A user who removes it afterwards doesn't get it back.
+     */
+    private fun useOfficialRepository() {
+        val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = _repositories.value
+        val hadOld = saved.any { it.indexUrl.startsWith(OLD_OFFICIAL_PREFIX, ignoreCase = true) }
+        if (!hadOld && prefs.getBoolean(KEY_OFFICIAL_ADDED, false)) return
+        val others = saved.filterNot {
+            it.indexUrl.startsWith(OLD_OFFICIAL_PREFIX, ignoreCase = true) || it.indexUrl == OFFICIAL_INDEX_URL
+        }
+        // Name and plugin list are filled in by the refresh that follows; offline, this entry simply waits.
+        val official = PluginRepository(
+            id = PluginRepositoryCodec.repositoryId(OFFICIAL_INDEX_URL),
+            name = "BeatRaxus Official Providers",
+            description = "",
+            indexUrl = OFFICIAL_INDEX_URL,
+            updatedAtEpochMs = 0L,
+            plugins = emptyList()
+        )
+        _repositories.value = (listOf(official) + others).take(MAX_REPOSITORIES)
+        persistRepositories()
+        prefs.edit().putBoolean(KEY_OFFICIAL_ADDED, true).apply()
     }
 
     suspend fun addRepository(input: String): Result<PluginRepository> = withContext(Dispatchers.IO) {
@@ -313,7 +346,9 @@ object PluginRepositoryManager {
             val owner = segments[0]
             val repo = segments[1].removeSuffix(".git")
             require(SEGMENT.matches(owner) && SEGMENT.matches(repo)) { "Invalid GitHub repository URL" }
-            return listOf("main", "master").map { branch ->
+            // ".../tree/<branch>" names a branch; otherwise the usual default branches are tried.
+            val named = segments.getOrNull(3)?.takeIf { segments[2] == "tree" && SEGMENT.matches(it) }
+            return (named?.let { listOf(it) } ?: listOf("main", "master")).map { branch ->
                 "https://raw.githubusercontent.com/$owner/$repo/$branch/repository.json"
             }
         }
@@ -432,13 +467,15 @@ internal object PluginRepositoryCodec {
     private val ID = Regex("[A-Za-z0-9_]{1,64}")
     private val VERSION = Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?")
 
+    fun repositoryId(indexUrl: String): String = sha256(indexUrl).take(24)
+
     fun parseIndex(indexUrl: String, json: JSONObject): PluginRepository {
         require(json.optInt("schemaVersion", -1) == 1) { "Unsupported repository schema version" }
         val name = json.getString("name").trim().take(80)
         require(name.isNotBlank()) { "Repository name is required" }
         val pluginsJson = json.optJSONArray("plugins") ?: JSONArray()
         require(pluginsJson.length() <= 100) { "Repository contains too many plugins" }
-        val repositoryId = sha256(indexUrl).take(24)
+        val repositoryId = repositoryId(indexUrl)
         val entries = ArrayList<PluginCatalogEntry>(pluginsJson.length())
         for (i in 0 until pluginsJson.length()) {
             val item = pluginsJson.getJSONObject(i)

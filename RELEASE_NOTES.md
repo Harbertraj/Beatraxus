@@ -1,5 +1,9 @@
 ### What's new in 3.4.4.5-beta
 
+#### Plugins
+- The official plugin list is added automatically and now comes from the app's own repository.
+- A GitHub link with a branch (.../tree/branch-name) can be added as a plugin repository.
+
 #### Themes
 - All official themes are now downloaded online, and failed previews are retried.
 - A theme can also set toggle, slider, icon set, lyric design, full cover art and animated background.
