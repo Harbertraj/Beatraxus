@@ -78,6 +78,7 @@ class AppearancePreferences(context: Context) {
             homeIconStyle = readIconStyle(preferences, IconScope.HOME),
             settingsIconStyle = readIconStyle(preferences, IconScope.SETTINGS),
             dspIconStyle = readIconStyle(preferences, IconScope.DSP),
+            videoIconStyle = readIconStyle(preferences, IconScope.VIDEO),
 
             // Home Screen Sections
             showGreetingHeader = preferences[SHOW_GREETING_HEADER] ?: true,

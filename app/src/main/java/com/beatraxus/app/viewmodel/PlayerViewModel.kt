@@ -7222,7 +7222,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setIconStyleEverywhere(style: com.beatraxus.app.model.IconStyle) {
         viewModelScope.launch {
-            com.beatraxus.app.model.IconScope.entries.forEach { appearancePreferences.setIconStyle(it, style) }
+            // Video mode keeps its own icon style.
+            com.beatraxus.app.model.IconScope.entries
+                .filter { it != com.beatraxus.app.model.IconScope.VIDEO }
+                .forEach { appearancePreferences.setIconStyle(it, style) }
         }
     }
 

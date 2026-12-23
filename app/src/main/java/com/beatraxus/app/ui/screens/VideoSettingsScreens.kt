@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.TouchApp
@@ -68,12 +69,13 @@ import com.beatraxus.app.util.VideoPlayerPrefs
 const val VIDEO_SETTINGS_SUBTITLES = "Video Settings: Subtitles"
 const val VIDEO_SETTINGS_GESTURES = "Video Settings: Gestures & Controls"
 const val VIDEO_SETTINGS_PLAYBACK = "Video Settings: Playback & Audio"
+const val VIDEO_SETTINGS_ICON_STYLE = "Video Settings: Icon Style"
 
 private val VsAccent: Color get() = themeAccentOr(Color(0xFFFF8F00))
 
 /** Settings -> Video Settings: one entry per area, with every subtitle option living under "Subtitles". */
 @Composable
-fun VideoSettingsContent(sectionStack: SnapshotStateList<String>) {
+fun VideoSettingsContent(sectionStack: SnapshotStateList<String>, iconStyle: com.beatraxus.app.model.IconStyle) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SettingMenuItem(
             title = "Subtitles",
@@ -96,8 +98,15 @@ fun VideoSettingsContent(sectionStack: SnapshotStateList<String>) {
             iconColor = themeCycle(Color(0xFF66BB6A), 2),
             onClick = { sectionStack.add(VIDEO_SETTINGS_PLAYBACK) }
         )
+        SettingMenuItem(
+            title = "Icon Style",
+            subtitle = iconStyle.label + " · Icons in video mode only",
+            icon = Icons.Rounded.Palette,
+            iconColor = themeCycle(Color(0xFFAB47BC), 3),
+            onClick = { sectionStack.add(VIDEO_SETTINGS_ICON_STYLE) }
+        )
         Text(
-            "Changes apply the next time a video is opened.",
+            "Player changes apply the next time a video is opened.",
             color = Color.White.copy(0.45f),
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 4.dp)

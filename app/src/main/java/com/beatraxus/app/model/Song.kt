@@ -231,7 +231,9 @@ enum class ToggleStyle(val label: String) {
 
 /** Which screen's interface settings an [IconStyle] belongs to. Each screen keeps its own choice. */
 enum class IconScope(val label: String) {
-    MAIN("Main"), NOW_PLAYING("Now Playing"), HOME("Home"), SETTINGS("Settings"), DSP("Studio DSP");
+    MAIN("Main"), NOW_PLAYING("Now Playing"), HOME("Home"), SETTINGS("Settings"), DSP("Studio DSP"),
+    /** Video mode only; audio-side "apply to all" never changes it. */
+    VIDEO("Video");
 
     /** The choices shown in this screen's Icon Style section, DEFAULT first. Every screen offers every set. */
     val styles: List<IconStyle> get() = IconStyle.entries
@@ -315,6 +317,7 @@ data class AppearanceConfig(
     val homeIconStyle: IconStyle = IconStyle.DEFAULT,
     val settingsIconStyle: IconStyle = IconStyle.DEFAULT,
     val dspIconStyle: IconStyle = IconStyle.DEFAULT,
+    val videoIconStyle: IconStyle = IconStyle.DEFAULT,
 
     // Main Screen Background
     val mainBackgroundMode: NowPlayingBackgroundMode = if (DeviceUtils.isClassicDevice()) NowPlayingBackgroundMode.BLACK else NowPlayingBackgroundMode.BLUR,

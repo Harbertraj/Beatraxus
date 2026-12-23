@@ -2188,7 +2188,10 @@ fun MainScreen(
                                             when (targetView) {
                                                 LibraryView.HOME -> {
                                                     CompositionLocalProvider(LocalVideoMinimal provides uiState.appearance.isMinimal) {
-                                                        com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.homeIconStyle) {
+                                                        com.beatraxus.app.ui.theme.ProvideIconStyle(
+                                                            if (uiState.playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) uiState.appearance.videoIconStyle
+                                                            else uiState.appearance.homeIconStyle
+                                                        ) {
                                                             HomeScreen(viewModel, uiState, homeListState, onNavigateToSettings, onOpenDrawer = { showDrawer = true })
                                                         }
                                                     }

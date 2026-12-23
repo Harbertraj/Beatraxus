@@ -95,7 +95,7 @@ fun IconStyleSection(
         }
         if (onApplyToAll != null) {
             TextButton(onClick = { onApplyToAll(selected) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("Use ${selected.label} on all screens", color = PremiumTeal, fontWeight = FontWeight.Bold)
+                Text("Use ${selected.label} on all audio screens", color = PremiumTeal, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -112,7 +112,7 @@ fun overallIconStyle(appearance: AppearanceConfig): IconStyle? = listOf(
 fun OverallIconStyleSection(selected: IconStyle?, onSelect: (IconStyle) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "Replaces the icons on every screen. A screen's own Icon Style can still be changed afterwards.",
+            "Replaces the icons on every audio mode screen. Video mode has its own Icon Style in Video Settings.",
             color = Color.White.copy(0.6f), fontSize = 12.sp
         )
         IconStyle.entries.forEach { style ->
@@ -161,5 +161,6 @@ private fun previewIcons(scope: IconScope): List<ImageVector> = when (scope) {
     IconScope.NOW_PLAYING -> listOf(Icons.Rounded.SkipPrevious, Icons.Rounded.PlayArrow, Icons.Rounded.SkipNext, Icons.Rounded.Shuffle, Icons.Rounded.Favorite, Icons.Rounded.Lyrics, Icons.Rounded.Pause, Icons.Rounded.MoreVert)
     IconScope.HOME -> listOf(Icons.Rounded.Shuffle, Icons.Rounded.Favorite, Icons.Rounded.Album, Icons.Rounded.Person, Icons.Rounded.CalendarToday, Icons.Rounded.NewReleases, Icons.Rounded.Home, Icons.Rounded.History)
     IconScope.SETTINGS -> listOf(Icons.Rounded.Settings, Icons.Rounded.Palette, Icons.Rounded.Storage, Icons.Rounded.Sync, Icons.Rounded.Info, Icons.Rounded.VolumeUp, Icons.Rounded.Download, Icons.Rounded.Delete)
+    IconScope.VIDEO -> listOf(Icons.Rounded.PlayArrow, Icons.Rounded.Pause, Icons.Rounded.SkipNext, Icons.Rounded.Folder, Icons.Rounded.History, Icons.Rounded.Search, Icons.Rounded.VolumeUp, Icons.Rounded.MoreVert)
     IconScope.DSP -> listOf(Icons.Rounded.GraphicEq, Icons.Rounded.Equalizer, Icons.Rounded.Tune, Icons.Rounded.SurroundSound, Icons.Rounded.Headphones, Icons.Rounded.Speaker, Icons.Rounded.Waves, Icons.Rounded.RestartAlt)
 }

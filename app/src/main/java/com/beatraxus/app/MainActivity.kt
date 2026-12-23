@@ -876,7 +876,10 @@ fun BeatraxusApp(
                 Screen.Main.route,
             ) {
                 OpaqueScreen {
-                    com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.mainIconStyle) {
+                    com.beatraxus.app.ui.theme.ProvideIconStyle(
+                        if (uiState.playbackMode == com.beatraxus.app.model.PlaybackMode.VIDEO) uiState.appearance.videoIconStyle
+                        else uiState.appearance.mainIconStyle
+                    ) {
                         MainScreen(
                         viewModel            = viewModel,
                         onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
@@ -1018,10 +1021,12 @@ fun BeatraxusApp(
                     )
                 )
                 
-                VideoPlayerScreen(
-                    viewModel = videoPlayerViewModel,
-                    onBack = { navController.safePopBack() }
-                )
+                com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.videoIconStyle) {
+                    VideoPlayerScreen(
+                        viewModel = videoPlayerViewModel,
+                        onBack = { navController.safePopBack() }
+                    )
+                }
             }
         }
         }

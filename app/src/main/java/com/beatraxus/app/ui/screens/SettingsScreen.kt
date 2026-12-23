@@ -715,10 +715,16 @@ fun SettingsScreen(
                             "Appearance: Lyrics" -> LyricsDatabaseContent(uiState, playerViewModel)
                             "Replay Gain" -> ReplayGainContent(uiState, playerViewModel, onEditValue = { editingValue = it })
                             "Library" -> LibraryContent(uiState, playerViewModel, onShowInfo = { showInfoPopup = true })
-                            "Video Settings" -> VideoSettingsContent(sectionStack)
-                            VIDEO_SETTINGS_SUBTITLES -> VideoSubtitlesSettingsContent()
-                            VIDEO_SETTINGS_GESTURES -> VideoGesturesSettingsContent()
-                            VIDEO_SETTINGS_PLAYBACK -> VideoPlaybackSettingsContent()
+                            "Video Settings" -> com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.videoIconStyle) { VideoSettingsContent(sectionStack, uiState.appearance.videoIconStyle) }
+                            VIDEO_SETTINGS_SUBTITLES -> com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.videoIconStyle) { VideoSubtitlesSettingsContent() }
+                            VIDEO_SETTINGS_GESTURES -> com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.videoIconStyle) { VideoGesturesSettingsContent() }
+                            VIDEO_SETTINGS_PLAYBACK -> com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.videoIconStyle) { VideoPlaybackSettingsContent() }
+                            VIDEO_SETTINGS_ICON_STYLE -> com.beatraxus.app.ui.theme.ProvideIconStyle(uiState.appearance.videoIconStyle) { com.beatraxus.app.ui.components.IconStyleSection(
+                                screenName = "Video",
+                                scope = com.beatraxus.app.model.IconScope.VIDEO,
+                                selected = uiState.appearance.videoIconStyle,
+                                onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.VIDEO, it) }
+                            ) }
                             "Cloud" -> CloudContent(
                                 uiState,
                                 playerViewModel,
@@ -939,7 +945,7 @@ fun AppearanceContent(uiState: PlayerUiState, sectionStack: SnapshotStateList<St
         SettingMenuItem(
             title = "Overall Icon Style",
             subtitle = (com.beatraxus.app.ui.components.overallIconStyle(appearance)?.label ?: "Mixed") +
-                " · One icon set for every screen",
+                " · One icon set for every audio screen",
             icon = Icons.Rounded.Category,
             iconColor = PrimaryCyan,
             onClick = { sectionStack.add("Appearance: Overall Icon Style") }
