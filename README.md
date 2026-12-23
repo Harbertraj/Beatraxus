@@ -7,14 +7,12 @@ Declarative provider catalogue for the [BeatRaxus](https://github.com/Harbertraj
 
 ## Add this repository to BeatRaxus
 
-Open **Add-ons → Add an add-on → Plugin repository** and paste either URL:
+This catalogue lives in the `Beatraxus-plugins` branch of the app's repository. BeatRaxus 3.4.4.5-beta and newer
+adds it by itself. To add it by hand, open **Add-ons → Add an add-on → Plugin repository** and paste:
 
 ```
-https://github.com/Harbertraj/beatraxus-plugins
-https://raw.githubusercontent.com/Harbertraj/beatraxus-plugins/main/repository.json
+https://raw.githubusercontent.com/Harbertraj/Beatraxus/Beatraxus-plugins/repository.json
 ```
-
-(If you publish under a different repo name, replace `beatraxus-plugins` with it.)
 
 ## Providers
 
