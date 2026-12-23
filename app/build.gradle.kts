@@ -33,8 +33,8 @@ configure<ApplicationExtension> {
         applicationId = "com.beatraxus.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 50
-        versionName = "3.4.4.4-beta"
+        versionCode = 51
+        versionName = "3.4.4.5-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
