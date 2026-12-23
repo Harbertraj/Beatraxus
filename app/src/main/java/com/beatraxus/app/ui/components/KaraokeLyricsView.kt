@@ -404,7 +404,7 @@ fun KaraokeLyricsView(
                     // Equal sides, so a centred line is in the middle of the screen.
                     start = (32f * (1f - expandFraction)).dp, end = (32f * (1f - expandFraction)).dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
                 horizontalAlignment = Alignment.Start
             ) {
                 itemsIndexed(lyrics, key = { index, line -> "${line.startTime}_$index" }) { index, line ->
