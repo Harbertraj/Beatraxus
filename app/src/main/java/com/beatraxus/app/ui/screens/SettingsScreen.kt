@@ -7637,7 +7637,8 @@ fun LyricsSubtitleContent(uiState: PlayerUiState, playerViewModel: PlayerViewMod
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         com.beatraxus.app.ui.components.LyricDesignPreviewCard(
             design = design,
-            albumInk = uiState.appearance.lyricInkAlbumColor
+            albumInk = uiState.appearance.lyricInkAlbumColor,
+            brightUnsung = uiState.appearance.lyricInkBrightUnsung
         )
 
         SettingsGroupLabel("DESIGN")
@@ -7663,6 +7664,13 @@ fun LyricsSubtitleContent(uiState: PlayerUiState, playerViewModel: PlayerViewMod
                         subtitle = "Fills the letters with the exact opposite colour of the album art. Off, or a song with no cover = white ink",
                         checked = uiState.appearance.lyricInkAlbumColor,
                         onCheckedChange = { playerViewModel.setLyricInkAlbumColor(it) }
+                    )
+                    HorizontalDivider(color = Color.White.copy(0.06f))
+                    AppearanceToggleRow(
+                        title = "Brighter unfilled words",
+                        subtitle = "Adds a little white to the words of the current line that are not filled yet",
+                        checked = uiState.appearance.lyricInkBrightUnsung,
+                        onCheckedChange = { playerViewModel.setLyricInkBrightUnsung(it) }
                     )
                     HorizontalDivider(color = Color.White.copy(0.06f))
                 }

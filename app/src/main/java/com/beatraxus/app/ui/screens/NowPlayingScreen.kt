@@ -1138,6 +1138,7 @@ fun NowPlayingScreen(
                                     ?: Color.White
                                 androidx.compose.runtime.CompositionLocalProvider(
                                     com.beatraxus.app.ui.components.LocalLyricInkColor provides lyricInkColor,
+                                    com.beatraxus.app.ui.components.LocalLyricInkBrightUnsung provides uiState.appearance.lyricInkBrightUnsung,
                                     com.beatraxus.app.ui.components.LocalLyricAlbumColor provides lyricInkColorsCache[song.id]
                                 ) {
                                 KaraokeLyricsView(

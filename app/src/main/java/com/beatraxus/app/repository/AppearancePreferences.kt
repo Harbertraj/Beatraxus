@@ -52,6 +52,7 @@ class AppearancePreferences(context: Context) {
             lyricDesignReactive = preferences[LYRIC_DESIGN_REACTIVE] ?: true,
             lyricStageFollowBall = preferences[LYRIC_STAGE_FOLLOW_BALL] ?: true,
             lyricInkAlbumColor = preferences[LYRIC_INK_ALBUM_COLOR] ?: true,
+            lyricInkBrightUnsung = preferences[LYRIC_INK_BRIGHT_UNSUNG] ?: false,
             nowPlayingSwipeChangeTrack = preferences[NOW_PLAYING_SWIPE_CHANGE_TRACK] ?: true,
             nowPlayingHideTopBar = preferences[NOW_PLAYING_HIDE_TOP_BAR] ?: true,
             // On by default, except on classic (low-end) devices, which already default to plain backgrounds.
@@ -534,6 +535,10 @@ class AppearancePreferences(context: Context) {
         dataStore.edit { it[LYRIC_INK_ALBUM_COLOR] = enabled }
     }
 
+    suspend fun setLyricInkBrightUnsung(enabled: Boolean) {
+        dataStore.edit { it[LYRIC_INK_BRIGHT_UNSUNG] = enabled }
+    }
+
     suspend fun setNowPlayingSwipeChangeTrack(enabled: Boolean) {
         dataStore.edit { it[NOW_PLAYING_SWIPE_CHANGE_TRACK] = enabled }
     }
@@ -887,6 +892,7 @@ class AppearancePreferences(context: Context) {
         private val LYRIC_DESIGN_REACTIVE = booleanPreferencesKey("lyric_design_reactive")
         private val LYRIC_STAGE_FOLLOW_BALL = booleanPreferencesKey("lyric_stage_follow_ball")
         private val LYRIC_INK_ALBUM_COLOR = booleanPreferencesKey("lyric_ink_album_color")
+        private val LYRIC_INK_BRIGHT_UNSUNG = booleanPreferencesKey("lyric_ink_bright_unsung")
         private val NOW_PLAYING_SWIPE_CHANGE_TRACK = booleanPreferencesKey("now_playing_swipe_change_track")
         private val NOW_PLAYING_HIDE_TOP_BAR = booleanPreferencesKey("now_playing_hide_top_bar")
         private val NOW_PLAYING_ANIMATED_BG = booleanPreferencesKey("now_playing_animated_bg")

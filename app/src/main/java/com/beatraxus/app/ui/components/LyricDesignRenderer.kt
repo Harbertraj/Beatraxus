@@ -380,8 +380,11 @@ private fun DrawScope.glyph(
 private fun DrawScope.paintGlyph(
     gl: TextLayoutResult, b: Rect, fillBrush: Brush?, color: Color, alpha: Float, shadow: Shadow?, drawStyle: DrawStyle?
 ) {
-    if (fillBrush != null) drawText(gl, brush = fillBrush, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
-    else drawText(gl, color = color, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = shadow, drawStyle = drawStyle)
+    // The paint of a measured letter remembers its last shadow, and a null shadow leaves it there. The letters are cached
+    // across designs, so without an explicit "none" Shockwave's pink glow stayed on the next design.
+    val glow = shadow ?: Shadow.None
+    if (fillBrush != null) drawText(gl, brush = fillBrush, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = glow, drawStyle = drawStyle)
+    else drawText(gl, color = color, topLeft = Offset(b.left, b.top), alpha = alpha, shadow = glow, drawStyle = drawStyle)
 }
 
 /** Smoothstep 0..1. */
@@ -979,7 +982,7 @@ fun LyricDesignPreview(design: LyricDesign, modifier: Modifier = Modifier) {
         Text(
             text = PREVIEW_LINE.text,
             style = style,
-            color = Color.White.copy(alpha = if (perLetter) 0f else if (design == LyricDesign.SPECTRAL_INK) 0.32f else 0.6f),
+            color = Color.White.copy(alpha = if (perLetter) 0f else if (design == LyricDesign.SPECTRAL_INK) inkUnsungAlpha(LocalLyricInkBrightUnsung.current) else 0.6f),
             modifier = Modifier.fillMaxWidth().padding(vertical = pad),
             onTextLayout = { layout = it }
         )

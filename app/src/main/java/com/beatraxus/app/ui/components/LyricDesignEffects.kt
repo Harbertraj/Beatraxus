@@ -146,6 +146,12 @@ fun Modifier.lyricDesignMotion(
  */
 val LocalLyricInkColor = compositionLocalOf<Color?> { null }
 
+/** Liquid Ink: add a touch of white to the words of the current line that are not filled yet. */
+val LocalLyricInkBrightUnsung = compositionLocalOf { false }
+
+/** Brightness of Liquid Ink's unfilled words on the current line. */
+internal fun inkUnsungAlpha(bright: Boolean): Float = if (bright) 0.42f else 0.32f
+
 /** Below this saturation an ink colour counts as white/grey: it has no hue, so it is drawn bright instead of tinted. */
 internal const val NEUTRAL_INK_SAT = 0.10f
 

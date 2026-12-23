@@ -6983,6 +6983,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setLyricInkBrightUnsung(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricInkBrightUnsung(enabled)
+        }
+    }
+
     fun setNowPlayingSwipeChangeTrack(enabled: Boolean) {
         viewModelScope.launch {
             appearancePreferences.setNowPlayingSwipeChangeTrack(enabled)

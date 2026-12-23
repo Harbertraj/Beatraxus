@@ -70,7 +70,7 @@ private fun shade(c: Color, lightness: Float, satScale: Float = 0.85f): Color {
 }
 
 @Composable
-fun LyricDesignPreviewCard(design: LyricDesign, albumInk: Boolean, modifier: Modifier = Modifier) {
+fun LyricDesignPreviewCard(design: LyricDesign, albumInk: Boolean, brightUnsung: Boolean, modifier: Modifier = Modifier) {
     // Index into SAMPLE_COVERS; -1 is "no cover art". Only Spectral Ink reads the cover, so only it shows the picker.
     var sample by rememberSaveable { mutableStateOf(0) }
     val isInk = design == LyricDesign.SPECTRAL_INK
@@ -141,7 +141,7 @@ fun LyricDesignPreviewCard(design: LyricDesign, albumInk: Boolean, modifier: Mod
             modifier = Modifier.fillMaxWidth().heightIn(min = 104.dp).padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center
         ) {
-            CompositionLocalProvider(LocalLyricInkColor provides ink) {
+            CompositionLocalProvider(LocalLyricInkColor provides ink, LocalLyricInkBrightUnsung provides brightUnsung) {
                 LyricDesignPreview(design, Modifier.padding(vertical = 6.dp))
             }
         }

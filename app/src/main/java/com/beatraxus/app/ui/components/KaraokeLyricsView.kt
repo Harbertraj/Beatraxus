@@ -1095,7 +1095,7 @@ fun SyncedLyricLine(
                         alpha = (INACTIVE_TEXT_ALPHA * INACTIVE_LINE_ALPHA / animatedAlpha.coerceAtLeast(INACTIVE_LINE_ALPHA))
                     )
                     else Color.White.copy(
-                        alpha = (if (design == LyricDesign.SPECTRAL_INK && isCurrent) 0.32f else INACTIVE_TEXT_ALPHA) *
+                        alpha = (if (design == LyricDesign.SPECTRAL_INK && isCurrent) inkUnsungAlpha(LocalLyricInkBrightUnsung.current) else INACTIVE_TEXT_ALPHA) *
                             (if (perLetter) 1f - filledAlpha else 1f)
                     ),
                 modifier = Modifier.fillMaxWidth().padding(vertical = ribbonPad),
@@ -1308,7 +1308,7 @@ fun KaraokeText(
                             val dx = -(ballX?.invoke() ?: 0f) * 0.6.dp.toPx()
                             val dy = 0.75.dp.toPx()
                             for (i in 6 downTo 1) {
-                                drawText(mini, color = lerp(sideColor, Color.Black, i / 9f).copy(alpha = filledAlpha), topLeft = Offset(lLeft + dx * i, lTop + dy * i))
+                                drawText(mini, color = lerp(sideColor, Color.Black, i / 9f).copy(alpha = filledAlpha), topLeft = Offset(lLeft + dx * i, lTop + dy * i), shadow = Shadow.None)
                             }
                         }
                         drawText(
@@ -1376,7 +1376,8 @@ fun KaraokeText(
                                         startX = startX,
                                         endX = startX + featherPx
                                     ),
-                                    topLeft = Offset(lLeft + dx * i, lTop + dy * i)
+                                    topLeft = Offset(lLeft + dx * i, lTop + dy * i),
+                                    shadow = Shadow.None
                                 )
                             }
                         }
@@ -1416,7 +1417,7 @@ private fun DrawScope.drawLiquidInk(
         startY = 0f, endY = height
     )
     if (front == null) {
-        drawText(textLayoutResult = row, brush = body, topLeft = topLeft)
+        drawText(textLayoutResult = row, brush = body, topLeft = topLeft, shadow = Shadow.None)
         return
     }
 
@@ -1438,7 +1439,7 @@ private fun DrawScope.drawLiquidInk(
         close()
     }
     clipPath(wave) {
-        drawText(textLayoutResult = row, brush = body, topLeft = topLeft)
+        drawText(textLayoutResult = row, brush = body, topLeft = topLeft, shadow = Shadow.None)
         // the wet shine just behind the wave
         val band = 22.dp.toPx()
         val local = front - topLeft.x
@@ -1451,7 +1452,8 @@ private fun DrawScope.drawLiquidInk(
                 startX = if (rtl) local + band else local - band,
                 endX = local
             ),
-            topLeft = topLeft
+            topLeft = topLeft,
+            shadow = Shadow.None
         )
     }
 }
