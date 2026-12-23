@@ -20,7 +20,7 @@ Everything runs on the phone; the only network use is the optional Last.fm looku
 | Community tags | each tag counted the same, only the song's own tags | weighted by listener count, artist tags fill sparse songs at 0.6x, agreeing tags add up (`CommunityTags`) |
 | Community genre tags | one genre string picked by first match | weighted tags, only ones the genre list knows |
 | Genres | 100+ names | adds Marathi, Gujarati, Bhojpuri, Hyperpop |
-| Confidence | only from a TFLite model (none shipped) | `SongProfile.genreConfidence` / `moodConfidence` from source agreement |
+| Confidence | only from a bundled model (none shipped) | `SongProfile.genreConfidence` / `moodConfidence` from source agreement |
 | Similar songs | 15-value vector, 8 of them EQ columns that are always 0 now | sound + mood overlap + genre, unknown parts re-weighted |
 
 Existing analyses keep working: `modeMajor` is -1 ("unknown") for them, and with it unknown, scoring is unchanged. New
@@ -30,6 +30,6 @@ analyses record the mode. Re-scanning a song measures it.
 
 - **Pretrained mood/genre models.** The best open ones (Essentia / MTG Discogs-EffNet, MTG-Jamendo) are CC BY-NC-SA 4.0
   and published as TensorFlow `.pb` / ONNX, not TFLite, so they cannot be bundled in a distributed app without a separate licence.
-  The `models/*.tflite` slots in `AiAnalysisEngine` stay as an optional drop-in for a model whose licence allows it.
+  TensorFlow Lite is not bundled; a model whose licence allows it could run on the ONNX Runtime the app already ships.
 - **Per-listener learning** (skips, completions, favourites adjusting mood), as in recent on-device research, needs a
   feedback store and UI; not part of this change.

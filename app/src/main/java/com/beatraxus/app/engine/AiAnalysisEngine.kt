@@ -17,8 +17,6 @@ import com.beatraxus.app.repository.GenreApiService
 import com.beatraxus.app.repository.MoodApiService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.tensorflow.lite.Interpreter
-import org.tensorflow.lite.support.common.FileUtil
 
 /**
  * Second chance for songs the native MediaCodec extractor declines (ALAC, Dolby, DTS, ...): returns the same
@@ -32,33 +30,8 @@ class AiAnalysisEngine(
 ) {
     private val TAG = "AiAnalysisEngine"
 
-    // Model interpreters
-    private var genreInterpreter: Interpreter? = null
-    private var languageInterpreter: Interpreter? = null
-    private var moodInterpreter: Interpreter? = null
     private val onlineAiService = GenreApiService()
     private val moodApiService = MoodApiService()
-    private val melSpectrogram = LogMelSpectrogram(numMelBins = 64)
-
-    init {
-        // Attempt loading primary audio model (e.g., YAMNet or dedicated TFLite classifiers)
-        genreInterpreter = loadModel("models/yamnet.tflite") ?: loadModel("models/genre_model.tflite")
-        languageInterpreter = loadModel("models/language_model.tflite")
-        moodInterpreter = loadModel("models/mood_model.tflite")
-    }
-
-    private fun loadModel(path: String): Interpreter? {
-        return try {
-            val model = FileUtil.loadMappedFile(context, path)
-            Interpreter(model, Interpreter.Options().apply {
-                setNumThreads(4)
-            })
-        } catch (e: Exception) {
-            Log.w(TAG, "Model file 'assets/$path' not found or failed to load; falling back to heuristic classification rules.")
-            null
-        }
-    }
-
     /**
      * Builds the per-song library analysis (genre, mood, language, loudness...) and ALWAYS returns one (for any song, local or cloud):
      *  1. audio analysis - native extractor, then the app's own decoders (ALAC, Dolby, DTS, ...);
@@ -126,14 +99,8 @@ class AiAnalysisEngine(
         fromAudio: Boolean,
         online: Boolean
     ): AiAnalysisEntity {
-        // 2. Genre: TFLite / heuristic on the measured audio, otherwise from the song's own metadata.
-        val genreResult = if (fromAudio) runInference(genreInterpreter, audioFeatures.spectralData)
-        else InferenceResult(0, 0.0f, 0, 0.0f, isModelInference = false)
-        var primaryGenre = when {
-            genreResult.isModelInference && genreResult.primaryIndex in GENRES.indices -> GENRES[genreResult.primaryIndex]
-            fromAudio -> heuristicGenre(audioFeatures)
-            else -> metadataGenre(song)
-        }
+        // 2. Genre: heuristic on the measured audio, otherwise from the song's own metadata.
+        var primaryGenre = if (fromAudio) heuristicGenre(audioFeatures) else metadataGenre(song)
 
         // Online AI refinement (optional): the in-app genre service knows the artist/title.
         if (online && song.title.isNotBlank()) {
@@ -144,22 +111,10 @@ class AiAnalysisEngine(
             }
         }
 
-        val secondaryGenre = if (genreResult.isModelInference && genreResult.secondaryConfidence > 0.35f && genreResult.secondaryIndex in GENRES.indices) {
-            GENRES[genreResult.secondaryIndex]
-        } else null
-
         // 3. Language
-        val langResult = if (fromAudio) runInference(languageInterpreter, audioFeatures.spectralData)
-        else InferenceResult(0, 0.0f, 0, 0.0f, isModelInference = false)
-        val language = if (langResult.isModelInference && langResult.primaryIndex in LANGUAGES.indices) {
-            LANGUAGES[langResult.primaryIndex]
-        } else {
-            LanguageSense.detect(song.title, song.artist, song.album, song.folder, song.genre) ?: heuristicLanguage(song)
-        }
+        val language = LanguageSense.detect(song.title, song.artist, song.album, song.folder, song.genre) ?: heuristicLanguage(song)
 
         // 4. Mood
-        val moodResult = if (fromAudio) runInference(moodInterpreter, audioFeatures.spectralData)
-        else InferenceResult(0, 0.0f, 0, 0.0f, isModelInference = false)
         // Community tags come as weights (how many listeners agree), with the artist's tags filling a sparse song.
         val community = if (online && song.title.isNotBlank()) {
             withOnline { moodApiService.fetchCommunityTags(song.artist, song.title) } ?: CommunityTags.Result.EMPTY
@@ -170,19 +125,13 @@ class AiAnalysisEngine(
             AiEqMusicAnalysis.estimateKey(audioFeatures.chroma)
                 ?.let { AffectModel.modeMajorOf(it.minor, it.confidence) } ?: -1f
         } else -1f
-        val primaryMoodRaw = when {
-            moodResult.isModelInference && moodResult.primaryIndex in MOODS.indices -> MOODS[moodResult.primaryIndex]
-            fromAudio -> heuristicMood(audioFeatures)
-            else -> communityTags.firstOrNull { it in MOODS } ?: moodFromGenre(primaryGenre)
-        }
+        val primaryMoodRaw = if (fromAudio) heuristicMood(audioFeatures)
+        else communityTags.firstOrNull { it in MOODS } ?: moodFromGenre(primaryGenre)
         val mood = mapToUiMood(primaryMoodRaw)
 
-        // 4b. Multi-label mood set (local model + beat/BPM rules + community tags)
+        // 4b. Multi-label mood set (beat/BPM rules + community tags)
         val finalMoods = linkedSetOf<String>()
         finalMoods.add(mood)
-        if (moodResult.isModelInference && moodResult.secondaryConfidence > 0.35f && moodResult.secondaryIndex in MOODS.indices) {
-            finalMoods.add(mapToUiMood(MOODS[moodResult.secondaryIndex]))
-        }
         if (fromAudio) finalMoods.addAll(bpmMoods(audioFeatures.tempoBpm))
         finalMoods.addAll(communityTags)
 
@@ -193,8 +142,6 @@ class AiAnalysisEngine(
                 title = song.title, artist = song.artist, album = song.album, folder = song.folder,
                 tagGenre = song.genre, year = song.year,
                 aiGenre = primaryGenre,
-                aiGenreConfidence = if (genreResult.isModelInference) genreResult.primaryConfidence else 0f,
-                aiSecondaryGenre = secondaryGenre,
                 language = language,
                 moodTagWeights = community.moods,
                 genreTagWeights = community.genres,
@@ -206,7 +153,7 @@ class AiAnalysisEngine(
             )
         )
         val finalGenre = profile.genres.firstOrNull()?.takeIf { it != GenreTaxonomy.UNKNOWN } ?: primaryGenre
-        val finalSecondary = profile.genres.getOrNull(1) ?: secondaryGenre
+        val finalSecondary = profile.genres.getOrNull(1)
         val finalMood = profile.moods.firstOrNull() ?: mood
         val moodTags = (profile.moods.ifEmpty { finalMoods.toList() }).joinToString(",")
 
@@ -215,13 +162,13 @@ class AiAnalysisEngine(
         return AiAnalysisEntity(
             songId = song.id,
             genre = finalGenre,
-            genreConfidence = if (genreResult.isModelInference) genreResult.primaryConfidence else 0.0f,
+            genreConfidence = 0.0f,
             secondaryGenre = finalSecondary,
-            secondaryGenreConfidence = if (genreResult.isModelInference && secondaryGenre != null) genreResult.secondaryConfidence else null,
+            secondaryGenreConfidence = null,
             language = language,
-            languageConfidence = if (langResult.isModelInference) langResult.primaryConfidence else 0.0f,
+            languageConfidence = 0.0f,
             mood = finalMood,
-            moodConfidence = if (moodResult.isModelInference) moodResult.primaryConfidence else 0.0f,
+            moodConfidence = 0.0f,
             moodTags = moodTags,
             lufs = audioFeatures.lufs,
             rms = audioFeatures.rms,
@@ -280,58 +227,6 @@ class AiAnalysisEngine(
         }
     }
 
-    private fun runInference(interpreter: Interpreter?, spectralData: FloatArray): InferenceResult {
-        if (interpreter == null) {
-            return InferenceResult(0, 0.0f, 0, 0.0f, isModelInference = false)
-        }
-
-        return try {
-            val inputTensor = interpreter.getInputTensor(0)
-            val outputTensor = interpreter.getOutputTensor(0)
-
-            val inputShape = inputTensor.shape()
-            val outputShape = outputTensor.shape()
-            val numClasses = if (outputShape.size > 1) outputShape[1] else outputShape[0]
-
-            val logMel = melSpectrogram.computeFrom128BinSpectrum(spectralData)
-
-            // Format input tensor based on model shape
-            val inputObject: Any = when {
-                inputShape.size == 2 && inputShape[1] == 128 -> arrayOf(spectralData)
-                inputShape.size == 2 && inputShape[1] == 64 -> arrayOf(logMel)
-                inputShape.size == 3 -> Array(1) { Array(inputShape[1]) { logMel } }
-                else -> arrayOf(spectralData)
-            }
-
-            val output = Array(1) { FloatArray(numClasses) }
-            interpreter.run(inputObject, output)
-
-            val probabilities = output[0]
-            var maxIdx = 0
-            var maxVal = 0.0f
-            var secIdx = 0
-            var secVal = 0.0f
-
-            for (i in probabilities.indices) {
-                val p = probabilities[i]
-                if (p > maxVal) {
-                    secVal = maxVal
-                    secIdx = maxIdx
-                    maxVal = p
-                    maxIdx = i
-                } else if (p > secVal) {
-                    secVal = p
-                    secIdx = i
-                }
-            }
-
-            InferenceResult(maxIdx, maxVal, secIdx, secVal, isModelInference = true)
-        } catch (e: Exception) {
-            Log.e(TAG, "TFLite inference failed; using heuristic fallback", e)
-            InferenceResult(0, 0.0f, 0, 0.0f, isModelInference = false)
-        }
-    }
-
     private fun heuristicGenre(features: AudioFeatures): String {
         return when {
             features.bassScore > 0.45f && features.tempoBpm > 115f -> "EDM"
@@ -363,29 +258,10 @@ class AiAnalysisEngine(
         }
     }
 
-    private data class InferenceResult(
-        val primaryIndex: Int,
-        val primaryConfidence: Float,
-        val secondaryIndex: Int,
-        val secondaryConfidence: Float,
-        val isModelInference: Boolean = false
-    )
-
     companion object {
         const val VERSION_MEASURED = 2
         const val VERSION_ESTIMATED = 3
         private const val ONLINE_TIMEOUT_MS = 8_000L
-
-        private val GENRES = listOf(
-            "Tamil Film Music", "Tamil Melody", "Tamil Mass", "Tamil Folk", "Tamil Classical", "Tamil Devotional",
-            "Hindi Film Music", "Hindi Melody", "Hindi Folk", "Hindi Classical",
-            "English Pop", "English Rock", "English Alternative", "English Indie", "English Electronic", "English Dance", "English Hip-Hop", "English R&B",
-            "Pop", "Rock", "Metal", "Alternative", "Indie", "Jazz", "Blues", "Country", "Classical", "Electronic", "EDM", "House", "Techno", "Trance", "Hip-Hop", "Rap", "R&B", "Soul", "Reggae", "Lo-Fi", "Ambient", "Soundtrack", "Instrumental", "Podcast", "Audiobook"
-        )
-
-        private val LANGUAGES = listOf(
-            "Tamil", "English", "Hindi", "Malayalam", "Telugu", "Kannada", "Punjabi", "Bengali", "Marathi", "Gujarati", "Urdu", "Sanskrit", "French", "Spanish", "German", "Japanese", "Korean", "Chinese", "Mixed", "Unknown", "Instrumental"
-        )
 
         private val MOODS = listOf(
             "Calm", "Relaxing", "Happy", "Energetic", "Aggressive", "Romantic", "Sad", "Motivational", "Party", "Workout", "Focus", "Sleep", "Meditation", "Emotional", "Epic", "Dark", "Uplifting"
@@ -420,7 +296,7 @@ data class AudioFeatures(
     val trebleScore: Float,
     val stereoWidth: Float,
     val tempoBpm: Float,
-    val spectralData: FloatArray, // Pre-processed for TFLite
+    val spectralData: FloatArray, // Coarse spectrum from the extractor
     val noveltyVector: FloatArray?, // FFT novelty (spectral flux) for segment detection
     val truePeakDb: Float,
     val clippedSamplePct: Float,

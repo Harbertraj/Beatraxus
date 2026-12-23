@@ -5877,7 +5877,7 @@ fun FeatureCatalogCard() {
                         "**Cloud Sync**: Stream from GDrive, Dropbox, Box, and Nextcloud.",
                         "**NAS Support**: Direct high-speed streaming via SMB and FTP/SFTP.",
                         "**Telegram**: Access your music library directly from Telegram channels.",
-                        "**AI Intelligence**: Automated mood and genre tagging via local TFLite models."
+                        "**AI Intelligence**: Automated mood and genre tagging from audio analysis and online lookups."
                     )
                 )
             )
