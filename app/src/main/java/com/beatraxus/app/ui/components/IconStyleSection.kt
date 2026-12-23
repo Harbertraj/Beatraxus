@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.beatraxus.app.model.AppearanceConfig
 import com.beatraxus.app.model.IconScope
 import com.beatraxus.app.model.IconStyle
 import com.beatraxus.app.ui.theme.Icon
@@ -96,6 +97,26 @@ fun IconStyleSection(
             TextButton(onClick = { onApplyToAll(selected) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Use ${selected.label} on all screens", color = PremiumTeal, fontWeight = FontWeight.Bold)
             }
+        }
+    }
+}
+
+/** The icon set used by every screen, or null when the screens differ from each other. */
+fun overallIconStyle(appearance: AppearanceConfig): IconStyle? = listOf(
+    appearance.mainIconStyle, appearance.nowPlayingIconStyle, appearance.homeIconStyle,
+    appearance.settingsIconStyle, appearance.dspIconStyle
+).distinct().singleOrNull()
+
+/** Settings > Appearance > Overall Icon Style: one tap puts a set on every screen. */
+@Composable
+fun OverallIconStyleSection(selected: IconStyle?, onSelect: (IconStyle) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "Replaces the icons on every screen. A screen's own Icon Style can still be changed afterwards.",
+            color = Color.White.copy(0.6f), fontSize = 12.sp
+        )
+        IconStyle.entries.forEach { style ->
+            IconStyleCard(style, IconScope.NOW_PLAYING, style == selected, { onSelect(style) }, Modifier.fillMaxWidth())
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Palette
 import com.beatraxus.app.ui.theme.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -56,7 +57,7 @@ import com.beatraxus.app.viewmodel.PlayerViewModel
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DspPaletteContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) {
+fun DspPaletteContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel, onOpenIconStyle: () -> Unit) {
     val appearance = uiState.appearance
     val isCustom = appearance.dspPaletteId == DspPalette.CUSTOM_ID
 
@@ -138,12 +139,12 @@ fun DspPaletteContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) 
 
         androidx.compose.material3.HorizontalDivider(color = Color.White.copy(0.05f))
 
-        com.beatraxus.app.ui.components.IconStyleSection(
-            screenName = "Studio DSP (including Surround)",
-            scope = com.beatraxus.app.model.IconScope.DSP,
-            selected = appearance.dspIconStyle,
-            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.DSP, it) },
-            onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
+        SettingMenuItem(
+            title = "Icon Style",
+            subtitle = appearance.dspIconStyle.label + " · Look of every icon in Studio DSP and Surround",
+            icon = Icons.Rounded.Palette,
+            iconColor = com.beatraxus.app.ui.theme.PremiumTeal,
+            onClick = onOpenIconStyle
         )
     }
 }

@@ -653,13 +653,14 @@ fun SettingsScreen(
                             "Audio" -> AudioContent(uiState, playerViewModel, onEditValue = { editingValue = it })
                             "Appearance" -> AppearanceContent(uiState, sectionStack)
                             "Appearance: Themes" -> ThemesContent(uiState.appearance)
-                            "Appearance: Main Interface" -> MainScreenAppearanceContent(uiState, playerViewModel)
+                            "Appearance: Main Interface" -> MainScreenAppearanceContent(uiState, playerViewModel, sectionStack)
                             "Appearance: Now Playing Interface" -> NowPlayingAppearanceContent(uiState, playerViewModel, sectionStack)
                             "Appearance: Seekbar Settings" -> SeekbarSettingsContent(uiState, playerViewModel)
                             "Appearance: Home Interface" -> HomeScreenAppearanceContent(uiState, playerViewModel, sectionStack)
                             "Appearance: Home Screen Layout" -> HomeScreenLayoutContent(uiState, playerViewModel)
-                            "Appearance: Settings Interface" -> SettingsScreenAppearanceContent(uiState, playerViewModel)
-                            "Appearance: Dual Colour Palette" -> DspPaletteContent(uiState, playerViewModel)
+                            "Appearance: Settings Interface" -> SettingsScreenAppearanceContent(uiState, playerViewModel, sectionStack)
+                            "Appearance: Dual Colour Palette" -> DspPaletteContent(uiState, playerViewModel,
+                                onOpenIconStyle = { sectionStack.add("Appearance: Studio DSP Icon Style") })
                             "Appearance: Surround Screen" -> SurroundAppearanceContent(uiState, playerViewModel)
                             "Appearance: Fonts" -> FontsAppearanceContent(uiState, playerViewModel)
                             "Appearance: Refresh Rate" -> RefreshRateAppearanceContent()
@@ -671,6 +672,38 @@ fun SettingsScreen(
                             "Appearance: Quality Badge Style" -> QualityBadgeStyleSection(
                                 selected = uiState.appearance.qualityBadgeStyle,
                                 onSelect = { playerViewModel.setQualityBadgeStyle(it) }
+                            )
+                            "Appearance: Overall Icon Style" -> com.beatraxus.app.ui.components.OverallIconStyleSection(
+                                selected = com.beatraxus.app.ui.components.overallIconStyle(uiState.appearance),
+                                onSelect = { playerViewModel.setIconStyleEverywhere(it) }
+                            )
+                            "Appearance: Main Icon Style" -> com.beatraxus.app.ui.components.IconStyleSection(
+                                screenName = "Main",
+                                scope = com.beatraxus.app.model.IconScope.MAIN,
+                                selected = uiState.appearance.mainIconStyle,
+                                onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.MAIN, it) },
+                                onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
+                            )
+                            "Appearance: Home Icon Style" -> com.beatraxus.app.ui.components.IconStyleSection(
+                                screenName = "Home",
+                                scope = com.beatraxus.app.model.IconScope.HOME,
+                                selected = uiState.appearance.homeIconStyle,
+                                onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.HOME, it) },
+                                onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
+                            )
+                            "Appearance: Settings Icon Style" -> com.beatraxus.app.ui.components.IconStyleSection(
+                                screenName = "Settings",
+                                scope = com.beatraxus.app.model.IconScope.SETTINGS,
+                                selected = uiState.appearance.settingsIconStyle,
+                                onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.SETTINGS, it) },
+                                onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
+                            )
+                            "Appearance: Studio DSP Icon Style" -> com.beatraxus.app.ui.components.IconStyleSection(
+                                screenName = "Studio DSP (including Surround)",
+                                scope = com.beatraxus.app.model.IconScope.DSP,
+                                selected = uiState.appearance.dspIconStyle,
+                                onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.DSP, it) },
+                                onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
                             )
                             "Appearance: Icon Style" -> com.beatraxus.app.ui.components.IconStyleSection(
                                 screenName = "Now Playing",
@@ -902,6 +935,14 @@ fun AppearanceContent(uiState: PlayerUiState, sectionStack: SnapshotStateList<St
             icon = Icons.Rounded.AutoAwesome,
             iconColor = PrimaryCyan,
             onClick = { sectionStack.add("Appearance: Themes") }
+        )
+        SettingMenuItem(
+            title = "Overall Icon Style",
+            subtitle = (com.beatraxus.app.ui.components.overallIconStyle(appearance)?.label ?: "Mixed") +
+                " · One icon set for every screen",
+            icon = Icons.Rounded.Category,
+            iconColor = PrimaryCyan,
+            onClick = { sectionStack.add("Appearance: Overall Icon Style") }
         )
         SettingMenuItem(
             title = "Main Interface",
@@ -1313,7 +1354,7 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
 
 
 @Composable
-fun MainScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) {
+fun MainScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel, sectionStack: SnapshotStateList<String>) {
     val isClassic = com.beatraxus.app.utils.DeviceUtils.isClassicDevice()
     val appearance = uiState.appearance
 
@@ -1343,12 +1384,12 @@ fun MainScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
-        com.beatraxus.app.ui.components.IconStyleSection(
-            screenName = "Main",
-            scope = com.beatraxus.app.model.IconScope.MAIN,
-            selected = appearance.mainIconStyle,
-            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.MAIN, it) },
-            onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
+        SettingMenuItem(
+            title = "Icon Style",
+            subtitle = appearance.mainIconStyle.label + " · Look of every icon on the Main screen",
+            icon = Icons.Rounded.Palette,
+            iconColor = PrimaryCyan,
+            onClick = { sectionStack.add("Appearance: Main Icon Style") }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
@@ -1894,12 +1935,12 @@ fun HomeScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
-        com.beatraxus.app.ui.components.IconStyleSection(
-            screenName = "Home",
-            scope = com.beatraxus.app.model.IconScope.HOME,
-            selected = appearance.homeIconStyle,
-            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.HOME, it) },
-            onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
+        SettingMenuItem(
+            title = "Icon Style",
+            subtitle = appearance.homeIconStyle.label + " · Look of every icon on the Home screen",
+            icon = Icons.Rounded.Palette,
+            iconColor = PrimaryCyan,
+            onClick = { sectionStack.add("Appearance: Home Icon Style") }
         )
 
         HorizontalDivider(color = Color.White.copy(0.05f))
@@ -2017,7 +2058,7 @@ fun HomeScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
 }
 
 @Composable
-fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel) {
+fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewModel, sectionStack: SnapshotStateList<String>) {
     val isClassic = com.beatraxus.app.utils.DeviceUtils.isClassicDevice()
     val appearance = uiState.appearance
 
@@ -2061,12 +2102,12 @@ fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: Pla
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
-        com.beatraxus.app.ui.components.IconStyleSection(
-            screenName = "Settings",
-            scope = com.beatraxus.app.model.IconScope.SETTINGS,
-            selected = appearance.settingsIconStyle,
-            onSelect = { playerViewModel.setIconStyle(com.beatraxus.app.model.IconScope.SETTINGS, it) },
-            onApplyToAll = { playerViewModel.setIconStyleEverywhere(it) }
+        SettingMenuItem(
+            title = "Icon Style",
+            subtitle = appearance.settingsIconStyle.label + " · Look of every icon on the Settings screen",
+            icon = Icons.Rounded.Palette,
+            iconColor = PrimaryCyan,
+            onClick = { sectionStack.add("Appearance: Settings Icon Style") }
         )
     }
 }
