@@ -54,6 +54,8 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val index = repo.loadIndex(force)
                 _state.update { it.copy(store = StoreUiState(entries = index.entries, fromCache = index.fromCache)) }
+                // Refresh also retries the previews that failed (e.g. opened while offline).
+                if (force) loadPreviews(index.entries)
             } catch (e: Exception) {
                 _state.update { it.copy(store = it.store.copy(loading = false, error = e.message ?: "Couldn't load themes")) }
             }
@@ -70,6 +72,7 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
             for (entry in todo) {
                 val spec = repo.loadPreviewSpec(entry)
                 if (spec != null) _state.update { it.copy(previews = it.previews + (entry.id to spec)) }
+                else previewRequested.remove("${entry.id}-${entry.version}")
             }
         }
     }
