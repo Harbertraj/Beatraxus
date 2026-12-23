@@ -1161,6 +1161,7 @@ fun NowPlayingScreen(
                                     progressMs = progressMs,
                                     accentColor = Color.White,
                                     songKey = uiState.currentSong?.id,
+                                    songDurationMs = uiState.currentSong?.durationMs ?: 0L,
                                     providerLabel = uiState.lyricsProviderId?.let { id ->
                                         val name = if (id == "embedded") {
                                             "Embedded (file tag)"

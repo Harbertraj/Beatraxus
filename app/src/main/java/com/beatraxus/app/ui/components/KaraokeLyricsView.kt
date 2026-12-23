@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatraxus.app.model.LrcLine
 import com.beatraxus.app.model.LyricDesign
+import com.beatraxus.app.model.buildLyricTimeline
 import com.beatraxus.app.model.LyricSpeaker
 import com.beatraxus.app.model.WordTiming
 import com.beatraxus.app.repository.LyricsSource
@@ -194,7 +195,9 @@ fun KaraokeLyricsView(
     /** 3D Soundstage with Surround on: the ball sweeps across the stage. */
     ballSweeps: Boolean = false,
     /** 3D Soundstage: the current line moves with the ball. False keeps the line still while the ball moves. */
-    followBall: Boolean = true
+    followBall: Boolean = true,
+    /** Length of the song, so the music after the last line gets its own row. */
+    songDurationMs: Long = 0L
 ) {
     val listState = rememberLazyListState()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
@@ -208,28 +211,36 @@ fun KaraokeLyricsView(
     
     val isPlainLyrics = remember(lyrics) { lyrics.isNotEmpty() && lyrics.none { it.isTimed } }
 
-    // Treat a real timed gap between two lyric lines as its own row in the lyric sequence.
-    // The row is inserted only while playback is inside that gap, so it gets the same
-    // 24dp spacing above and below as an ordinary lyric without adding permanent blank space.
-    val adjustedPlaybackMs = progressMs() + lyricsOffsetMs
-    val interludeAfterIndex = remember(lyrics, adjustedPlaybackMs, currentIndex, isPlaying, isPlainLyrics) {
-        if (isPlainLyrics || !isPlaying || currentIndex != -1 || lyrics.size < 2) {
-            null
-        } else {
-            (0 until lyrics.lastIndex).firstOrNull { index ->
-                val gapStart = lyrics[index].endTime
-                val gapEnd = lyrics[index + 1].startTime
-                gapEnd - gapStart >= MIN_INTERLUDE_GAP_MS &&
-                    adjustedPlaybackMs >= gapStart && adjustedPlaybackMs < gapEnd
+    // The intro, the breaks between lines and the ending each get a permanent row of their own in the list.
+    val timeline = remember(lyrics, songDurationMs) { buildLyricTimeline(lyrics, songDurationMs) }
+    // Rows in display order: a value >= 0 is a lyric line, -(n + 1) is interlude n.
+    val rows = remember(timeline) {
+        buildList {
+            val after = timeline.interludes.withIndex().associate { (n, gap) -> gap.afterIndex to n }
+            after[-1]?.let { add(-(it + 1)) }
+            timeline.lines.indices.forEach { line ->
+                add(line)
+                after[line]?.let { add(-(it + 1)) }
             }
         }
     }
-    val currentDisplayIndex = when {
-        interludeAfterIndex != null -> interludeAfterIndex + 1
-        currentIndex in lyrics.indices -> currentIndex
-        else -> -1
+    // The position is read inside derivedStateOf, so this view only recomposes when a break starts or ends.
+    val latestProgress by rememberUpdatedState(progressMs)
+    val latestOffset by rememberUpdatedState(lyricsOffsetMs)
+    val activeGapIndex by remember(timeline) {
+        derivedStateOf {
+            val position = latestProgress() + latestOffset
+            timeline.interludes.indexOfFirst { it.isActive(position) }
+        }
     }
-    val displayItemCount = lyrics.size + if (interludeAfterIndex != null) 1 else 0
+    val activeGap = timeline.interludes.getOrNull(activeGapIndex)
+    val currentDisplayIndex = remember(rows, activeGapIndex, currentIndex) {
+        when {
+            activeGapIndex >= 0 -> rows.indexOf(-(activeGapIndex + 1))
+            currentIndex >= 0 -> rows.indexOf(currentIndex)
+            else -> -1
+        }
+    }
 
     LaunchedEffect(isDragged, isPlainLyrics) {
         if (isDragged) {
@@ -264,11 +275,11 @@ fun KaraokeLyricsView(
     // The current line sits in the middle of the lyric area, in the normal and in the full screen view.
     val followMotion = remember(songKey, isPlainLyrics) { FollowMotion() }
     LaunchedEffect(currentDisplayIndex, autoScrollEnabled, isPlainLyrics, lyrics, followMotion) {
-        if (isPlainLyrics || !autoScrollEnabled || currentDisplayIndex !in 0 until displayItemCount) {
+        if (isPlainLyrics || !autoScrollEnabled || currentDisplayIndex !in rows.indices) {
             followMotion.velocity = 0f
             return@LaunchedEffect
         }
-        // Follow the synthetic interlude row exactly like a lyric line, keeping the animation in the centre.
+        // An interlude row is followed like a lyric line. Run again whenever the view or the row changes size.
         snapshotFlow {
             val info = listState.layoutInfo
             info.viewportSize.height to info.visibleItemsInfo.firstOrNull { it.index == currentDisplayIndex }?.size
@@ -425,27 +436,31 @@ fun KaraokeLyricsView(
                 horizontalAlignment = Alignment.Start
             ) {
                 items(
-                    count = displayItemCount,
+                    count = rows.size,
                     key = { displayIndex ->
-                        if (interludeAfterIndex != null && displayIndex == interludeAfterIndex + 1) {
-                            "interlude-${lyrics[interludeAfterIndex].startTime}-${lyrics[interludeAfterIndex + 1].startTime}"
-                        } else {
-                            val lyricIndex = if (interludeAfterIndex != null && displayIndex > interludeAfterIndex + 1) displayIndex - 1 else displayIndex
-                            "${lyrics[lyricIndex].startTime}_$lyricIndex"
-                        }
+                        val row = rows[displayIndex]
+                        if (row < 0) "interlude_${timeline.interludes[-row - 1].startMs}"
+                        else "${timeline.lines[row].startTime}_$row"
                     }
                 ) { displayIndex ->
-                    if (interludeAfterIndex != null && displayIndex == interludeAfterIndex + 1) {
-                        // A real lyric-sized row: the list's 24dp arrangement supplies equal spacing on both sides.
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(interludeRowHeight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LyricPlayingBars()
-                        }
+                    val row = rows[displayIndex]
+                    if (row < 0) {
+                        val gap = timeline.interludes[-row - 1]
+                        LyricInterludeRow(
+                            interlude = gap,
+                            design = lyricDesign,
+                            isActive = -row - 1 == activeGapIndex,
+                            isPlaying = isPlaying,
+                            height = interludeRowHeight,
+                            progressMs = { progressMs() + lyricsOffsetMs },
+                            onClick = {
+                                onLineClick(gap.startMs)
+                                lastInteractionTime = System.currentTimeMillis()
+                            }
+                        )
                     } else {
-                    val index = if (interludeAfterIndex != null && displayIndex > interludeAfterIndex + 1) displayIndex - 1 else displayIndex
-                    val line = lyrics[index]
+                    val index = row
+                    val line = timeline.lines[index]
                     val speakerToUse = if (alignBySinger) line.speaker else LyricSpeaker.NONE
                     
                     if (isPlainLyrics) {
@@ -456,8 +471,13 @@ fun KaraokeLyricsView(
                             onLongClick = { onSearchOnline?.invoke() }
                         )
                     } else {
-                        val isCurrent = index == currentIndex
-                        val distance = abs(index - currentIndex)
+                        // While a break plays no line is current, and distances are counted from the break.
+                        val isCurrent = activeGap == null && index == currentIndex
+                        val distance = when {
+                            activeGap == null -> abs(index - currentIndex)
+                            index > activeGap.afterIndex -> index - activeGap.afterIndex
+                            else -> activeGap.afterIndex - index + 1
+                        }
 
                         // Every line that is not playing has the same brightness, including the ones right next to it.
                         val lineAlpha = if (isCurrent) 1.0f else INACTIVE_LINE_ALPHA
@@ -477,7 +497,7 @@ fun KaraokeLyricsView(
                             },
                             speaker = speakerToUse,
                             design = lyricDesign,
-                            isPast = index < currentIndex,
+                            isPast = if (activeGap != null) index <= activeGap.afterIndex else index < currentIndex,
                             ballX = if (ballActive && followBall) ({ ballX.floatValue }) else null,
                             stageStill = !followBall
                         )
@@ -1200,36 +1220,7 @@ fun SyncedLyricLine(
     }
 }
 
-private const val MIN_INTERLUDE_GAP_MS = 500L
 private val INK_SIDE_ROOM = 14.dp
-
-/** Compact five-bar music visualizer replacing only the original intro three-dot indicator. */
-@Composable
-private fun LyricPlayingBars(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "lyricsPlayingBars")
-    val h0 by transition.animateFloat(6f, 15f, infiniteRepeatable(tween(430, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar0")
-    val h1 by transition.animateFloat(10f, 22f, infiniteRepeatable(tween(560, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar1")
-    val h2 by transition.animateFloat(8f, 25f, infiniteRepeatable(tween(390, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar2")
-    val h3 by transition.animateFloat(11f, 20f, infiniteRepeatable(tween(510, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar3")
-    val h4 by transition.animateFloat(5f, 14f, infiniteRepeatable(tween(470, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "lyricBar4")
-    val heights = listOf(h0, h1, h2, h3, h4)
-
-    Canvas(modifier.size(width = 30.dp, height = 26.dp)) {
-        val barWidth = 3.dp.toPx()
-        val gap = 3.dp.toPx()
-        val totalWidth = barWidth * heights.size + gap * (heights.size - 1)
-        val startX = (size.width - totalWidth) / 2f
-        heights.forEachIndexed { index, height ->
-            val barHeight = height.dp.toPx().coerceAtMost(size.height)
-            drawRoundRect(
-                color = Color.White,
-                topLeft = Offset(startX + index * (barWidth + gap), (size.height - barHeight) / 2f),
-                size = Size(barWidth, barHeight),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
-            )
-        }
-    }
-}
 
 private class WordCharRange(
     val startTime: Long,
