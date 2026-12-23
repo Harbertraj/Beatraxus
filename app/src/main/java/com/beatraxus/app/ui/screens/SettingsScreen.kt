@@ -675,7 +675,7 @@ fun SettingsScreen(
                             )
                             "Appearance: Overall Icon Style" -> com.beatraxus.app.ui.components.OverallIconStyleSection(
                                 selected = com.beatraxus.app.ui.components.overallIconStyle(uiState.appearance),
-                                onSelect = { playerViewModel.setIconStyleEverywhere(it) }
+                                onSelect = { playerViewModel.setIconStyleWholeApp(it) }
                             )
                             "Appearance: Main Icon Style" -> com.beatraxus.app.ui.components.IconStyleSection(
                                 screenName = "Main",
@@ -945,7 +945,7 @@ fun AppearanceContent(uiState: PlayerUiState, sectionStack: SnapshotStateList<St
         SettingMenuItem(
             title = "Overall Icon Style",
             subtitle = (com.beatraxus.app.ui.components.overallIconStyle(appearance)?.label ?: "Mixed") +
-                " · One icon set for every audio screen",
+                " · One icon set for the whole app",
             icon = Icons.Rounded.Category,
             iconColor = PrimaryCyan,
             onClick = { sectionStack.add("Appearance: Overall Icon Style") }

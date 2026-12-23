@@ -104,7 +104,7 @@ fun IconStyleSection(
 /** The icon set used by every screen, or null when the screens differ from each other. */
 fun overallIconStyle(appearance: AppearanceConfig): IconStyle? = listOf(
     appearance.mainIconStyle, appearance.nowPlayingIconStyle, appearance.homeIconStyle,
-    appearance.settingsIconStyle, appearance.dspIconStyle
+    appearance.settingsIconStyle, appearance.dspIconStyle, appearance.videoIconStyle
 ).distinct().singleOrNull()
 
 /** Settings > Appearance > Overall Icon Style: one tap puts a set on every screen. */
@@ -112,7 +112,7 @@ fun overallIconStyle(appearance: AppearanceConfig): IconStyle? = listOf(
 fun OverallIconStyleSection(selected: IconStyle?, onSelect: (IconStyle) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "Replaces the icons on every audio mode screen. Video mode has its own Icon Style in Video Settings.",
+            "Replaces the icons everywhere in the app, audio and video. A screen's own Icon Style can still be changed afterwards.",
             color = Color.White.copy(0.6f), fontSize = 12.sp
         )
         IconStyle.entries.forEach { style ->
