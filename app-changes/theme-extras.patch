@@ -1,0 +1,513 @@
+diff --git a/app/src/main/java/com/beatraxus/app/repository/AppearancePreferences.kt b/app/src/main/java/com/beatraxus/app/repository/AppearancePreferences.kt
+index 3db74ba4..a0f1f9bb 100644
+--- a/app/src/main/java/com/beatraxus/app/repository/AppearancePreferences.kt
++++ b/app/src/main/java/com/beatraxus/app/repository/AppearancePreferences.kt
+@@ -16,6 +16,7 @@ import com.beatraxus.app.model.IconScope
+ import com.beatraxus.app.model.SliderStyle
+ import com.beatraxus.app.repository.lyrics.LyricsProviderRegistry
+ import com.beatraxus.app.theme.ThemeCodec
++import com.beatraxus.app.theme.ThemeHome
+ import com.beatraxus.app.theme.ThemeSpec
+ import com.beatraxus.app.theme.ThemeSurface
+ import com.beatraxus.app.theme.backgroundFor
+@@ -208,6 +209,12 @@ class AppearancePreferences(context: Context) {
+      */
+     suspend fun applyTheme(spec: ThemeSpec) {
+         dataStore.edit { p ->
++            // Drop what only the previous theme set, so it doesn't leak into this one.
++            p[ACTIVE_THEME_JSON]
++                ?.let { runCatching { ThemeCodec.parseTheme(it).getOrThrow() }.getOrNull() }
++                ?.let { removeThemeExtras(p, it) }
++            applyThemeHome(p, spec.home)
++
+             p[SEEKBAR_STYLE] = spec.seekbarStyle
+             p[SELECTED_FONT_ID] = spec.fontId
+ 
+@@ -275,6 +282,11 @@ class AppearancePreferences(context: Context) {
+                 sr.animated?.let { p[SURROUND_ANIMATED] = it }
+                 sr.arcs?.let { p[SURROUND_SHOW_ARCS] = it }
+                 sr.screen?.let { p[SURROUND_SHOW_SCREEN] = it }
++                sr.colorFront?.let { p[SURROUND_COLOR_FRONT] = it }
++                sr.colorSurround?.let { p[SURROUND_COLOR_SURROUND] = it }
++                sr.colorRear?.let { p[SURROUND_COLOR_REAR] = it }
++                sr.colorSub?.let { p[SURROUND_COLOR_SUB] = it }
++                sr.colorGlow?.let { p[SURROUND_COLOR_GLOW] = it }
+             }
+ 
+             spec.style?.let { st ->
+@@ -287,6 +299,15 @@ class AppearancePreferences(context: Context) {
+                     p[NOW_PLAYING_ANIMATED_BG] = it
+                     p[MINI_PLAYER_ANIMATED_BG] = it
+                 }
++                st.miniAnimatedBackground?.let { p[MINI_PLAYER_ANIMATED_BG] = it }
++                IconScope.entries.forEach { scope ->
++                    st.screenIconSets[scope.name.lowercase()]?.let { p[iconStyleKey(scope)] = it }
++                }
++                st.hideTopBar?.let { p[NOW_PLAYING_HIDE_TOP_BAR] = it }
++                st.expandLyrics?.let { p[NOW_PLAYING_ALWAYS_EXPAND_LYRICS] = it }
++                st.lyricReactive?.let { p[LYRIC_DESIGN_REACTIVE] = it }
++                st.lyricFollowBall?.let { p[LYRIC_STAGE_FOLLOW_BALL] = it }
++                st.lyricAlbumInk?.let { p[LYRIC_INK_ALBUM_COLOR] = it }
+             }
+ 
+             p[ACTIVE_THEME_JSON] = ThemeCodec.toJson(spec)
+@@ -374,10 +395,65 @@ class AppearancePreferences(context: Context) {
+             p.remove(NOW_PLAYING_ANIMATED_BG)
+             p.remove(MINI_PLAYER_ANIMATED_BG)
+ 
++            // The theme-only extras, and the Home sections the user had before a theme rearranged them.
++            listOf(SURROUND_COLOR_FRONT, SURROUND_COLOR_SURROUND, SURROUND_COLOR_REAR, SURROUND_COLOR_SUB, SURROUND_COLOR_GLOW)
++                .forEach { p.remove(it) }
++            p.remove(NOW_PLAYING_HIDE_TOP_BAR)
++            p.remove(NOW_PLAYING_ALWAYS_EXPAND_LYRICS)
++            p.remove(LYRIC_DESIGN_REACTIVE)
++            p.remove(LYRIC_STAGE_FOLLOW_BALL)
++            p.remove(LYRIC_INK_ALBUM_COLOR)
++            applyThemeHome(p, null)
++
+             p.remove(ACTIVE_THEME_JSON)
+         }
+     }
+ 
++    /** Removes the settings that exist only because [old] set them. */
++    private fun removeThemeExtras(p: MutablePreferences, old: ThemeSpec) {
++        old.surround?.let { s ->
++            if (s.colorFront != null) p.remove(SURROUND_COLOR_FRONT)
++            if (s.colorSurround != null) p.remove(SURROUND_COLOR_SURROUND)
++            if (s.colorRear != null) p.remove(SURROUND_COLOR_REAR)
++            if (s.colorSub != null) p.remove(SURROUND_COLOR_SUB)
++            if (s.colorGlow != null) p.remove(SURROUND_COLOR_GLOW)
++        }
++        old.style?.let { st ->
++            if (st.hideTopBar != null) p.remove(NOW_PLAYING_HIDE_TOP_BAR)
++            if (st.expandLyrics != null) p.remove(NOW_PLAYING_ALWAYS_EXPAND_LYRICS)
++            if (st.lyricReactive != null) p.remove(LYRIC_DESIGN_REACTIVE)
++            if (st.lyricFollowBall != null) p.remove(LYRIC_STAGE_FOLLOW_BALL)
++            if (st.lyricAlbumInk != null) p.remove(LYRIC_INK_ALBUM_COLOR)
++        }
++    }
++
++    /**
++     * Applies a theme's Home arrangement. The user's own order and hidden sections are kept aside the
++     * first time, and put back when the next theme (or Default) says nothing about Home.
++     */
++    private fun applyThemeHome(p: MutablePreferences, home: ThemeHome?) {
++        if (p[HOME_THEMED] == true) {
++            val order = p[HOME_BACKUP_ORDER]
++            if (order != null) p[HOME_SCREEN_SECTIONS_ORDER] = order else p.remove(HOME_SCREEN_SECTIONS_ORDER)
++            val hidden = p[HOME_BACKUP_HIDDEN]
++            if (hidden != null) p[HIDDEN_HOME_SECTIONS] = hidden else p.remove(HIDDEN_HOME_SECTIONS)
++            forgetHomeBackup(p)
++        }
++        if (home == null) return
++        p[HOME_SCREEN_SECTIONS_ORDER]?.let { p[HOME_BACKUP_ORDER] = it }
++        p[HIDDEN_HOME_SECTIONS]?.let { p[HOME_BACKUP_HIDDEN] = it }
++        p[HOME_THEMED] = true
++        home.order?.let { p[HOME_SCREEN_SECTIONS_ORDER] = it.joinToString(",") }
++        home.hidden?.let { p[HIDDEN_HOME_SECTIONS] = it }
++    }
++
++    /** Once the user edits Home by hand, what's on screen is theirs and nothing older is restored. */
++    private fun forgetHomeBackup(p: MutablePreferences) {
++        p.remove(HOME_THEMED)
++        p.remove(HOME_BACKUP_ORDER)
++        p.remove(HOME_BACKUP_HIDDEN)
++    }
++
+     suspend fun setSurroundRoomTheme(id: String) { dataStore.edit { it[SURROUND_ROOM_THEME] = id } }
+     suspend fun setSurroundVisualizerEnabled(v: Boolean) { dataStore.edit { it[SURROUND_VISUALIZER_ENABLED] = v } }
+     suspend fun setSurroundVisualizerStyle(id: String) { dataStore.edit { it[SURROUND_VISUALIZER_STYLE] = id } }
+@@ -685,11 +761,15 @@ class AppearancePreferences(context: Context) {
+         dataStore.edit {
+             val hidden = it[HIDDEN_HOME_SECTIONS] ?: emptySet()
+             it[HIDDEN_HOME_SECTIONS] = if (visible) hidden - sectionKey else hidden + sectionKey
++            forgetHomeBackup(it)
+         }
+     }
+ 
+     suspend fun setHomeScreenSectionsOrder(order: List<String>) {
+-        dataStore.edit { it[HOME_SCREEN_SECTIONS_ORDER] = order.joinToString(",") }
++        dataStore.edit {
++            it[HOME_SCREEN_SECTIONS_ORDER] = order.joinToString(",")
++            forgetHomeBackup(it)
++        }
+     }
+ 
+     suspend fun setLyricsProviderOrder(order: List<String>) {
+@@ -873,6 +953,9 @@ class AppearancePreferences(context: Context) {
+ 
+         private val HOME_SCREEN_SECTIONS_ORDER = stringPreferencesKey("home_screen_sections_order")
+         private val HIDDEN_HOME_SECTIONS = stringSetPreferencesKey("hidden_home_sections")
++        private val HOME_THEMED = booleanPreferencesKey("home_arranged_by_theme")
++        private val HOME_BACKUP_ORDER = stringPreferencesKey("home_sections_order_before_theme")
++        private val HOME_BACKUP_HIDDEN = stringSetPreferencesKey("hidden_home_sections_before_theme")
+         
+         private val LYRICS_PROVIDER_ORDER = stringPreferencesKey("lyrics_provider_order")
+         private val LYRICS_PROVIDERS_ENABLED = stringPreferencesKey("lyrics_providers_enabled")
+diff --git a/app/src/main/java/com/beatraxus/app/theme/ThemeCodec.kt b/app/src/main/java/com/beatraxus/app/theme/ThemeCodec.kt
+index d04bbc96..f2a86d43 100644
+--- a/app/src/main/java/com/beatraxus/app/theme/ThemeCodec.kt
++++ b/app/src/main/java/com/beatraxus/app/theme/ThemeCodec.kt
+@@ -5,6 +5,7 @@ import android.util.Base64
+ import androidx.compose.ui.graphics.toArgb
+ import com.beatraxus.app.model.AlbumArtTransform
+ import com.beatraxus.app.model.HomeLayout
++import com.beatraxus.app.model.IconScope
+ import com.beatraxus.app.model.IconStyle
+ import com.beatraxus.app.model.LyricDesign
+ import com.beatraxus.app.model.SliderStyle
+@@ -152,17 +153,17 @@ object ThemeCodec {
+             .takeIf { f -> FontRepository.availableFonts.any { it.id == f } }
+             ?: "system"
+ 
+-        val bg = o.optJSONObject("background")
+-        val mode = bg?.optString("mode")?.trim()?.uppercase()
+-            ?.let { m -> NowPlayingBackgroundMode.entries.firstOrNull { it.name == m } }
+-            ?: NowPlayingBackgroundMode.BLUR
+-        val background = ThemeBackground(
+-            mode = mode,
+-            blurScale = number(bg, "blurScale", 1f, 0.25f, 2f),
+-            blurDarkness = number(bg, "blurDarkness", 0.4f, 0f, 1f),
+-            solidIntensity = number(bg, "solidIntensity", 0.6f, 0f, 1f),
+-            solidDarkness = number(bg, "solidDarkness", 0.4f, 0f, 1f)
++        val background = parseBackground(
++            o.optJSONObject("background"),
++            ThemeBackground(NowPlayingBackgroundMode.BLUR, 1f, 0.4f, 0.6f, 0.4f)
+         )
++        // Per-screen overrides; anything a screen leaves out comes from the shared background.
++        val backgrounds = LinkedHashMap<ThemeSurface, ThemeBackground>()
++        o.optJSONObject("backgrounds")?.let { all ->
++            for (surface in ThemeSurface.entries) {
++                all.optJSONObject(surfaceKey(surface))?.let { backgrounds[surface] = parseBackground(it, background) }
++            }
++        }
+ 
+         ThemeSpec(
+             id = id, name = name, author = author, version = version, isDark = isDark,
+@@ -180,10 +181,52 @@ object ThemeCodec {
+             surround = parseSurround(o.optJSONObject("surround")),
+             icons = parseIcons(o.optJSONObject("icons")),
+             layout = parseLayout(o.optJSONObject("layout")),
+-            style = parseStyle(o.optJSONObject("style"))
++            style = parseStyle(o.optJSONObject("style")),
++            backgrounds = backgrounds,
++            home = parseHome(o.optJSONObject("home"))
+         )
+     }
+ 
++    /** "NOW_PLAYING" -> "nowPlaying", the name used under "backgrounds" in a theme file. */
++    private fun surfaceKey(surface: ThemeSurface): String = surface.name.lowercase().split('_')
++        .mapIndexed { i, part -> if (i == 0) part else part.replaceFirstChar { it.uppercase() } }
++        .joinToString("")
++
++    private fun parseBackground(bg: JSONObject?, fallback: ThemeBackground): ThemeBackground {
++        val mode = bg?.optString("mode")?.trim()?.uppercase()
++            ?.let { m -> NowPlayingBackgroundMode.entries.firstOrNull { it.name == m } }
++            ?: fallback.mode
++        return ThemeBackground(
++            mode = mode,
++            blurScale = number(bg, "blurScale", fallback.blurScale, 0.25f, 2f),
++            blurDarkness = number(bg, "blurDarkness", fallback.blurDarkness, 0f, 1f),
++            solidIntensity = number(bg, "solidIntensity", fallback.solidIntensity, 0f, 1f),
++            solidDarkness = number(bg, "solidDarkness", fallback.solidDarkness, 0f, 1f)
++        )
++    }
++
++    private fun backgroundJson(bg: ThemeBackground): JSONObject = JSONObject()
++        .put("mode", bg.mode.name)
++        .put("blurScale", bg.blurScale.toDouble())
++        .put("blurDarkness", bg.blurDarkness.toDouble())
++        .put("solidIntensity", bg.solidIntensity.toDouble())
++        .put("solidDarkness", bg.solidDarkness.toDouble())
++
++    private fun parseHome(h: JSONObject?): ThemeHome? {
++        if (h == null) return null
++        fun keys(name: String, allowed: Collection<String>): List<String>? = h.optJSONArray(name)?.let { a ->
++            (0 until minOf(a.length(), 40)).map { a.optString(it).trim().uppercase() }
++                .filter { it in allowed }.distinct()
++        }
++        val out = ThemeHome(
++            // A partial order is completed with the rest, so no section ever disappears by being left out.
++            order = keys("order", ThemeHome.SECTION_KEYS)?.takeIf { it.isNotEmpty() }
++                ?.let { it + (ThemeHome.SECTION_KEYS - it.toSet()) },
++            hidden = keys("hidden", ThemeHome.HIDEABLE_KEYS)?.toSet()
++        )
++        return out.takeIf { it != ThemeHome() }
++    }
++
+     private fun parseStyle(s: JSONObject?): ThemeStyle? {
+         if (s == null) return null
+         val out = ThemeStyle(
+@@ -192,7 +235,19 @@ object ThemeCodec {
+             iconSet = enumName(s, "iconSet", IconStyle.entries.map { it.name }),
+             lyrics = enumName(s, "lyrics", LyricDesign.entries.map { it.name }),
+             fullCoverArt = optionalBool(s, "fullCoverArt"),
+-            animatedBackground = optionalBool(s, "animatedBackground")
++            animatedBackground = optionalBool(s, "animatedBackground"),
++            miniAnimatedBackground = optionalBool(s, "miniAnimatedBackground"),
++            screenIconSets = s.optJSONObject("screenIconSets")?.let { sets ->
++                IconScope.entries.mapNotNull { scope ->
++                    val key = scope.name.lowercase()
++                    enumName(sets, key, IconStyle.entries.map { it.name })?.let { key to it }
++                }.toMap()
++            }.orEmpty(),
++            hideTopBar = optionalBool(s, "hideTopBar"),
++            expandLyrics = optionalBool(s, "expandLyrics"),
++            lyricReactive = optionalBool(s, "lyricReactive"),
++            lyricFollowBall = optionalBool(s, "lyricFollowBall"),
++            lyricAlbumInk = optionalBool(s, "lyricAlbumInk")
+         )
+         return out.takeIf { it != ThemeStyle() }
+     }
+@@ -234,7 +289,12 @@ object ThemeCodec {
+             beams = optionalBool(s, "beams"),
+             animated = optionalBool(s, "animated"),
+             arcs = optionalBool(s, "arcs"),
+-            screen = optionalBool(s, "screen")
++            screen = optionalBool(s, "screen"),
++            colorFront = optionalColor(s, "colorFront"),
++            colorSurround = optionalColor(s, "colorSurround"),
++            colorRear = optionalColor(s, "colorRear"),
++            colorSub = optionalColor(s, "colorSub"),
++            colorGlow = optionalColor(s, "colorGlow")
+         )
+         return out.takeIf { it != ThemeSurround() }
+     }
+@@ -286,15 +346,18 @@ object ThemeCodec {
+             .put("dsp", dsp)
+             .put("seekbar", spec.seekbarStyle)
+             .put("font", spec.fontId)
+-            .put(
+-                "background",
+-                JSONObject()
+-                    .put("mode", bg.mode.name)
+-                    .put("blurScale", bg.blurScale.toDouble())
+-                    .put("blurDarkness", bg.blurDarkness.toDouble())
+-                    .put("solidIntensity", bg.solidIntensity.toDouble())
+-                    .put("solidDarkness", bg.solidDarkness.toDouble())
+-            )
++            .put("background", backgroundJson(bg))
++        if (spec.backgrounds.isNotEmpty()) {
++            val all = JSONObject()
++            spec.backgrounds.forEach { (surface, value) -> all.put(surfaceKey(surface), backgroundJson(value)) }
++            root.put("backgrounds", all)
++        }
++        spec.home?.let { h ->
++            val o = JSONObject()
++            h.order?.let { o.put("order", JSONArray(it)) }
++            h.hidden?.let { o.put("hidden", JSONArray(it.toList())) }
++            root.put("home", o)
++        }
+         spec.shape?.let { root.put("shape", JSONObject().put("cornerScale", it.cornerScale.toDouble())) }
+         spec.player?.let { p ->
+             val o = JSONObject()
+@@ -320,6 +383,11 @@ object ThemeCodec {
+             s.animated?.let { o.put("animated", it) }
+             s.arcs?.let { o.put("arcs", it) }
+             s.screen?.let { o.put("screen", it) }
++            s.colorFront?.let { o.put("colorFront", hex(it)) }
++            s.colorSurround?.let { o.put("colorSurround", hex(it)) }
++            s.colorRear?.let { o.put("colorRear", hex(it)) }
++            s.colorSub?.let { o.put("colorSub", hex(it)) }
++            s.colorGlow?.let { o.put("colorGlow", hex(it)) }
+             root.put("surround", o)
+         }
+         spec.icons?.let { i ->
+@@ -338,6 +406,13 @@ object ThemeCodec {
+             s.lyrics?.let { o.put("lyrics", it) }
+             s.fullCoverArt?.let { o.put("fullCoverArt", it) }
+             s.animatedBackground?.let { o.put("animatedBackground", it) }
++            s.miniAnimatedBackground?.let { o.put("miniAnimatedBackground", it) }
++            if (s.screenIconSets.isNotEmpty()) o.put("screenIconSets", JSONObject(s.screenIconSets as Map<*, *>))
++            s.hideTopBar?.let { o.put("hideTopBar", it) }
++            s.expandLyrics?.let { o.put("expandLyrics", it) }
++            s.lyricReactive?.let { o.put("lyricReactive", it) }
++            s.lyricFollowBall?.let { o.put("lyricFollowBall", it) }
++            s.lyricAlbumInk?.let { o.put("lyricAlbumInk", it) }
+             root.put("style", o)
+         }
+         spec.layout?.let { l ->
+diff --git a/app/src/main/java/com/beatraxus/app/theme/ThemeSpec.kt b/app/src/main/java/com/beatraxus/app/theme/ThemeSpec.kt
+index 81cdc47a..2bda6236 100644
+--- a/app/src/main/java/com/beatraxus/app/theme/ThemeSpec.kt
++++ b/app/src/main/java/com/beatraxus/app/theme/ThemeSpec.kt
+@@ -37,9 +37,30 @@ data class ThemeSpec(
+     val surround: ThemeSurround? = null,
+     val icons: ThemeIcons? = null,
+     val layout: ThemeLayout? = null,
+-    val style: ThemeStyle? = null
++    val style: ThemeStyle? = null,
++    /** Screens that differ from [background]. A screen not listed here uses [background]. */
++    val backgrounds: Map<ThemeSurface, ThemeBackground> = emptyMap(),
++    val home: ThemeHome? = null
+ )
+ 
++/**
++ * The classic Home screen's sections: their [order] (HomeSectionKeys / section keys) and which of the extra
++ * sections are switched off ([hidden]). Null means the theme leaves that part alone.
++ */
++data class ThemeHome(val order: List<String>? = null, val hidden: Set<String>? = null) {
++    companion object {
++        /** Every section key the Home screen knows, in the app's own default order. */
++        val SECTION_KEYS: List<String> = listOf(
++            "GREETING", "ACTION_CHIPS", "CLOUD_LIBRARY", "MOODS",
++            "GENRES", "DECADES", "HI_RES_VAULT", "REDISCOVER",
++            "MADE_FOR_YOU", "LISTEN_AGAIN", "RECENTLY_ADDED",
++            "YOUR_FAVORITES", "FEATURED_ALBUMS", "ARTISTS_YOU_LOVE", "YOUR_PLAYLISTS"
++        )
++        /** Only these sections can be switched off through [hidden]. */
++        val HIDEABLE_KEYS: Set<String> = setOf("GENRES", "DECADES", "HI_RES_VAULT", "REDISCOVER")
++    }
++}
++
+ /** Control and player styles the app already has. Any field may be null. */
+ data class ThemeStyle(
+     /** A com.beatraxus.app.model.ToggleStyle name. */
+@@ -52,7 +73,18 @@ data class ThemeStyle(
+     val lyrics: String? = null,
+     val fullCoverArt: Boolean? = null,
+     /** Moving cover-art background on Now Playing and the mini player. */
+-    val animatedBackground: Boolean? = null
++    val animatedBackground: Boolean? = null,
++    /** Overrides [animatedBackground] for the mini player only. */
++    val miniAnimatedBackground: Boolean? = null,
++    /** Icon set per screen (lower-case IconScope name to IconStyle name); overrides [iconSet] for that screen. */
++    val screenIconSets: Map<String, String> = emptyMap(),
++    /** Now Playing: hide the title bar while Full Cover Art is on. */
++    val hideTopBar: Boolean? = null,
++    /** Opening lyrics goes straight to full screen. */
++    val expandLyrics: Boolean? = null,
++    val lyricReactive: Boolean? = null,
++    val lyricFollowBall: Boolean? = null,
++    val lyricAlbumInk: Boolean? = null
+ )
+ 
+ /**
+@@ -105,7 +137,13 @@ data class ThemeSurround(
+     val beams: Boolean? = null,
+     val animated: Boolean? = null,
+     val arcs: Boolean? = null,
+-    val screen: Boolean? = null
++    val screen: Boolean? = null,
++    /** Speaker group and glow colours (ARGB). Null follows the DSP palette. */
++    val colorFront: Int? = null,
++    val colorSurround: Int? = null,
++    val colorRear: Int? = null,
++    val colorSub: Int? = null,
++    val colorGlow: Int? = null
+ )
+ 
+ /**
+@@ -200,14 +238,17 @@ data class SurfaceBackground(
+     val solidDarkness: Float
+ )
+ 
+-fun ThemeSpec.backgroundFor(surface: ThemeSurface): SurfaceBackground = SurfaceBackground(
+-    mode = background.mode,
+-    // The settings slider runs from 10 to 250.
+-    blurIntensity = (surface.defaultBlur * background.blurScale).coerceIn(10f, 250f),
+-    blurDarkness = background.blurDarkness,
+-    solidIntensity = background.solidIntensity,
+-    solidDarkness = background.solidDarkness
+-)
++fun ThemeSpec.backgroundFor(surface: ThemeSurface): SurfaceBackground {
++    val bg = backgrounds[surface] ?: background
++    return SurfaceBackground(
++        mode = bg.mode,
++        // The settings slider runs from 10 to 250.
++        blurIntensity = (surface.defaultBlur * bg.blurScale).coerceIn(10f, 250f),
++        blurDarkness = bg.blurDarkness,
++        solidIntensity = bg.solidIntensity,
++        solidDarkness = bg.solidDarkness
++    )
++}
+ 
+ /** One row of the store's index.json. */
+ data class ThemeIndexEntry(
+diff --git a/app/src/main/java/com/beatraxus/app/ui/screens/ThemesScreen.kt b/app/src/main/java/com/beatraxus/app/ui/screens/ThemesScreen.kt
+index 1023ce8c..185c23eb 100644
+--- a/app/src/main/java/com/beatraxus/app/ui/screens/ThemesScreen.kt
++++ b/app/src/main/java/com/beatraxus/app/ui/screens/ThemesScreen.kt
+@@ -65,6 +65,7 @@ import com.beatraxus.app.theme.ThemeSurround
+ import com.beatraxus.app.ui.theme.AccentBlue
+ import com.beatraxus.app.ui.theme.AppPalette
+ import com.beatraxus.app.theme.ThemeBackground
++import com.beatraxus.app.theme.ThemeSurface
+ import com.beatraxus.app.theme.ThemeCodec
+ import com.beatraxus.app.theme.ThemeIndexEntry
+ import com.beatraxus.app.theme.ThemeInbox
+@@ -544,7 +545,16 @@ private fun shareText(context: android.content.Context, title: String, text: Str
+     context.startActivity(Intent.createChooser(send, "Share theme"))
+ }
+ 
+-/** Builds a shareable theme from the live settings. Backgrounds are taken from the main screen. */
++private fun surfaceLook(
++    surface: ThemeSurface,
++    mode: com.beatraxus.app.model.NowPlayingBackgroundMode,
++    blur: Float,
++    blurDarkness: Float,
++    solid: Float,
++    solidDarkness: Float
++) = ThemeBackground(mode, (blur / surface.defaultBlur).coerceIn(0.25f, 2f), blurDarkness, solid, solidDarkness)
++
++/** Builds a shareable theme from the live settings, each screen with its own background. */
+ private fun themeFromCurrentLook(a: AppearanceConfig, name: String): ThemeSpec {
+     val palette = DspPalette.from(a)
+     val accent = a.activeTheme?.accent ?: palette.primary.toArgb()
+@@ -586,7 +596,13 @@ private fun themeFromCurrentLook(a: AppearanceConfig, name: String): ThemeSpec {
+             room = a.surroundRoomTheme, visualizer = a.surroundVisualizerStyle,
+             visualizerEnabled = a.surroundVisualizerEnabled, speakerIcons = a.surroundShowSpeakerIcons,
+             labels = a.surroundShowLabels, beams = a.surroundShowBeams, animated = a.surroundAnimated,
+-            arcs = a.surroundShowArcs, screen = a.surroundShowScreen
++            arcs = a.surroundShowArcs, screen = a.surroundShowScreen,
++            // 0 means "follow the palette", which a theme expresses by leaving the colour out.
++            colorFront = a.surroundColorFront.takeIf { it != 0 },
++            colorSurround = a.surroundColorSurround.takeIf { it != 0 },
++            colorRear = a.surroundColorRear.takeIf { it != 0 },
++            colorSub = a.surroundColorSub.takeIf { it != 0 },
++            colorGlow = a.surroundColorGlow.takeIf { it != 0 }
+         ),
+         // Icon recolour/size travel with the share link; icon images are fetched from the store by theme id.
+         icons = a.activeTheme?.icons,
+@@ -595,7 +611,40 @@ private fun themeFromCurrentLook(a: AppearanceConfig, name: String): ThemeSpec {
+         style = com.beatraxus.app.theme.ThemeStyle(
+             toggle = a.toggleStyle.name, slider = a.sliderStyle.name, iconSet = a.mainIconStyle.name,
+             lyrics = a.lyricDesign.name, fullCoverArt = a.nowPlayingFullCoverArt,
+-            animatedBackground = a.nowPlayingAnimatedBackground
++            animatedBackground = a.nowPlayingAnimatedBackground,
++            miniAnimatedBackground = a.miniPlayerAnimatedBackground,
++            screenIconSets = mapOf(
++                "main" to a.mainIconStyle.name, "now_playing" to a.nowPlayingIconStyle.name,
++                "home" to a.homeIconStyle.name, "settings" to a.settingsIconStyle.name,
++                "dsp" to a.dspIconStyle.name, "video" to a.videoIconStyle.name
++            ),
++            hideTopBar = a.nowPlayingHideTopBar,
++            expandLyrics = a.nowPlayingAlwaysExpandLyrics,
++            lyricReactive = a.lyricDesignReactive,
++            lyricFollowBall = a.lyricStageFollowBall,
++            lyricAlbumInk = a.lyricInkAlbumColor
++        ),
++        backgrounds = mapOf(
++            ThemeSurface.NOW_PLAYING to surfaceLook(
++                ThemeSurface.NOW_PLAYING, a.nowPlayingBackgroundMode, a.nowPlayingBlurIntensity,
++                a.nowPlayingBlurDarkness, a.nowPlayingSolidColorIntensity, a.nowPlayingSolidColorDarkness
++            ),
++            ThemeSurface.HOME to surfaceLook(
++                ThemeSurface.HOME, a.homeBackgroundMode, a.homeBlurIntensity,
++                a.homeBlurDarkness, a.homeSolidColorIntensity, a.homeSolidColorDarkness
++            ),
++            ThemeSurface.SETTINGS to surfaceLook(
++                ThemeSurface.SETTINGS, a.settingsBackgroundMode, a.settingsBlurIntensity,
++                a.settingsBlurDarkness, a.settingsSolidColorIntensity, a.settingsSolidColorDarkness
++            ),
++            ThemeSurface.MINI_PLAYER to surfaceLook(
++                ThemeSurface.MINI_PLAYER, a.miniPlayerBackgroundMode, a.miniPlayerBlurIntensity,
++                a.miniPlayerBlurDarkness, a.miniPlayerSolidColorIntensity, a.miniPlayerSolidColorDarkness
++            )
++        ),
++        home = com.beatraxus.app.theme.ThemeHome(
++            order = a.homeScreenSectionsOrder,
++            hidden = a.hiddenHomeSections.intersect(com.beatraxus.app.theme.ThemeHome.HIDEABLE_KEYS)
+         )
+     )
+ }

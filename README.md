@@ -104,7 +104,7 @@ that ship with the official themes; copy and change it for your own.
 `toggle`, `slider`, `iconSet` (every screen), `lyrics`, `fullCoverArt` and `animatedBackground`.
 The allowed names are listed in `tools/validate.py`. Older app builds ignore this section.
 
-## Per-screen looks and Home (optional, needs the app's `theme-extras` changes)
+## Per-screen looks and Home (optional, needs the app change in `app-changes/`)
 
 | Field | Values |
 |---|---|
@@ -114,6 +114,9 @@ The allowed names are listed in `tools/validate.py`. Older app builds ignore thi
 | `surround.colorFront` / `colorSurround` / `colorRear` / `colorSub` / `colorGlow` | `#RRGGBB` |
 | `home.order` | Section keys, top first; any left out follow in the default order |
 | `home.hidden` | Any of `GENRES`, `DECADES`, `HI_RES_VAULT`, `REDISCOVER` |
+
+The app code that reads these fields is kept in `app-changes/theme-extras.patch`. It takes effect only after it is
+applied to `main` (`git apply theme-extras.patch`) and a new APK is built.
 
 `home` affects the classic Home layout. Older app builds ignore all of these.
 
