@@ -413,7 +413,7 @@ fun KaraokeLyricsView(
                         val distance = abs(index - currentIndex)
 
                         // Every line that is not playing has the same brightness, including the ones right next to it.
-                        val lineAlpha = if (isCurrent) 1.0f else 0.35f
+                        val lineAlpha = if (isCurrent) 1.0f else INACTIVE_LINE_ALPHA
 
                         SyncedLyricLine(
                             line = line,
@@ -937,6 +937,10 @@ fun LyricsTranslateDialog(
     }
 }
 
+/** Brightness of a line that is not playing, and of the text on it. */
+private const val INACTIVE_LINE_ALPHA = 0.35f
+private const val INACTIVE_TEXT_ALPHA = 0.6f
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SyncedLyricLine(
@@ -1079,28 +1083,19 @@ fun SyncedLyricLine(
         ) {
         val ribbonPad = 0.dp // line spacing is the same in every design now (see the padding above)
         Box(modifier = Modifier.fillMaxWidth()) {
-            // 3D Soundstage draws a lit floor behind the list: the current line is brighter and casts a dark shadow so
-            // it reads clearly on top of it.
+            // 3D Soundstage: the words not sung yet look exactly like the other lines; only the sung part is lit and
+            // gets the 3D sides (drawn by KaraokeText).
             val stageLine = design == LyricDesign.SOUNDSTAGE && isCurrent
-            val depthLayout = baseLayout
-            if (stageLine && depthLayout != null) {
-                // 3D letters: solid darker copies stepped down behind the text form its side faces. No blur, so nothing
-                // spreads outside the letter shapes. The sides lean away from the ball as it moves.
-                val side = albumTone(LocalLyricAlbumColor.current, 0.28f, Color(0xFF6B4A2E))
-                Canvas(Modifier.matchParentSize()) {
-                    val dx = -(ballX?.invoke() ?: 0f) * 0.6.dp.toPx()
-                    val dy = 0.75.dp.toPx()
-                    for (i in 6 downTo 1) {
-                        drawText(depthLayout, color = lerp(side, Color.Black, i / 9f).copy(alpha = filledAlpha), topLeft = Offset(dx * i, dy * i))
-                    }
-                }
-            }
+            val sideColor = if (stageLine) albumTone(LocalLyricAlbumColor.current, 0.28f, Color(0xFF6B4A2E)) else null
             Text(
                 text = line.text,
                 style = baseStyle,
-                color = if (stageLine) Color(0xFFC9C9C9)
+                // Divided by the line's own fade-in, so it stays at the inactive brightness while becoming current.
+                color = if (stageLine) Color.White.copy(
+                        alpha = (INACTIVE_TEXT_ALPHA * INACTIVE_LINE_ALPHA / animatedAlpha.coerceAtLeast(INACTIVE_LINE_ALPHA))
+                    )
                     else Color.White.copy(
-                        alpha = (if (design == LyricDesign.SPECTRAL_INK && isCurrent) 0.32f else 0.6f) *
+                        alpha = (if (design == LyricDesign.SPECTRAL_INK && isCurrent) 0.32f else INACTIVE_TEXT_ALPHA) *
                             (if (perLetter) 1f - filledAlpha else 1f)
                     ),
                 modifier = Modifier.fillMaxWidth().padding(vertical = ribbonPad),
@@ -1134,7 +1129,9 @@ fun SyncedLyricLine(
                         ?: (if (design == LyricDesign.SOUNDSTAGE) albumTone(LocalLyricAlbumColor.current, 0.9f, design.fillColor()) else null)
                         ?: design.fillColor(),
                     design = design,
-                    signal = lyricSignal
+                    signal = lyricSignal,
+                    sideColor = sideColor,
+                    ballX = ballX
                 )
             }
         }
@@ -1163,7 +1160,10 @@ fun KaraokeText(
     baseLayout: TextLayoutResult? = null,
     fillColor: Color = Color.White,
     design: LyricDesign = LyricDesign.CLASSIC,
-    signal: LyricSignal? = null
+    signal: LyricSignal? = null,
+    /** 3D Soundstage: colour of the letters' side faces, drawn under the sung part only. */
+    sideColor: Color? = null,
+    ballX: (() -> Float)? = null
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -1303,6 +1303,14 @@ fun KaraokeText(
                             drawText(mini, color = Color(0xFFFF2E6E).copy(alpha = 0.55f * beat * filledAlpha), topLeft = Offset(lLeft - splitPx, lTop))
                             drawText(mini, color = Color(0xFF2EE6FF).copy(alpha = 0.55f * beat * filledAlpha), topLeft = Offset(lLeft + splitPx, lTop))
                         }
+                        if (sideColor != null) {
+                            // Solid darker copies stepped down behind the text; they lean away from the ball.
+                            val dx = -(ballX?.invoke() ?: 0f) * 0.6.dp.toPx()
+                            val dy = 0.75.dp.toPx()
+                            for (i in 6 downTo 1) {
+                                drawText(mini, color = lerp(sideColor, Color.Black, i / 9f).copy(alpha = filledAlpha), topLeft = Offset(lLeft + dx * i, lTop + dy * i))
+                            }
+                        }
                         drawText(
                             textLayoutResult = mini,
                             color = fillColor.copy(alpha = filledAlpha),
@@ -1352,6 +1360,26 @@ fun KaraokeText(
                             )
                         }
 
+                        if (sideColor != null) {
+                            val dx = -(ballX?.invoke() ?: 0f) * 0.6.dp.toPx()
+                            val dy = 0.75.dp.toPx()
+                            val startX = if (!isRtl) activeX - lLeft - featherPx else activeX - lLeft
+                            for (i in 6 downTo 1) {
+                                val side = lerp(sideColor, Color.Black, i / 9f).copy(alpha = filledAlpha)
+                                val clear = side.copy(alpha = 0f)
+                                drawText(
+                                    textLayoutResult = mini,
+                                    brush = Brush.horizontalGradient(
+                                        0.0f to if (isRtl) clear else side,
+                                        (if (isRtl) 0.35f else 0.65f) to side,
+                                        1.0f to if (isRtl) side else clear,
+                                        startX = startX,
+                                        endX = startX + featherPx
+                                    ),
+                                    topLeft = Offset(lLeft + dx * i, lTop + dy * i)
+                                )
+                            }
+                        }
                         drawText(
                             textLayoutResult = mini,
                             brush = brush,
