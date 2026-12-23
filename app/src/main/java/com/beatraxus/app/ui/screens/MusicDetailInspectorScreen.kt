@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.activity.compose.BackHandler
@@ -303,7 +304,7 @@ private fun InspectorHeader(song: Song, onBack: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = onBack,
+                onClick = guardedBack(onBack),
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)

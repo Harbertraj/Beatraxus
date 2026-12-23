@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.BxRadius
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -918,7 +919,7 @@ private fun RadioCategoryDetail(
                 .size(38.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.08f))
-                .clickable(onClick = onBack),
+                .clickable(onClick = guardedBack(onBack)),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(20.dp))

@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.foundation.background
@@ -67,7 +68,7 @@ fun OttHomeScreen(addon: StremioAddon, playerViewModel: PlayerViewModel, onBack:
 
     Column(Modifier.fillMaxSize().background(OttBg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
+            IconButton(onClick = guardedBack(onBack)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
                 placeholder = { Text("Search ${addon.addonName}", color = Color.White.copy(0.5f)) },

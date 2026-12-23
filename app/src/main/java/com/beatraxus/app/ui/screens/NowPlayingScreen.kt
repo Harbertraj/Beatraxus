@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.utils.guardedBack
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clipToBounds
 import com.beatraxus.app.ui.theme.BxRadius
@@ -279,9 +280,6 @@ fun NowPlayingScreen(
     var showStereoFieldVisualizer by remember { mutableStateOf(false) }
     var showLyricsSourcesSheet by remember { mutableStateOf(false) }
     var showLyricsTranslateSheet by remember { mutableStateOf(false) }
-
-    // The full screen lyrics arrow goes through the same path as the system Back button.
-    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
     // Sink the one-shot ViewModel flag: MainActivity sets uiState.showSongInfo = true right
     // before popping back from the Inspector screen (when it was opened from here). Local
@@ -758,7 +756,16 @@ fun NowPlayingScreen(
                                 .height(56.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = { backDispatcher?.onBackPressed() }) {
+                            // Acts directly instead of pressing the system Back button: once nothing was left to
+                            // close, a second tap pressed Back on the app itself and left it.
+                            IconButton(onClick = guardedBack {
+                                if (alwaysExpandLyrics) {
+                                    onTogglePipeline(false)
+                                    onClose()
+                                } else {
+                                    lyricsExpandRequested = false
+                                }
+                            }) {
                                 Icon(
                                     Icons.Rounded.KeyboardArrowDown, contentDescription = "Back",
                                     tint = Color.White, modifier = Modifier.size(28.dp)
@@ -845,13 +852,13 @@ fun NowPlayingScreen(
                                         .alpha(topBarAlpha)
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .clickable(enabled = !hideTopBar) {
+                                        .clickable(enabled = !hideTopBar, onClick = guardedBack {
                                             if (showQueue) onToggleQueue()
                                             else {
                                                 onTogglePipeline(false)
                                                 onClose()
                                             }
-                                        },
+                                        }),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(

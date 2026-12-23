@@ -1,5 +1,6 @@
 package com.beatraxus.app.features
 
+import com.beatraxus.app.ui.utils.guardedBack
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -463,7 +464,7 @@ private fun CutterContent(song: Song, onDismiss: () -> Unit, onPauseLocalPlaybac
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = { if (!busy) onDismiss() },
+                            onClick = guardedBack { if (!busy) onDismiss() },
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(CircleShape)

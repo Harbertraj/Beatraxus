@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.minimal
 
+import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.bgTone
 import android.net.Uri
 import androidx.compose.foundation.Canvas
@@ -290,7 +291,7 @@ internal fun MinimalPageHeader(
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = actions.onBack) {
+            IconButton(onClick = guardedBack(actions.onBack)) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, tint = Color.White, modifier = Modifier.size(32.dp))
             }
             Text(

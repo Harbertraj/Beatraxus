@@ -1,5 +1,6 @@
 package com.beatraxus.app.features
 
+import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.AccentBlue
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -277,7 +278,7 @@ private fun ServerTab(
         }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
+            IconButton(onClick = guardedBack {
                 if (stack.size <= 1) { server = null; stack = emptyList(); entries = emptyList() }
                 else { stack = stack.dropLast(1); load(current, stack.last().first) }
             }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White) }

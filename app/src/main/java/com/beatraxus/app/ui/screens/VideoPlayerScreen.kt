@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.BxRadius
 import android.app.Activity
 import android.app.PictureInPictureParams
@@ -1859,7 +1860,7 @@ fun PlayerTopBar(
     ) {
         if (maxWidth >= 640.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                VpFlatButton(onClick = onBack) {
+                VpFlatButton(onClick = guardedBack(onBack)) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(24.dp))
                 }
                 Spacer(Modifier.width(2.dp))
@@ -1871,7 +1872,7 @@ fun PlayerTopBar(
             // Portrait: title on its own row, the icons below it (scrollable if they still do not fit).
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    VpFlatButton(onClick = onBack) {
+                    VpFlatButton(onClick = guardedBack(onBack)) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(24.dp))
                     }
                     Spacer(Modifier.width(2.dp))

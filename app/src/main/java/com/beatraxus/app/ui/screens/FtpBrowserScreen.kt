@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.utils.guardedBack
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,7 +79,7 @@ fun FtpBrowserScreen(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { 
+                IconButton(onClick = guardedBack {
                     if (currentPath.isEmpty()) {
                         selectedServer = null
                     } else {

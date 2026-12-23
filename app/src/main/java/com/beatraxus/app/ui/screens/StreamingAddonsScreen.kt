@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -112,7 +113,7 @@ fun StreamingAddonsScreen(
                 },
                 navigationIcon = {
                     IconButton(
-                        onClick = {
+                        onClick = guardedBack {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onBack()
                         },

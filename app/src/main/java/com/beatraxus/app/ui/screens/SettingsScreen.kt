@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.BxHairlineColor
 import com.beatraxus.app.ui.theme.BxHairlineWidth
 import com.beatraxus.app.ui.theme.BxRadius
@@ -478,7 +479,7 @@ fun SettingsScreen(
                     navigationIcon = {
                         val haptic = LocalHapticFeedback.current
                         IconButton(
-                            onClick = {
+                            onClick = guardedBack {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 if (sectionStack.isNotEmpty()) sectionStack.removeAt(sectionStack.size - 1) else onBack()
                             },

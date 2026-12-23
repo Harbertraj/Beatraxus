@@ -884,10 +884,10 @@ fun BeatraxusApp(
                     ) {
                         MainScreen(
                         viewModel            = viewModel,
-                        onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                        onNavigateToDsp      = { navController.navigate(Screen.Dsp.route) },
-                        onNavigateToPlayTogether = { navController.navigate(Screen.PlayTogether.route) },
-                        onNavigateToInspector = { songId -> navController.navigate("inspector/$songId") },
+                        onNavigateToSettings = { navController.navigateOnce(Screen.Settings.route) },
+                        onNavigateToDsp      = { navController.navigateOnce(Screen.Dsp.route) },
+                        onNavigateToPlayTogether = { navController.navigateOnce(Screen.PlayTogether.route) },
+                        onNavigateToInspector = { songId -> navController.navigateOnce("inspector/$songId") },
                         onRequestPermissions = onRequestPermissions
                     )
                     }
@@ -911,8 +911,8 @@ fun BeatraxusApp(
                         SettingsScreen(
                         playerViewModel = viewModel,
                         onBack    = { navController.safePopBack() },
-                        onNavigateToDsp = { navController.navigate(Screen.Dsp.route) },
-                        onNavigateToStreamingAddons = { navController.navigate(Screen.StreamingAddons.route) },
+                        onNavigateToDsp = { navController.navigateOnce(Screen.Dsp.route) },
+                        onNavigateToStreamingAddons = { navController.navigateOnce(Screen.StreamingAddons.route) },
                         onRequestGDriveAccount = {
                             googleSignInClient.signOut().addOnCompleteListener {
                                 try {
@@ -948,7 +948,7 @@ fun BeatraxusApp(
                     com.beatraxus.app.ui.screens.StreamingAddonsScreen(
                         playerViewModel = viewModel,
                         onBack = { navController.safePopBack() },
-                        onNavigateToBrowse = { addonId -> navController.navigate("addon_browse/$addonId") }
+                        onNavigateToBrowse = { addonId -> navController.navigateOnce("addon_browse/$addonId") }
                     )
                 }
             }
@@ -974,7 +974,10 @@ fun BeatraxusApp(
                             onBack = { navController.safePopBack() }
                         )
                     } else {
-                        navController.safePopBack()
+                        // The add-on is gone: leave this screen as it opens.
+                        LaunchedEffect(Unit) {
+                            if (navController.previousBackStackEntry != null) navController.popBackStack()
+                        }
                     }
                 }
             }
@@ -1071,8 +1074,16 @@ fun BeatraxusApp(
 
 
 /**
- * popBackStack() that never pops the last real destination. A fast double tap on a back button
- * used to pop Main as well, leaving an empty NavHost - a black screen.
+ * popBackStack() for back buttons. Only a screen that is fully shown can be left: a second tap while the first pop is
+ * still animating is ignored, so a double tap never goes back two screens. It also never pops the last destination,
+ * which left an empty NavHost - a black screen.
  */
-fun androidx.navigation.NavController.safePopBack(): Boolean =
-    if (previousBackStackEntry != null) popBackStack() else false
+fun androidx.navigation.NavController.safePopBack(): Boolean {
+    val shown = currentBackStackEntry?.lifecycle?.currentState == androidx.lifecycle.Lifecycle.State.RESUMED
+    return if (shown && previousBackStackEntry != null) popBackStack() else false
+}
+
+/** navigate() for buttons: a double tap opens the screen once, so one Back returns from it. */
+fun androidx.navigation.NavController.navigateOnce(route: String) {
+    navigate(route) { launchSingleTop = true }
+}

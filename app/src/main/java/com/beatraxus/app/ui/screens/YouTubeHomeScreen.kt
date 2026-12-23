@@ -1,5 +1,6 @@
 package com.beatraxus.app.ui.screens
 
+import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import android.annotation.SuppressLint
@@ -206,7 +207,7 @@ private fun TopBar(
     onSearchToggle: () -> Unit, onBack: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { if (searching) onSearchToggle() else onBack() }) {
+        IconButton(onClick = guardedBack { if (searching) onSearchToggle() else onBack() }) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
         }
         if (searching) {
