@@ -6,8 +6,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,10 +23,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -38,11 +41,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PointMode
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +68,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** A tappable spot on the globe: a country, or an Indian state when [state] is not blank. */
@@ -81,6 +88,48 @@ private class GlobeData(val dots: FloatArray, val coast: List<FloatArray>, val p
 private const val CENTRE_Y = 0.46f
 
 private const val RAD = (PI / 180.0).toFloat()
+
+private const val MIN_ZOOM = 0.8f
+private const val MAX_ZOOM = 8f
+
+/** Where the light on the globe comes from (unit vector: left, up, towards the viewer). */
+private const val LIGHT_X = -0.48f
+private const val LIGHT_Y = 0.52f
+private const val LIGHT_Z = 0.706f
+
+/** Land colours from the night side to where the light falls, in small steps so no bands show. */
+private val LandShades: List<Color> = listOf(
+    Color(0xFF12564F), Color(0xFF177064), Color(0xFF1F9178),
+    Color(0xFF30B08A), Color(0xFF52D09C), Color(0xFF96EDB8)
+).let { keys ->
+    List(20) { i ->
+        val at = i / 19f * (keys.size - 1)
+        val from = at.toInt().coerceAtMost(keys.size - 2)
+        lerp(keys[from], keys[from + 1], at - from)
+    }
+}
+
+/** Point and line coordinates, reused every frame so turning and zooming do not allocate. */
+private class PointBuffer(capacity: Int) {
+    val values = FloatArray(capacity)
+    var size = 0
+    fun add(a: Float, b: Float) {
+        values[size++] = a
+        values[size++] = b
+    }
+}
+
+private fun DrawScope.drawDots(points: PointBuffer, paint: android.graphics.Paint, color: Color, width: Float) {
+    paint.color = color.toArgb()
+    paint.strokeWidth = width
+    drawIntoCanvas { it.nativeCanvas.drawPoints(points.values, 0, points.size, paint) }
+}
+
+private fun DrawScope.drawSegments(lines: PointBuffer, paint: android.graphics.Paint, color: Color, width: Float) {
+    paint.color = color.toArgb()
+    paint.strokeWidth = width
+    drawIntoCanvas { it.nativeCanvas.drawLines(lines.values, 0, lines.size, paint) }
+}
 
 /** Unit vector of a latitude / longitude, written into [out] at [i]. */
 private fun toVector(lat: Float, lon: Float, out: FloatArray, i: Int) {
@@ -158,22 +207,25 @@ internal fun RadioGlobe(
             loadGlobe(context.assets.open("radio_globe.json").bufferedReader().use { it.readText() })
         }
     }
-    // Turns slowly until the first touch.
-    LaunchedEffect(camera.value.spin) {
+    // Turns slowly until the first touch. Derived, so moving the camera redraws the canvas without recomposing.
+    val spinning by remember(camera) { derivedStateOf { camera.value.spin } }
+    LaunchedEffect(spinning) {
         var last = 0L
         while (camera.value.spin) {
             withFrameNanos { now ->
-                if (last != 0L) {
-                    val c = camera.value
-                    camera.value = c.copy(lon = c.lon + (now - last) / 1e9f * 3f)
-                }
+                val c = camera.value
+                if (last != 0L && c.spin) camera.value = c.copy(lon = c.lon + (now - last) / 1e9f * 3f)
                 last = now
             }
         }
     }
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(fontFamily = appFontFamily, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    // Seconds since the globe opened: drives the station beacons and the twinkling stars.
+    // Place names are measured once, not on every frame.
+    val labels = remember(data, labelStyle) {
+        data?.places.orEmpty().associateWith { measurer.measure(it.name, labelStyle) }
+    }
+    // Seconds since the globe opened: drives the station beacons, the satellite and the twinkling stars.
     val clock = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val start = withFrameNanos { it }
@@ -182,9 +234,18 @@ internal fun RadioGlobe(
     // x, y (0..1) and brightness of each star; the same sky every time.
     val stars = remember {
         val random = Random(7)
-        FloatArray(150 * 3) { random.nextFloat() }
+        FloatArray(190 * 3) { random.nextFloat() }
     }
     val graticule = remember { graticuleLines() }
+    val landPoints = remember(data) { List(LandShades.size) { PointBuffer((data?.dots?.size ?: 0) / 3 * 2) } }
+    val coastLines = remember(data) { PointBuffer((data?.coast?.sumOf { it.size / 3 } ?: 0) * 4) }
+    val gridLines = remember(graticule) { PointBuffer(graticule.sumOf { it.size / 3 } * 4) }
+    val paint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+    }
     // Speed of the globe after a flick, in pixels per second.
     var fling by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(fling) {
@@ -199,6 +260,7 @@ internal fun RadioGlobe(
             speed *= exp(-3.2f * dt)
         }
     }
+    val currentOnPlace by rememberUpdatedState(onPlace)
 
     Box(modifier.fillMaxSize()) {
         Canvas(
@@ -206,38 +268,51 @@ internal fun RadioGlobe(
                 .fillMaxSize()
                 .clipToBounds()
                 .onSizeChanged { screenSize = it }
-                // Stops a flick as soon as the globe is touched, and starts one when a drag ends quickly.
+                // One handler for drag, pinch, flick and tap, so that none of them can cancel another. Every movement
+                // is consumed, which keeps scrollable parents from taking the fingers half way through a pinch.
                 .pointerInput(Unit) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
                         fling = Offset.Zero
+                        camera.value = camera.value.copy(spin = false)
                         val tracker = VelocityTracker()
                         tracker.addPosition(down.uptimeMillis, down.position)
+                        var travel = Offset.Zero
+                        var moved = false
                         var pinched = false
                         while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.count { it.pressed } > 1) pinched = true
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            tracker.addPosition(change.uptimeMillis, change.position)
-                            if (!change.pressed) break
+                            val event = awaitPointerEvent()
+                            val fingers = event.changes.count { it.pressed }
+                            if (fingers > 1) pinched = true
+                            if (!pinched) {
+                                event.changes.firstOrNull { it.id == down.id }
+                                    ?.let { tracker.addPosition(it.uptimeMillis, it.position) }
+                            }
+                            if (fingers == 0) break
+                            // Both only count fingers that were already down, so adding or lifting one does not jump.
+                            var pan = event.calculatePan()
+                            val zoom = event.calculateZoom()
+                            travel += pan
+                            if (!moved && (pinched || travel.getDistance() > viewConfiguration.touchSlop)) {
+                                moved = true
+                                if (!pinched) pan = travel
+                            }
+                            if (moved) {
+                                camera.value = camera.value.moved(pan, zoom, event.calculateCentroid(), size)
+                            }
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
                         }
-                        val velocity = tracker.calculateVelocity()
-                        val speed = Offset(velocity.x, velocity.y)
-                        if (!pinched && speed.getDistance() > 300f) fling = speed
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val c = camera.value
-                        val z = (c.zoom * zoom).coerceIn(0.8f, 6f)
-                        camera.value = c.copy(zoom = z, spin = false).turned(pan, size)
-                    }
-                }
-                .pointerInput(data) {
-                    detectTapGestures { tap ->
-                        val globe = data ?: return@detectTapGestures
-                        camera.value = camera.value.copy(spin = false)
-                        nearestPlace(globe.places, camera.value, size, tap, 30.dp.toPx())?.let(onPlace)
+                        if (!moved && !pinched) {
+                            data?.let { globe ->
+                                nearestPlace(globe.places, camera.value, size, down.position, 30.dp.toPx())
+                                    ?.let(currentOnPlace)
+                            }
+                        } else if (!pinched) {
+                            val velocity = tracker.calculateVelocity()
+                            val speed = Offset(velocity.x, velocity.y)
+                            if (speed.getDistance() > 300f) fling = speed
+                        }
                     }
                 }
         ) {
@@ -246,73 +321,120 @@ internal fun RadioGlobe(
             val centre = Offset(view.cx, view.cy)
             val r = view.radius
 
-            // Stars drift a little as the globe turns.
+            // Deep space with two faint clouds of colour.
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF02040C), Color(0xFF061126), Color(0xFF02040C))))
+            listOf(
+                Triple(Offset(size.width * 0.1f, size.height * 0.2f), accent, 0.16f),
+                Triple(Offset(size.width * 0.95f, size.height * 0.72f), Color(0xFF7A4DFF), 0.14f)
+            ).forEach { (at, color, alpha) ->
+                val reach = size.width * 0.85f
+                drawCircle(
+                    Brush.radialGradient(listOf(color.copy(alpha = alpha), Color.Transparent), center = at, radius = reach),
+                    radius = reach, center = at
+                )
+            }
+            // Stars drift a little as the globe turns; the brightest ones glint.
             val drift = camera.value.lon / 720f
             for (s in stars.indices step 3) {
                 val x = (stars[s] - drift).mod(1f) * size.width
+                val at = Offset(x, stars[s + 1] * size.height)
                 val twinkle = 0.75f + 0.25f * sin(time * 1.6f + s)
+                val bright = stars[s + 2]
                 drawCircle(
-                    Color.White.copy(alpha = (0.1f + 0.5f * stars[s + 2]) * twinkle),
-                    radius = (0.5f + stars[s + 2]) * 0.8.dp.toPx(), center = Offset(x, stars[s + 1] * size.height)
+                    Color.White.copy(alpha = (0.1f + 0.55f * bright) * twinkle),
+                    radius = (0.4f + bright * 0.8f) * 0.9.dp.toPx(), center = at
                 )
+                if (bright > 0.95f) {
+                    val arm = 5.dp.toPx() * twinkle
+                    val glint = Color(0xFFBFE4FF).copy(alpha = 0.45f * twinkle)
+                    drawLine(glint, at - Offset(arm, 0f), at + Offset(arm, 0f), 0.7.dp.toPx())
+                    drawLine(glint, at - Offset(0f, arm), at + Offset(0f, arm), 0.7.dp.toPx())
+                }
             }
-            // Atmosphere, then the ocean sphere lit from the upper left.
+            // The orbit fades out when zooming in, so it never crosses a place being looked at.
+            val orbit = ((1.9f - camera.value.zoom) / 0.5f).coerceIn(0f, 1f)
+            if (orbit > 0f) drawOrbit(centre, r, accent, time, orbit, front = false)
+            // Atmosphere: a wide soft halo and a tight bright one.
             drawCircle(
                 Brush.radialGradient(
-                    0.74f to Color.Transparent, 0.8f to accent.copy(alpha = 0.55f), 0.87f to accent.copy(alpha = 0.16f),
-                    1f to Color.Transparent, center = centre, radius = r * 1.25f
+                    0.66f to accent.copy(alpha = 0.32f), 0.8f to accent.copy(alpha = 0.09f), 1f to Color.Transparent,
+                    center = centre, radius = r * 1.5f
                 ),
-                radius = r * 1.25f, center = centre
+                radius = r * 1.5f, center = centre
             )
             drawCircle(
                 Brush.radialGradient(
-                    listOf(Color(0xFF1E5C86), Color(0xFF0C2942), Color(0xFF040B14)),
-                    center = centre + Offset(-r * 0.35f, -r * 0.4f), radius = r * 1.7f
+                    0.86f to Color(0xFF6FD6FF).copy(alpha = 0.75f), 0.9f to Color(0xFF3B9BFF).copy(alpha = 0.28f),
+                    1f to Color.Transparent, center = centre, radius = r * 1.14f
+                ),
+                radius = r * 1.14f, center = centre
+            )
+            // The ocean sphere, lit from the upper left.
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color(0xFF2C86C4), 0.3f to Color(0xFF155A8C), 0.62f to Color(0xFF09294A), 1f to Color(0xFF020914),
+                    center = centre + Offset(-r * 0.38f, -r * 0.42f), radius = r * 1.75f
                 ),
                 radius = r, center = centre
             )
 
             val globe = data ?: return@Canvas
-            drawPoints(
-                globeSegments(view, graticule, size), PointMode.Lines,
-                Color(0xFF6FC8FF).copy(alpha = 0.13f), 0.6.dp.toPx()
-            )
+            projectLines(view, graticule, size, gridLines)
+            drawSegments(gridLines, paint, Color(0xFF8FD6FF).copy(alpha = 0.12f), 0.6.dp.toPx())
 
-            // Land dots, in three brightness bands by depth so the ball looks round.
-            val bands = List(3) { ArrayList<Offset>() }
+            // Land dots, shaded by how directly each one faces the light.
+            landPoints.forEach { it.size = 0 }
+            val dot = (r * 0.0175f).coerceIn(1.5f, 15.dp.toPx())
             val dots = globe.dots
             var i = 0
             while (i < dots.size) {
                 view.project(dots[i], dots[i + 1], dots[i + 2]) { sx, sy, depth ->
-                    if (depth > 0.02f && sx >= 0f && sx <= size.width && sy >= 0f && sy <= size.height) {
-                        bands[if (depth > 0.75f) 2 else if (depth > 0.4f) 1 else 0].add(Offset(sx, sy))
+                    if (depth > 0.02f && sx >= -dot && sx <= size.width + dot && sy >= -dot && sy <= size.height + dot) {
+                        val light = LIGHT_X * (sx - view.cx) / r + LIGHT_Y * (view.cy - sy) / r + LIGHT_Z * depth
+                        val shade = (light.coerceIn(0f, 0.999f) * LandShades.size).toInt()
+                        landPoints[shade].add(sx, sy)
                     }
                 }
                 i += 3
             }
-            val dot = (r * 0.011f).coerceIn(1.5f, 7.dp.toPx())
-            bands.forEachIndexed { b, points ->
-                drawPoints(points, PointMode.Points, Color(0xFF52E0B0).copy(alpha = 0.22f + 0.22f * b), dot, StrokeCap.Round)
-            }
-            // Coastlines: a soft glow with a crisp line over it.
-            val coast = globeSegments(view, globe.coast, size)
-            drawPoints(coast, PointMode.Lines, Color(0xFF4DF0D0).copy(alpha = 0.18f), 4.dp.toPx())
-            drawPoints(coast, PointMode.Lines, Color(0xFFB8FFEA).copy(alpha = 0.85f), 1.dp.toPx(), StrokeCap.Round)
+            // A shadow just below and to the right lifts the land off the water.
+            val lift = (r * 0.006f).coerceIn(1f, 5.dp.toPx())
+            drawIntoCanvas { it.nativeCanvas.save(); it.nativeCanvas.translate(lift, lift) }
+            landPoints.forEach { drawDots(it, paint, Color.Black.copy(alpha = 0.38f), dot) }
+            drawIntoCanvas { it.nativeCanvas.restore() }
+            landPoints.forEachIndexed { shade, points -> drawDots(points, paint, LandShades[shade], dot) }
 
-            // Shade towards the edge, a highlight where the light falls, and a bright rim.
+            // Coastlines: a soft glow with a crisp line over it.
+            projectLines(view, globe.coast, size, coastLines)
+            drawSegments(coastLines, paint, Color(0xFF5CF2E0).copy(alpha = 0.16f), 4.dp.toPx())
+            drawSegments(coastLines, paint, Color(0xFFD2FFF2).copy(alpha = 0.72f), 0.9.dp.toPx())
+
+            // Night towards the lower right, blue air along the limb, a glint of sun and a bright rim.
             drawCircle(
                 Brush.radialGradient(
-                    0.55f to Color.Transparent, 1f to Color(0xFF01040A).copy(alpha = 0.7f),
-                    center = centre + Offset(-r * 0.12f, -r * 0.14f), radius = r * 1.18f
+                    0.45f to Color.Transparent, 0.8f to Color(0xFF01040C).copy(alpha = 0.38f),
+                    1f to Color(0xFF01040C).copy(alpha = 0.82f),
+                    center = centre + Offset(-r * 0.2f, -r * 0.23f), radius = r * 1.32f
+                ),
+                radius = r, center = centre
+            )
+            drawCircle(
+                Brush.radialGradient(
+                    0.78f to Color.Transparent, 0.95f to Color(0xFF4FC3FF).copy(alpha = 0.2f),
+                    1f to Color(0xFFBDEBFF).copy(alpha = 0.55f), center = centre, radius = r
                 ),
                 radius = r, center = centre
             )
             val light = centre + Offset(-r * 0.42f, -r * 0.48f)
             drawCircle(
-                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.13f), Color.Transparent), center = light, radius = r * 0.7f),
-                radius = r * 0.7f, center = light
+                Brush.radialGradient(
+                    0f to Color.White.copy(alpha = 0.24f), 0.35f to Color.White.copy(alpha = 0.08f),
+                    1f to Color.Transparent, center = light, radius = r * 0.55f
+                ),
+                radius = r * 0.55f, center = light
             )
-            drawCircle(accent.copy(alpha = 0.75f), radius = r, center = centre, style = Stroke(1.2.dp.toPx()))
+            drawCircle(accent.copy(alpha = 0.6f), radius = r, center = centre, style = Stroke(1.dp.toPx()))
+            if (orbit > 0f) drawOrbit(centre, r, accent, time, orbit, front = true)
 
             // Beacons and as many names as fit without covering each other.
             val used = ArrayList<Rect>()
@@ -335,9 +457,10 @@ internal fun RadioGlobe(
                             radius = (3f + wave * if (home) 18f else 10f).dp.toPx(), center = at, style = Stroke(1.dp.toPx())
                         )
                         drawCircle(color.copy(alpha = 0.25f * depth), radius = 6.dp.toPx(), center = at)
-                        drawCircle(color.copy(alpha = depth.coerceAtLeast(0.4f)), radius = 2.8.dp.toPx(), center = at)
+                        drawCircle(color.copy(alpha = depth.coerceAtLeast(0.4f)), radius = 3.dp.toPx(), center = at)
+                        drawCircle(Color.White.copy(alpha = depth), radius = 1.2.dp.toPx(), center = at)
                         if (depth > 0.45f) {
-                            val text = measurer.measure(place.name, labelStyle)
+                            val text = labels[place] ?: return@project
                             val box = Rect(
                                 Offset(sx - text.size.width / 2f, sy + 8.dp.toPx()),
                                 Size(text.size.width.toFloat(), text.size.height.toFloat())
@@ -347,6 +470,10 @@ internal fun RadioGlobe(
                                 drawRoundRect(
                                     Color(0xFF04101C).copy(alpha = 0.62f * depth), box.topLeft, box.size,
                                     CornerRadius(box.height / 2f)
+                                )
+                                drawRoundRect(
+                                    color.copy(alpha = 0.4f * depth), box.topLeft, box.size,
+                                    CornerRadius(box.height / 2f), style = Stroke(0.8.dp.toPx())
                                 )
                                 drawText(text, color = color, topLeft = box.topLeft + Offset(3.dp.toPx(), 3.dp.toPx()), alpha = depth)
                             }
@@ -396,28 +523,75 @@ private fun graticuleLines(): List<FloatArray> {
     return parallels + meridians
 }
 
-/** The parts of [lines] on the near side of the globe and on screen, as pairs of end points. */
-private fun globeSegments(view: Projection, lines: List<FloatArray>, size: Size): List<Offset> {
-    val segments = ArrayList<Offset>()
+/** Writes into [out] the parts of [lines] on the near side of the globe and on screen, four numbers per piece. */
+private fun projectLines(view: Projection, lines: List<FloatArray>, size: Size, out: PointBuffer) {
+    out.size = 0
     for (line in lines) {
-        var previous = Offset.Unspecified
+        var drawing = false
+        var px = 0f
+        var py = 0f
         var i = 0
         while (i < line.size) {
             view.project(line[i], line[i + 1], line[i + 2]) { sx, sy, depth ->
-                val point = if (depth > 0.02f) Offset(sx, sy) else Offset.Unspecified
-                if (previous != Offset.Unspecified && point != Offset.Unspecified &&
-                    maxOf(previous.x, sx) >= 0f && minOf(previous.x, sx) <= size.width &&
-                    maxOf(previous.y, sy) >= 0f && minOf(previous.y, sy) <= size.height
+                val near = depth > 0.02f
+                if (drawing && near &&
+                    maxOf(px, sx) >= 0f && minOf(px, sx) <= size.width &&
+                    maxOf(py, sy) >= 0f && minOf(py, sy) <= size.height
                 ) {
-                    segments.add(previous)
-                    segments.add(point)
+                    out.add(px, py)
+                    out.add(sx, sy)
                 }
-                previous = point
+                drawing = near
+                px = sx
+                py = sy
             }
             i += 3
         }
     }
-    return segments
+}
+
+/** A tilted ring with a satellite on it. Its far half is drawn before the globe and its near half after. */
+private fun DrawScope.drawOrbit(centre: Offset, r: Float, accent: Color, time: Float, alpha: Float, front: Boolean) {
+    val wide = r * 1.34f
+    val high = r * 0.36f
+    val tilt = -18f * RAD
+    fun at(angle: Float): Offset {
+        val x = cos(angle) * wide
+        val y = sin(angle) * high
+        return centre + Offset(x * cos(tilt) - y * sin(tilt), x * sin(tilt) + y * cos(tilt))
+    }
+    // Angles 0..PI are the near half (lower on screen).
+    val start = if (front) 0f else PI.toFloat()
+    val steps = 48
+    var from = at(start)
+    for (k in 1..steps) {
+        val to = at(start + k * PI.toFloat() / steps)
+        drawLine(accent.copy(alpha = (if (front) 0.4f else 0.18f) * alpha), from, to, 1.dp.toPx())
+        from = to
+    }
+    val angle = (time * 0.35f) % (2f * PI.toFloat())
+    if ((angle < PI) == front) {
+        val satellite = at(angle)
+        drawCircle(accent.copy(alpha = 0.35f * alpha), radius = 8.dp.toPx(), center = satellite)
+        drawCircle(Color.White.copy(alpha = alpha), radius = 2.6.dp.toPx(), center = satellite)
+    }
+}
+
+/** The camera after fingers move by [pan] and spread by [zoom] around [centroid]. */
+private fun GlobeCamera.moved(pan: Offset, zoom: Float, centroid: Offset, size: IntSize): GlobeCamera {
+    val next = (this.zoom * zoom).coerceIn(MIN_ZOOM, MAX_ZOOM)
+    var shift = pan
+    if (next != this.zoom && centroid != Offset.Unspecified) {
+        // Turn a little as well, so that what is between the fingers stays there.
+        val w = size.width.toFloat()
+        val h = size.height.toFloat()
+        var fromCentre = centroid - Offset(w / 2f, h * CENTRE_Y)
+        val radius = min(w, h) * 0.44f * this.zoom
+        val distance = sqrt(fromCentre.x * fromCentre.x + fromCentre.y * fromCentre.y)
+        if (distance > radius) fromCentre *= radius / distance
+        shift += fromCentre * (1f - next / this.zoom)
+    }
+    return copy(zoom = next, spin = false).turned(shift, size)
 }
 
 /** The visible marker closest to [tap], if one is within [reach] pixels. */

@@ -290,6 +290,18 @@ fun SettingsScreen(
         }
     }
     val currentSection = sectionStack.lastOrNull()
+    var recentSettings by remember { mutableStateOf(RecentSettings.load(context)) }
+    // The stack as it was, so that only opening a page counts as using it, not coming back to it.
+    var recordedDepth by remember { mutableStateOf(0) }
+    LaunchedEffect(sectionStack.toList()) {
+        if (sectionStack.size > recordedDepth) {
+            currentSection?.let {
+                val passedThrough = sectionStack.getOrNull(sectionStack.size - 2)
+                recentSettings = RecentSettings.record(context, it, passedThrough)
+            }
+        }
+        recordedDepth = sectionStack.size
+    }
     val sectionScrollStates = remember { HashMap<String, androidx.compose.foundation.ScrollState>() }
     val previousStack = remember { mutableListOf<String>() }
     // A section that left the stack is forgotten, so opening it again starts at the top; the ones below keep theirs.
@@ -576,6 +588,16 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     if (section == null) {
+                        if (recentSettings.isNotEmpty()) {
+                            RecentSettingsChips(recentSettings) { recent ->
+                                if (recent == RecentSettings.ADD_ONS) {
+                                    recentSettings = RecentSettings.record(context, recent, null)
+                                    onNavigateToStreamingAddons()
+                                } else {
+                                    sectionStack.add(recent)
+                                }
+                            }
+                        }
                         SettingsGroupLabel("ENGINE & UI")
                         SettingMenuItem(
                             title = "Audio",
@@ -633,7 +655,10 @@ fun SettingsScreen(
                             subtitle = "Manage your streaming plugins",
                             icon = Icons.Rounded.AddLink,
                             iconColor = PremiumTeal,
-                            onClick = onNavigateToStreamingAddons
+                            onClick = {
+                                recentSettings = RecentSettings.record(context, RecentSettings.ADD_ONS, null)
+                                onNavigateToStreamingAddons()
+                            }
                         )
                         SettingsGroupLabel("SYSTEM")
                         SettingMenuItem(
@@ -2361,6 +2386,60 @@ fun LastFmContent(uiState: PlayerUiState, viewModel: PlayerViewModel) {
     }
 }
 
+
+/** The settings pages opened last, newest first, kept across app restarts. */
+private object RecentSettings {
+    const val ADD_ONS = "Add-ons"
+    private const val PREFS = "settings_recent"
+    private const val KEY = "pages"
+    private const val LIMIT = 5
+
+    fun load(context: android.content.Context): List<String> =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(KEY, null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+
+    /** Puts [page] first. [passedThrough], the menu it was opened from, gives up its place if it was just added. */
+    fun record(context: android.content.Context, page: String, passedThrough: String?): List<String> {
+        var pages = load(context)
+        if (pages.firstOrNull() == passedThrough) pages = pages.drop(1)
+        pages = (listOf(page) + pages.filter { it != page }).take(LIMIT)
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString(KEY, pages.joinToString("\n")).apply()
+        return pages
+    }
+}
+
+/** Shortcuts to the last used pages, named by the page's own title ("Appearance: Fonts" shows as "Fonts"). */
+@Composable
+private fun RecentSettingsChips(pages: List<String>, onOpen: (String) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsGroupLabel("RECENTLY USED")
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            pages.forEach { page ->
+                val shape = RoundedCornerShape(50)
+                Text(
+                    text = page.substringAfter(": "),
+                    color = TextWhite,
+                    style = TextStyle(fontFamily = appFontFamily, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(PremiumAccent.copy(alpha = 0.18f))
+                        .border(1.dp, PremiumAccent.copy(alpha = 0.5f), shape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onOpen(page)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun SettingsGroupLabel(text: String) {

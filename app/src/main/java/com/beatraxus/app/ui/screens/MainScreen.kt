@@ -2024,6 +2024,8 @@ fun MainScreen(
                                 Modifier
                                     .weight(1f)
                                     .pinchToZoom(
+                                        // The radio globe zooms itself.
+                                        enabled = !(showRadioGlobe && uiState.currentView == LibraryView.RADIO),
                                         onZoomIn  = {
                                             val isGrid = uiState.currentView in listOf(
                                                 LibraryView.ALBUMS, LibraryView.ARTISTS, LibraryView.FOLDERS,
@@ -8349,8 +8351,10 @@ private fun DrawerBottomIconButton(
     }
 }
 
-fun Modifier.pinchToZoom(onZoomIn: () -> Unit, onZoomOut: () -> Unit): Modifier =
-    this.pointerInput(Unit) {
+fun Modifier.pinchToZoom(enabled: Boolean = true, onZoomIn: () -> Unit, onZoomOut: () -> Unit): Modifier =
+    this.pointerInput(enabled) {
+        // Off for content with its own pinch: this handler reads touches first and would take them away.
+        if (!enabled) return@pointerInput
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             var initialDist = -1f
