@@ -51,35 +51,35 @@ object FontRepository {
             name = "System Font",
             category = "System",
             description = "Device default font",
-            fontFamily = FontFamily.Default
+            builtIn = FontFamily.Default
         ),
         AppFontItem(
             id = "sans_serif",
             name = "Sans-Serif",
             category = "System",
             description = "Standard clean sans-serif (Roboto)",
-            fontFamily = roboto
+            builtIn = roboto
         ),
         AppFontItem(
             id = "serif",
             name = "Serif",
             category = "System",
             description = "Classic serif typography (Noto Serif)",
-            fontFamily = notoSerif
+            builtIn = notoSerif
         ),
         AppFontItem(
             id = "monospace",
             name = "Monospace",
             category = "System",
             description = "Fixed-width terminal style (Roboto Mono)",
-            fontFamily = robotoMono
+            builtIn = robotoMono
         ),
         AppFontItem(
             id = "cursive",
             name = "Cursive",
             category = "System",
             description = "Handwritten style font (Dancing Script)",
-            fontFamily = dancingScript
+            builtIn = dancingScript
         ),
 
         // Modern Sans-Serif
