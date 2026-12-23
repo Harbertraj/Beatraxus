@@ -370,12 +370,10 @@ fun KaraokeLyricsView(
             // Half a screen of space above and below, so the first and last lines can reach the middle too. It grows
             // and shrinks with the view, which keeps the centred line centred while full screen opens or closes.
             val halfHeight = with(density) { (containerHeight / 2).toDp() }
-            // Replace the original intro three-dot indicator only; never overlay an active lyric.
-            val introEndMs = lyrics.firstOrNull()?.startTime ?: 0L
-            if (!isPlainLyrics && isPlaying && autoScrollEnabled && currentIndex < 0 &&
-                introEndMs >= MIN_INTRO_MS
-            ) {
-                LyricPlayingBars()
+            // Show the music visualizer in the lyric area's centre whenever playback is between timed lyric lines.
+            // It disappears as soon as a lyric becomes active, so it never covers highlighted words.
+            if (!isPlainLyrics && isPlaying && currentIndex < 0) {
+                LyricPlayingBars(modifier = Modifier.align(Alignment.Center))
             }
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
             LazyColumn(
@@ -1162,7 +1160,6 @@ fun SyncedLyricLine(
 }
 
 private val INK_SIDE_ROOM = 14.dp
-private const val MIN_INTRO_MS = 3000L // original three-dot indicator minimum intro duration
 
 /** Compact five-bar music visualizer replacing only the original intro three-dot indicator. */
 @Composable
