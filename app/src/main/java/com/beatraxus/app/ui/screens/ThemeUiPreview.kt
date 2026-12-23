@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -87,6 +88,7 @@ import androidx.compose.material3.Icon as M3Icon
 fun ThemeUiPreview(spec: ThemeSpec, modifier: Modifier = Modifier) {
     val packIcons by rememberPackIcons(spec, ThemeIconKeys.previewKeys)
     val look = remember(spec, packIcons) { PreviewLook(spec, packIcons) }
+    LaunchedEffect(spec.fontId) { com.beatraxus.app.ui.theme.FontStore.request(spec.fontId) }
     // Each card draws its icons in that theme's own icon set, not the one currently applied.
     val iconSet = com.beatraxus.app.model.IconStyle.entries.firstOrNull { it.name == spec.style?.iconSet }
         ?: com.beatraxus.app.model.IconStyle.DEFAULT
@@ -136,7 +138,7 @@ private class PreviewLook(val spec: ThemeSpec, val icons: Map<String, ImageBitma
     val text = p.text
     val subText = text.copy(alpha = 0.62f)
     val card = p.bgSurface
-    val font: FontFamily = FontRepository.getFontFamily(spec.fontId)
+    val font: FontFamily get() = FontRepository.getFontFamily(spec.fontId)
     /** Material shape corners scale with the theme's cornerScale. */
     val cornerScale = spec.shape?.cornerScale ?: 1f
     val iconColor: Color? = spec.icons?.color?.let { Color(it) }

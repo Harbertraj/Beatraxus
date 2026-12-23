@@ -75,6 +75,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import com.beatraxus.app.ui.theme.FontRepository
+import com.beatraxus.app.ui.theme.FontStore
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.*
@@ -1279,6 +1280,7 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
                         )
                         .clickable {
                             playerViewModel.setSelectedFontId(fontItem.id)
+                            FontStore.request(fontItem.id) // also retries a failed download
                         }
                         .padding(16.dp)
                 ) {
@@ -1344,7 +1346,13 @@ fun FontsAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerViewMo
 
                             // Live preview of this font
                             Text(
-                                text = "Aa Bb Cc 123 • Beatraxus Music",
+                                text = when {
+                                    fontItem.isBuiltIn || fontItem.id == "system" || FontStore.family(fontItem.id) != null ->
+                                        "Aa Bb Cc 123 • Beatraxus Music"
+                                    FontStore.status(fontItem.id) == FontStore.Status.DOWNLOADING -> "Downloading…"
+                                    FontStore.status(fontItem.id) == FontStore.Status.FAILED -> "Download failed, tap to retry"
+                                    else -> "Tap to download"
+                                },
                                 fontSize = 14.sp,
                                 color = Color.White.copy(0.85f),
                                 fontFamily = fontItem.fontFamily,

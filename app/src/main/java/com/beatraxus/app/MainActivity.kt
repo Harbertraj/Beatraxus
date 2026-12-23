@@ -291,9 +291,11 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val currentFontFamily = remember(uiState.appearance.selectedFontId) {
-                com.beatraxus.app.ui.theme.FontRepository.getFontFamily(uiState.appearance.selectedFontId)
+            LaunchedEffect(uiState.appearance.selectedFontId) {
+                com.beatraxus.app.ui.theme.FontStore.request(uiState.appearance.selectedFontId)
             }
+            val currentFontFamily =
+                com.beatraxus.app.ui.theme.FontRepository.getFontFamily(uiState.appearance.selectedFontId)
             BeatraxusTheme(
                 fontFamily = currentFontFamily,
                 themeAccent = uiState.appearance.themeAccent,
