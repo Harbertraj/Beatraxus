@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "concert-poster",
+  "name": "Concert Poster",
+  "author": "Beatraxus",
+  "version": 1,
+  "mode": "dark",
+  "colors": {
+    "accent": "#FF3B30",
+    "accentSecondary": "#FFD60A",
+    "preview": ["#0A0A0A", "#1A1A1A", "#FF3B30", "#FFD60A"],
+    "background": "#0A0A0A",
+    "surface": "#171717",
+    "text": "#FAFAFA"
+  },
+  "dsp": { "primary": "#FF3B30", "secondary": "#FFD60A" },
+  "seekbar": "WAVEFORM",
+  "font": "bebas_neue",
+  "background": {
+    "mode": "SOLID",
+    "blurScale": 1.0,
+    "blurDarkness": 0.6,
+    "solidIntensity": 0.35,
+    "solidDarkness": 0.7
+  },
+  "shape": { "cornerScale": 0.3 },
+  "player": {
+    "albumArt": "SLIDE",
+    "qualityBadge": "MINIMAL_OUTLINE",
+    "miniStyle": "CLASSIC",
+    "miniHeight": 64,
+    "miniCorner": 8,
+    "miniArtCorner": 2,
+    "miniProgressRing": false,
+    "miniShowTime": true,
+    "miniTintFromArt": false
+  },
+  "surround": { "room": "dark", "visualizer": "spectrum" },
+  "icons": { "color": "#FAFAFA", "scale": 1.1 },
+  "layout": { "nowPlaying": "POSTER", "home": "PRO" }
+}

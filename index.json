@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "themes": [
+    {
+      "id": "apple-minimal",
+      "name": "Apple Minimal",
+      "author": "Harbertraj",
+      "version": 1,
+      "file": "themes/apple-minimal.json",
+      "mode": "dark",
+      "preview": [
+        "#0D0D0F",
+        "#FA3348",
+        "#F2F2F7"
+      ]
+    },
+    {
+      "id": "aurora-glass",
+      "name": "Aurora Glass",
+      "author": "Beatraxus",
+      "version": 1,
+      "file": "themes/aurora-glass.json",
+      "mode": "dark",
+      "preview": [
+        "#0E0B1F",
+        "#1A1535",
+        "#9B8CFF",
+        "#5EEAD4"
+      ]
+    },
+    {
+      "id": "concert-poster",
+      "name": "Concert Poster",
+      "author": "Beatraxus",
+      "version": 1,
+      "file": "themes/concert-poster.json",
+      "mode": "dark",
+      "preview": [
+        "#0A0A0A",
+        "#1A1A1A",
+        "#FF3B30",
+        "#FFD60A"
+      ]
+    },
+    {
+      "id": "graphite-pro",
+      "name": "Graphite Pro",
+      "author": "Beatraxus",
+      "version": 1,
+      "file": "themes/graphite-pro.json",
+      "mode": "dark",
+      "preview": [
+        "#0B0D10",
+        "#14181D",
+        "#D4B06A",
+        "#6FA8A0"
+      ]
+    },
+    {
+      "id": "midnight-ember",
+      "name": "Midnight Ember",
+      "author": "Beatraxus",
+      "version": 1,
+      "file": "themes/midnight-ember.json",
+      "mode": "dark",
+      "preview": [
+        "#0C0A0B",
+        "#FF8A4C",
+        "#FF4D6D",
+        "#FFD166"
+      ]
+    },
+    {
+      "id": "minimal",
+      "name": "Minimal",
+      "author": "Harbertraj",
+      "version": 1,
+      "file": "themes/minimal.json",
+      "mode": "dark",
+      "preview": [
+        "#0A0A12",
+        "#FF4D9D",
+        "#9B5CF6"
+      ]
+    },
+    {
+      "id": "spin-cycle",
+      "name": "Spin Cycle",
+      "author": "Beatraxus",
+      "version": 1,
+      "file": "themes/spin-cycle.json",
+      "mode": "dark",
+      "preview": [
+        "#07161A",
+        "#0F2A30",
+        "#2DE2C5",
+        "#FF7A59"
+      ]
+    },
+    {
+      "id": "vinyl-lounge",
+      "name": "Vinyl Lounge",
+      "author": "Beatraxus",
+      "version": 1,
+      "file": "themes/vinyl-lounge.json",
+      "mode": "dark",
+      "preview": [
+        "#17100C",
+        "#261A14",
+        "#E8913A",
+        "#C8553D"
+      ]
+    },
+    {
+      "id": "violet-night",
+      "name": "Violet Night",
+      "author": "Beatraxus",
+      "version": 1,
+      "file": "themes/violet-night.json",
+      "mode": "dark",
+      "preview": [
+        "#0B0A12",
+        "#C77DFF",
+        "#D946EF",
+        "#5EEAD4"
+      ]
+    }
+  ]
+}

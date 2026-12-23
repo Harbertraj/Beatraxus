@@ -1,0 +1,11 @@
+name: Validate themes
+on:
+  pull_request:
+  push:
+    branches: [Beatraxus-themes]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/validate.py --check
