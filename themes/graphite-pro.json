@@ -27,7 +27,7 @@
   "background": {
     "mode": "SOLID",
     "blurScale": 1.0,
-    "blurDarkness": 0.5,
+    "blurDarkness": 0.6,
     "solidIntensity": 0.12,
     "solidDarkness": 0.75
   },

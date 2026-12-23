@@ -26,10 +26,10 @@
   "font": "outfit",
   "background": {
     "mode": "BLUR",
-    "blurScale": 1.6,
-    "blurDarkness": 0.3,
-    "solidIntensity": 0.6,
-    "solidDarkness": 0.4
+    "blurScale": 2.0,
+    "blurDarkness": 0.2,
+    "solidIntensity": 0.5,
+    "solidDarkness": 0.3
   },
   "shape": {
     "cornerScale": 2.0

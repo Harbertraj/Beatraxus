@@ -28,8 +28,8 @@
     "mode": "SOLID",
     "blurScale": 1.0,
     "blurDarkness": 0.5,
-    "solidIntensity": 0.65,
-    "solidDarkness": 0.45
+    "solidIntensity": 0.75,
+    "solidDarkness": 0.35
   },
   "shape": {
     "cornerScale": 1.4

@@ -25,11 +25,11 @@
   "seekbar": "BEATRAXUS_THREAD",
   "font": "inter",
   "background": {
-    "mode": "BLACK",
-    "blurScale": 1.0,
-    "blurDarkness": 0.9,
-    "solidIntensity": 0.1,
-    "solidDarkness": 0.9
+    "mode": "BLUR",
+    "blurScale": 1.6,
+    "blurDarkness": 0.65,
+    "solidIntensity": 0.4,
+    "solidDarkness": 0.6
   },
   "shape": {
     "cornerScale": 1.1

@@ -27,8 +27,8 @@
   "background": {
     "mode": "BLACK",
     "blurScale": 1.0,
-    "blurDarkness": 0.9,
-    "solidIntensity": 0.1,
+    "blurDarkness": 0.8,
+    "solidIntensity": 0.2,
     "solidDarkness": 0.9
   },
   "shape": {
