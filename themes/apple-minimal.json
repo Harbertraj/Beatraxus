@@ -3,7 +3,7 @@
   "id": "apple-minimal",
   "name": "Apple Minimal",
   "author": "Harbertraj",
-  "version": 2,
+  "version": 3,
   "mode": "dark",
   "colors": {
     "accent": "#FA3348",
@@ -25,11 +25,11 @@
   "seekbar": "BEATRAXUS_THREAD",
   "font": "inter",
   "background": {
-    "mode": "BLUR",
-    "blurScale": 1.6,
-    "blurDarkness": 0.65,
-    "solidIntensity": 0.4,
-    "solidDarkness": 0.6
+    "mode": "BLACK",
+    "blurScale": 1.0,
+    "blurDarkness": 0.9,
+    "solidIntensity": 0.1,
+    "solidDarkness": 0.9
   },
   "shape": {
     "cornerScale": 1.1
@@ -46,7 +46,7 @@
     "miniTintFromArt": false
   },
   "surround": {
-    "room": "studio",
+    "room": "graphite",
     "visualizer": "spectrum",
     "speakerIcons": false,
     "labels": true,
@@ -54,7 +54,12 @@
     "animated": false,
     "arcs": false,
     "screen": false,
-    "visualizerEnabled": true
+    "visualizerEnabled": true,
+    "colorFront": "#FFFFFF",
+    "colorSurround": "#FFFFFF",
+    "colorRear": "#FF9F0A",
+    "colorSub": "#FA3348",
+    "colorGlow": "#FA3348"
   },
   "icons": {
     "color": "#F5F5F7",
@@ -66,6 +71,82 @@
     "iconSet": "IOS",
     "lyrics": "CLASSIC",
     "fullCoverArt": false,
-    "animatedBackground": false
+    "animatedBackground": false,
+    "hideTopBar": true,
+    "expandLyrics": false,
+    "lyricReactive": false,
+    "lyricFollowBall": false,
+    "lyricAlbumInk": false,
+    "miniAnimatedBackground": false,
+    "screenIconSets": {
+      "main": "IOS",
+      "now_playing": "IOS",
+      "home": "IOS",
+      "settings": "IOS",
+      "dsp": "IOS",
+      "video": "IOS"
+    }
+  },
+  "backgrounds": {
+    "nowPlaying": {
+      "mode": "BLUR",
+      "blurScale": 1.8,
+      "blurDarkness": 0.45,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    },
+    "main": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    },
+    "home": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    },
+    "settings": {
+      "mode": "SOLID",
+      "blurScale": 1.0,
+      "blurDarkness": 0.5,
+      "solidIntensity": 0.08,
+      "solidDarkness": 0.92
+    },
+    "miniPlayer": {
+      "mode": "BLUR",
+      "blurScale": 2.0,
+      "blurDarkness": 0.55,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    }
+  },
+  "home": {
+    "order": [
+      "GREETING",
+      "LISTEN_AGAIN",
+      "MADE_FOR_YOU",
+      "RECENTLY_ADDED",
+      "FEATURED_ALBUMS",
+      "ARTISTS_YOU_LOVE",
+      "YOUR_PLAYLISTS",
+      "ACTION_CHIPS",
+      "CLOUD_LIBRARY",
+      "MOODS",
+      "GENRES",
+      "DECADES",
+      "HI_RES_VAULT",
+      "REDISCOVER",
+      "YOUR_FAVORITES"
+    ],
+    "hidden": [
+      "GENRES",
+      "DECADES",
+      "HI_RES_VAULT",
+      "REDISCOVER"
+    ]
   }
 }

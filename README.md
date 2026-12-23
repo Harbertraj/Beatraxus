@@ -74,7 +74,7 @@ something out does not touch that setting, so the user's own choice stays.
 | `player.miniStyle` | `PILL` or `CLASSIC` |
 | `player.miniHeight` / `miniCorner` / `miniArtCorner` | Same ranges as the sliders in the app: 56-120, 8-60, 0-40 |
 | `player.miniProgressRing` / `miniShowTime` / `miniTintFromArt` | `true` or `false` |
-| `surround.room` | `dark`, `studio`, `living` |
+| `surround.room` | `dark`, `studio`, `living`, `cinema`, `midnight`, `forest`, `ocean`, `sunset`, `concert`, `club`, `graphite`, `arctic` |
 | `surround.visualizer` | `wave`, `spectrum`, `circle` |
 | `surround.visualizerEnabled`, `speakerIcons`, `labels`, `beams`, `animated`, `arcs`, `screen` | `true` or `false` |
 | `icons.color` | `#RRGGBB`. Recolours every light (near-white) icon; red/green status icons keep their colour |
@@ -103,6 +103,19 @@ that ship with the official themes; copy and change it for your own.
 
 `toggle`, `slider`, `iconSet` (every screen), `lyrics`, `fullCoverArt` and `animatedBackground`.
 The allowed names are listed in `tools/validate.py`. Older app builds ignore this section.
+
+## Per-screen looks and Home (optional, needs the app's `theme-extras` changes)
+
+| Field | Values |
+|---|---|
+| `backgrounds.nowPlaying` / `main` / `home` / `settings` / `miniPlayer` | Same fields as `background`, for that screen only |
+| `style.screenIconSets` | `{ "main", "now_playing", "home", "settings", "dsp", "video" }`, each an `iconSet` name |
+| `style.miniAnimatedBackground`, `hideTopBar`, `expandLyrics`, `lyricReactive`, `lyricFollowBall`, `lyricAlbumInk` | `true` or `false` |
+| `surround.colorFront` / `colorSurround` / `colorRear` / `colorSub` / `colorGlow` | `#RRGGBB` |
+| `home.order` | Section keys, top first; any left out follow in the default order |
+| `home.hidden` | Any of `GENRES`, `DECADES`, `HI_RES_VAULT`, `REDISCOVER` |
+
+`home` affects the classic Home layout. Older app builds ignore all of these.
 
 ## Sharing without the store
 

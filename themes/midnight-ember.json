@@ -3,7 +3,7 @@
   "id": "midnight-ember",
   "name": "Midnight Ember",
   "author": "Beatraxus",
-  "version": 2,
+  "version": 3,
   "mode": "dark",
   "colors": {
     "accent": "#FF6A1A",
@@ -27,9 +27,9 @@
   "background": {
     "mode": "BLUR",
     "blurScale": 0.7,
-    "blurDarkness": 0.6,
+    "blurDarkness": 0.7,
     "solidIntensity": 0.6,
-    "solidDarkness": 0.5
+    "solidDarkness": 0.4
   },
   "shape": {
     "cornerScale": 1.0
@@ -46,7 +46,7 @@
     "miniTintFromArt": true
   },
   "surround": {
-    "room": "cinema",
+    "room": "sunset",
     "visualizer": "circle",
     "speakerIcons": true,
     "labels": true,
@@ -54,7 +54,12 @@
     "animated": true,
     "arcs": true,
     "screen": true,
-    "visualizerEnabled": true
+    "visualizerEnabled": true,
+    "colorFront": "#FF6A1A",
+    "colorSurround": "#D7263D",
+    "colorRear": "#FFB347",
+    "colorSub": "#8B1E2D",
+    "colorGlow": "#FF8C42"
   },
   "icons": {
     "color": "#FFD9BF",
@@ -66,6 +71,79 @@
     "iconSet": "FLUENT",
     "lyrics": "SOUNDSTAGE",
     "fullCoverArt": true,
-    "animatedBackground": true
+    "animatedBackground": true,
+    "hideTopBar": true,
+    "expandLyrics": false,
+    "lyricReactive": true,
+    "lyricFollowBall": true,
+    "lyricAlbumInk": false,
+    "miniAnimatedBackground": true,
+    "screenIconSets": {
+      "main": "FLUENT",
+      "now_playing": "FLUENT",
+      "home": "FLUENT",
+      "settings": "FLUENT",
+      "dsp": "FLUENT",
+      "video": "FLUENT"
+    }
+  },
+  "backgrounds": {
+    "nowPlaying": {
+      "mode": "BLUR",
+      "blurScale": 0.45,
+      "blurDarkness": 0.45,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    },
+    "main": {
+      "mode": "BLUR",
+      "blurScale": 0.7,
+      "blurDarkness": 0.7,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    },
+    "home": {
+      "mode": "BLUR",
+      "blurScale": 0.6,
+      "blurDarkness": 0.55,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    },
+    "settings": {
+      "mode": "SOLID",
+      "blurScale": 1.0,
+      "blurDarkness": 0.5,
+      "solidIntensity": 0.5,
+      "solidDarkness": 0.7
+    },
+    "miniPlayer": {
+      "mode": "SOLID",
+      "blurScale": 1.0,
+      "blurDarkness": 0.5,
+      "solidIntensity": 0.9,
+      "solidDarkness": 0.45
+    }
+  },
+  "home": {
+    "order": [
+      "GREETING",
+      "REDISCOVER",
+      "YOUR_FAVORITES",
+      "LISTEN_AGAIN",
+      "MOODS",
+      "ACTION_CHIPS",
+      "CLOUD_LIBRARY",
+      "GENRES",
+      "DECADES",
+      "HI_RES_VAULT",
+      "MADE_FOR_YOU",
+      "RECENTLY_ADDED",
+      "FEATURED_ALBUMS",
+      "ARTISTS_YOU_LOVE",
+      "YOUR_PLAYLISTS"
+    ],
+    "hidden": [
+      "HI_RES_VAULT"
+    ]
   }
 }

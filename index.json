@@ -5,7 +5,7 @@
       "id": "apple-minimal",
       "name": "Apple Minimal",
       "author": "Harbertraj",
-      "version": 2,
+      "version": 3,
       "file": "themes/apple-minimal.json",
       "mode": "dark",
       "preview": [
@@ -19,7 +19,7 @@
       "id": "aurora-glass",
       "name": "Aurora Glass",
       "author": "Beatraxus",
-      "version": 2,
+      "version": 3,
       "file": "themes/aurora-glass.json",
       "mode": "dark",
       "preview": [
@@ -33,7 +33,7 @@
       "id": "concert-poster",
       "name": "Concert Poster",
       "author": "Beatraxus",
-      "version": 2,
+      "version": 3,
       "file": "themes/concert-poster.json",
       "mode": "dark",
       "preview": [
@@ -47,7 +47,7 @@
       "id": "graphite-pro",
       "name": "Graphite Pro",
       "author": "Beatraxus",
-      "version": 2,
+      "version": 3,
       "file": "themes/graphite-pro.json",
       "mode": "dark",
       "preview": [
@@ -61,7 +61,7 @@
       "id": "midnight-ember",
       "name": "Midnight Ember",
       "author": "Beatraxus",
-      "version": 2,
+      "version": 3,
       "file": "themes/midnight-ember.json",
       "mode": "dark",
       "preview": [
@@ -75,7 +75,7 @@
       "id": "minimal",
       "name": "Minimal",
       "author": "Harbertraj",
-      "version": 2,
+      "version": 3,
       "file": "themes/minimal.json",
       "mode": "dark",
       "preview": [
@@ -89,7 +89,7 @@
       "id": "spin-cycle",
       "name": "Spin Cycle",
       "author": "Beatraxus",
-      "version": 2,
+      "version": 3,
       "file": "themes/spin-cycle.json",
       "mode": "dark",
       "preview": [
@@ -103,7 +103,7 @@
       "id": "vinyl-lounge",
       "name": "Vinyl Lounge",
       "author": "Beatraxus",
-      "version": 2,
+      "version": 3,
       "file": "themes/vinyl-lounge.json",
       "mode": "dark",
       "preview": [
@@ -117,7 +117,7 @@
       "id": "violet-night",
       "name": "Violet Night",
       "author": "Beatraxus",
-      "version": 2,
+      "version": 3,
       "file": "themes/violet-night.json",
       "mode": "dark",
       "preview": [

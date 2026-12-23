@@ -3,7 +3,7 @@
   "id": "concert-poster",
   "name": "Concert Poster",
   "author": "Beatraxus",
-  "version": 2,
+  "version": 3,
   "mode": "dark",
   "colors": {
     "accent": "#FFE500",
@@ -27,8 +27,8 @@
   "background": {
     "mode": "BLACK",
     "blurScale": 1.0,
-    "blurDarkness": 0.8,
-    "solidIntensity": 0.2,
+    "blurDarkness": 0.9,
+    "solidIntensity": 0.1,
     "solidDarkness": 0.9
   },
   "shape": {
@@ -46,7 +46,7 @@
     "miniTintFromArt": false
   },
   "surround": {
-    "room": "cinema",
+    "room": "concert",
     "visualizer": "spectrum",
     "speakerIcons": true,
     "labels": true,
@@ -54,7 +54,12 @@
     "animated": true,
     "arcs": false,
     "screen": true,
-    "visualizerEnabled": true
+    "visualizerEnabled": true,
+    "colorFront": "#FFE500",
+    "colorSurround": "#FF2D20",
+    "colorRear": "#FFFFFF",
+    "colorSub": "#FF2D20",
+    "colorGlow": "#FFE500"
   },
   "icons": {
     "color": "#FFFFFF",
@@ -62,7 +67,7 @@
   },
   "layout": {
     "nowPlaying": "POSTER",
-    "home": "PRO"
+    "home": "CLASSIC"
   },
   "style": {
     "toggle": "SEGMENTED",
@@ -70,6 +75,80 @@
     "iconSet": "SOLID",
     "lyrics": "SHOCKWAVE",
     "fullCoverArt": true,
-    "animatedBackground": false
+    "animatedBackground": false,
+    "hideTopBar": false,
+    "expandLyrics": true,
+    "lyricReactive": true,
+    "lyricFollowBall": false,
+    "lyricAlbumInk": false,
+    "miniAnimatedBackground": false,
+    "screenIconSets": {
+      "main": "SOLID",
+      "now_playing": "SOLID",
+      "home": "SOLID",
+      "settings": "SOLID",
+      "dsp": "SOLID",
+      "video": "SOLID"
+    }
+  },
+  "backgrounds": {
+    "nowPlaying": {
+      "mode": "SOLID",
+      "blurScale": 1.0,
+      "blurDarkness": 0.5,
+      "solidIntensity": 0.9,
+      "solidDarkness": 0.55
+    },
+    "main": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    },
+    "home": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    },
+    "settings": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    },
+    "miniPlayer": {
+      "mode": "SOLID",
+      "blurScale": 1.0,
+      "blurDarkness": 0.5,
+      "solidIntensity": 1.0,
+      "solidDarkness": 0.35
+    }
+  },
+  "home": {
+    "order": [
+      "ARTISTS_YOU_LOVE",
+      "FEATURED_ALBUMS",
+      "GENRES",
+      "DECADES",
+      "ACTION_CHIPS",
+      "GREETING",
+      "CLOUD_LIBRARY",
+      "MOODS",
+      "HI_RES_VAULT",
+      "REDISCOVER",
+      "MADE_FOR_YOU",
+      "LISTEN_AGAIN",
+      "RECENTLY_ADDED",
+      "YOUR_FAVORITES",
+      "YOUR_PLAYLISTS"
+    ],
+    "hidden": [
+      "REDISCOVER",
+      "HI_RES_VAULT"
+    ]
   }
 }

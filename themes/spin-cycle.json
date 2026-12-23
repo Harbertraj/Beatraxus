@@ -3,7 +3,7 @@
   "id": "spin-cycle",
   "name": "Spin Cycle",
   "author": "Beatraxus",
-  "version": 2,
+  "version": 3,
   "mode": "dark",
   "colors": {
     "accent": "#B6FF3B",
@@ -25,11 +25,11 @@
   "seekbar": "BEATRAXUS_PULSE",
   "font": "space_grotesk",
   "background": {
-    "mode": "BLUR",
-    "blurScale": 1.3,
-    "blurDarkness": 0.45,
-    "solidIntensity": 0.7,
-    "solidDarkness": 0.4
+    "mode": "SOLID",
+    "blurScale": 1.0,
+    "blurDarkness": 0.5,
+    "solidIntensity": 0.8,
+    "solidDarkness": 0.55
   },
   "shape": {
     "cornerScale": 1.6
@@ -46,7 +46,7 @@
     "miniTintFromArt": true
   },
   "surround": {
-    "room": "midnight",
+    "room": "club",
     "visualizer": "circle",
     "speakerIcons": true,
     "labels": false,
@@ -54,7 +54,12 @@
     "animated": true,
     "arcs": true,
     "screen": false,
-    "visualizerEnabled": true
+    "visualizerEnabled": true,
+    "colorFront": "#B6FF3B",
+    "colorSurround": "#FF2BD6",
+    "colorRear": "#00E5FF",
+    "colorSub": "#FFD000",
+    "colorGlow": "#B6FF3B"
   },
   "icons": {
     "color": "#EFFFD0",
@@ -62,7 +67,7 @@
   },
   "layout": {
     "nowPlaying": "VINYL",
-    "home": "VINYL"
+    "home": "CLASSIC"
   },
   "style": {
     "toggle": "GRADIENT",
@@ -70,6 +75,79 @@
     "iconSet": "BUBBLY",
     "lyrics": "SUSTAIN_STRETCH",
     "fullCoverArt": false,
-    "animatedBackground": true
+    "animatedBackground": true,
+    "hideTopBar": false,
+    "expandLyrics": false,
+    "lyricReactive": true,
+    "lyricFollowBall": true,
+    "lyricAlbumInk": true,
+    "miniAnimatedBackground": true,
+    "screenIconSets": {
+      "main": "BUBBLY",
+      "now_playing": "BUBBLY",
+      "home": "BUBBLY",
+      "settings": "BUBBLY",
+      "dsp": "BUBBLY",
+      "video": "BUBBLY"
+    }
+  },
+  "backgrounds": {
+    "nowPlaying": {
+      "mode": "BLUR",
+      "blurScale": 1.3,
+      "blurDarkness": 0.3,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    },
+    "main": {
+      "mode": "SOLID",
+      "blurScale": 1.0,
+      "blurDarkness": 0.5,
+      "solidIntensity": 0.8,
+      "solidDarkness": 0.55
+    },
+    "home": {
+      "mode": "BLUR",
+      "blurScale": 0.9,
+      "blurDarkness": 0.35,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    },
+    "settings": {
+      "mode": "SOLID",
+      "blurScale": 1.0,
+      "blurDarkness": 0.5,
+      "solidIntensity": 0.55,
+      "solidDarkness": 0.6
+    },
+    "miniPlayer": {
+      "mode": "BLUR",
+      "blurScale": 0.6,
+      "blurDarkness": 0.25,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    }
+  },
+  "home": {
+    "order": [
+      "MOODS",
+      "GENRES",
+      "DECADES",
+      "REDISCOVER",
+      "MADE_FOR_YOU",
+      "GREETING",
+      "ACTION_CHIPS",
+      "CLOUD_LIBRARY",
+      "HI_RES_VAULT",
+      "LISTEN_AGAIN",
+      "RECENTLY_ADDED",
+      "YOUR_FAVORITES",
+      "FEATURED_ALBUMS",
+      "ARTISTS_YOU_LOVE",
+      "YOUR_PLAYLISTS"
+    ],
+    "hidden": [
+      "HI_RES_VAULT"
+    ]
   }
 }

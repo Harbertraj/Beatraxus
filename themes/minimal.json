@@ -3,7 +3,7 @@
   "id": "minimal",
   "name": "Minimal",
   "author": "Harbertraj",
-  "version": 2,
+  "version": 3,
   "mode": "dark",
   "colors": {
     "accent": "#FFFFFF",
@@ -54,7 +54,12 @@
     "animated": false,
     "arcs": false,
     "screen": false,
-    "visualizerEnabled": false
+    "visualizerEnabled": false,
+    "colorFront": "#FFFFFF",
+    "colorSurround": "#BDBDC2",
+    "colorRear": "#8E8E93",
+    "colorSub": "#8E8E93",
+    "colorGlow": "#FFFFFF"
   },
   "icons": {
     "color": "#FFFFFF",
@@ -81,6 +86,82 @@
     "iconSet": "LINE",
     "lyrics": "CLASSIC",
     "fullCoverArt": false,
-    "animatedBackground": false
+    "animatedBackground": false,
+    "hideTopBar": true,
+    "expandLyrics": true,
+    "lyricReactive": false,
+    "lyricFollowBall": false,
+    "lyricAlbumInk": false,
+    "miniAnimatedBackground": false,
+    "screenIconSets": {
+      "main": "LINE",
+      "now_playing": "LINE",
+      "home": "LINE",
+      "settings": "LINE",
+      "dsp": "LINE",
+      "video": "LINE"
+    }
+  },
+  "backgrounds": {
+    "nowPlaying": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    },
+    "main": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    },
+    "home": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    },
+    "settings": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    },
+    "miniPlayer": {
+      "mode": "BLACK",
+      "blurScale": 1.0,
+      "blurDarkness": 0.9,
+      "solidIntensity": 0.1,
+      "solidDarkness": 0.9
+    }
+  },
+  "home": {
+    "order": [
+      "GREETING",
+      "RECENTLY_ADDED",
+      "YOUR_PLAYLISTS",
+      "ACTION_CHIPS",
+      "CLOUD_LIBRARY",
+      "MOODS",
+      "GENRES",
+      "DECADES",
+      "HI_RES_VAULT",
+      "REDISCOVER",
+      "MADE_FOR_YOU",
+      "LISTEN_AGAIN",
+      "YOUR_FAVORITES",
+      "FEATURED_ALBUMS",
+      "ARTISTS_YOU_LOVE"
+    ],
+    "hidden": [
+      "GENRES",
+      "DECADES",
+      "HI_RES_VAULT",
+      "REDISCOVER"
+    ]
   }
 }

@@ -3,7 +3,7 @@
   "id": "violet-night",
   "name": "Violet Night",
   "author": "Beatraxus",
-  "version": 2,
+  "version": 3,
   "mode": "dark",
   "colors": {
     "accent": "#A855F7",
@@ -27,7 +27,7 @@
   "background": {
     "mode": "BLUR",
     "blurScale": 1.0,
-    "blurDarkness": 0.35,
+    "blurDarkness": 0.55,
     "solidIntensity": 0.6,
     "solidDarkness": 0.4
   },
@@ -54,7 +54,12 @@
     "animated": true,
     "arcs": true,
     "screen": true,
-    "visualizerEnabled": true
+    "visualizerEnabled": true,
+    "colorFront": "#A855F7",
+    "colorSurround": "#3B82F6",
+    "colorRear": "#22D3EE",
+    "colorSub": "#EC4899",
+    "colorGlow": "#A855F7"
   },
   "icons": {
     "color": "#DCCBFF",
@@ -66,6 +71,77 @@
     "iconSet": "IONIC",
     "lyrics": "SPECTRAL_INK",
     "fullCoverArt": true,
-    "animatedBackground": true
+    "animatedBackground": true,
+    "hideTopBar": true,
+    "expandLyrics": true,
+    "lyricReactive": true,
+    "lyricFollowBall": true,
+    "lyricAlbumInk": false,
+    "miniAnimatedBackground": true,
+    "screenIconSets": {
+      "main": "IONIC",
+      "now_playing": "IONIC",
+      "home": "IONIC",
+      "settings": "IONIC",
+      "dsp": "IONIC",
+      "video": "IONIC"
+    }
+  },
+  "backgrounds": {
+    "nowPlaying": {
+      "mode": "BLUR",
+      "blurScale": 0.9,
+      "blurDarkness": 0.2,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    },
+    "main": {
+      "mode": "BLUR",
+      "blurScale": 1.0,
+      "blurDarkness": 0.55,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    },
+    "home": {
+      "mode": "BLUR",
+      "blurScale": 0.35,
+      "blurDarkness": 0.4,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    },
+    "settings": {
+      "mode": "SOLID",
+      "blurScale": 1.0,
+      "blurDarkness": 0.5,
+      "solidIntensity": 0.7,
+      "solidDarkness": 0.65
+    },
+    "miniPlayer": {
+      "mode": "BLUR",
+      "blurScale": 1.4,
+      "blurDarkness": 0.3,
+      "solidIntensity": 0.6,
+      "solidDarkness": 0.4
+    }
+  },
+  "home": {
+    "order": [
+      "GREETING",
+      "HI_RES_VAULT",
+      "MADE_FOR_YOU",
+      "GENRES",
+      "RECENTLY_ADDED",
+      "ACTION_CHIPS",
+      "CLOUD_LIBRARY",
+      "MOODS",
+      "DECADES",
+      "REDISCOVER",
+      "LISTEN_AGAIN",
+      "YOUR_FAVORITES",
+      "FEATURED_ALBUMS",
+      "ARTISTS_YOU_LOVE",
+      "YOUR_PLAYLISTS"
+    ],
+    "hidden": []
   }
 }

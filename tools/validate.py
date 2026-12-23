@@ -20,7 +20,8 @@ ALBUM_ART = {"NONE", "SOFT_FADE", "SLIDE", "DEPTH", "POP", "SPIN",
              "CUBE", "FLIP", "FLIP_UP", "CARD_STACK", "DOOR", "SWING", "DROP", "ZOOM", "ROLL", "COVER_FLOW"}
 QUALITY_BADGES = {"NONE", "GOLDEN_SHIMMER", "MINIMAL_OUTLINE", "GLASSMORPHIC", "NEON_PULSE"}
 MINI_STYLES = {"PILL", "CLASSIC"}
-SURROUND_ROOMS = {"dark", "studio", "living", "cinema", "midnight", "forest"}
+SURROUND_ROOMS = {"dark", "studio", "living", "cinema", "midnight", "forest",
+                  "ocean", "sunset", "concert", "club", "graphite", "arctic"}
 SURROUND_VISUALIZERS = {"wave", "spectrum", "circle"}
 STYLES = {
     "toggle": "ONYX IOS MATERIAL NEON GLASS MINIMAL SEGMENTED GRADIENT LED RING DAY_NIGHT ROCKER FILL_BAR",
@@ -67,6 +68,34 @@ def check_icon_file(theme_id, key, name, errors):
                 errors.append(f"icons/{theme_id}/{name} is {w}x{h}; max is {MAX_ICON_PIXELS}x{MAX_ICON_PIXELS}")
     elif data[:4] != b"RIFF" or data[8:12] != b"WEBP":
         errors.append(f"icons/{theme_id}/{name} is not a WebP")
+
+
+SURFACES = ("nowPlaying", "main", "home", "settings", "miniPlayer")
+ICON_SCOPES = ("main", "now_playing", "home", "settings", "dsp", "video")
+HOME_KEYS = ("GREETING ACTION_CHIPS CLOUD_LIBRARY MOODS GENRES DECADES HI_RES_VAULT REDISCOVER MADE_FOR_YOU "
+             "LISTEN_AGAIN RECENTLY_ADDED YOUR_FAVORITES FEATURED_ALBUMS ARTISTS_YOU_LOVE YOUR_PLAYLISTS").split()
+HIDEABLE = {"GENRES", "DECADES", "HI_RES_VAULT", "REDISCOVER"}
+
+
+def check_extras(d, errors):
+    """Per-screen backgrounds, per-screen icon sets, Surround colours, lyric options and Home sections."""
+    for name, bg in (d.get("backgrounds") or {}).items():
+        if name not in SURFACES: errors.append(f"unknown backgrounds.{name}"); continue
+        if "mode" in bg and bg["mode"] not in BG_MODES: errors.append(f"unknown backgrounds.{name}.mode")
+        num_in(bg, "blurScale", 0.25, 2, errors, f"backgrounds.{name}")
+        for k in ("blurDarkness", "solidIntensity", "solidDarkness"):
+            num_in(bg, k, 0, 1, errors, f"backgrounds.{name}")
+    st = d.get("style") or {}
+    for key in ("miniAnimatedBackground", "hideTopBar", "expandLyrics", "lyricReactive", "lyricFollowBall", "lyricAlbumInk"):
+        bool_in(st, key, errors, "style")
+    for scope, name in (st.get("screenIconSets") or {}).items():
+        if scope not in ICON_SCOPES or name not in STYLES["iconSet"].split(): errors.append(f"bad style.screenIconSets.{scope}")
+    sr = d.get("surround") or {}
+    for k in ("colorFront", "colorSurround", "colorRear", "colorSub", "colorGlow"):
+        if k in sr and not COLOR.match(str(sr[k])): errors.append(f"bad surround.{k}")
+    home = d.get("home") or {}
+    if any(k not in HOME_KEYS for k in home.get("order", [])): errors.append("unknown key in home.order")
+    if any(k not in HIDEABLE for k in home.get("hidden", [])): errors.append("home.hidden only takes " + ", ".join(sorted(HIDEABLE)))
 
 
 def check(path):
@@ -149,6 +178,7 @@ def check(path):
                     if key not in ICON_KEYS: errors.append(f"unknown icon key '{key}'")
                     elif not ICON_FILE.match(str(name)): errors.append(f"icons.pack.{key}: bad file name")
                     else: check_icon_file(path.stem, key, str(name), errors)
+    check_extras(d, errors)
     return d, errors
 
 
