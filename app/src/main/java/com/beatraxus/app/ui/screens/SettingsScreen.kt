@@ -2043,12 +2043,18 @@ fun HomeScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
             checked = uiState.appearance.showYourPlaylists,
             onCheckedChange = { playerViewModel.setShowYourPlaylists(it) }
         )
-        listOf(
+        (com.beatraxus.app.utils.HomePlaylistKeys.ALL.map { key ->
+            Triple(
+                key,
+                com.beatraxus.app.utils.HomePlaylistKeys.title(key),
+                com.beatraxus.app.utils.HomePlaylistKeys.description(key)
+            )
+        } + listOf(
             Triple(com.beatraxus.app.utils.HomeSectionKeys.GENRES, "Dive into a Genre", "Your top genres with album-art collages"),
             Triple(com.beatraxus.app.utils.HomeSectionKeys.DECADES, "Through the Decades", "Jump into your music decade by decade"),
             Triple(com.beatraxus.app.utils.HomeSectionKeys.HI_RES_VAULT, "Hi-Res Vault", "24-bit and high sample-rate tracks with quality badges"),
             Triple(com.beatraxus.app.utils.HomeSectionKeys.REDISCOVER, "Rediscover", "Songs you haven't played lately, refreshed daily")
-        ).forEach { (key, title, subtitle) ->
+        )).forEach { (key, title, subtitle) ->
             HorizontalDivider(color = Color.White.copy(0.05f))
             AppearanceToggleRow(
                 title = title,
@@ -2232,7 +2238,9 @@ fun HomeScreenLayoutContent(uiState: PlayerUiState, playerViewModel: PlayerViewM
     }
 }
 
-private val homeScreenSectionMeta = mapOf(
+private val homeScreenSectionMeta = com.beatraxus.app.utils.HomePlaylistKeys.ALL.associateWith {
+    com.beatraxus.app.utils.HomePlaylistKeys.title(it) to com.beatraxus.app.utils.HomePlaylistKeys.description(it)
+} + mapOf(
     "GREETING" to ("Greeting Header" to "Personalized greeting and profile access"),
     "ACTION_CHIPS" to ("Action Chips" to "Quick shuffle, favorites, and recent buttons"),
     "CLOUD_LIBRARY" to ("Cloud Library" to "Status and counts for cloud accounts"),

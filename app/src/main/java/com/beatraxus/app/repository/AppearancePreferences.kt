@@ -22,6 +22,7 @@ import com.beatraxus.app.theme.ThemeSurface
 import com.beatraxus.app.theme.backgroundFor
 import com.beatraxus.app.ui.theme.DspPalette
 import com.beatraxus.app.utils.DeviceUtils
+import com.beatraxus.app.utils.HomePlaylistKeys
 import com.beatraxus.app.utils.HomeSectionKeys
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -144,8 +145,10 @@ class AppearancePreferences(context: Context) {
 
             // Orders saved before the extra sections existed get them inserted right after MOODS.
             homeScreenSectionsOrder = preferences[HOME_SCREEN_SECTIONS_ORDER]?.split(",")?.filter { it.isNotBlank() }
-                ?.let { HomeSectionKeys.mergeNewSections(it) } ?: listOf(
+                ?.let { HomeSectionKeys.mergeNewSections(it) }
+                ?.let { HomeSectionKeys.mergeNewSections(it, HomePlaylistKeys.ALL) } ?: listOf(
                 "GREETING", "ACTION_CHIPS", "CLOUD_LIBRARY", "MOODS",
+                "PL_CLASSICS", "PL_ULTRA_HD", "PL_COMPOSERS", "PL_ARTISTS", "PL_DUETS", "PL_MOMENTS",
                 "GENRES", "DECADES", "HI_RES_VAULT", "REDISCOVER",
                 "MADE_FOR_YOU", "LISTEN_AGAIN", "RECENTLY_ADDED",
                 "YOUR_FAVORITES", "FEATURED_ALBUMS", "ARTISTS_YOU_LOVE", "YOUR_PLAYLISTS"

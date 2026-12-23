@@ -5,6 +5,9 @@ import androidx.activity.compose.BackHandler
 import com.beatraxus.app.utils.ImageUtils
 import com.beatraxus.app.ui.components.AlbumArtOrDefault
 import com.beatraxus.app.utils.HomeSectionKeys
+import com.beatraxus.app.utils.HomePlaylistKeys
+import com.beatraxus.app.utils.PlaylistTrack
+import com.beatraxus.app.utils.buildHomePlaylists
 import com.beatraxus.app.utils.byDecade
 import com.beatraxus.app.utils.hiResVault
 import com.beatraxus.app.utils.rediscover
@@ -6025,11 +6028,38 @@ fun HomeScreen(
         rediscover(allSongs, { it.id }, recentIds, epochDay)
     }
 
+    // Playlist rows (what goes in each one: utils/HomePlaylists.kt).
+    val homePlaylists = remember(allSongs) {
+        val now = System.currentTimeMillis() / 1000
+        buildHomePlaylists(
+            allSongs.filter { !it.isVideoFile }.map {
+                PlaylistTrack(
+                    item = it,
+                    artist = it.artist,
+                    composer = it.composer.orEmpty(),
+                    year = it.year,
+                    durationMs = it.durationMs,
+                    // Local files store seconds, cloud files milliseconds.
+                    dateAdded = if (it.dateAdded > 100_000_000_000L) it.dateAdded / 1000 else it.dateAdded,
+                    hiRes = isHiResSong(it)
+                )
+            },
+            now
+        )
+    }
+    val hiddenSections = uiState.appearance.hiddenHomeSections
+    val playPlaylist: (List<Song>) -> Unit = { viewModel.playList(it, 0) }
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = if (uiState.appearance.isMinimal) 210.dp else 140.dp)
     ) {
+        // The other themes' Home layouts get the same playlist rows, after their own sections.
+        fun themedPlaylistRows() = uiState.appearance.homeScreenSectionsOrder
+            .filter { it in HomePlaylistKeys.ALL }
+            .forEach { homePlaylistSection(it, homePlaylists, hiddenSections, playPlaylist) }
+
         if (isVideoMode) {
             // Video Mode Home (hero card with integrated play button) -> VideoHomeContent.kt
             videoHomeItems(
@@ -6072,6 +6102,7 @@ fun HomeScreen(
                 },
                 onArtist = { viewModel.setLibraryView(LibraryView.ARTIST_DETAIL, it) }
             )
+            themedPlaylistRows()
         } else if (uiState.appearance.isPro) {
             // Built-in "Graphite Pro" theme: its own Home layout (same data and actions as the other Home screens).
             proHomeItems(
@@ -6106,6 +6137,7 @@ fun HomeScreen(
                 },
                 onArtist = { viewModel.setLibraryView(LibraryView.ARTIST_DETAIL, it) }
             )
+            themedPlaylistRows()
         } else if (uiState.appearance.isVinyl) {
             // Built-in "Vinyl Lounge" theme: its own Home layout (same data and actions as the other Home screens).
             vinylHomeItems(
@@ -6140,6 +6172,7 @@ fun HomeScreen(
                 },
                 onArtist = { viewModel.setLibraryView(LibraryView.ARTIST_DETAIL, it) }
             )
+            themedPlaylistRows()
         } else {
             uiState.appearance.homeScreenSectionsOrder.forEach { sectionKey ->
             when (sectionKey) {
@@ -6296,6 +6329,8 @@ fun HomeScreen(
                         }
                     }
                 }
+                in HomePlaylistKeys.ALL ->
+                    homePlaylistSection(sectionKey, homePlaylists, hiddenSections, playPlaylist)
                 "HI_RES_VAULT" -> {
                     if (HomeSectionKeys.HI_RES_VAULT !in uiState.appearance.hiddenHomeSections) {
                         hiResVaultSection(hiResSongs) { index -> viewModel.playList(hiResSongs, index) }

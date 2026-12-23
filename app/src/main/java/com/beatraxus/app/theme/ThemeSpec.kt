@@ -52,12 +52,16 @@ data class ThemeHome(val order: List<String>? = null, val hidden: Set<String>? =
         /** Every section key the Home screen knows, in the app's own default order. */
         val SECTION_KEYS: List<String> = listOf(
             "GREETING", "ACTION_CHIPS", "CLOUD_LIBRARY", "MOODS",
+            "PL_CLASSICS", "PL_ULTRA_HD", "PL_COMPOSERS", "PL_ARTISTS", "PL_DUETS", "PL_MOMENTS",
             "GENRES", "DECADES", "HI_RES_VAULT", "REDISCOVER",
             "MADE_FOR_YOU", "LISTEN_AGAIN", "RECENTLY_ADDED",
             "YOUR_FAVORITES", "FEATURED_ALBUMS", "ARTISTS_YOU_LOVE", "YOUR_PLAYLISTS"
         )
         /** Only these sections can be switched off through [hidden]. */
-        val HIDEABLE_KEYS: Set<String> = setOf("GENRES", "DECADES", "HI_RES_VAULT", "REDISCOVER")
+        val HIDEABLE_KEYS: Set<String> = setOf(
+            "PL_CLASSICS", "PL_ULTRA_HD", "PL_COMPOSERS", "PL_ARTISTS", "PL_DUETS", "PL_MOMENTS",
+            "GENRES", "DECADES", "HI_RES_VAULT", "REDISCOVER"
+        )
     }
 }
 
