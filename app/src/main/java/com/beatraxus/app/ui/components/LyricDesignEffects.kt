@@ -146,7 +146,7 @@ fun Modifier.lyricDesignMotion(
  */
 val LocalLyricInkColor = compositionLocalOf<Color?> { null }
 
-/** Liquid Ink: add a touch of white to the words of the current line that are not filled yet. */
+/** Liquid Ink and Waveform Ribbon: add a touch of white to the words of the current line that are not filled yet. */
 val LocalLyricInkBrightUnsung = compositionLocalOf { false }
 
 /** Brightness of Liquid Ink's unfilled words on the current line. */

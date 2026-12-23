@@ -67,6 +67,7 @@ internal val STAGE_SIDE_MARGIN: Dp = 28.dp
 
 private const val LONG_WORD_MS = 1100L
 private const val DIM = 0.2f // brightness of the words not sung yet, same as the preview
+private const val RIBBON_BRIGHT_DIM = 0.3f // Waveform Ribbon with "Brighter unfilled words" on
 // Spectral Ink colour: light and not fully saturated. A deep saturated blue or purple is dark and harsh on the dark lyric screen.
 private const val INK_MAX_SAT = 0.78f
 private const val INK_LIGHTNESS = 0.72f
@@ -135,7 +136,9 @@ private class DCtx(
     val inkHue: Float = -1f,
     val inkSat: Float = 1f,
     /** Fill of every letter at [t], already gated so letters fill strictly left to right. Read it, do not call charProg. */
-    val prog: FloatArray = FloatArray(0)
+    val prog: FloatArray = FloatArray(0),
+    /** "Brighter unfilled words" is on. */
+    val brightUnsung: Boolean = false
 )
 
 /**
@@ -287,6 +290,7 @@ fun DesignLyricText(
     topOffsetPx: Float = 0f
 ) {
     val measurer = rememberTextMeasurer()
+    val brightUnsung = LocalLyricInkBrightUnsung.current
     val words = remember(line) { buildWords(line, clusterRanges(line.text)) }
     val units = remember(line.text) { clusterRanges(line.text) }
     val glyphs = remember(baseLayout, line.text, style) {
@@ -327,7 +331,8 @@ fun DesignLyricText(
         val c = DCtx(
             line, words, glyphs, boxes, baseLayout, units, now, signal, filledAlpha,
             fsPx / 30f, fsPx, (ns - T0) / 1e9f, fx, ns,
-            prog = fx.prog
+            prog = fx.prog,
+            brightUnsung = brightUnsung
         )
         withTransform({ translate(0f, topOffsetPx) }) {
             when (design) {
@@ -722,7 +727,7 @@ private fun DrawScope.drawRibbon(c: DCtx) {
             val d = (x - fillTo[row]) / (c.fsPx * 0.85f)
             dy -= exp(-d * d) * c.fsPx * (0.07f + 0.08f * level)
         }
-        glyph(c, i, dy = dy, color = Color.White, alpha = DIM * c.a)
+        glyph(c, i, dy = dy, color = Color.White, alpha = (if (c.brightUnsung) RIBBON_BRIGHT_DIM else DIM) * c.a)
         if (p <= 0f) continue
         val tint = lyMix(Color.White, hsl(200f + (x / size.width) * 110f, 0.85f, 0.75f), 0.35f)
         glyph(c, i, dy = dy, color = tint, alpha = c.a, clipFrac = p)

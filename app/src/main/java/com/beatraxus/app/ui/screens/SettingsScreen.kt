@@ -7666,6 +7666,10 @@ fun LyricsSubtitleContent(uiState: PlayerUiState, playerViewModel: PlayerViewMod
                         onCheckedChange = { playerViewModel.setLyricInkAlbumColor(it) }
                     )
                     HorizontalDivider(color = Color.White.copy(0.06f))
+                }
+                if (design == com.beatraxus.app.model.LyricDesign.SPECTRAL_INK ||
+                    design == com.beatraxus.app.model.LyricDesign.WAVEFORM_RIBBON
+                ) {
                     AppearanceToggleRow(
                         title = "Brighter unfilled words",
                         subtitle = "Adds a little white to the words of the current line that are not filled yet",

@@ -293,7 +293,7 @@ data class AppearanceConfig(
     val lyricStageFollowBall: Boolean = true,
     /** Spectral Ink uses the opposite colour of the album art. Off, or a song with no cover = white ink. */
     val lyricInkAlbumColor: Boolean = true,
-    /** Spectral Ink: a touch more white on the unfilled words of the current line. */
+    /** Spectral Ink and Waveform Ribbon: a touch more white on the unfilled words of the current line. */
     val lyricInkBrightUnsung: Boolean = false,
     // Swipe left / right on the Now Playing screen to change the track. On by default.
     val nowPlayingSwipeChangeTrack: Boolean = true,
