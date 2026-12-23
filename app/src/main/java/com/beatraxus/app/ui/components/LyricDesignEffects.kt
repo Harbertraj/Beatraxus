@@ -77,7 +77,9 @@ fun Modifier.lyricDesignMotion(
     /** The design is drawn letter by letter by [DesignLyricText]; no whole-line motion on top. */
     perLetter: Boolean = false,
     /** The line comes before the current one. */
-    isPast: Boolean = false
+    isPast: Boolean = false,
+    /** 3D Soundstage: the current line does not move or turn with the sound source. */
+    stageStill: Boolean = false
 ): Modifier {
     if (design == LyricDesign.CLASSIC || perLetter) return this
     return graphicsLayer {
@@ -106,7 +108,8 @@ fun Modifier.lyricDesignMotion(
             LyricDesign.SOUNDSTAGE -> {
                 cameraDistance = 14f * density
                 // Real stereo position when the music is analysed, a slow sway otherwise.
-                val p = if (signal != null) signal.pan.floatValue else sin(t / 1800f)
+                // Zero when disconnected: the ball follows this same stereo position, so using it would still tie them together.
+                val p = if (stageStill) 0f else if (signal != null) signal.pan.floatValue else sin(t / 1800f)
                 if (isCurrent) {
                     translationX += p * 16f * density
                     rotationY = p * 12f

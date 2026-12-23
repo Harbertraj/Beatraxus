@@ -191,8 +191,10 @@ fun KaraokeLyricsView(
     lyricDesign: LyricDesign = LyricDesign.CLASSIC,
     /** False while the song is paused or stopped: the 3D Soundstage floor and ball fade away until it plays again. */
     isPlaying: Boolean = true,
-    /** 3D Soundstage with Surround on: the ball sweeps the stage and the current line moves with it. */
-    followBall: Boolean = false
+    /** 3D Soundstage with Surround on: the ball sweeps across the stage. */
+    ballSweeps: Boolean = false,
+    /** 3D Soundstage: the current line moves with the ball. False keeps the line still while the ball moves. */
+    followBall: Boolean = true
 ) {
     val listState = rememberLazyListState()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
@@ -257,7 +259,7 @@ fun KaraokeLyricsView(
     // Where the ball is, -1 (left) .. 1 (right). One value shared by the ball and the current line, so they move together.
     // It is only read while drawing, so moving it does not recompose the list.
     val ballX = remember { mutableFloatStateOf(0f) }
-    val ballActive = followBall && lyricDesign == LyricDesign.SOUNDSTAGE
+    val ballActive = ballSweeps && lyricDesign == LyricDesign.SOUNDSTAGE
     val ballSignal = LocalLyricSignal.current
     LaunchedEffect(ballActive, isPlaying, ballSignal) {
         if (!ballActive) return@LaunchedEffect
@@ -439,7 +441,8 @@ fun KaraokeLyricsView(
                             speaker = speakerToUse,
                             design = lyricDesign,
                             isPast = index < currentIndex,
-                            ballX = if (ballActive) ({ ballX.floatValue }) else null
+                            ballX = if (ballActive && followBall) ({ ballX.floatValue }) else null,
+                            stageStill = !followBall
                         )
                     }
                 }
@@ -964,7 +967,9 @@ fun SyncedLyricLine(
     /** The line is before the current one (3D Soundstage sends those over the listener's head). */
     isPast: Boolean = false,
     /** Position of the 3D Soundstage ball (-1..1) when the current line should travel with it. */
-    ballX: (() -> Float)? = null
+    ballX: (() -> Float)? = null,
+    /** 3D Soundstage: the current line is disconnected from the ball and does not move sideways. */
+    stageStill: Boolean = false
 ) {
     val lyricSignal = LocalLyricSignal.current
     val infiniteTransition = rememberInfiniteTransition(label = "ambient")
@@ -1063,14 +1068,14 @@ fun SyncedLyricLine(
                 clip = false
                 alpha = animatedAlpha
                 translationY = verticalOffset
-                translationX = when (speaker) {
+                translationX = if (stageStill && design == LyricDesign.SOUNDSTAGE) 0f else when (speaker) {
                     LyricSpeaker.FEMALE -> if (isCurrent) -ambientSway else 0f
                     LyricSpeaker.MALE -> if (isCurrent) ambientSway else 0f
                     else -> if (isCurrent) ambientSway * 0.5f else 0f
                 }
                 transformOrigin = lineTransformOrigin
             }
-            .lyricDesignMotion(design, isCurrent, distance, line, progressMs, lyricSignal, perLetter, isPast)
+            .lyricDesignMotion(design, isCurrent, distance, line, progressMs, lyricSignal, perLetter, isPast, stageStill)
             .then(
                 if (isCurrent && ballX != null) Modifier.graphicsLayer {
                     // Travel only as far as the widest wrapped row has room, so no letter leaves the screen.

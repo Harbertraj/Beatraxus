@@ -7680,11 +7680,11 @@ fun LyricsSubtitleContent(uiState: PlayerUiState, playerViewModel: PlayerViewMod
                 }
                 if (design == com.beatraxus.app.model.LyricDesign.SOUNDSTAGE) {
                     AppearanceToggleRow(
-                        title = "Lyric moves with the ball",
-                        subtitle = "While Surround is on, the ball sweeps across the stage and the current line moves with it. " +
-                            if (uiState.dsp.config.surroundEnabled) "Surround is on now." else "Surround is off now: turn it on in the Surround page.",
-                        checked = uiState.appearance.lyricStageFollowBall,
-                        onCheckedChange = { playerViewModel.setLyricStageFollowBall(it) }
+                        title = "Disconnect lyric from the ball",
+                        subtitle = "On: the current line stays still while the ball moves. Off: the line moves with the ball. " +
+                            if (uiState.dsp.config.surroundEnabled) "Surround is on now." else "The ball sweeps the stage when Surround is on.",
+                        checked = !uiState.appearance.lyricStageFollowBall,
+                        onCheckedChange = { playerViewModel.setLyricStageFollowBall(!it) }
                     )
                     HorizontalDivider(color = Color.White.copy(0.06f))
                 }

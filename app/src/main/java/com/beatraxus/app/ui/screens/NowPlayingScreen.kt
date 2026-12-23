@@ -1176,7 +1176,8 @@ fun NowPlayingScreen(
                                     alignBySinger = uiState.appearance.alignLyricsBySinger,
                                     lyricDesign = uiState.appearance.lyricDesign,
                                     isPlaying = isPlaying,
-                                    followBall = uiState.appearance.lyricStageFollowBall && uiState.dsp.config.let {
+                                    followBall = uiState.appearance.lyricStageFollowBall,
+                                    ballSweeps = uiState.dsp.config.let {
                                         it.surroundEnabled && !it.bypassAll && !it.bitPerfectEnabled
                                     },
                                     translateEnabled = uiState.appearance.lyricsTranslateEnabled,
