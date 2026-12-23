@@ -208,6 +208,29 @@ fun KaraokeLyricsView(
     
     val isPlainLyrics = remember(lyrics) { lyrics.isNotEmpty() && lyrics.none { it.isTimed } }
 
+    // Treat a real timed gap between two lyric lines as its own row in the lyric sequence.
+    // The row is inserted only while playback is inside that gap, so it gets the same
+    // 24dp spacing above and below as an ordinary lyric without adding permanent blank space.
+    val adjustedPlaybackMs = progressMs() + lyricsOffsetMs
+    val interludeAfterIndex = remember(lyrics, adjustedPlaybackMs, currentIndex, isPlaying, isPlainLyrics) {
+        if (isPlainLyrics || !isPlaying || currentIndex != -1 || lyrics.size < 2) {
+            null
+        } else {
+            (0 until lyrics.lastIndex).firstOrNull { index ->
+                val gapStart = lyrics[index].endTime
+                val gapEnd = lyrics[index + 1].startTime
+                gapEnd - gapStart >= MIN_INTERLUDE_GAP_MS &&
+                    adjustedPlaybackMs >= gapStart && adjustedPlaybackMs < gapEnd
+            }
+        }
+    }
+    val currentDisplayIndex = when {
+        interludeAfterIndex != null -> interludeAfterIndex + 1
+        currentIndex in lyrics.indices -> currentIndex
+        else -> -1
+    }
+    val displayItemCount = lyrics.size + if (interludeAfterIndex != null) 1 else 0
+
     LaunchedEffect(isDragged, isPlainLyrics) {
         if (isDragged) {
             // Plain lyrics have nothing to auto-scroll, but the controls still appear
@@ -240,19 +263,19 @@ fun KaraokeLyricsView(
 
     // The current line sits in the middle of the lyric area, in the normal and in the full screen view.
     val followMotion = remember(songKey, isPlainLyrics) { FollowMotion() }
-    LaunchedEffect(currentIndex, autoScrollEnabled, isPlainLyrics, lyrics, followMotion) {
-        if (isPlainLyrics || !autoScrollEnabled || currentIndex !in lyrics.indices) {
+    LaunchedEffect(currentDisplayIndex, autoScrollEnabled, isPlainLyrics, lyrics, followMotion) {
+        if (isPlainLyrics || !autoScrollEnabled || currentDisplayIndex !in 0 until displayItemCount) {
             followMotion.velocity = 0f
             return@LaunchedEffect
         }
-        // Run again whenever the view or the line changes size.
+        // Follow the synthetic interlude row exactly like a lyric line, keeping the animation in the centre.
         snapshotFlow {
             val info = listState.layoutInfo
-            info.viewportSize.height to info.visibleItemsInfo.firstOrNull { it.index == currentIndex }?.size
+            info.viewportSize.height to info.visibleItemsInfo.firstOrNull { it.index == currentDisplayIndex }?.size
         }
             .distinctUntilChanged()
             .collectLatest {
-                if (containerHeight > 0) listState.followToCentre(currentIndex, followMotion)
+                if (containerHeight > 0) listState.followToCentre(currentDisplayIndex, followMotion)
             }
     }
 
@@ -370,11 +393,7 @@ fun KaraokeLyricsView(
             // Half a screen of space above and below, so the first and last lines can reach the middle too. It grows
             // and shrinks with the view, which keeps the centred line centred while full screen opens or closes.
             val halfHeight = with(density) { (containerHeight / 2).toDp() }
-            // Show the music visualizer in the lyric area's centre whenever playback is between timed lyric lines.
-            // It disappears as soon as a lyric becomes active, so it never covers highlighted words.
-            if (!isPlainLyrics && isPlaying && currentIndex < 0) {
-                LyricPlayingBars(modifier = Modifier.align(Alignment.Center))
-            }
+            val interludeRowHeight = with(density) { LYRIC_LINE_HEIGHT.toDp() * textScale }
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
             LazyColumn(
                 state = listState,
@@ -405,7 +424,28 @@ fun KaraokeLyricsView(
                 verticalArrangement = Arrangement.spacedBy(24.dp),
                 horizontalAlignment = Alignment.Start
             ) {
-                itemsIndexed(lyrics, key = { index, line -> "${line.startTime}_$index" }) { index, line ->
+                items(
+                    count = displayItemCount,
+                    key = { displayIndex ->
+                        if (interludeAfterIndex != null && displayIndex == interludeAfterIndex + 1) {
+                            "interlude-${lyrics[interludeAfterIndex].startTime}-${lyrics[interludeAfterIndex + 1].startTime}"
+                        } else {
+                            val lyricIndex = if (interludeAfterIndex != null && displayIndex > interludeAfterIndex + 1) displayIndex - 1 else displayIndex
+                            "${lyrics[lyricIndex].startTime}_$lyricIndex"
+                        }
+                    }
+                ) { displayIndex ->
+                    if (interludeAfterIndex != null && displayIndex == interludeAfterIndex + 1) {
+                        // A real lyric-sized row: the list's 24dp arrangement supplies equal spacing on both sides.
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(interludeRowHeight),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LyricPlayingBars()
+                        }
+                    } else {
+                    val index = if (interludeAfterIndex != null && displayIndex > interludeAfterIndex + 1) displayIndex - 1 else displayIndex
+                    val line = lyrics[index]
                     val speakerToUse = if (alignBySinger) line.speaker else LyricSpeaker.NONE
                     
                     if (isPlainLyrics) {
@@ -441,6 +481,7 @@ fun KaraokeLyricsView(
                             ballX = if (ballActive && followBall) ({ ballX.floatValue }) else null,
                             stageStill = !followBall
                         )
+                    }
                     }
                 }
 
@@ -1159,6 +1200,7 @@ fun SyncedLyricLine(
     }
 }
 
+private const val MIN_INTERLUDE_GAP_MS = 500L
 private val INK_SIDE_ROOM = 14.dp
 
 /** Compact five-bar music visualizer replacing only the original intro three-dot indicator. */
