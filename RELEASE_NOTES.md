@@ -1,23 +1,30 @@
-### What's new in 3.4.4.5-beta
+### What's new in 3.4.4.6-beta
 
-#### Plugins
-- The official plugin list is added automatically and now comes from the app's own repository.
-- A GitHub link with a branch (.../tree/branch-name) can be added as a plugin repository.
+#### Streaming add-ons
+- New: Audius (independent music), LibriVox (free audiobooks) and PeerTube (video). No sign-in needed.
+- The YouTube add-ons (YouTube Audio, YTXTube) have been removed.
+- Add-ons are grouped into Audio, Video and Audio + Video.
+- Add-ons that need an account now ask you to sign in as soon as you add them.
+- The official plugin catalogue is loaded from its own branch.
 
-#### Themes
-- All official themes are now downloaded online, and failed previews are retried.
-- A theme can also set toggle, slider, icon set, lyric design, full cover art and animated background.
-- New: a theme can give each screen (Now Playing, Main, Home, Settings, mini player) its own background.
-- New: a theme can set Surround speaker and glow colours, lyric options, and the order of the Home sections.
-- All nine official themes were reworked so each looks clearly different. Tap Update on a theme to get the new version.
-- Choosing Default brings back the app's own look, and your own Home section order.
+#### Radio
+- New 3D globe: tap a country or Indian state to open its stations, with smooth pinch zoom.
+- Much longer station lists, a better Tamil list, an Indian Radio shortcut, and more languages and countries.
 
-#### Icons
-- New Overall Icon Style applies to the whole app; per-screen icon styles moved into sub-pages.
-- Video mode has its own icon style.
+#### Lyrics
+- Intro, mid-song and ending breaks stay in the lyric list, each animated to match the lyric design.
+- Lyric design updates and a new lyric globe.
+- New "brighter unfilled words" toggle for Liquid Ink and Waveform Ribbon.
+- Fixed a leftover glow in the lyric preview, and Liquid Ink going off screen while pulsing.
 
-#### 3D Soundstage lyrics
-- Unsung words of the current line are dimmed like the other lines.
+#### Home and Settings
+- Six new playlist rows built from your library; reorder or hide them in Settings.
+- Settings shows chips for your recently opened pages.
+- Fixed card titles having their first letters cut off.
+- A double tap on Back now goes back only once.
+
+#### Online content
+- A clear no-network notice with Try again for fonts, themes, plugins and scene data.
 
 #### App size
-- Smaller APK: the time-of-day cover images are now WebP (9.5 MB to 1.1 MB).
+- Smaller APK: unused TensorFlow Lite removed, and most fonts now download when first needed.
