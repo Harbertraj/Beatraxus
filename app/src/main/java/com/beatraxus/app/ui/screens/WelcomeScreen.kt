@@ -88,6 +88,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -108,6 +109,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -137,6 +139,7 @@ import com.beatraxus.app.ui.theme.Icon
 import com.beatraxus.app.ui.theme.PremiumGold
 import com.beatraxus.app.ui.theme.PremiumGoldSoft
 import com.beatraxus.app.ui.theme.bgTone
+import com.beatraxus.app.ui.utils.FastBlur
 import com.beatraxus.app.viewmodel.PlayerViewModel
 import kotlin.math.PI
 import kotlin.math.abs
@@ -735,6 +738,10 @@ private fun FolderRow(name: String, onRemove: () -> Unit) {
 
 private const val SCAN_TILES = 8
 
+// Blur of the big scan cover: it is shrunk to this many pixels first, then stack blurred by this radius.
+private const val FEATURED_BLUR_PIXELS = 120
+private const val FEATURED_BLUR_RADIUS = 6
+
 @Composable
 private fun ScanProgress(
     time: State<Float>,
@@ -821,19 +828,28 @@ private fun ScanProgress(
                 drawArc(Color.White.copy(alpha = 0.08f), 0f, 360f, false, inset, ring, style = Stroke(width))
                 drawArc(WelcomeAccent, -90f, 360f * fraction, false, inset, ring, style = Stroke(width, cap = StrokeCap.Round))
             }
-            CoverTile(featured?.picture, Modifier.size(164.dp), CircleShape)
+            // Only this big cover is blurred and dimmed; the same cover stays sharp when it moves to the grid.
+            // Blurring the bitmap works on every Android version (Modifier.blur does nothing below Android 12).
+            val blurred by produceState<ImageBitmap?>(null, featured) {
+                value = featured?.picture?.let { picture ->
+                    withContext(Dispatchers.Default) {
+                        FastBlur.blurArtwork(picture.asAndroidBitmap(), FEATURED_BLUR_RADIUS, FEATURED_BLUR_PIXELS)
+                            .asImageBitmap()
+                    }
+                }
+            }
+            CoverTile(blurred, Modifier.size(164.dp), CircleShape, showPlaceholder = false)
+            Box(Modifier.size(164.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)))
+            // Drawn last, so the number stays sharp and at full brightness.
+            Text(
+                text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                color = Color.White,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
 
-        Spacer(Modifier.height(20.dp))
-
-        Text(
-            text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
-            color = Color.White,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(28.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(SCAN_TILES / 4) { row ->
@@ -987,7 +1003,7 @@ private fun MusicLine() {
 
 /** A slot that shows a music note until a cover arrives; each new cover then dissolves in over the old one. */
 @Composable
-private fun CoverTile(cover: ImageBitmap?, modifier: Modifier, shape: Shape) {
+private fun CoverTile(cover: ImageBitmap?, modifier: Modifier, shape: Shape, showPlaceholder: Boolean = true) {
     Box(
         modifier = modifier
             .clip(shape)
@@ -995,12 +1011,14 @@ private fun CoverTile(cover: ImageBitmap?, modifier: Modifier, shape: Shape) {
             .border(1.dp, WelcomeHairline, shape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = Icons.Rounded.MusicNote,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.22f),
-            modifier = Modifier.size(24.dp)
-        )
+        if (showPlaceholder) {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.22f),
+                modifier = Modifier.size(24.dp)
+            )
+        }
         AnimatedContent(
             targetState = cover,
             // The old cover stays solid underneath while the new one fades in, so there is no dark dip or zoom.
