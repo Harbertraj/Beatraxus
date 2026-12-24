@@ -175,6 +175,14 @@ class MusicRepository(private val context: Context) {
         if (rawList.isEmpty()) return@withContext emptyList<Song>()
 
         val total = rawList.size
+        // Publish the MediaStore discovery totals immediately, before slow per-file metadata work.
+        // The UI count means songs found in the selected library, not only files already decoded.
+        rawList.forEach { raw ->
+            if (raw.album.isNotBlank()) albumsSet.add(raw.album)
+            if (raw.artist.isNotBlank()) artistsSet.add(raw.artist)
+        }
+        onProgress(total, albumsSet.size, artistsSet.size, 0.01f)
+
         var processedCount = 0
         val processedSongs = mutableListOf<Song>()
         
@@ -494,7 +502,7 @@ class MusicRepository(private val context: Context) {
                 }
                 
                 if (processedCount % reportFrequency == 0 || processedCount == total) {
-                    onProgress(processedCount, albumsSet.size, artistsSet.size, processedCount.toFloat() / total)
+                    onProgress(total, albumsSet.size, artistsSet.size, maxOf(0.01f, processedCount.toFloat() / total))
                 }
             }
 
