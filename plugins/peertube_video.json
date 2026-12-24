@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "category": "video_source",
   "adapterId": "peertube",
-  "minAppVersionCode": 51,
+  "minAppVersionCode": 52,
   "configuration": {
     "authType": "none"
   }

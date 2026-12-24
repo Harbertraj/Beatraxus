@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "category": "music_source",
   "adapterId": "librivox",
-  "minAppVersionCode": 51,
+  "minAppVersionCode": 52,
   "configuration": {
     "authType": "none"
   }
