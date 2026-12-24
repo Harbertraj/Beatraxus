@@ -175,12 +175,8 @@ class MusicRepository(private val context: Context) {
         if (rawList.isEmpty()) return@withContext emptyList<Song>()
 
         val total = rawList.size
-        // Keep album/artist totals available immediately, but the song counter reflects
-        // only files whose metadata scan has actually completed.
-        rawList.forEach { raw ->
-            if (raw.album.isNotBlank()) albumsSet.add(raw.album)
-            if (raw.artist.isNotBlank()) artistsSet.add(raw.artist)
-        }
+        // Start with only previously-known items (incremental scans). During a full
+        // scan these sets are empty and grow only as each song's metadata is processed.
         onProgress(0, albumsSet.size, artistsSet.size, 0f)
 
         var processedCount = 0
@@ -494,16 +490,9 @@ class MusicRepository(private val context: Context) {
                 artistsSet.add(song.artist)
                 processedCount++
                 
-                // Report more frequently at the start to feel more immediate
-                val reportFrequency = when {
-                    processedCount <= 10 -> 1
-                    processedCount <= 50 -> 5
-                    else -> 20
-                }
-                
-                if (processedCount % reportFrequency == 0 || processedCount == total) {
-                    onProgress(processedCount, albumsSet.size, artistsSet.size, processedCount.toFloat() / total)
-                }
+                // Publish all three counters together for every completed song so
+                // unique albums/artists visibly grow during the same scan as the song count.
+                onProgress(processedCount, albumsSet.size, artistsSet.size, processedCount.toFloat() / total)
             }
 
         processedSongs.sortedBy { it.title }
