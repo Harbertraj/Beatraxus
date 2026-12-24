@@ -996,7 +996,12 @@ private fun MusicLine() {
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("\u266A", color = WelcomeAccent, fontSize = 20.sp)
+            Text(
+                "\u266A",
+                color = WelcomeAccent,
+                fontSize = 20.sp,
+                modifier = Modifier.graphicsLayer { translationY = -24.dp.toPx() }
+            )
             Text(
                 text = MusicLines[current],
                 color = Color.White.copy(alpha = 0.7f),
@@ -1007,7 +1012,7 @@ private fun MusicLine() {
                 minLines = 2,
                 modifier = Modifier
                     .padding(start = 12.dp, end = 12.dp, top = 8.dp)
-                    .graphicsLayer { translationY = -16.dp.toPx() }
+                    .graphicsLayer { translationY = -28.dp.toPx() }
             )
         }
     }
