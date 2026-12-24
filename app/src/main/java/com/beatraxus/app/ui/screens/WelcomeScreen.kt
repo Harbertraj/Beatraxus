@@ -690,7 +690,7 @@ private fun ScanSetup(
             )
         }
 
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -896,7 +896,7 @@ private fun ScanProgress(
             WelcomeStatItem(Icons.Rounded.Person, artists.toString(), "Artists", WelcomeAccent)
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(32.dp))
 
         MusicLine()
     }
