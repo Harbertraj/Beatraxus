@@ -415,9 +415,9 @@ private fun WelcomeIntro(
                     ) {
                         drawRect(Color.White.copy(alpha = 0.14f))
                         val part = if (i < page) 1f else if (i > page) 0f else filled.value
-                        // Each completed/current segment keeps its own page accent:
-                        // Music gold, Video coral, Library green, Radio blue.
-                        drawRect(WelcomePages[i].tint, size = Size(size.width * part, size.height))
+                        // Completed segments transition to the active page accent;
+                        // the new segment then fills in that same color.
+                        drawRect(tint, size = Size(size.width * part, size.height))
                     }
                 }
             }
