@@ -1210,6 +1210,7 @@ private fun DrawScope.drawVinyl(area: Size, t: Float, tint: Color, logo: ImageBi
     val r = m * 0.43f
     val x0 = c.x - m / 2f
     val y0 = c.y - m / 2f
+    soundRings(c, r, m * 0.07f, t, tint)
     rotate(v * 360f, c) {
         drawCircle(Color(0xFF101017), r, c)
         ring(c, r, white(0.14f), 1.5f)
@@ -1235,6 +1236,29 @@ private fun DrawScope.drawVinyl(area: Size, t: Float, tint: Color, logo: ImageBi
     drawCircle(Color(0xFF2A2A35), 13f, pivot)
     drawCircle(arm, 5f, pivot)
     drawCircle(tint, 7f, head)
+    repeat(5) { k ->
+        val age = (t / 3.2f + k / 5f) % 1f
+        val side = if (k % 2 == 0) -1f else 1f
+        val x = c.x + side * (r + 14f + 22f * age) + sin(age * TAU + k) * 7f
+        val y = c.y + r * 0.55f - age * r * 1.5f
+        note(Offset(x, y), 1f + 0.35f * (k % 3), tint.copy(alpha = sin(age * PI.toFloat())))
+    }
+}
+
+/** Two rings, half a beat apart, that widen and fade as they leave [c]. */
+private fun DrawScope.soundRings(c: Offset, from: Float, travel: Float, t: Float, tint: Color) {
+    repeat(2) { k ->
+        val age = (t / 1.8f + k * 0.5f) % 1f
+        ring(c, from + travel * age, tint.copy(alpha = 0.45f * (1f - age)), 2f)
+    }
+}
+
+/** A single quaver with its head at [at]. */
+private fun DrawScope.note(at: Offset, size: Float, color: Color) {
+    drawCircle(color, 3.5f * size, at)
+    val x = at.x + 3f * size
+    line(x, at.y, x, at.y - 13f * size, color, 1.6f * size)
+    line(x, at.y - 13f * size, x + 6f * size, at.y - 9f * size, color, 1.6f * size)
 }
 
 /** Video: a letterboxed sunset with a play button and a progress line. */
@@ -1250,6 +1274,16 @@ private fun DrawScope.drawFilm(area: Size, t: Float, tint: Color) {
                 Brush.verticalGradient(listOf(Color(0xFF1B1830), Color(0xFF8C4A42)), 0f, frameHeight),
                 size = Size(w, frameHeight)
             )
+            repeat(14) { k ->
+                val at = Offset(w * ((k * 0.618f) % 1f), frameHeight * (0.06f + 0.34f * ((k * 0.367f) % 1f)))
+                drawCircle(white(0.25f + 0.55f * abs(sin(t * 1.6f + k * 1.9f))), 1.3f, at)
+            }
+            val shot = (t % 4f) / 0.8f
+            if (shot < 1f) {
+                val x = w * (0.1f + 0.45f * shot)
+                val y = frameHeight * (0.08f + 0.2f * shot)
+                line(x - 26f, y - 9f, x, y, white(0.8f * sin(shot * PI.toFloat())), 1.8f)
+            }
             drawCircle(Color(0xFFFFD9A0), frameHeight * 0.13f, Offset(w * 0.72f, frameHeight * (0.38f + wave * 0.04f)))
             fun hill(base: Float, lift: Float, shift: Float, color: Color) {
                 val path = Path().apply {
@@ -1327,6 +1361,8 @@ private fun DrawScope.drawSoundCore(area: Size, t: Float, tint: Color, logo: Ima
         }
     }
 
+    soundRings(c, m * 0.15f, m * 0.3f, t, tint)
+
     val inner = m * 0.15f
     for (i in 0 until 48) {
         val a = i * TAU / 48
@@ -1395,6 +1431,7 @@ private fun DrawScope.drawGlobe(area: Size, t: Float) {
     val c = Offset(area.width / 2f, area.height / 2f)
     val r = m * 0.42f
     val turn = v * TAU
+    soundRings(c, r, m * 0.07f, t, blue)
     drawCircle(blue.copy(alpha = 0.07f), r, c)
     ring(c, r, blue.copy(alpha = 0.6f), 1.5f)
     for (k in 0 until 6) {
@@ -1412,6 +1449,15 @@ private fun DrawScope.drawGlobe(area: Size, t: Float) {
             val pulse = (v * 10 + k * 0.17f) % 1f
             ring(at, 4f + pulse * 10f, blue.copy(alpha = (1 - pulse) * depth))
             drawCircle(blue.copy(alpha = depth), 3.5f, at)
+        }
+    }
+    // The satellite and its short trail; it dims while passing behind the globe.
+    rotate(-18f, c) {
+        for (i in 0 until 10) {
+            val a = t * 1.1f - i * 0.07f
+            val at = Offset(c.x + r * 1.18f * cos(a), c.y + r * 0.34f * sin(a))
+            val front = if (sin(a) >= 0f) 1f else 0.3f
+            drawCircle(Color.White.copy(alpha = front * (1f - i / 10f)), 4f - i * 0.3f, at)
         }
     }
 }
