@@ -339,12 +339,19 @@ private fun WelcomeIntro(
     val animationsOn = rememberAnimationsOn()
 
     LaunchedEffect(dragged) { if (dragged) userTookOver = true }
-    LaunchedEffect(pager.settledPage, userTookOver) {
-        if (userTookOver || !animationsOn || pager.settledPage == WelcomePages.lastIndex) {
-            filled.snapTo(1f)
-        } else {
-            filled.snapTo(0f)
+    // Fill one segment fully before the next begins. Manual navigation and the
+    // final page use the same continuous fill animation; only auto-advance is disabled.
+    LaunchedEffect(pager.settledPage, animationsOn) {
+        filled.snapTo(0f)
+        if (animationsOn) {
             filled.animateTo(1f, tween((AUTO_ADVANCE_SECONDS * 1000).toInt(), easing = LinearEasing))
+        } else {
+            filled.snapTo(1f)
+        }
+    }
+    LaunchedEffect(pager.settledPage, userTookOver, animationsOn) {
+        if (!userTookOver && animationsOn && pager.settledPage < WelcomePages.lastIndex) {
+            delay((AUTO_ADVANCE_SECONDS * 1000).toLong())
             pager.animateScrollToPage(pager.settledPage + 1)
         }
     }
