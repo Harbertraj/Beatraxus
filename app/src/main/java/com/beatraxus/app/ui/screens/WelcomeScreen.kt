@@ -1,14 +1,18 @@
 package com.beatraxus.app.ui.screens
 
-import com.beatraxus.app.ui.theme.BxRadius
-import com.beatraxus.app.ui.theme.bgTone
+import android.content.ContentUris
+import android.content.Context
+import android.net.Uri
+import android.provider.MediaStore
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,13 +22,16 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,57 +51,84 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
-import com.beatraxus.app.ui.theme.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.beatraxus.app.R
-import com.beatraxus.app.ui.theme.AccentBlue
-import com.beatraxus.app.ui.theme.AccentBlueSoft
+import com.beatraxus.app.ui.theme.BxRadius
+import com.beatraxus.app.ui.theme.Icon
+import com.beatraxus.app.ui.theme.PremiumGold
+import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.viewmodel.PlayerViewModel
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private val WelcomeBg: Color get() = bgTone(0xFF07070D)
-private val WelcomeAccent: Color get() = AccentBlue
-private val WelcomeAccentAlt: Color get() = AccentBlueSoft
+private val WelcomeBg: Color get() = bgTone(0xFF07080C)
+private val WelcomeAccent: Color get() = PremiumGold
 private val WelcomeSurface = Color.White.copy(alpha = 0.05f)
 private val WelcomeHairline = Color.White.copy(alpha = 0.08f)
 
 /**
- * First-run flow: intro -> library setup -> scanning.
+ * First-run flow: intro (four pages: music, video, library, radio) -> library setup -> scanning.
  *
- * Minimal, single-accent design: flat dark surfaces, hairline borders, calm fade/slide reveals
- * (no bounce, shimmer, particles or typewriter text), accented only with the app's blue. All behaviour and navigation logic is
- * unchanged; only the presentation was redesigned.
+ * All artwork on the intro and setup screens is drawn in code, so no default album art is used there.
+ * The scanning screen shows the listener's own album covers.
  */
 @Composable
 fun WelcomeScreen(
@@ -103,6 +139,10 @@ fun WelcomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var hasStartedScanning by rememberSaveable { mutableStateOf(false) }
     var isFinished by rememberSaveable { mutableStateOf(false) }
+
+    // True when only the chosen folders are being scanned, so the scan screen shows covers from those folders.
+    var foldersOnly by rememberSaveable { mutableStateOf(false) }
+    val time = rememberWelcomeTime()
 
     // The welcome flow replaces the cold-start screen for this launch.
     LaunchedEffect(Unit) { AppOpenSplashState.shown = true }
@@ -136,8 +176,6 @@ fun WelcomeScreen(
             .fillMaxSize()
             .background(WelcomeBg)
     ) {
-        WelcomeAmbientGlow()
-
         AnimatedContent(
             targetState = when {
                 uiState.isScanning || isFinished || uiState.scanProgress >= 0.99f -> 2
@@ -152,6 +190,7 @@ fun WelcomeScreen(
         ) { state ->
             when (state) {
                 0 -> WelcomeIntro(
+                    time = time,
                     permissionDenied = uiState.permissionDenied,
                     onStart = {
                         if (!uiState.isScanning) {
@@ -160,14 +199,22 @@ fun WelcomeScreen(
                     }
                 )
                 1 -> ScanSetup(
+                    time = time,
                     folders = uiState.musicFolders,
-                    onFullScan = { onEnterFlow { viewModel.startFullScan() } },
+                    onFullScan = {
+                        foldersOnly = false
+                        onEnterFlow { viewModel.startFullScan() }
+                    },
                     onAddFolder = { onEnterFlow { viewModel.openFolderPicker() } },
                     onRemoveFolder = { viewModel.removeMusicFolder(it) },
-                    onScanFolders = { onEnterFlow { viewModel.startAddedFoldersScan() } }
+                    onScanFolders = {
+                        foldersOnly = true
+                        onEnterFlow { viewModel.startAddedFoldersScan() }
+                    }
                 )
                 else -> ScanProgress(
-                    title = uiState.errorMessage ?: "Syncing your library",
+                    errorMessage = uiState.errorMessage,
+                    folders = if (foldersOnly) uiState.musicFolders else emptyList(),
                     songs = uiState.scanCount,
                     albums = uiState.albumCount,
                     artists = uiState.artistCount,
@@ -182,161 +229,213 @@ fun WelcomeScreen(
 // Screen 1 - intro
 // ---------------------------------------------------------------------------------------------
 
-private data class WelcomeFeature(val icon: ImageVector, val title: String, val body: String)
+private data class WelcomePage(
+    val label: String,
+    val title: String,
+    val body: String,
+    val tint: Color,
+    val chips: List<String>
+)
+
+private val WelcomePages = listOf(
+    WelcomePage(
+        "MUSIC", "Hear the file,\nnot the phone.",
+        "Bit-perfect USB DAC output, parametric EQ and high-quality resampling.",
+        Color(0xFFFFB020), listOf("FLAC", "ALAC", "WAV", "DSD")
+    ),
+    WelcomePage(
+        "VIDEO", "Your films,\nfull screen.",
+        "Hardware and software decoding, with subtitles and audio track selection.",
+        Color(0xFFFF7A59), listOf("Subtitles", "Audio tracks", "HW + SW")
+    ),
+    WelcomePage(
+        "LIBRARY", "Everything in\none place.",
+        "Device folders, cloud drives and streaming add-ons side by side.",
+        Color(0xFF4FD6A3), listOf("Drive", "Dropbox", "Telegram")
+    ),
+    WelcomePage(
+        "RADIO", "Spin the globe.\nTune in.",
+        "Pick a country on the 3D globe and listen to its stations.",
+        Color(0xFF5AA9FF), listOf("3D globe", "Countries", "Indian states")
+    )
+)
+
+private const val AUTO_ADVANCE_SECONDS = 5f
 
 @Composable
 private fun WelcomeIntro(
+    time: State<Float>,
     permissionDenied: Boolean,
     onStart: () -> Unit
 ) {
-    val features = remember {
-        listOf(
-            WelcomeFeature(
-                Icons.Rounded.GraphicEq,
-                "Bit-perfect playback",
-                "USB DAC and exclusive output with an untouched signal path."
-            ),
-            WelcomeFeature(
-                Icons.Rounded.Tune,
-                "Studio-grade DSP",
-                "Parametric EQ, high-quality resampling and dither."
-            ),
-            WelcomeFeature(
-                Icons.Rounded.LibraryMusic,
-                "One unified library",
-                "Local, cloud and combined sources in one place."
-            )
-        )
+    val pager = rememberPagerState(pageCount = { WelcomePages.size })
+    val scope = rememberCoroutineScope()
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    // Pages move on by themselves only until the listener takes over, and never past the last one.
+    var userTookOver by rememberSaveable { mutableStateOf(false) }
+    val filled = remember { Animatable(0f) }
+    val logo = ImageBitmap.imageResource(R.drawable.beatraxus_logo)
+    val page = pager.currentPage
+    val last = page == WelcomePages.lastIndex
+    val animationsOn = rememberAnimationsOn()
+
+    LaunchedEffect(dragged) { if (dragged) userTookOver = true }
+    LaunchedEffect(pager.settledPage, userTookOver) {
+        if (userTookOver || !animationsOn || pager.settledPage == WelcomePages.lastIndex) {
+            filled.snapTo(1f)
+        } else {
+            filled.snapTo(0f)
+            filled.animateTo(1f, tween((AUTO_ADVANCE_SECONDS * 1000).toInt(), easing = LinearEasing))
+            pager.animateScrollToPage(pager.settledPage + 1)
+        }
     }
+    BackHandler(enabled = page > 0) {
+        userTookOver = true
+        scope.launch { pager.animateScrollToPage(page - 1) }
+    }
+
+    val tint by animateColorAsState(WelcomePages[page].tint, tween(700), label = "pageTint")
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp)
+            .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.13f), 0.6f to Color.Transparent))
     ) {
-        Box(
+        Row(
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                painter = painterResource(R.drawable.beatraxus_logo),
+                contentDescription = null,
+                modifier = Modifier.size(34.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("Beatraxus", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+
+        HorizontalPager(
+            state = pager,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
+                .fillMaxWidth()
+        ) { index ->
+            val item = WelcomePages[index]
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 24.dp, end = 24.dp, bottom = 20.dp)
             ) {
-                Reveal(delayMs = 0) { BrandTile(tile = 88.dp) }
-
-                Spacer(Modifier.height(24.dp))
-
-                Reveal(delayMs = 120) {
-                    Text(
-                        text = "Beatraxus",
-                        color = Color.White,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.5.sp
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                Reveal(delayMs = 200) {
-                    Text(
-                        text = "Precision audio for listeners who notice everything.",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                }
-
-                Spacer(Modifier.height(36.dp))
-
-                Reveal(delayMs = 300, modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(BxRadius.Lg))
-                            .background(WelcomeSurface)
-                            .border(1.dp, WelcomeHairline, RoundedCornerShape(BxRadius.Lg))
-                            .padding(vertical = 4.dp)
-                    ) {
-                        features.forEachIndexed { index, feature ->
-                            FeatureRow(feature)
-                            if (index < features.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp)
-                                        .height(1.dp)
-                                        .background(WelcomeHairline)
-                                )
+                Canvas(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val offset = ((pager.currentPage - index) + pager.currentPageOffsetFraction)
+                                .coerceIn(-1f, 1f)
+                            translationX = offset * size.width * 0.35f
+                            val shrink = 1f - abs(offset) * 0.15f
+                            scaleX = shrink
+                            scaleY = shrink
+                            alpha = 1f - abs(offset) * 0.6f
+                        }
+                ) {
+                    val t = time.value
+                    inDp { w, h ->
+                        translate(0f, 16f) {
+                            val area = Size(w, h - 32f)
+                            when (index) {
+                                0 -> drawVinyl(area, t, item.tint, logo)
+                                1 -> drawFilm(area, t, item.tint)
+                                2 -> drawSoundCore(area, t, item.tint, logo)
+                                else -> drawGlobe(area, t)
                             }
                         }
+                    }
+                }
+                Text(item.label, color = item.tint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Text(
+                    text = item.title,
+                    color = Color.White,
+                    fontSize = 34.sp,
+                    lineHeight = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+                Text(
+                    text = item.body,
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    minLines = 2
+                )
+                Row(
+                    modifier = Modifier
+                        .padding(top = 14.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item.chips.forEach { chip ->
+                        Text(
+                            text = chip,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .border(1.dp, item.tint.copy(alpha = 0.45f), CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
                     }
                 }
             }
         }
 
-        Reveal(delayMs = 420, modifier = Modifier.fillMaxWidth()) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (permissionDenied) {
-                    Text(
-                        text = "Storage permission is required to build your library.",
-                        color = Color(0xFFFF6B6B),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
+        Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
+            Row(
+                modifier = Modifier.padding(bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                WelcomePages.indices.forEach { i ->
+                    Canvas(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                    ) {
+                        drawRect(Color.White.copy(alpha = 0.14f))
+                        val part = if (i < page) 1f else if (i > page) 0f else filled.value
+                        drawRect(tint, size = Size(size.width * part, size.height))
+                    }
                 }
-                WelcomePrimaryButton(
-                    text = if (permissionDenied) "Grant permission" else "Get started",
-                    onClick = onStart
+            }
+            if (permissionDenied) {
+                Text(
+                    text = "Storage permission is required to build your library.",
+                    color = Color(0xFFFF6B6B),
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
                 )
             }
-        }
-
-        Spacer(Modifier.height(20.dp))
-    }
-}
-
-@Composable
-private fun FeatureRow(feature: WelcomeFeature) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(BxRadius.Sm))
-                .background(WelcomeAccent.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = feature.icon,
-                contentDescription = null,
-                tint = AccentBlueSoft,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(
-                text = feature.title,
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = feature.body,
-                color = Color.White.copy(alpha = 0.55f),
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp
+            WelcomePrimaryButton(
+                text = when {
+                    permissionDenied -> "Grant permission"
+                    last -> "Get started"
+                    else -> "Next"
+                },
+                onClick = {
+                    if (permissionDenied || last) {
+                        onStart()
+                    } else {
+                        userTookOver = true
+                        // targetPage keeps quick repeated taps moving forward during the scroll.
+                        val next = (pager.targetPage + 1).coerceAtMost(WelcomePages.lastIndex)
+                        scope.launch { pager.animateScrollToPage(next) }
+                    }
+                }
             )
         }
     }
@@ -348,6 +447,7 @@ private fun FeatureRow(feature: WelcomeFeature) {
 
 @Composable
 private fun ScanSetup(
+    time: State<Float>,
     folders: List<String>,
     onFullScan: () -> Unit,
     onAddFolder: () -> Unit,
@@ -365,7 +465,15 @@ private fun ScanSetup(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
         ) {
-            Spacer(Modifier.height(48.dp))
+            Canvas(
+                modifier = Modifier
+                    .padding(top = 20.dp, bottom = 20.dp)
+                    .fillMaxWidth()
+                    .height(170.dp)
+            ) {
+                val t = time.value
+                inDp { w, h -> drawFinder(Size(w, h), t, PremiumGold) }
+            }
 
             Text(
                 text = "Set up your library",
@@ -395,7 +503,7 @@ private fun ScanSetup(
                 title = "Choose folders",
                 description = "Pick only the folders you want in your library.",
                 icon = Icons.Rounded.CreateNewFolder,
-                color = WelcomeAccentAlt,
+                color = WelcomeAccent,
                 onClick = onAddFolder
             )
 
@@ -446,7 +554,7 @@ private fun FolderRow(name: String, onRemove: () -> Unit) {
         Icon(
             imageVector = Icons.Rounded.Folder,
             contentDescription = null,
-            tint = WelcomeAccentAlt,
+            tint = WelcomeAccent,
             modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.width(12.dp))
@@ -473,175 +581,484 @@ private fun FolderRow(name: String, onRemove: () -> Unit) {
 // Screen 3 - scanning
 // ---------------------------------------------------------------------------------------------
 
+private const val SCAN_TILES = 8
+
 @Composable
 private fun ScanProgress(
-    title: String,
+    errorMessage: String?,
+    folders: List<String>,
     songs: Int,
     albums: Int,
     artists: Int,
     progress: Float
 ) {
+    val context = LocalContext.current
+    // Looked up once per scan; the scan itself only publishes songs when it ends.
+    val covers by produceState(emptyList<Uri>(), folders) {
+        value = withContext(Dispatchers.IO) { findAlbumCovers(context, folders) }
+    }
+    var shown by remember { mutableIntStateOf(0) }
+    LaunchedEffect(covers) {
+        shown = 0
+        while (shown < covers.size) {
+            delay(550)
+            shown++
+        }
+    }
+    val done = progress >= 0.99f
+    val fraction by animateFloatAsState(progress.coerceIn(0f, 1f), tween(400), label = "scanRing")
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // On completion the view model reports a summary here; keep the friendly title for that case.
+        Text(
+            text = if (done) "Your library is ready" else errorMessage ?: "Syncing your library",
+            color = Color.White,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = if (done) "Opening Beatraxus." else "Adding your music. This only takes a moment.",
+            color = Color.White.copy(alpha = 0.5f),
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        Box(modifier = Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val width = 7.dp.toPx()
+                val inset = Offset(width / 2f, width / 2f)
+                val ring = Size(size.width - width, size.height - width)
+                drawArc(Color.White.copy(alpha = 0.08f), 0f, 360f, false, inset, ring, style = Stroke(width))
+                drawArc(WelcomeAccent, -90f, 360f * fraction, false, inset, ring, style = Stroke(width, cap = StrokeCap.Round))
+            }
+            CoverTile(covers.getOrNull(shown - 1), Modifier.size(164.dp), CircleShape)
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        Text(
+            text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+            color = Color.White,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(SCAN_TILES / 4) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(4) { column ->
+                        val slot = row * 4 + column
+                        // The newest cover that belongs in this slot.
+                        val index = if (shown > slot) slot + (shown - 1 - slot) / SCAN_TILES * SCAN_TILES else -1
+                        CoverTile(
+                            covers.getOrNull(index),
+                            Modifier
+                                .weight(1f)
+                                .aspectRatio(1f),
+                            RoundedCornerShape(BxRadius.Md)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            WelcomeStatItem(Icons.Rounded.MusicNote, songs.toString(), "Songs", WelcomeAccent)
+            WelcomeStatItem(Icons.Rounded.Album, albums.toString(), "Albums", WelcomeAccent)
+            WelcomeStatItem(Icons.Rounded.Person, artists.toString(), "Artists", WelcomeAccent)
+        }
+    }
+}
+
+/** A slot that shows a music note until a cover arrives, then pops the cover in. */
+@Composable
+private fun CoverTile(cover: Uri?, modifier: Modifier, shape: Shape) {
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier
+            .clip(shape)
+            .background(WelcomeSurface)
+            .border(1.dp, WelcomeHairline, shape),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .clip(RoundedCornerShape(BxRadius.Lg))
-                .background(WelcomeSurface)
-                .border(1.dp, WelcomeHairline, RoundedCornerShape(BxRadius.Lg))
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = "Adding your music. This only takes a moment.",
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-
-            Spacer(Modifier.height(32.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                WelcomeStatItem(Icons.Rounded.MusicNote, songs.toString(), "Songs", AccentBlueSoft)
-                WelcomeStatItem(Icons.Rounded.Album, albums.toString(), "Albums", AccentBlueSoft)
-                WelcomeStatItem(Icons.Rounded.Person, artists.toString(), "Artists", AccentBlueSoft)
+        Icon(
+            imageVector = Icons.Rounded.MusicNote,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.22f),
+            modifier = Modifier.size(24.dp)
+        )
+        if (cover != null) {
+            val pop = remember(cover) { Animatable(0.6f) }
+            LaunchedEffect(cover) {
+                pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
             }
-
-            Spacer(Modifier.height(32.dp))
-
-            LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
+            AsyncImage(
+                model = cover,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape),
-                color = WelcomeAccent,
-                trackColor = Color.White.copy(alpha = 0.1f)
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            Text(
-                text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = pop.value
+                        scaleY = pop.value
+                    }
             )
         }
     }
 }
+
+/**
+ * Up to [limit] album covers from the device that really open, limited to [folders] when given.
+ * Returns an empty list when the media library cannot be read.
+ */
+private fun findAlbumCovers(context: Context, folders: List<String>, limit: Int = 24): List<Uri> = runCatching {
+    val found = mutableListOf<Uri>()
+    val seen = HashSet<Long>()
+    @Suppress("DEPRECATION")
+    val pathColumn = MediaStore.Audio.Media.DATA
+    context.contentResolver.query(
+        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+        arrayOf(MediaStore.Audio.Media.ALBUM_ID, pathColumn),
+        "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+        null,
+        "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+    )?.use { cursor ->
+        while (found.size < limit && cursor.moveToNext()) {
+            val path = cursor.getString(1).orEmpty()
+            if (folders.isNotEmpty() && folders.none { path.startsWith(it.trimEnd('/') + "/") }) continue
+            val albumId = cursor.getLong(0)
+            if (!seen.add(albumId)) continue
+            val uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
+            if (runCatching { context.contentResolver.openInputStream(uri)?.use { true } }.getOrNull() == true) {
+                found += uri
+            }
+        }
+    }
+    found
+}.getOrDefault(emptyList())
+
+// ---------------------------------------------------------------------------------------------
+// Artwork, drawn in dp units
+// ---------------------------------------------------------------------------------------------
+
+private const val TAU = (2 * PI).toFloat()
+
+/** Seconds since the welcome flow appeared. Stays at zero when system animations are off. */
+@Composable
+private fun rememberWelcomeTime(): State<Float> {
+    val time = remember { mutableFloatStateOf(0f) }
+    val animationsOn = rememberAnimationsOn()
+    LaunchedEffect(animationsOn) {
+        if (!animationsOn) return@LaunchedEffect
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { time.floatValue = (it - start) / 1_000_000_000f }
+    }
+    return time
+}
+
+@Composable
+private fun rememberAnimationsOn(): Boolean {
+    val context = LocalContext.current
+    return remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+    }
+}
+
+private fun DrawScope.inDp(block: DrawScope.(width: Float, height: Float) -> Unit) {
+    val d = density
+    val w = size.width / d
+    val h = size.height / d
+    scale(d, pivot = Offset.Zero) { block(w, h) }
+}
+
+private fun white(alpha: Float) = Color.White.copy(alpha = alpha)
+
+private fun DrawScope.ring(center: Offset, radius: Float, color: Color, width: Float = 1f) =
+    drawCircle(color, radius, center, style = Stroke(width))
+
+private fun DrawScope.line(x1: Float, y1: Float, x2: Float, y2: Float, color: Color, width: Float) =
+    drawLine(color, Offset(x1, y1), Offset(x2, y2), width, StrokeCap.Round)
+
+private fun DrawScope.picture(image: ImageBitmap, center: Offset, side: Float) =
+    drawImage(
+        image = image,
+        dstOffset = IntOffset((center.x - side / 2f).toInt(), (center.y - side / 2f).toInt()),
+        dstSize = IntSize(side.toInt(), side.toInt())
+    )
+
+/** Music: a spinning record with its tonearm. */
+private fun DrawScope.drawVinyl(area: Size, t: Float, tint: Color, logo: ImageBitmap) {
+    val v = (t / 7f) % 1f
+    val m = min(area.width, area.height)
+    val c = Offset(area.width / 2f, area.height / 2f)
+    val r = m * 0.43f
+    val x0 = c.x - m / 2f
+    val y0 = c.y - m / 2f
+    rotate(v * 360f, c) {
+        drawCircle(Color(0xFF101017), r, c)
+        ring(c, r, white(0.14f), 1.5f)
+        for (k in 1..9) ring(c, r * (0.42f + k * 0.058f), white(0.05f))
+        val sheen = r * 0.85f
+        listOf(200f, 20f).forEach { start ->
+            drawArc(
+                white(0.09f), start, 46f, false,
+                Offset(c.x - sheen, c.y - sheen), Size(sheen * 2, sheen * 2), style = Stroke(r * 0.22f)
+            )
+        }
+        drawCircle(tint, r * 0.36f, c)
+        drawCircle(Color(0xFF101017), r * 0.32f, c)
+        picture(logo, c, m * 0.27f)
+    }
+    val sway = sin(v * TAU * 3) * m * 0.006f
+    val pivot = Offset(x0 + m * 0.91f, y0 + m * 0.12f)
+    val elbow = Offset(x0 + m * 0.88f + sway, y0 + m * 0.45f)
+    val head = Offset(x0 + m * 0.74f + sway, y0 + m * 0.62f)
+    val arm = Color(0xFFD9DBE3)
+    line(pivot.x, pivot.y, elbow.x, elbow.y, arm, 4f)
+    line(elbow.x, elbow.y, head.x, head.y, arm, 4f)
+    drawCircle(Color(0xFF2A2A35), 13f, pivot)
+    drawCircle(arm, 5f, pivot)
+    drawCircle(tint, 7f, head)
+}
+
+/** Video: a letterboxed sunset with a play button and a progress line. */
+private fun DrawScope.drawFilm(area: Size, t: Float, tint: Color) {
+    val v = (t / 6f) % 1f
+    val w = area.width
+    val frameHeight = min(w / 1.6f, area.height)
+    val wave = sin(v * TAU)
+    translate(0f, area.height / 2f - frameHeight / 2f) {
+        val screen = Path().apply { addRoundRect(RoundRect(0f, 0f, w, frameHeight, CornerRadius(20f))) }
+        clipPath(screen) {
+            drawRect(
+                Brush.verticalGradient(listOf(Color(0xFF1B1830), Color(0xFF8C4A42)), 0f, frameHeight),
+                size = Size(w, frameHeight)
+            )
+            drawCircle(Color(0xFFFFD9A0), frameHeight * 0.13f, Offset(w * 0.72f, frameHeight * (0.38f + wave * 0.04f)))
+            fun hill(base: Float, lift: Float, shift: Float, color: Color) {
+                val path = Path().apply {
+                    moveTo(-w * 0.1f, frameHeight)
+                    lineTo(-w * 0.1f, frameHeight * base)
+                    cubicTo(
+                        w * (0.25f + shift), frameHeight * (base - lift),
+                        w * (0.45f + shift), frameHeight * (base + lift * 0.4f),
+                        w * 0.7f, frameHeight * (base - lift * 0.3f)
+                    )
+                    quadraticTo(w * 0.9f, frameHeight * (base - lift), w * 1.1f, frameHeight * base)
+                    lineTo(w * 1.1f, frameHeight)
+                    close()
+                }
+                drawPath(path, color)
+            }
+            hill(0.7f, 0.24f, wave * 0.03f, Color(0xFF2A2140))
+            hill(0.82f, 0.18f, -wave * 0.05f, Color(0xFF120F1F))
+        }
+        val c = Offset(w / 2f, frameHeight * 0.46f)
+        val pulse = (v * 3) % 1f
+        val s = frameHeight * 0.055f
+        ring(c, frameHeight * (0.13f + pulse * 0.1f), white(0.35f * (1 - pulse)), 2f)
+        drawCircle(Color.Black.copy(alpha = 0.45f), frameHeight * 0.13f, c)
+        drawPath(
+            Path().apply {
+                moveTo(c.x - s * 0.7f, c.y - s)
+                lineTo(c.x + s, c.y)
+                lineTo(c.x - s * 0.7f, c.y + s)
+                close()
+            },
+            Color.White
+        )
+        val y = frameHeight - 16f
+        val now = 18f + (w - 36f) * v
+        line(18f, y, w - 18f, y, white(0.25f), 3f)
+        line(18f, y, now, y, tint, 3f)
+        drawCircle(Color.White, 5f, Offset(now, y))
+    }
+}
+
+/**
+ * Library: the Beatraxus "sound core". A folder, a cloud and a paper plane circle on three crossed
+ * orbits and stream their music into a ring of level bars around the logo.
+ */
+private fun DrawScope.drawSoundCore(area: Size, t: Float, tint: Color, logo: ImageBitmap) {
+    val m = min(area.width, area.height)
+    val c = Offset(area.width / 2f, area.height / 2f)
+    val rx = m * 0.46f
+    val ry = m * 0.17f
+
+    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.22f), Color.Transparent), c, m * 0.5f), m * 0.5f, c)
+
+    val satellites = (0..2).map { k ->
+        val tilt = (-90f + k * 60f) * TAU / 360f
+        rotate(-90f + k * 60f, c) {
+            drawOval(white(0.12f), Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1f))
+        }
+        val a = t * 0.55f + k * 2.2f
+        val px = rx * cos(a)
+        val py = ry * sin(a)
+        Offset(c.x + px * cos(tilt) - py * sin(tilt), c.y + px * sin(tilt) + py * cos(tilt))
+    }
+
+    // Comets travelling from each source into the core.
+    satellites.forEachIndexed { k, from ->
+        for (i in 0 until 6) {
+            val p = (t * 0.45f + i / 6f + k * 0.11f) % 1f
+            val bend = sin(p * PI.toFloat()) * m * 0.07f
+            val dot = Offset(
+                from.x + (c.x - from.x) * p + bend * cos(k * 2.1f),
+                from.y + (c.y - from.y) * p + bend * sin(k * 2.1f)
+            )
+            drawCircle(tint.copy(alpha = sin(p * PI.toFloat())), 1.2f + 2.3f * (1 - p), dot)
+        }
+    }
+
+    val inner = m * 0.15f
+    for (i in 0 until 48) {
+        val a = i * TAU / 48
+        val level = abs(sin(t * 2.6f + i * 0.55f) * sin(t * 1.3f + i * 0.21f))
+        val outer = inner + m * (0.015f + 0.07f * level)
+        line(
+            c.x + inner * cos(a), c.y + inner * sin(a),
+            c.x + outer * cos(a), c.y + outer * sin(a),
+            tint.copy(alpha = 0.45f + 0.55f * level), 2.5f
+        )
+    }
+    drawCircle(Color(0xFF0D1117), m * 0.135f, c)
+    picture(logo, c, m * 0.2f)
+
+    val badge = m * 0.082f
+    satellites.forEachIndexed { k, at ->
+        drawCircle(Color(0xFF10151B), badge, at)
+        ring(at, badge, tint, 1.5f)
+        sourceGlyph(k, at, badge * 0.5f, Color.White)
+    }
+}
+
+/** 0 = device folder, 1 = cloud drive, 2 = paper plane. */
+private fun DrawScope.sourceGlyph(kind: Int, at: Offset, s: Float, color: Color) {
+    val x = at.x
+    val y = at.y
+    when (kind) {
+        0 -> drawPath(
+            Path().apply {
+                moveTo(x - s, y - s * 0.7f)
+                lineTo(x - s * 0.25f, y - s * 0.7f)
+                lineTo(x, y - s * 0.4f)
+                lineTo(x + s, y - s * 0.4f)
+                lineTo(x + s, y + s * 0.7f)
+                lineTo(x - s, y + s * 0.7f)
+                close()
+            },
+            color
+        )
+        1 -> {
+            drawCircle(color, s * 0.42f, Offset(x - s * 0.55f, y + s * 0.18f))
+            drawCircle(color, s * 0.6f, Offset(x, y - s * 0.12f))
+            drawCircle(color, s * 0.42f, Offset(x + s * 0.55f, y + s * 0.18f))
+            drawRect(color, Offset(x - s * 0.55f, y + s * 0.1f), Size(s * 1.1f, s * 0.5f))
+        }
+        else -> drawPath(
+            Path().apply {
+                moveTo(x - s, y - s * 0.1f)
+                lineTo(x + s, y - s * 0.8f)
+                lineTo(x + s * 0.45f, y + s * 0.8f)
+                lineTo(x - s * 0.05f, y + s * 0.3f)
+                lineTo(x - s * 0.4f, y + s * 0.65f)
+                lineTo(x - s * 0.38f, y + s * 0.15f)
+                close()
+            },
+            color
+        )
+    }
+}
+
+/** Radio: a turning wireframe globe with pulsing stations. */
+private fun DrawScope.drawGlobe(area: Size, t: Float) {
+    val blue = Color(0xFF5AA9FF)
+    val v = (t / 16f) % 1f
+    val m = min(area.width, area.height)
+    val c = Offset(area.width / 2f, area.height / 2f)
+    val r = m * 0.42f
+    val turn = v * TAU
+    drawCircle(blue.copy(alpha = 0.07f), r, c)
+    ring(c, r, blue.copy(alpha = 0.6f), 1.5f)
+    for (k in 0 until 6) {
+        val half = r * abs(cos(turn + k * TAU / 12))
+        drawOval(white(0.16f), Offset(c.x - half, c.y - r), Size(half * 2, r * 2), style = Stroke(1f))
+    }
+    listOf(-0.9f, -0.45f, 0f, 0.45f, 0.9f).forEach { a ->
+        line(c.x - r * cos(a), c.y - r * sin(a), c.x + r * cos(a), c.y - r * sin(a), white(0.16f), 1f)
+    }
+    GlobeStations.forEachIndexed { k, (latitude, longitude) ->
+        val a = longitude + turn
+        val depth = cos(a)
+        if (depth > 0f) {
+            val at = Offset(c.x + r * cos(latitude) * sin(a), c.y - r * sin(latitude))
+            val pulse = (v * 10 + k * 0.17f) % 1f
+            ring(at, 4f + pulse * 10f, blue.copy(alpha = (1 - pulse) * depth))
+            drawCircle(blue.copy(alpha = depth), 3.5f, at)
+        }
+    }
+}
+
+private val GlobeStations = listOf(
+    0.19f to 1.4f, 0.35f to 1.36f, 0.9f to 0f, 0.7f to -1.3f, -0.4f to -0.8f,
+    0.62f to 2.44f, -0.59f to 2.63f, 0.02f to 0.64f, 0.44f to 0.96f, 1.05f to -2.1f
+)
+
+/** Library setup: a radar sweep that lights up the music it passes over. */
+private fun DrawScope.drawFinder(area: Size, t: Float, tint: Color) {
+    val c = Offset(area.width / 2f, area.height / 2f)
+    val r = min(area.width, area.height) / 2f - 2f
+    for (k in 1..3) ring(c, r * k / 3f, white(0.1f))
+    line(c.x - r, c.y, c.x + r, c.y, white(0.07f), 1f)
+    line(c.x, c.y - r, c.x, c.y + r, white(0.07f), 1f)
+
+    val sweep = (t * 100f) % 360f
+    rotate(sweep, c) {
+        drawCircle(
+            Brush.sweepGradient(
+                0f to Color.Transparent,
+                0.72f to Color.Transparent,
+                1f to tint.copy(alpha = 0.45f),
+                center = c
+            ),
+            r,
+            c
+        )
+        line(c.x, c.y, c.x + r, c.y, tint, 2f)
+    }
+    FinderBlips.forEachIndexed { k, (degrees, distance) ->
+        val since = ((sweep - degrees + 360f) % 360f) / 360f
+        val glow = (1f - since) * (1f - since)
+        val a = degrees * TAU / 360f
+        val at = Offset(c.x + r * distance * cos(a), c.y + r * distance * sin(a))
+        drawCircle(tint.copy(alpha = 0.18f * glow), 11f, at)
+        drawCircle(tint.copy(alpha = 0.25f + 0.75f * glow), if (k % 3 == 0) 4.5f else 3f, at)
+    }
+    drawCircle(tint, 6f, c)
+}
+
+private val FinderBlips = listOf(
+    20f to 0.55f, 65f to 0.85f, 112f to 0.4f, 150f to 0.72f,
+    205f to 0.9f, 238f to 0.5f, 292f to 0.78f, 335f to 0.35f
+)
 
 // ---------------------------------------------------------------------------------------------
 // Shared building blocks
 // ---------------------------------------------------------------------------------------------
-
-/** Slow, soft blue glow behind the content. One cheap infinite animation, nothing else. */
-@Composable
-private fun WelcomeAmbientGlow() {
-    val transition = rememberInfiniteTransition(label = "welcomeGlow")
-    val breathe by transition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(6000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "glowBreathe"
-    )
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val topCenter = Offset(size.width * 0.5f, size.height * 0.2f)
-        val topRadius = size.width * 0.95f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(WelcomeAccent.copy(alpha = 0.2f * breathe), Color.Transparent),
-                center = topCenter,
-                radius = topRadius
-            ),
-            radius = topRadius,
-            center = topCenter
-        )
-        val bottomCenter = Offset(size.width * 0.95f, size.height * 0.98f)
-        val bottomRadius = size.width * 0.8f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(WelcomeAccentAlt.copy(alpha = 0.1f), Color.Transparent),
-                center = bottomCenter,
-                radius = bottomRadius
-            ),
-            radius = bottomRadius,
-            center = bottomCenter
-        )
-    }
-}
-
-/** Fades and lifts its content in after [delayMs]. No overshoot, no bounce. */
-@Composable
-private fun Reveal(
-    delayMs: Int,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(delayMs.toLong())
-        visible = true
-    }
-    val progress by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(500, easing = FastOutSlowInEasing),
-        label = "reveal"
-    )
-    Box(
-        modifier = modifier.graphicsLayer {
-            alpha = progress
-            translationY = (1f - progress) * 16.dp.toPx()
-        }
-    ) {
-        content()
-    }
-}
-
-/** The Beatraxus app-icon logo (same artwork as the launcher icon and the app-open screen) over a soft glow. */
-@Composable
-private fun BrandTile(tile: Dp) {
-    Box(
-        modifier = Modifier.size(tile * 1.7f),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val r = size.minDimension / 2f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF7B5CFF).copy(alpha = 0.28f), Color.Transparent),
-                    center = center,
-                    radius = r
-                ),
-                radius = r,
-                center = center
-            )
-        }
-        Image(
-            painter = painterResource(R.drawable.beatraxus_logo),
-            contentDescription = "Beatraxus",
-            modifier = Modifier.size(tile * 1.2f)
-        )
-    }
-}
 
 @Composable
 private fun WelcomePrimaryButton(
@@ -665,7 +1082,7 @@ private fun WelcomePrimaryButton(
                 scaleY = scale
             }
             .clip(RoundedCornerShape(BxRadius.Md))
-            .background(Brush.horizontalGradient(listOf(WelcomeAccent, WelcomeAccentAlt)))
+            .background(WelcomeAccent)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -675,7 +1092,7 @@ private fun WelcomePrimaryButton(
     ) {
         Text(
             text = text,
-            color = Color.White,
+            color = Color.Black,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.3.sp
