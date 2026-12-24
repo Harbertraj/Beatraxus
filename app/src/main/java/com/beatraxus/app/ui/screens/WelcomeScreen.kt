@@ -22,12 +22,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -46,6 +47,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SurroundSound
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -72,6 +97,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -95,8 +121,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -234,38 +265,65 @@ fun WelcomeScreen(
 // Screen 1 - intro
 // ---------------------------------------------------------------------------------------------
 
+private data class WelcomeFeature(val icon: ImageVector, val name: String, val detail: String)
+
 private data class WelcomePage(
     val label: String,
     val title: String,
-    val body: String,
     val tint: Color,
-    val chips: List<String>
+    val features: List<WelcomeFeature>
 )
 
 private val WelcomePages = listOf(
     WelcomePage(
-        "MUSIC", "Hear the file,\nnot the phone.",
-        "Bit-perfect USB DAC output, parametric EQ and high-quality resampling.",
-        Color(0xFFFFB020), listOf("FLAC", "ALAC", "WAV", "DSD")
+        "MUSIC", "Your music,\nstudio grade.", Color(0xFFFFB020),
+        listOf(
+            WelcomeFeature(Icons.Rounded.Usb, "Bit-perfect", "USB DAC output"),
+            WelcomeFeature(Icons.Rounded.HighQuality, "Hi-Res", "up to 32-bit / 192 kHz"),
+            WelcomeFeature(Icons.Rounded.Tune, "Parametric EQ", "with AutoEQ profiles"),
+            WelcomeFeature(Icons.Rounded.AutoAwesome, "AI EQ", "a curve for every song"),
+            WelcomeFeature(Icons.Rounded.SurroundSound, "3D stage", "and 5.1 / 7.1 upmix"),
+            WelcomeFeature(Icons.Rounded.GraphicEq, "Stem mixer", "vocals, drums, more"),
+            WelcomeFeature(Icons.Rounded.Mic, "Karaoke lyrics", "word by word")
+        )
     ),
     WelcomePage(
-        "VIDEO", "Your films,\nfull screen.",
-        "Hardware and software decoding, with subtitles and audio track selection.",
-        Color(0xFFFF7A59), listOf("Subtitles", "Audio tracks", "HW + SW")
+        "VIDEO", "Smoother motion,\nsharper picture.", Color(0xFFFF7A59),
+        listOf(
+            WelcomeFeature(Icons.Rounded.Speed, "FPS Booster", "up to 120 FPS"),
+            WelcomeFeature(Icons.Rounded.AutoFixHigh, "Upscaler", "clean or edge-smooth"),
+            WelcomeFeature(Icons.Rounded.Palette, "Color tuning", "and night filter"),
+            WelcomeFeature(Icons.Rounded.Subtitles, "Subtitles", "online or auto-made"),
+            WelcomeFeature(Icons.Rounded.SurroundSound, "3D sound", "with EQ for video"),
+            WelcomeFeature(Icons.Rounded.Memory, "Decoding", "hardware and software"),
+            WelcomeFeature(Icons.Rounded.Cast, "Cast", "Google Cast and DLNA")
+        )
     ),
     WelcomePage(
-        "LIBRARY", "Everything in\none place.",
-        "Device folders, cloud drives and streaming add-ons side by side.",
-        Color(0xFF4FD6A3), listOf("Drive", "Dropbox", "Telegram")
+        "LIBRARY", "Every source,\none library.", Color(0xFF4FD6A3),
+        listOf(
+            WelcomeFeature(Icons.Rounded.PhoneAndroid, "Device", "music and video folders"),
+            WelcomeFeature(Icons.Rounded.Cloud, "Cloud", "Drive, Dropbox, Box"),
+            WelcomeFeature(Icons.Rounded.Lan, "Network", "SMB, FTP and SFTP"),
+            WelcomeFeature(Icons.AutoMirrored.Rounded.Send, "Telegram", "channels as a source"),
+            WelcomeFeature(Icons.Rounded.Extension, "Add-ons", "Jellyfin, Emby, Navidrome"),
+            WelcomeFeature(Icons.Rounded.Sell, "Tag editor", "and ringtone cutter")
+        )
     ),
     WelcomePage(
-        "RADIO", "Spin the globe.\nTune in.",
-        "Pick a country on the 3D globe and listen to its stations.",
-        Color(0xFF5AA9FF), listOf("3D globe", "Countries", "Indian states")
+        "RADIO & MORE", "Tune in.\nListen together.", Color(0xFF5AA9FF),
+        listOf(
+            WelcomeFeature(Icons.Rounded.Public, "3D globe", "radio by country"),
+            WelcomeFeature(Icons.Rounded.Radio, "Indian radio", "browse by state"),
+            WelcomeFeature(Icons.Rounded.LiveTv, "Live TV", "your M3U playlists"),
+            WelcomeFeature(Icons.Rounded.Groups, "Play Together", "in sync with friends"),
+            WelcomeFeature(Icons.Rounded.Widgets, "Widgets", "on your home screen"),
+            WelcomeFeature(Icons.Rounded.Palette, "Your look", "themes and 50+ fonts")
+        )
     )
 )
 
-private const val AUTO_ADVANCE_SECONDS = 5f
+private const val AUTO_ADVANCE_SECONDS = 7f
 
 @Composable
 private fun WelcomeIntro(
@@ -324,72 +382,25 @@ private fun WelcomeIntro(
                 .fillMaxWidth()
         ) { index ->
             val item = WelcomePages[index]
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 24.dp, end = 24.dp, bottom = 20.dp)
-            ) {
-                Canvas(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val offset = ((pager.currentPage - index) + pager.currentPageOffsetFraction)
-                                .coerceIn(-1f, 1f)
-                            translationX = offset * size.width * 0.35f
-                            val shrink = 1f - abs(offset) * 0.15f
-                            scaleX = shrink
-                            scaleY = shrink
-                            alpha = 1f - abs(offset) * 0.6f
-                        }
-                ) {
-                    val t = time.value
-                    inDp { w, h ->
-                        translate(0f, 16f) {
-                            val area = Size(w, h - 32f)
-                            when (index) {
-                                0 -> drawVinyl(area, t, item.tint, logo)
-                                1 -> drawFilm(area, t, item.tint)
-                                2 -> drawSoundCore(area, t, item.tint, logo)
-                                else -> drawGlobe(area, t)
-                            }
-                        }
-                    }
+            WelcomeIntroPage(
+                item = item,
+                active = pager.currentPage == index,
+                time = time,
+                artModifier = Modifier.graphicsLayer {
+                    val offset = ((pager.currentPage - index) + pager.currentPageOffsetFraction)
+                        .coerceIn(-1f, 1f)
+                    translationX = offset * size.width * 0.35f
+                    val shrink = 1f - abs(offset) * 0.15f
+                    scaleX = shrink
+                    scaleY = shrink
+                    alpha = 1f - abs(offset) * 0.6f
                 }
-                Text(item.label, color = item.tint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                Text(
-                    text = item.title,
-                    color = Color.White,
-                    fontSize = 34.sp,
-                    lineHeight = 40.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(vertical = 10.dp)
-                )
-                Text(
-                    text = item.body,
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    minLines = 2
-                )
-                Row(
-                    modifier = Modifier
-                        .padding(top = 14.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item.chips.forEach { chip ->
-                        Text(
-                            text = chip,
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .border(1.dp, item.tint.copy(alpha = 0.45f), CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
+            ) { area, t ->
+                when (index) {
+                    0 -> drawVinyl(area, t, item.tint, logo)
+                    1 -> drawFilm(area, t, item.tint)
+                    2 -> drawSoundCore(area, t, item.tint, logo)
+                    else -> drawGlobe(area, t)
                 }
             }
         }
@@ -440,6 +451,150 @@ private fun WelcomeIntro(
                     }
                 }
             )
+        }
+    }
+}
+
+/** Steps of the reveal that one item takes to arrive; the next item starts one step after it. */
+private const val REVEAL_OVERLAP = 2f
+private const val REVEAL_STEP_MILLIS = 190
+private val FeatureRowHeight = 30.dp
+
+/**
+ * One intro card: the artwork, then the label, the two title lines and the features, which arrive one by one.
+ * After that a soft highlight walks down the features. On short screens the card scrolls instead of squeezing.
+ */
+@Composable
+private fun WelcomeIntroPage(
+    item: WelcomePage,
+    active: Boolean,
+    time: State<Float>,
+    artModifier: Modifier,
+    art: DrawScope.(area: Size, t: Float) -> Unit
+) {
+    val titleLines = remember(item) { item.title.split("\n") }
+    // Label, title lines and features, plus the tail of the last one.
+    val steps = 1 + titleLines.size + item.features.size + REVEAL_OVERLAP
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (active && reveal.value < steps) {
+            reveal.animateTo(
+                steps,
+                tween(((steps - reveal.value) * REVEAL_STEP_MILLIS).toInt(), easing = LinearEasing)
+            )
+        }
+    }
+    fun arrived(order: Int): Float {
+        val part = ((reveal.value - order) / REVEAL_OVERLAP).coerceIn(0f, 1f)
+        return 1f - (1f - part) * (1f - part) * (1f - part)
+    }
+
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
+    ) {
+        val textHeight = (100.dp + FeatureRowHeight * item.features.size) * fontScale
+        val roomy = maxHeight - textHeight >= 120.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (roomy) Modifier else Modifier.verticalScroll(rememberScrollState()))
+        ) {
+            Canvas(
+                modifier = (if (roomy) Modifier.weight(1f) else Modifier.height(130.dp))
+                    .fillMaxWidth()
+                    .then(artModifier)
+            ) {
+                val t = time.value
+                inDp { w, h -> translate(0f, 8f) { art(Size(w, h - 16f), t) } }
+            }
+            Text(
+                text = item.label,
+                color = item.tint,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 3.sp,
+                modifier = Modifier
+                    .padding(bottom = 6.dp)
+                    .graphicsLayer {
+                        val a = arrived(0)
+                        alpha = a
+                        translationX = -24.dp.toPx() * (1f - a)
+                    }
+            )
+            titleLines.forEachIndexed { line, words ->
+                Text(
+                    text = words,
+                    style = TextStyle(
+                        brush = Brush.horizontalGradient(
+                            if (line == 0) listOf(Color.White, Color.White)
+                            else listOf(Color.White, item.tint)
+                        )
+                    ),
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.graphicsLayer {
+                        val a = arrived(1 + line)
+                        alpha = a
+                        translationY = 18.dp.toPx() * (1f - a)
+                    }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            item.features.forEachIndexed { k, feature ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = FeatureRowHeight)
+                        .graphicsLayer {
+                            val a = arrived(1 + titleLines.size + k)
+                            alpha = a
+                            translationX = -32.dp.toPx() * (1f - a)
+                        }
+                        .drawBehind {
+                            val t = time.value
+                            if (t > 0f && reveal.value >= steps) {
+                                val at = (t / 0.9f) % item.features.size
+                                val away = abs(at - k - 0.5f)
+                                val glow = (1f - min(away, item.features.size - away)).coerceAtLeast(0f)
+                                drawRoundRect(
+                                    Brush.horizontalGradient(
+                                        listOf(item.tint.copy(alpha = 0.18f * glow), Color.Transparent)
+                                    ),
+                                    cornerRadius = CornerRadius(size.height / 2f)
+                                )
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(item.tint.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(feature.icon, contentDescription = null, tint = item.tint, modifier = Modifier.size(15.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.SemiBold)) {
+                                append(feature.name)
+                            }
+                            append("  ")
+                            append(feature.detail)
+                        },
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }
