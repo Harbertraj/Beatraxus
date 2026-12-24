@@ -679,7 +679,17 @@ fun SettingsScreen(
                         when (section) {
                             "Audio" -> AudioContent(uiState, playerViewModel, onEditValue = { editingValue = it })
                             "Appearance" -> AppearanceContent(uiState, sectionStack)
-                            "Appearance: Themes" -> ThemesContent(uiState.appearance)
+                            "Appearance: Themes" -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                SettingMenuItem(
+                                    title = "Overall Icon Style",
+                                    subtitle = (com.beatraxus.app.ui.components.overallIconStyle(uiState.appearance)?.label ?: "Mixed") +
+                                        " · One icon set for the whole app",
+                                    icon = Icons.Rounded.Category,
+                                    iconColor = PrimaryCyan,
+                                    onClick = { sectionStack.add("Appearance: Overall Icon Style") }
+                                )
+                                ThemesContent(uiState.appearance)
+                            }
                             "Appearance: Main Interface" -> MainScreenAppearanceContent(uiState, playerViewModel, sectionStack)
                             "Appearance: Now Playing Interface" -> NowPlayingAppearanceContent(uiState, playerViewModel, sectionStack)
                             "Appearance: Seekbar Settings" -> SeekbarSettingsContent(uiState, playerViewModel)
@@ -968,14 +978,6 @@ fun AppearanceContent(uiState: PlayerUiState, sectionStack: SnapshotStateList<St
             icon = Icons.Rounded.AutoAwesome,
             iconColor = PrimaryCyan,
             onClick = { sectionStack.add("Appearance: Themes") }
-        )
-        SettingMenuItem(
-            title = "Overall Icon Style",
-            subtitle = (com.beatraxus.app.ui.components.overallIconStyle(appearance)?.label ?: "Mixed") +
-                " · One icon set for the whole app",
-            icon = Icons.Rounded.Category,
-            iconColor = PrimaryCyan,
-            onClick = { sectionStack.add("Appearance: Overall Icon Style") }
         )
         SettingMenuItem(
             title = "Main Interface",
@@ -1763,7 +1765,7 @@ fun NowPlayingAppearanceContent(uiState: PlayerUiState, playerViewModel: PlayerV
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("Always expand lyrics", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(
-                    "Opening the lyrics goes straight to full screen lyrics. Off by default",
+                    "Opening the lyrics goes straight to full screen lyrics. On by default",
                     color = Color.White.copy(0.6f), fontSize = 12.sp
                 )
             }

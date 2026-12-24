@@ -283,14 +283,14 @@ data class AppearanceConfig(
     val nowPlayingFullCoverArt: Boolean = true,
     /** Full Cover Art: load the original embedded cover, sharpen/upscale it (on by default). */
     val nowPlayingHdCover: Boolean = true,
-    // Opening the lyrics goes straight to full screen lyrics. Off by default.
-    val nowPlayingAlwaysExpandLyrics: Boolean = false,
+    // Opening the lyrics goes straight to full screen lyrics. On by default.
+    val nowPlayingAlwaysExpandLyrics: Boolean = true,
     /** Lyric design (Settings > Appearance > Now Playing > Lyric Style). */
-    val lyricDesign: LyricDesign = LyricDesign.CLASSIC,
+    val lyricDesign: LyricDesign = LyricDesign.SOUNDSTAGE,
     /** Lyric designs react to the live audio (beat, bass, stereo pan). Off = they only follow the song timeline. */
     val lyricDesignReactive: Boolean = true,
     /** 3D Soundstage: while Surround is on, the current line travels from side to side with the ball. */
-    val lyricStageFollowBall: Boolean = true,
+    val lyricStageFollowBall: Boolean = false,
     /** Spectral Ink uses the opposite colour of the album art. Off, or a song with no cover = white ink. */
     val lyricInkAlbumColor: Boolean = true,
     /** Spectral Ink and Waveform Ribbon: a touch more white on the unfilled words of the current line. */
@@ -314,12 +314,12 @@ data class AppearanceConfig(
     val sliderStyle: SliderStyle = SliderStyle.RULER,
 
     /** Icon look per screen (chosen in each screen's interface settings). */
-    val mainIconStyle: IconStyle = IconStyle.DEFAULT,
-    val nowPlayingIconStyle: IconStyle = IconStyle.DEFAULT,
-    val homeIconStyle: IconStyle = IconStyle.DEFAULT,
-    val settingsIconStyle: IconStyle = IconStyle.DEFAULT,
-    val dspIconStyle: IconStyle = IconStyle.DEFAULT,
-    val videoIconStyle: IconStyle = IconStyle.DEFAULT,
+    val mainIconStyle: IconStyle = IconStyle.LUCIDE,
+    val nowPlayingIconStyle: IconStyle = IconStyle.BUBBLY,
+    val homeIconStyle: IconStyle = IconStyle.LUCIDE,
+    val settingsIconStyle: IconStyle = IconStyle.LUCIDE,
+    val dspIconStyle: IconStyle = IconStyle.LUCIDE,
+    val videoIconStyle: IconStyle = IconStyle.LUCIDE,
 
     // Main Screen Background
     val mainBackgroundMode: NowPlayingBackgroundMode = if (DeviceUtils.isClassicDevice()) NowPlayingBackgroundMode.BLACK else NowPlayingBackgroundMode.BLUR,

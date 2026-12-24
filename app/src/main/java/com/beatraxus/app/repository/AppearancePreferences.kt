@@ -47,11 +47,11 @@ class AppearancePreferences(context: Context) {
             nowPlayingBlurDarkness = preferences[BLUR_DARKNESS] ?: 0.3f,
             nowPlayingFullCoverArt = preferences[NOW_PLAYING_FULL_COVER_ART] ?: true,
             nowPlayingHdCover = preferences[NOW_PLAYING_HD_COVER] ?: true,
-            nowPlayingAlwaysExpandLyrics = preferences[NOW_PLAYING_ALWAYS_EXPAND_LYRICS] ?: false,
+            nowPlayingAlwaysExpandLyrics = preferences[NOW_PLAYING_ALWAYS_EXPAND_LYRICS] ?: true,
             lyricDesign = runCatching { com.beatraxus.app.model.LyricDesign.valueOf(preferences[LYRIC_DESIGN] ?: "") }
-                .getOrDefault(com.beatraxus.app.model.LyricDesign.CLASSIC),
+                .getOrDefault(com.beatraxus.app.model.LyricDesign.SOUNDSTAGE),
             lyricDesignReactive = preferences[LYRIC_DESIGN_REACTIVE] ?: true,
-            lyricStageFollowBall = preferences[LYRIC_STAGE_FOLLOW_BALL] ?: true,
+            lyricStageFollowBall = preferences[LYRIC_STAGE_FOLLOW_BALL] ?: false,
             lyricInkAlbumColor = preferences[LYRIC_INK_ALBUM_COLOR] ?: true,
             lyricInkBrightUnsung = preferences[LYRIC_INK_BRIGHT_UNSUNG] ?: false,
             nowPlayingSwipeChangeTrack = preferences[NOW_PLAYING_SWIPE_CHANGE_TRACK] ?: true,
@@ -906,10 +906,14 @@ class AppearancePreferences(context: Context) {
         private val SLIDER_STYLE = stringPreferencesKey("slider_style")
 
         private fun iconStyleKey(scope: IconScope) = stringPreferencesKey("icon_style_" + scope.name.lowercase())
+        /** The set a screen uses until the user picks one: Bubbly on Now Playing, Lucide everywhere else. */
+        private fun defaultIconStyle(scope: IconScope): IconStyle =
+            if (scope == IconScope.NOW_PLAYING) IconStyle.BUBBLY else IconStyle.LUCIDE
         private fun readIconStyle(p: androidx.datastore.preferences.core.Preferences, scope: IconScope): IconStyle =
-            // A style saved from an older version that this screen no longer offers falls back to the default icons.
-            runCatching { IconStyle.valueOf(p[iconStyleKey(scope)] ?: IconStyle.DEFAULT.name) }.getOrDefault(IconStyle.DEFAULT)
-                .takeIf { it in scope.styles } ?: IconStyle.DEFAULT
+            // A style saved from an older version that this screen no longer offers falls back to the screen's default.
+            runCatching { IconStyle.valueOf(p[iconStyleKey(scope)] ?: defaultIconStyle(scope).name) }
+                .getOrDefault(defaultIconStyle(scope))
+                .takeIf { it in scope.styles } ?: defaultIconStyle(scope)
 
         // Home Screen Sections
         private val SHOW_GREETING_HEADER = booleanPreferencesKey("show_greeting_header")
