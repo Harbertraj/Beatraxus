@@ -690,7 +690,7 @@ private fun ScanSetup(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(32.dp))
     }
 }
 
@@ -816,7 +816,7 @@ private fun ScanProgress(
             modifier = Modifier.padding(top = 6.dp)
         )
 
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(52.dp))
 
         // Drawn behind its siblings, so the wave can spread past this box without covering any text.
         Box(modifier = Modifier.size(200.dp).zIndex(-1f), contentAlignment = Alignment.Center) {
@@ -859,11 +859,11 @@ private fun ScanProgress(
         }
 
         // Keep the album carousel comfortably clear of the scan aura; leave the aura/ring untouched.
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(64.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
             repeat(SCAN_TILES / 4) { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     repeat(4) { column ->
                         val slot = row * 4 + column
                         CoverTile(
@@ -888,7 +888,7 @@ private fun ScanProgress(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(32.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             WelcomeStatItem(Icons.Rounded.MusicNote, songs.toString(), "Songs", WelcomeAccent)
