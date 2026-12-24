@@ -2,6 +2,7 @@ package com.beatraxus.app.ui.screens
 
 import android.content.ContentUris
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
@@ -15,7 +16,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -63,7 +63,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,6 +83,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -104,20 +104,22 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import com.beatraxus.app.R
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.Icon
 import com.beatraxus.app.ui.theme.PremiumGold
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.viewmodel.PlayerViewModel
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -186,9 +188,7 @@ fun WelcomeScreen(
             },
             transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(200)) },
             label = "welcomeState",
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
+            modifier = Modifier.fillMaxSize()
         ) { state ->
             when (state) {
                 0 -> WelcomeIntro(
@@ -301,22 +301,17 @@ private fun WelcomeIntro(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.13f), 0.6f to Color.Transparent))
+            .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.22f), 0.6f to Color.Transparent))
+            .systemBarsPadding()
     ) {
-        Row(
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, top = 20.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 24.dp, end = 24.dp, top = 12.dp)
+                .height(44.dp)
         ) {
-            Image(
-                painter = painterResource(R.drawable.beatraxus_logo),
-                contentDescription = null,
-                modifier = Modifier.size(34.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Text("Beatraxus", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            val t = time.value
+            inDp { w, h -> drawSoundWave(Size(w, h), t, tint) }
         }
 
         HorizontalPager(
@@ -462,6 +457,7 @@ private fun ScanSetup(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .systemBarsPadding()
             .padding(horizontal = 24.dp)
     ) {
         Column(
@@ -598,26 +594,35 @@ private fun ScanProgress(
     progress: Float
 ) {
     val context = LocalContext.current
-    // Looked up once per scan; the scan itself only publishes songs when it ends.
-    val covers by produceState(emptyList<Uri>(), folders) {
-        value = withContext(Dispatchers.IO) { findAlbumCovers(context, folders) }
+    // Decoded ahead of time, so each change can dissolve straight from one picture to the next.
+    val covers = remember { mutableStateListOf<ImageBitmap>() }
+    LaunchedEffect(folders) {
+        covers.clear()
+        withContext(Dispatchers.IO) { loadAlbumCovers(context, folders) { covers.add(it) } }
     }
     // What each grid tile shows, and the cover in the ring. They keep changing until the screen closes.
-    val tiles = remember { mutableStateListOf<Uri?>().apply { repeat(SCAN_TILES) { add(null) } } }
-    var featured by remember { mutableStateOf<Uri?>(null) }
-    LaunchedEffect(covers) {
-        if (covers.isEmpty()) return@LaunchedEffect
+    val tiles = remember { mutableStateListOf<ImageBitmap?>().apply { repeat(SCAN_TILES) { add(null) } } }
+    var featured by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(Unit) {
         var next = 0
         var order = emptyList<Int>()
         var step = 0
         // Fill the empty tiles first.
-        for (slot in 0 until min(SCAN_TILES, covers.size)) {
+        for (slot in 0 until SCAN_TILES) {
             delay(250)
-            tiles[slot] = covers[next++ % covers.size]
+            // Wait for the next picture to be ready; a small library stops filling early.
+            var waited = 0
+            while (next >= covers.size && waited < 20) {
+                delay(100)
+                waited++
+            }
+            if (next >= covers.size) break
+            tiles[slot] = covers[next++]
             featured = tiles[slot]
         }
+        while (covers.isEmpty()) delay(200)
         while (true) {
-            delay(650)
+            delay(900)
             if (step % SCAN_TILES == 0) order = (0 until SCAN_TILES).shuffled()
             val slot = order[step++ % SCAN_TILES]
             // Prefer a cover that is not on screen right now.
@@ -644,6 +649,7 @@ private fun ScanProgress(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .systemBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -715,9 +721,9 @@ private fun ScanProgress(
     }
 }
 
-/** A slot that shows a music note until a cover arrives, then fades and grows each new cover over the old one. */
+/** A slot that shows a music note until a cover arrives; each new cover then dissolves in over the old one. */
 @Composable
-private fun CoverTile(cover: Uri?, modifier: Modifier, shape: Shape) {
+private fun CoverTile(cover: ImageBitmap?, modifier: Modifier, shape: Shape) {
     Box(
         modifier = modifier
             .clip(shape)
@@ -733,57 +739,96 @@ private fun CoverTile(cover: Uri?, modifier: Modifier, shape: Shape) {
         )
         AnimatedContent(
             targetState = cover,
+            // The old cover stays solid underneath while the new one fades in, so there is no dark dip or zoom.
             transitionSpec = {
-                (fadeIn(tween(450)) + scaleIn(tween(450), initialScale = 0.7f)) togetherWith
-                    fadeOut(tween(300, delayMillis = 150))
+                fadeIn(tween(800)) togetherWith fadeOut(tween(1, delayMillis = 800)) using null
             },
             label = "cover",
             modifier = Modifier.fillMaxSize()
-        ) { uri ->
-            if (uri != null) {
-                AsyncImage(
-                    model = uri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+        ) { picture ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (picture != null) {
+                    Image(
+                        bitmap = picture,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Up to [limit] album covers from the device that really open, limited to [folders] when given.
- * Returns an empty list when the media library cannot be read.
+ * Hands up to [limit] album covers from the device to [onCover] one by one, as small decoded pictures,
+ * limited to [folders] when given. Does nothing when the media library cannot be read.
  */
-private fun findAlbumCovers(context: Context, folders: List<String>, limit: Int = 60): List<Uri> = runCatching {
-    val found = mutableListOf<Uri>()
-    val seen = HashSet<Long>()
-    @Suppress("DEPRECATION")
-    val pathColumn = MediaStore.Audio.Media.DATA
-    context.contentResolver.query(
-        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-        arrayOf(MediaStore.Audio.Media.ALBUM_ID, pathColumn),
-        "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-        null,
-        "${MediaStore.Audio.Media.DATE_ADDED} DESC"
-    )?.use { cursor ->
-        while (found.size < limit && cursor.moveToNext()) {
-            val path = cursor.getString(1).orEmpty()
-            if (folders.isNotEmpty() && folders.none { path.startsWith(it.trimEnd('/') + "/") }) continue
-            val albumId = cursor.getLong(0)
-            if (!seen.add(albumId)) continue
-            val uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
-            // Keep only art that is a readable picture, so no tile is left blank.
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+private suspend fun loadAlbumCovers(
+    context: Context,
+    folders: List<String>,
+    limit: Int = 40,
+    onCover: (ImageBitmap) -> Unit
+) {
+    try {
+        @Suppress("DEPRECATION")
+        val pathColumn = MediaStore.Audio.Media.DATA
+        context.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Audio.Media.ALBUM_ID, pathColumn),
+            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            null,
+            "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+        )?.use { cursor ->
+            val seen = HashSet<Long>()
+            var found = 0
+            while (found < limit && cursor.moveToNext()) {
+                // Leaving the scan screen cancels the loading here.
+                currentCoroutineContext().ensureActive()
+                val path = cursor.getString(1).orEmpty()
+                if (folders.isNotEmpty() && folders.none { path.startsWith(it.trimEnd('/') + "/") }) continue
+                val albumId = cursor.getLong(0)
+                if (!seen.add(albumId)) continue
+                val uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
+                val picture = decodeCover(context, uri) ?: continue
+                onCover(picture)
+                found++
             }
-            if (bounds.outWidth > 0) found += uri
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // No readable media library: the tiles keep their music notes.
     }
-    found
-}.getOrDefault(emptyList())
+}
+
+/** The art at [uri] no larger than [COVER_PIXELS] on its long side, or null when it is not a readable picture. */
+private fun decodeCover(context: Context, uri: Uri): ImageBitmap? = runCatching {
+    fun decode(options: BitmapFactory.Options) =
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    decode(bounds)
+    val longSide = maxOf(bounds.outWidth, bounds.outHeight)
+    if (longSide <= 0) return@runCatching null
+    var sample = 1
+    while (longSide / (sample * 2) >= COVER_PIXELS) sample *= 2
+    val bitmap = decode(BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+    val scale = COVER_PIXELS.toFloat() / maxOf(bitmap.width, bitmap.height)
+    val small = if (scale < 1f) {
+        Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * scale).toInt().coerceAtLeast(1),
+            (bitmap.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
+    } else {
+        bitmap
+    }
+    small.asImageBitmap()
+}.getOrNull()
+
+private const val COVER_PIXELS = 440
 
 // ---------------------------------------------------------------------------------------------
 // Artwork, drawn in dp units
@@ -846,6 +891,32 @@ private val SilverLogo = ColorFilter.colorMatrix(
         )
     )
 )
+
+/** The intro header: three flowing strands of sound that fade out at both ends. */
+private fun DrawScope.drawSoundWave(area: Size, t: Float, tint: Color) {
+    val mid = area.height / 2f
+    val steps = 64
+    listOf(1f, 0.6f, 0.35f).forEachIndexed { k, strength ->
+        val path = Path()
+        for (i in 0..steps) {
+            val p = i / steps.toFloat()
+            val swell = sin(p * PI.toFloat())
+            val y = mid + mid * 0.85f * swell * swell * strength *
+                sin(p * TAU * (2.2f + k * 0.7f) - t * (2.4f - k * 0.5f) + k * 2f)
+            val x = area.width * p
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(
+            path,
+            Brush.horizontalGradient(
+                listOf(Color.Transparent, tint.copy(alpha = strength), Color.Transparent),
+                0f,
+                area.width
+            ),
+            style = Stroke(2.5f - k * 0.6f, cap = StrokeCap.Round)
+        )
+    }
+}
 
 /** Music: a spinning record with its tonearm. */
 private fun DrawScope.drawVinyl(area: Size, t: Float, tint: Color, logo: ImageBitmap) {
