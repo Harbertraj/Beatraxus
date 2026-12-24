@@ -2,6 +2,7 @@ package com.beatraxus.app.ui.screens
 
 import android.content.ContentUris
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings
@@ -10,12 +11,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -61,7 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -78,6 +78,8 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -302,7 +304,10 @@ private fun WelcomeIntro(
             .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.13f), 0.6f to Color.Transparent))
     ) {
         Row(
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, top = 20.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
@@ -597,12 +602,40 @@ private fun ScanProgress(
     val covers by produceState(emptyList<Uri>(), folders) {
         value = withContext(Dispatchers.IO) { findAlbumCovers(context, folders) }
     }
-    var shown by remember { mutableIntStateOf(0) }
+    // What each grid tile shows, and the cover in the ring. They keep changing until the screen closes.
+    val tiles = remember { mutableStateListOf<Uri?>().apply { repeat(SCAN_TILES) { add(null) } } }
+    var featured by remember { mutableStateOf<Uri?>(null) }
     LaunchedEffect(covers) {
-        shown = 0
-        while (shown < covers.size) {
-            delay(550)
-            shown++
+        if (covers.isEmpty()) return@LaunchedEffect
+        var next = 0
+        var order = emptyList<Int>()
+        var step = 0
+        // Fill the empty tiles first.
+        for (slot in 0 until min(SCAN_TILES, covers.size)) {
+            delay(250)
+            tiles[slot] = covers[next++ % covers.size]
+            featured = tiles[slot]
+        }
+        while (true) {
+            delay(650)
+            if (step % SCAN_TILES == 0) order = (0 until SCAN_TILES).shuffled()
+            val slot = order[step++ % SCAN_TILES]
+            // Prefer a cover that is not on screen right now.
+            val hidden = (0 until covers.size)
+                .map { covers[(next + it) % covers.size] }
+                .firstOrNull { it !in tiles }
+            if (hidden != null) {
+                tiles[slot] = hidden
+                next = (covers.indexOf(hidden) + 1) % covers.size
+                featured = hidden
+            } else {
+                // A small library: every cover is already visible, so two tiles trade places.
+                val other = (slot + 1 + step % (SCAN_TILES - 1)) % SCAN_TILES
+                val moved = tiles[slot]
+                tiles[slot] = tiles[other]
+                tiles[other] = moved
+                featured = tiles[slot] ?: tiles[other]
+            }
         }
     }
     val done = progress >= 0.99f
@@ -641,7 +674,7 @@ private fun ScanProgress(
                 drawArc(Color.White.copy(alpha = 0.08f), 0f, 360f, false, inset, ring, style = Stroke(width))
                 drawArc(WelcomeAccent, -90f, 360f * fraction, false, inset, ring, style = Stroke(width, cap = StrokeCap.Round))
             }
-            CoverTile(covers.getOrNull(shown - 1), Modifier.size(164.dp), CircleShape)
+            CoverTile(featured, Modifier.size(164.dp), CircleShape)
         }
 
         Spacer(Modifier.height(20.dp))
@@ -660,10 +693,8 @@ private fun ScanProgress(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     repeat(4) { column ->
                         val slot = row * 4 + column
-                        // The newest cover that belongs in this slot.
-                        val index = if (shown > slot) slot + (shown - 1 - slot) / SCAN_TILES * SCAN_TILES else -1
                         CoverTile(
-                            covers.getOrNull(index),
+                            tiles[slot],
                             Modifier
                                 .weight(1f)
                                 .aspectRatio(1f),
@@ -684,7 +715,7 @@ private fun ScanProgress(
     }
 }
 
-/** A slot that shows a music note until a cover arrives, then pops the cover in. */
+/** A slot that shows a music note until a cover arrives, then fades and grows each new cover over the old one. */
 @Composable
 private fun CoverTile(cover: Uri?, modifier: Modifier, shape: Shape) {
     Box(
@@ -700,22 +731,23 @@ private fun CoverTile(cover: Uri?, modifier: Modifier, shape: Shape) {
             tint = Color.White.copy(alpha = 0.22f),
             modifier = Modifier.size(24.dp)
         )
-        if (cover != null) {
-            val pop = remember(cover) { Animatable(0.6f) }
-            LaunchedEffect(cover) {
-                pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+        AnimatedContent(
+            targetState = cover,
+            transitionSpec = {
+                (fadeIn(tween(450)) + scaleIn(tween(450), initialScale = 0.7f)) togetherWith
+                    fadeOut(tween(300, delayMillis = 150))
+            },
+            label = "cover",
+            modifier = Modifier.fillMaxSize()
+        ) { uri ->
+            if (uri != null) {
+                AsyncImage(
+                    model = uri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
-            AsyncImage(
-                model = cover,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = pop.value
-                        scaleY = pop.value
-                    }
-            )
         }
     }
 }
@@ -724,7 +756,7 @@ private fun CoverTile(cover: Uri?, modifier: Modifier, shape: Shape) {
  * Up to [limit] album covers from the device that really open, limited to [folders] when given.
  * Returns an empty list when the media library cannot be read.
  */
-private fun findAlbumCovers(context: Context, folders: List<String>, limit: Int = 24): List<Uri> = runCatching {
+private fun findAlbumCovers(context: Context, folders: List<String>, limit: Int = 60): List<Uri> = runCatching {
     val found = mutableListOf<Uri>()
     val seen = HashSet<Long>()
     @Suppress("DEPRECATION")
@@ -742,9 +774,12 @@ private fun findAlbumCovers(context: Context, folders: List<String>, limit: Int 
             val albumId = cursor.getLong(0)
             if (!seen.add(albumId)) continue
             val uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
-            if (runCatching { context.contentResolver.openInputStream(uri)?.use { true } }.getOrNull() == true) {
-                found += uri
+            // Keep only art that is a readable picture, so no tile is left blank.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             }
+            if (bounds.outWidth > 0) found += uri
         }
     }
     found
@@ -796,8 +831,21 @@ private fun DrawScope.picture(image: ImageBitmap, center: Offset, side: Float) =
     drawImage(
         image = image,
         dstOffset = IntOffset((center.x - side / 2f).toInt(), (center.y - side / 2f).toInt()),
-        dstSize = IntSize(side.toInt(), side.toInt())
+        dstSize = IntSize(side.toInt(), side.toInt()),
+        colorFilter = SilverLogo
     )
+
+/** Turns the colour logo into bright black and white; lifted so its blue parts do not sink into the dark discs. */
+private val SilverLogo = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            0.45f, 0.6f, 0.35f, 0f, 0f,
+            0.45f, 0.6f, 0.35f, 0f, 0f,
+            0.45f, 0.6f, 0.35f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+)
 
 /** Music: a spinning record with its tonearm. */
 private fun DrawScope.drawVinyl(area: Size, t: Float, tint: Color, logo: ImageBitmap) {
