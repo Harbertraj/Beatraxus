@@ -15,7 +15,7 @@ object AddonInstaller {
     private const val MAX_ENTRIES = 100
     private const val MAX_MANIFEST_SIZE = 64 * 1024
     private val VALID_PROTOCOLS = setOf(
-        "jellyfin", "plex", "emby", "subsonic", "archive_org", "stremio", "jamendo", "ytxtube"
+        "jellyfin", "plex", "emby", "subsonic", "archive_org", "stremio", "jamendo", "audius", "librivox", "peertube"
     )
     private val VALID_ID = Regex("[A-Za-z0-9_]{1,64}")
 

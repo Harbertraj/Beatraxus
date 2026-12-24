@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beatraxus.app.addons.AddonManager
 import com.beatraxus.app.addons.AddonPresets
+import com.beatraxus.app.addons.AddonGroup
+import com.beatraxus.app.addons.addonGroupFor
+import com.beatraxus.app.addons.group
 import com.beatraxus.app.addons.MediaServerAddon
 import com.beatraxus.app.addons.AddonConnectionState
 import com.beatraxus.app.addons.MusicServiceAddon
@@ -68,6 +71,9 @@ fun StreamingAddonsScreen(
     var showPluginCenter by remember { mutableStateOf(false) }
     var addonToRemove by remember { mutableStateOf<MusicServiceAddon?>(null) }
     var addonToSignIn by remember { mutableStateOf<MediaServerAddon?>(null) }
+    
+    // A newly added add-on that still needs sign-in; removed again if the user cancels.
+    var pendingSignInId by remember { mutableStateOf<String?>(null) }
     
     val zipLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -182,7 +188,10 @@ fun StreamingAddonsScreen(
                     }
                 }
 
-                addedAddons.forEach { addon ->
+                AddonGroup.entries.forEach { group ->
+                    val inGroup = addedAddons.filter { it.group == group }
+                    if (inGroup.isNotEmpty()) GroupHeader(group.label, inGroup.size)
+                    inGroup.forEach { addon ->
                     StreamingServiceCard(
                         addon = addon,
                         isAvailable = false,
@@ -199,6 +208,7 @@ fun StreamingAddonsScreen(
                         },
                         onLongClick = { addonToRemove = addon }
                     )
+                }
                 }
 
                 // "+ Add Streaming Addon" button styled as a glass card
@@ -288,34 +298,46 @@ fun StreamingAddonsScreen(
                     val installedIds = (addedAddons + availableAddons).map { it.id }.toSet()
                     val presets = AddonPresets.all.filter { it.id !in installedIds }
 
-                    presets.forEach { preset ->
-                        ServiceCardContent(
-                            title = preset.displayName,
-                            subtitle = preset.blurb,
-                            icon = preset.icon,
-                            color = preset.brandColor,
-                            isAvailable = true,
-                            onClick = {
-                                val addon = AddonManager.installPreset(preset)
-                                if (addon != null) {
+                    AddonGroup.entries.forEach { group ->
+                        val newOnes = presets.filter { addonGroupFor(it.protocol) == group }
+                        val disabled = availableAddons.filter { it.group == group }
+                        if (newOnes.isNotEmpty() || disabled.isNotEmpty()) {
+                            GroupHeader(group.label, newOnes.size + disabled.size)
+                        }
+                        newOnes.forEach { preset ->
+                            ServiceCardContent(
+                                title = preset.displayName,
+                                subtitle = preset.blurb,
+                                icon = preset.icon,
+                                color = preset.brandColor,
+                                isAvailable = true,
+                                onClick = {
+                                    val addon = AddonManager.installPreset(preset)
+                                    if (addon != null) {
+                                        AddonManager.addAddon(context, addon)
+                                        showAddSheet = false
+                                        if (addon is MediaServerAddon && preset.authType != "none" &&
+                                            addon.connectionState.value != AddonConnectionState.CONNECTED
+                                        ) {
+                                            pendingSignInId = addon.id
+                                            addonToSignIn = addon
+                                        }
+                                    } else {
+                                        Toast.makeText(context, "Couldn't add ${preset.displayName}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            )
+                        }
+                        disabled.forEach { addon ->
+                            StreamingServiceCard(
+                                addon = addon,
+                                isAvailable = true,
+                                onClick = {
                                     AddonManager.addAddon(context, addon)
                                     showAddSheet = false
-                                } else {
-                                    Toast.makeText(context, "Couldn't add ${preset.displayName}", Toast.LENGTH_SHORT).show()
                                 }
-                            }
-                        )
-                    }
-
-                    availableAddons.forEach { addon ->
-                        StreamingServiceCard(
-                            addon = addon,
-                            isAvailable = true,
-                            onClick = {
-                                AddonManager.addAddon(context, addon)
-                                showAddSheet = false
-                            }
-                        )
+                            )
+                        }
                     }
 
                     ServiceCardContent(
@@ -367,9 +389,14 @@ fun StreamingAddonsScreen(
         addonToSignIn?.let { addon ->
             AddonSignInScreen(
                 addon = addon,
-                onDismiss = { addonToSignIn = null },
+                onDismiss = {
+                    pendingSignInId?.let { AddonManager.uninstallAddon(it) }
+                    pendingSignInId = null
+                    addonToSignIn = null
+                },
                 onSuccess = {
                     val signedIn = addon
+                    pendingSignInId = null
                     addonToSignIn = null
                     Toast.makeText(context, "Signed in successfully!", Toast.LENGTH_SHORT).show()
                     onNavigateToBrowse(signedIn.id)
@@ -377,6 +404,16 @@ fun StreamingAddonsScreen(
             )
         }
     }
+}
+
+@Composable
+private fun GroupHeader(label: String, count: Int) {
+    Text(
+        text = "$label · $count",
+        color = TextWhite.copy(alpha = 0.6f),
+        style = TextStyle(fontFamily = appFontFamily, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp),
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+    )
 }
 
 private val StatusGreen = Color(0xFF4ADE80)

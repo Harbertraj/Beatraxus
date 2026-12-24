@@ -6,7 +6,9 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -88,14 +90,55 @@ object AddonPresets {
             icon = Icons.Default.MusicNote
         ),
         AddonPreset(
-            id = "preset_ytxtube",
-            displayName = "YTXTube",
-            blurb = "Ad-free YouTube & YouTube Music — opens the YTXTube app (install it separately)",
-            mediaType = "video",
-            protocol = "ytxtube",
+            id = "preset_audius",
+            displayName = "Audius",
+            blurb = "Independent artists, trending and search. No sign-in",
+            mediaType = "audio",
+            protocol = "audius",
             authType = "none",
-            brandColor = Color(0xFFE50914),
-            icon = Icons.Default.PlayCircle
+            brandColor = Color(0xFFCC0FE0),
+            icon = Icons.Default.Headphones
+        ),
+        AddonPreset(
+            id = "preset_librivox",
+            displayName = "LibriVox Audiobooks",
+            blurb = "Free public-domain audiobooks. No sign-in",
+            mediaType = "audio",
+            protocol = "librivox",
+            authType = "none",
+            brandColor = Color(0xFFC9A227),
+            icon = Icons.Default.MenuBook
+        ),
+        AddonPreset(
+            id = "preset_peertube",
+            displayName = "PeerTube",
+            blurb = "Videos from the open PeerTube network. No sign-in",
+            mediaType = "video",
+            protocol = "peertube",
+            authType = "none",
+            brandColor = Color(0xFFF1680D),
+            icon = Icons.Default.SmartDisplay
         )
     )
 }
+
+enum class AddonGroup(val label: String) { AUDIO("AUDIO"), VIDEO("VIDEO"), BOTH("AUDIO + VIDEO") }
+
+fun addonGroupFor(protocol: String): AddonGroup = when (protocol) {
+    "subsonic", "jamendo", "audius", "librivox" -> AddonGroup.AUDIO
+    "stremio", "peertube" -> AddonGroup.VIDEO
+    else -> AddonGroup.BOTH
+}
+
+val MusicServiceAddon.group: AddonGroup
+    get() = addonGroupFor(
+        when (this) {
+            is SubsonicAddon -> "subsonic"
+            is JamendoAddon -> "jamendo"
+            is AudiusAddon -> "audius"
+            is LibriVoxAddon -> "librivox"
+            is StremioAddon -> "stremio"
+            is PeerTubeAddon -> "peertube"
+            else -> ""
+        }
+    )

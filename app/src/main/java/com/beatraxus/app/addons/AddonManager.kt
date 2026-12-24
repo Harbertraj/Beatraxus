@@ -60,7 +60,7 @@ object AddonManager {
                 val displayName = json.getString("displayName")
                 val authType = json.getString("authType")
                 val protocol = json.getString("protocol")
-                if (protocol == "youtube") {
+                if (protocol in setOf("youtube", "youtube_audio", "ytxtube")) {
                     legacyRemovedIds += id
                     appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit().remove("yt_api_key_$id").apply()
@@ -84,8 +84,9 @@ object AddonManager {
             "archive_org" -> ArchiveOrgAddon(id, displayName, authType)
             "jamendo" -> JamendoAddon(id, displayName, authType)
             "stremio" -> StremioAddon(id, displayName, authType)
-            "ytxtube" -> YtxTubeAddon(id, displayName, authType)
-            "youtube_audio" -> YouTubeAudioAddon(id, displayName, authType)
+            "audius" -> AudiusAddon(id, displayName, authType)
+            "librivox" -> LibriVoxAddon(id, displayName, authType)
+            "peertube" -> PeerTubeAddon(id, displayName, authType)
             else -> null
         }
     }
