@@ -111,7 +111,6 @@ import com.beatraxus.app.ui.theme.Icon
 import com.beatraxus.app.ui.theme.PremiumGold
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.viewmodel.PlayerViewModel
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -595,52 +594,39 @@ private fun ScanProgress(
     progress: Float
 ) {
     val context = LocalContext.current
-    // Decoded ahead of time, so each change can dissolve straight from one picture to the next.
-    val covers = remember { mutableStateListOf<ImageBitmap>() }
+    // The ring shows the newest cover, which then moves down into a grid tile, so no picture is on screen twice.
+    // Covers come from all over the library in random order and repeat only after every album has had a turn.
+    val tiles = remember { mutableStateListOf<Cover?>().apply { repeat(SCAN_TILES) { add(null) } } }
+    var featured by remember { mutableStateOf<Cover?>(null) }
     LaunchedEffect(folders) {
-        covers.clear()
-        withContext(Dispatchers.IO) { loadAlbumCovers(context, folders) { covers.add(it) } }
-    }
-    // What each grid tile shows, and the cover in the ring. They keep changing until the screen closes.
-    val tiles = remember { mutableStateListOf<ImageBitmap?>().apply { repeat(SCAN_TILES) { add(null) } } }
-    var featured by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(Unit) {
-        var next = 0
+        val deck = withContext(Dispatchers.IO) { CoverDeck(context, findAlbumArt(context, folders).shuffled()) }
+        suspend fun draw(): Cover? {
+            val visible = (tiles + featured).mapNotNullTo(HashSet()) { it?.print }
+            return withContext(Dispatchers.IO) { deck.draw(visible) }
+        }
+
+        for (slot in 0 until SCAN_TILES) {
+            tiles[slot] = draw() ?: break
+            delay(250)
+        }
+        featured = draw()
+
         var order = emptyList<Int>()
         var step = 0
-        // Fill the empty tiles first.
-        for (slot in 0 until SCAN_TILES) {
-            delay(250)
-            // Wait for the next picture to be ready; a small library stops filling early.
-            var waited = 0
-            while (next >= covers.size && waited < 20) {
-                delay(100)
-                waited++
-            }
-            if (next >= covers.size) break
-            tiles[slot] = covers[next++]
-            featured = tiles[slot]
-        }
-        while (covers.isEmpty()) delay(200)
         while (true) {
             delay(900)
             if (step % SCAN_TILES == 0) order = (0 until SCAN_TILES).shuffled()
             val slot = order[step++ % SCAN_TILES]
-            // Prefer a cover that is not on screen right now.
-            val hidden = (0 until covers.size)
-                .map { covers[(next + it) % covers.size] }
-                .firstOrNull { it !in tiles }
-            if (hidden != null) {
-                tiles[slot] = hidden
-                next = (covers.indexOf(hidden) + 1) % covers.size
-                featured = hidden
+            val fresh = draw()
+            if (fresh != null) {
+                tiles[slot] = featured ?: tiles[slot]
+                featured = fresh
             } else {
                 // A small library: every cover is already visible, so two tiles trade places.
                 val other = (slot + 1 + step % (SCAN_TILES - 1)) % SCAN_TILES
                 val moved = tiles[slot]
                 tiles[slot] = tiles[other]
                 tiles[other] = moved
-                featured = tiles[slot] ?: tiles[other]
             }
         }
     }
@@ -681,7 +667,7 @@ private fun ScanProgress(
                 drawArc(Color.White.copy(alpha = 0.08f), 0f, 360f, false, inset, ring, style = Stroke(width))
                 drawArc(WelcomeAccent, -90f, 360f * fraction, false, inset, ring, style = Stroke(width, cap = StrokeCap.Round))
             }
-            CoverTile(featured, Modifier.size(164.dp), CircleShape)
+            CoverTile(featured?.picture, Modifier.size(164.dp), CircleShape)
         }
 
         Spacer(Modifier.height(20.dp))
@@ -701,7 +687,7 @@ private fun ScanProgress(
                     repeat(4) { column ->
                         val slot = row * 4 + column
                         CoverTile(
-                            tiles[slot],
+                            tiles[slot]?.picture,
                             Modifier
                                 .weight(1f)
                                 .aspectRatio(1f),
@@ -808,50 +794,59 @@ private fun CoverTile(cover: ImageBitmap?, modifier: Modifier, shape: Shape) {
     }
 }
 
-/**
- * Hands up to [limit] album covers from the device to [onCover] one by one, as small decoded pictures,
- * limited to [folders] when given. Does nothing when the media library cannot be read.
- */
-private suspend fun loadAlbumCovers(
-    context: Context,
-    folders: List<String>,
-    limit: Int = 40,
-    onCover: (ImageBitmap) -> Unit
-) {
-    try {
-        @Suppress("DEPRECATION")
-        val pathColumn = MediaStore.Audio.Media.DATA
-        context.contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.Audio.Media.ALBUM_ID, pathColumn),
-            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-            null,
-            "${MediaStore.Audio.Media.DATE_ADDED} DESC"
-        )?.use { cursor ->
-            val seen = HashSet<Long>()
-            var found = 0
-            while (found < limit && cursor.moveToNext()) {
-                // Leaving the scan screen cancels the loading here.
-                currentCoroutineContext().ensureActive()
-                val path = cursor.getString(1).orEmpty()
-                if (folders.isNotEmpty() && folders.none { path.startsWith(it.trimEnd('/') + "/") }) continue
-                val albumId = cursor.getLong(0)
-                if (!seen.add(albumId)) continue
-                val uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
-                val picture = decodeCover(context, uri) ?: continue
-                onCover(picture)
-                found++
+/** A decoded cover and a fingerprint of its look, so albums that share the same art count once. */
+private class Cover(val picture: ImageBitmap, val print: Int)
+
+/** Deals covers one at a time, decoding each only when needed so even a very large library stays light. */
+private class CoverDeck(private val context: Context, private val art: List<Uri>) {
+    private var position = 0
+    private val dealt = HashSet<Int>()
+
+    /** The next cover not yet dealt and not in [visible], or null when there is no such cover. */
+    suspend fun draw(visible: Set<Int>): Cover? {
+        var looked = 0
+        while (looked < art.size) {
+            // Leaving the scan screen cancels the loading here.
+            currentCoroutineContext().ensureActive()
+            if (position == art.size) {
+                position = 0
+                dealt.clear()
             }
+            looked++
+            val cover = decodeCover(context, art[position++]) ?: continue
+            if (cover.print !in visible && dealt.add(cover.print)) return cover
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        // No readable media library: the tiles keep their music notes.
+        return null
     }
 }
 
+/**
+ * The art address of every album on the device, limited to [folders] when given. Listing is cheap; nothing is
+ * decoded here. Empty when the media library cannot be read.
+ */
+private fun findAlbumArt(context: Context, folders: List<String>): List<Uri> = runCatching {
+    val albumIds = LinkedHashSet<Long>()
+    @Suppress("DEPRECATION")
+    val pathColumn = MediaStore.Audio.Media.DATA
+    context.contentResolver.query(
+        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+        arrayOf(MediaStore.Audio.Media.ALBUM_ID, pathColumn),
+        "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+        null,
+        null
+    )?.use { cursor ->
+        while (cursor.moveToNext()) {
+            val path = cursor.getString(1).orEmpty()
+            if (folders.isNotEmpty() && folders.none { path.startsWith(it.trimEnd('/') + "/") }) continue
+            albumIds += cursor.getLong(0)
+        }
+    }
+    val base = Uri.parse("content://media/external/audio/albumart")
+    albumIds.map { ContentUris.withAppendedId(base, it) }
+}.getOrDefault(emptyList())
+
 /** The art at [uri] no larger than [COVER_PIXELS] on its long side, or null when it is not a readable picture. */
-private fun decodeCover(context: Context, uri: Uri): ImageBitmap? = runCatching {
+private fun decodeCover(context: Context, uri: Uri): Cover? = runCatching {
     fun decode(options: BitmapFactory.Options) =
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 
@@ -873,7 +868,11 @@ private fun decodeCover(context: Context, uri: Uri): ImageBitmap? = runCatching 
     } else {
         bitmap
     }
-    small.asImageBitmap()
+    // An 8 x 8 thumbnail with coarse colours: the same artwork saved twice gives the same number.
+    val thumb = Bitmap.createScaledBitmap(small, 8, 8, true)
+    val pixels = IntArray(64)
+    thumb.getPixels(pixels, 0, 8, 0, 0, 8, 8)
+    Cover(small.asImageBitmap(), IntArray(64) { pixels[it] and 0x00E0E0E0 }.contentHashCode())
 }.getOrNull()
 
 private const val COVER_PIXELS = 440
