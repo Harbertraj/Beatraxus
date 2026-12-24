@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -109,6 +110,7 @@ import com.beatraxus.app.R
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.Icon
 import com.beatraxus.app.ui.theme.PremiumGold
+import com.beatraxus.app.ui.theme.PremiumGoldSoft
 import com.beatraxus.app.ui.theme.bgTone
 import com.beatraxus.app.viewmodel.PlayerViewModel
 import kotlin.math.PI
@@ -215,6 +217,7 @@ fun WelcomeScreen(
                     }
                 )
                 else -> ScanProgress(
+                    time = time,
                     errorMessage = uiState.errorMessage,
                     folders = if (foldersOnly) uiState.musicFolders else emptyList(),
                     songs = uiState.scanCount,
@@ -586,6 +589,7 @@ private const val SCAN_TILES = 8
 
 @Composable
 private fun ScanProgress(
+    time: State<Float>,
     errorMessage: String?,
     folders: List<String>,
     songs: Int,
@@ -659,7 +663,9 @@ private fun ScanProgress(
 
         Spacer(Modifier.height(28.dp))
 
-        Box(modifier = Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+        // Drawn behind its siblings, so the wave can spread past this box without covering any text.
+        Box(modifier = Modifier.size(200.dp).zIndex(-1f), contentAlignment = Alignment.Center) {
+            ScanAura(time, Modifier.fillMaxSize())
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val width = 7.dp.toPx()
                 val inset = Offset(width / 2f, width / 2f)
@@ -681,7 +687,7 @@ private fun ScanProgress(
 
         Spacer(Modifier.height(20.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(SCAN_TILES / 4) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     repeat(4) { column ->
@@ -690,7 +696,17 @@ private fun ScanProgress(
                             tiles[slot]?.picture,
                             Modifier
                                 .weight(1f)
-                                .aspectRatio(1f),
+                                .aspectRatio(1f)
+                                // The covers rise and fall in turn, so a wave runs across the stack.
+                                .graphicsLayer {
+                                    val t = time.value
+                                    if (t > 0f) {
+                                        val lift = sin(t * TAU / 2.4f - column * 0.9f - row * 0.6f)
+                                        translationY = -5.dp.toPx() * lift
+                                        scaleX = 1f + 0.02f * lift
+                                        scaleY = 1f + 0.02f * lift
+                                    }
+                                },
                             RoundedCornerShape(BxRadius.Md)
                         )
                     }
@@ -711,6 +727,72 @@ private fun ScanProgress(
         MusicLine()
     }
 }
+
+/**
+ * The scan screen's own backdrop: soft gold waves that turn around the featured cover and ripple outwards.
+ * The blur is built from stacked faint strokes, so it looks the same on every Android version.
+ */
+@Composable
+private fun ScanAura(time: State<Float>, modifier: Modifier) {
+    val path = remember { Path() }
+    Canvas(modifier) {
+        val t = time.value
+        val unit = 1.dp.toPx()
+
+        fun wave(radius: Float, depth: Float, petals: Int, turn: Float) {
+            path.reset()
+            for (i in 0..AURA_STEPS) {
+                val a = TAU * i / AURA_STEPS
+                val r = (radius + depth * (0.72f * sin(petals * a + turn) + 0.28f * sin((petals + 3) * a - turn * 1.6f))) * unit
+                val x = center.x + r * cos(a)
+                val y = center.y + r * sin(a)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+        }
+
+        fun soft(color: Color, alpha: Float, spread: Float) {
+            AuraLayers.forEach { (width, strength) ->
+                drawPath(path, color.copy(alpha = alpha * strength), style = Stroke(width * spread * unit))
+            }
+        }
+
+        val glow = 190f * unit
+        drawCircle(
+            Brush.radialGradient(
+                0.35f to WelcomeAccent.copy(alpha = 0.16f),
+                1f to Color.Transparent,
+                center = center,
+                radius = glow
+            ),
+            glow,
+            center
+        )
+
+        // Two ripples, half a cycle apart, widen and fade as they leave the cover.
+        repeat(2) { k ->
+            val age = (t / 3.6f + k * 0.5f) % 1f
+            val fade = (1f - age) * (1f - age) * min(1f, age * 6f)
+            wave(102f + 88f * age, 4f + 9f * age, 4, t * 0.5f + k * 2f)
+            soft(WelcomeAccent, 0.55f * fade, 0.8f + age)
+        }
+
+        wave(128f, 13f, 3, t * 0.9f)
+        soft(WelcomeAccent, 0.50f, 1.25f)
+        wave(120f, 10f, 4, -t * 1.2f + 2f)
+        soft(PremiumGoldSoft, 0.42f, 0.85f)
+        wave(113f, 7f, 5, t * 1.5f + 4f)
+        soft(PremiumGoldSoft, 0.36f, 0.55f)
+
+        // Keeps the wave from showing through an empty cover slot.
+        drawCircle(WelcomeBg, size.minDimension / 2f, center)
+    }
+}
+
+private const val AURA_STEPS = 144
+
+/** Stroke width in dp and relative strength, widest and faintest first. */
+private val AuraLayers = listOf(28f to 0.07f, 19f to 0.10f, 12f to 0.15f, 7f to 0.22f, 3f to 0.34f)
 
 /** Our own short lines about music, shown in turn while the listener waits. */
 private val MusicLines = listOf(
