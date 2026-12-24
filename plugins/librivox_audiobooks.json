@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "youtube_audio",
-  "name": "YouTube Audio",
+  "id": "librivox_audiobooks",
+  "name": "LibriVox Audiobooks",
   "version": "1.0.0",
   "category": "music_source",
-  "adapterId": "youtube_audio",
-  "minAppVersionCode": 8,
+  "adapterId": "librivox",
+  "minAppVersionCode": 51,
   "configuration": {
     "authType": "none"
   }

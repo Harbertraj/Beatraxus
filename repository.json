@@ -31,6 +31,24 @@
       "manifestUrl": "plugins/subsonic_server.json"
     },
     {
+      "id": "audius_music",
+      "name": "Audius",
+      "version": "1.0.0",
+      "description": "Independent artists: trending and search. No sign-in.",
+      "category": "music_source",
+      "adapterId": "audius",
+      "manifestUrl": "plugins/audius_music.json"
+    },
+    {
+      "id": "librivox_audiobooks",
+      "name": "LibriVox Audiobooks",
+      "version": "1.0.0",
+      "description": "Free public-domain audiobooks. No sign-in.",
+      "category": "music_source",
+      "adapterId": "librivox",
+      "manifestUrl": "plugins/librivox_audiobooks.json"
+    },
+    {
       "id": "archive_org_video",
       "name": "Internet Archive (Video)",
       "version": "1.0.0",
@@ -67,22 +85,13 @@
       "manifestUrl": "plugins/stremio_catalog.json"
     },
     {
-      "id": "ytxtube_bridge",
-      "name": "YTXTube",
+      "id": "peertube_video",
+      "name": "PeerTube",
       "version": "1.0.0",
-      "description": "Opens the separately installed YTXTube app.",
+      "description": "Videos from the open PeerTube network. No sign-in.",
       "category": "video_source",
-      "adapterId": "ytxtube",
-      "manifestUrl": "plugins/ytxtube_bridge.json"
-    },
-    {
-      "id": "youtube_audio",
-      "name": "YouTube Audio",
-      "version": "1.0.0",
-      "description": "Search YouTube Music songs and stream audio only. No sign-in.",
-      "category": "music_source",
-      "adapterId": "youtube_audio",
-      "manifestUrl": "plugins/youtube_audio.json"
+      "adapterId": "peertube",
+      "manifestUrl": "plugins/peertube_video.json"
     }
   ]
 }

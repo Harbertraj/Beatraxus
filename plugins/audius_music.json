@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "audius_music",
+  "name": "Audius",
+  "version": "1.0.0",
+  "category": "music_source",
+  "adapterId": "audius",
+  "minAppVersionCode": 51,
+  "configuration": {
+    "authType": "none"
+  }
+}

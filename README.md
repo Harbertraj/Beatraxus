@@ -25,8 +25,9 @@ https://raw.githubusercontent.com/Harbertraj/Beatraxus/Beatraxus-plugins/reposit
 | `jellyfin_server` | video_source | `jellyfin` | server_credentials |
 | `emby_server` | video_source | `emby` | server_credentials |
 | `stremio_catalog` | video_source | `stremio` | manifest_url |
-| `ytxtube_bridge` | video_source | `ytxtube` | none |
-| `youtube_audio` | music_source | `youtube_audio` | none |
+| `audius_music` | music_source | `audius` | none |
+| `librivox_audiobooks` | music_source | `librivox` | none |
+| `peertube_video` | video_source | `peertube` | none |
 
 ## Repository layout
 
