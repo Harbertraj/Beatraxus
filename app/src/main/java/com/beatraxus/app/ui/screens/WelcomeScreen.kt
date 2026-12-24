@@ -663,7 +663,7 @@ private fun ScanSetup(
             )
 
             if (folders.isNotEmpty()) {
-                Spacer(Modifier.height(40.dp))
+                Spacer(Modifier.height(28.dp))
                 Text(
                     text = "SELECTED FOLDERS",
                     color = Color.White.copy(alpha = 0.4f),
@@ -816,7 +816,7 @@ private fun ScanProgress(
             modifier = Modifier.padding(top = 6.dp)
         )
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(40.dp))
 
         // Drawn behind its siblings, so the wave can spread past this box without covering any text.
         Box(modifier = Modifier.size(200.dp).zIndex(-1f), contentAlignment = Alignment.Center) {
