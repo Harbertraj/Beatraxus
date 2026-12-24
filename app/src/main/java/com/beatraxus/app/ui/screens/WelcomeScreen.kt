@@ -415,7 +415,9 @@ private fun WelcomeIntro(
                     ) {
                         drawRect(Color.White.copy(alpha = 0.14f))
                         val part = if (i < page) 1f else if (i > page) 0f else filled.value
-                        drawRect(tint, size = Size(size.width * part, size.height))
+                        // Each completed/current segment keeps its own page accent:
+                        // Music gold, Video coral, Library green, Radio blue.
+                        drawRect(WelcomePages[i].tint, size = Size(size.width * part, size.height))
                     }
                 }
             }
@@ -436,6 +438,7 @@ private fun WelcomeIntro(
                     last -> "Get started"
                     else -> "Next"
                 },
+                color = tint,
                 onClick = {
                     if (permissionDenied || last) {
                         onStart()
@@ -1544,7 +1547,8 @@ private val FinderBlips = listOf(
 private fun WelcomePrimaryButton(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    color: Color = WelcomeAccent
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -1562,7 +1566,7 @@ private fun WelcomePrimaryButton(
                 scaleY = scale
             }
             .clip(RoundedCornerShape(BxRadius.Md))
-            .background(WelcomeAccent)
+            .background(color)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
