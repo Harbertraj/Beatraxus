@@ -663,7 +663,7 @@ private fun ScanSetup(
             )
 
             if (folders.isNotEmpty()) {
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(40.dp))
                 Text(
                     text = "SELECTED FOLDERS",
                     color = Color.White.copy(alpha = 0.4f),
@@ -830,27 +830,24 @@ private fun ScanProgress(
             }
             // Only this big cover is blurred and dimmed; the same cover stays sharp when it moves to the grid.
             // Blurring the bitmap works on every Android version (Modifier.blur does nothing below Android 12).
-            val blurred by produceState<ImageBitmap?>(null, featured) {
-                // Artwork may be backed by a hardware bitmap on some devices. StackBlur requires
-                // a mutable software bitmap; treat blur as a visual enhancement, never a scan blocker.
-                value = featured?.picture?.let { picture ->
+            // Use the newest featured artwork, or the first populated tile while the carousel warms up.
+            // Keep the original visible immediately; blur is asynchronous and must never leave a black disc.
+            val featuredArtwork = featured?.picture ?: tiles.firstOrNull()?.picture
+            val blurred by produceState<ImageBitmap?>(featuredArtwork, featuredArtwork) {
+                val picture = featuredArtwork
+                value = picture?.let {
                     withContext(Dispatchers.Default) {
                         runCatching {
-                            val source = picture.asAndroidBitmap()
-                            val softwareSource = if (source.config == Bitmap.Config.HARDWARE) {
-                                source.copy(Bitmap.Config.ARGB_8888, false)
-                            } else {
-                                source
-                            }
-                            softwareSource?.let {
-                                FastBlur.blurArtwork(it, FEATURED_BLUR_RADIUS, FEATURED_BLUR_PIXELS)
-                                    .asImageBitmap()
-                            }
+                            val source = it.asAndroidBitmap()
+                            val softwareSource = source.copy(Bitmap.Config.ARGB_8888, true)
+                                ?: throw IllegalStateException("Unable to create software artwork bitmap")
+                            FastBlur.blurArtwork(softwareSource, FEATURED_BLUR_RADIUS, FEATURED_BLUR_PIXELS)
+                                .asImageBitmap()
                         }.getOrNull()
                     }
-                }
+                } ?: picture
             }
-            CoverTile(blurred, Modifier.size(164.dp), CircleShape, showPlaceholder = false)
+            CoverTile(blurred ?: featuredArtwork, Modifier.size(164.dp), CircleShape, showPlaceholder = false)
             Box(Modifier.size(164.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)))
             // Drawn last, so the number stays sharp and at full brightness.
             Text(
@@ -862,7 +859,7 @@ private fun ScanProgress(
         }
 
         // Keep the album carousel comfortably clear of the scan aura; leave the aura/ring untouched.
-        Spacer(Modifier.height(112.dp))
+        Spacer(Modifier.height(48.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(SCAN_TILES / 4) { row ->
@@ -899,7 +896,7 @@ private fun ScanProgress(
             WelcomeStatItem(Icons.Rounded.Person, artists.toString(), "Artists", WelcomeAccent)
         }
 
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(20.dp))
 
         MusicLine()
     }
