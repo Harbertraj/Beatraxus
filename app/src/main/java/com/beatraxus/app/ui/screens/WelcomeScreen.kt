@@ -1005,7 +1005,9 @@ private fun MusicLine() {
                 fontStyle = FontStyle.Italic,
                 textAlign = TextAlign.Center,
                 minLines = 2,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                modifier = Modifier
+                    .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                    .graphicsLayer { translationY = -16.dp.toPx() }
             )
         }
     }
