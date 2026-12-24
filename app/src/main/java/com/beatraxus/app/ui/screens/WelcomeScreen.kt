@@ -849,7 +849,8 @@ private fun ScanProgress(
             )
         }
 
-        Spacer(Modifier.height(28.dp))
+        // Keep the album carousel comfortably clear of the scan aura; leave the aura/ring untouched.
+        Spacer(Modifier.height(44.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(SCAN_TILES / 4) { row ->

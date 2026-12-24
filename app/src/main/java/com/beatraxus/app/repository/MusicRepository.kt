@@ -180,7 +180,10 @@ class MusicRepository(private val context: Context) {
         
         // Reduce concurrency to avoid exhausting system codec/file resources.
         // Scaled by CPU cores but capped to avoid hitting Android resource limits.
-        val concurrency = 3
+        // MediaMetadataRetriever / MediaExtractor are native media components. Some vendor codecs
+        // are unstable when several files are probed simultaneously during first-run scans.
+        // Serialize metadata extraction to avoid exhausting native codec and file-descriptor resources.
+        val concurrency = 1
 
         rawList.asFlow()
             .flatMapMerge(concurrency = concurrency) { raw ->
