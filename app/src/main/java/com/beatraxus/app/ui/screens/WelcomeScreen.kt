@@ -831,10 +831,22 @@ private fun ScanProgress(
             // Only this big cover is blurred and dimmed; the same cover stays sharp when it moves to the grid.
             // Blurring the bitmap works on every Android version (Modifier.blur does nothing below Android 12).
             val blurred by produceState<ImageBitmap?>(null, featured) {
+                // Artwork may be backed by a hardware bitmap on some devices. StackBlur requires
+                // a mutable software bitmap; treat blur as a visual enhancement, never a scan blocker.
                 value = featured?.picture?.let { picture ->
                     withContext(Dispatchers.Default) {
-                        FastBlur.blurArtwork(picture.asAndroidBitmap(), FEATURED_BLUR_RADIUS, FEATURED_BLUR_PIXELS)
-                            .asImageBitmap()
+                        runCatching {
+                            val source = picture.asAndroidBitmap()
+                            val softwareSource = if (source.config == Bitmap.Config.HARDWARE) {
+                                source.copy(Bitmap.Config.ARGB_8888, false)
+                            } else {
+                                source
+                            }
+                            softwareSource?.let {
+                                FastBlur.blurArtwork(it, FEATURED_BLUR_RADIUS, FEATURED_BLUR_PIXELS)
+                                    .asImageBitmap()
+                            }
+                        }.getOrNull()
                     }
                 }
             }
@@ -850,7 +862,7 @@ private fun ScanProgress(
         }
 
         // Keep the album carousel comfortably clear of the scan aura; leave the aura/ring untouched.
-        Spacer(Modifier.height(44.dp))
+        Spacer(Modifier.height(112.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(SCAN_TILES / 4) { row ->
