@@ -104,8 +104,6 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -122,7 +120,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -132,12 +129,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.beatraxus.app.R
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.Icon
 import com.beatraxus.app.ui.theme.PremiumGold
@@ -337,7 +331,6 @@ private fun WelcomeIntro(
     // Pages move on by themselves only until the listener takes over, and never past the last one.
     var userTookOver by rememberSaveable { mutableStateOf(false) }
     val filled = remember { Animatable(0f) }
-    val logo = ImageBitmap.imageResource(R.drawable.beatraxus_logo)
     val page = pager.currentPage
     val last = page == WelcomePages.lastIndex
     val animationsOn = rememberAnimationsOn()
@@ -397,9 +390,9 @@ private fun WelcomeIntro(
                 }
             ) { area, t ->
                 when (index) {
-                    0 -> drawVinyl(area, t, item.tint, logo)
+                    0 -> drawVinyl(area, t, item.tint)
                     1 -> drawFilm(area, t, item.tint)
-                    2 -> drawSoundCore(area, t, item.tint, logo)
+                    2 -> drawSoundCore(area, t, item.tint)
                     else -> drawGlobe(area, t)
                 }
             }
@@ -1156,26 +1149,6 @@ private fun DrawScope.ring(center: Offset, radius: Float, color: Color, width: F
 private fun DrawScope.line(x1: Float, y1: Float, x2: Float, y2: Float, color: Color, width: Float) =
     drawLine(color, Offset(x1, y1), Offset(x2, y2), width, StrokeCap.Round)
 
-private fun DrawScope.picture(image: ImageBitmap, center: Offset, side: Float) =
-    drawImage(
-        image = image,
-        dstOffset = IntOffset((center.x - side / 2f).toInt(), (center.y - side / 2f).toInt()),
-        dstSize = IntSize(side.toInt(), side.toInt()),
-        colorFilter = SilverLogo
-    )
-
-/** Turns the colour logo into bright black and white; lifted so its blue parts do not sink into the dark discs. */
-private val SilverLogo = ColorFilter.colorMatrix(
-    ColorMatrix(
-        floatArrayOf(
-            0.45f, 0.6f, 0.35f, 0f, 0f,
-            0.45f, 0.6f, 0.35f, 0f, 0f,
-            0.45f, 0.6f, 0.35f, 0f, 0f,
-            0f, 0f, 0f, 1f, 0f
-        )
-    )
-)
-
 /** The intro header: three flowing strands of sound that fade out at both ends. */
 private fun DrawScope.drawSoundWave(area: Size, t: Float, tint: Color) {
     val mid = area.height / 2f
@@ -1203,7 +1176,7 @@ private fun DrawScope.drawSoundWave(area: Size, t: Float, tint: Color) {
 }
 
 /** Music: a spinning record with its tonearm. */
-private fun DrawScope.drawVinyl(area: Size, t: Float, tint: Color, logo: ImageBitmap) {
+private fun DrawScope.drawVinyl(area: Size, t: Float, tint: Color) {
     val v = (t / 7f) % 1f
     val m = min(area.width, area.height)
     val c = Offset(area.width / 2f, area.height / 2f)
@@ -1224,7 +1197,7 @@ private fun DrawScope.drawVinyl(area: Size, t: Float, tint: Color, logo: ImageBi
         }
         drawCircle(tint, r * 0.36f, c)
         drawCircle(Color(0xFF101017), r * 0.32f, c)
-        picture(logo, c, m * 0.27f)
+        drawCircle(Color(0xFFDDDDDD), r * 0.08f, c)
     }
     val sway = sin(v * TAU * 3) * m * 0.006f
     val pivot = Offset(x0 + m * 0.91f, y0 + m * 0.12f)
@@ -1327,9 +1300,9 @@ private fun DrawScope.drawFilm(area: Size, t: Float, tint: Color) {
 
 /**
  * Library: the Beatraxus "sound core". A folder, a cloud and a paper plane circle on three crossed
- * orbits and stream their music into a ring of level bars around the logo.
+ * orbits and stream their music into a ring of level bars around a radio beacon.
  */
-private fun DrawScope.drawSoundCore(area: Size, t: Float, tint: Color, logo: ImageBitmap) {
+private fun DrawScope.drawSoundCore(area: Size, t: Float, tint: Color) {
     val m = min(area.width, area.height)
     val c = Offset(area.width / 2f, area.height / 2f)
     val rx = m * 0.46f
@@ -1375,7 +1348,7 @@ private fun DrawScope.drawSoundCore(area: Size, t: Float, tint: Color, logo: Ima
         )
     }
     drawCircle(Color(0xFF0D1117), m * 0.135f, c)
-    picture(logo, c, m * 0.2f)
+    radioBeacon(c, m, t, tint)
 
     val badge = m * 0.082f
     satellites.forEachIndexed { k, at ->
@@ -1383,6 +1356,29 @@ private fun DrawScope.drawSoundCore(area: Size, t: Float, tint: Color, logo: Ima
         ring(at, badge, tint, 1.5f)
         sourceGlyph(k, at, badge * 0.5f, Color.White)
     }
+}
+
+/** A small mast whose signal arcs light up from the inside outwards, sized for an artwork [m] wide. */
+private fun DrawScope.radioBeacon(c: Offset, m: Float, t: Float, tint: Color) {
+    val tip = Offset(c.x, c.y - m * 0.02f)
+    listOf(0.045f, 0.078f).forEachIndexed { k, part ->
+        val radius = m * part
+        val glow = 0.35f + 0.65f * (0.5f + 0.5f * sin(t * 4f - k * 1.6f))
+        listOf(-40f, 140f).forEach { start ->
+            drawArc(
+                tint.copy(alpha = glow), start, 80f, false,
+                Offset(tip.x - radius, tip.y - radius), Size(radius * 2, radius * 2),
+                style = Stroke(m * 0.012f, cap = StrokeCap.Round)
+            )
+        }
+    }
+    val foot = c.y + m * 0.085f
+    val spread = m * 0.038f
+    val leg = m * 0.011f
+    line(tip.x, tip.y, c.x - spread, foot, Color.White, leg)
+    line(tip.x, tip.y, c.x + spread, foot, Color.White, leg)
+    line(c.x - spread * 0.55f, tip.y + (foot - tip.y) * 0.55f, c.x + spread * 0.55f, tip.y + (foot - tip.y) * 0.55f, Color.White, leg)
+    drawCircle(Color.White, m * 0.02f, tip)
 }
 
 /** 0 = device folder, 1 = cloud drive, 2 = paper plane. */
