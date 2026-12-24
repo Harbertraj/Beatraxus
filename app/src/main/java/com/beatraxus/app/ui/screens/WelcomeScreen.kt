@@ -96,6 +96,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -717,6 +718,53 @@ private fun ScanProgress(
             WelcomeStatItem(Icons.Rounded.MusicNote, songs.toString(), "Songs", WelcomeAccent)
             WelcomeStatItem(Icons.Rounded.Album, albums.toString(), "Albums", WelcomeAccent)
             WelcomeStatItem(Icons.Rounded.Person, artists.toString(), "Artists", WelcomeAccent)
+        }
+
+        Spacer(Modifier.height(36.dp))
+
+        MusicLine()
+    }
+}
+
+/** Our own short lines about music, shown in turn while the listener waits. */
+private val MusicLines = listOf(
+    "Every song you love is a place you can go back to.",
+    "Silence is the canvas. Music is the colour.",
+    "A good song knows what you could not say.",
+    "Turn it up. Some memories are quiet.",
+    "Your library is the story of who you have been."
+)
+
+@Composable
+private fun MusicLine() {
+    var index by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(4000)
+            index = (index + 1) % MusicLines.size
+        }
+    }
+    AnimatedContent(
+        targetState = index,
+        transitionSpec = { fadeIn(tween(600, delayMillis = 300)) togetherWith fadeOut(tween(300)) using null },
+        label = "musicLine",
+        modifier = Modifier.fillMaxWidth()
+    ) { current ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("\u266A", color = WelcomeAccent, fontSize = 20.sp)
+            Text(
+                text = MusicLines[current],
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                fontStyle = FontStyle.Italic,
+                textAlign = TextAlign.Center,
+                minLines = 2,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
+            )
         }
     }
 }
