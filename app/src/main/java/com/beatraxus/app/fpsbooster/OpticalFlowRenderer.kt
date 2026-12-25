@@ -988,7 +988,12 @@ class OpticalFlowRenderer(
 
         val n = levelW.size
         // Search effort of THIS pair from the scene's measured complexity (1-pair lag). Per pair, so it costs no reallocation.
-        val plan = MotionPlan.plan(pairComplexity, level, gpuHeadroom = estimatePacer.share >= 1.0)
+        val plan = MotionPlan.plan(
+            pairComplexity,
+            level,
+            gpuHeadroom = estimatePacer.share >= 1.0,
+            preservePreset = TargetBudget.isHighRate(targetFps.toFloat())
+        )
 
         // Warm start (see [FlowWarmStart]): the previous pair's backward field, stored in B's coordinates, is the first guess for
         // both directions of this pair (negated for the forward one). It is usable only when this pair directly follows the pair

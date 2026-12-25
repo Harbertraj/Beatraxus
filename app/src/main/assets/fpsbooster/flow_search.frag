@@ -110,6 +110,26 @@ float total(vec2 v) { return sad16(v) + uLambda * length(v - pred) + pullW * len
 const float COARSE_LAMBDA = 6.0;
 float totalExact(vec2 v) { return sad64(v) + COARSE_LAMBDA * uLambda * length(v - pred) + pullW * length(v - pv); }
 
+// Exact branch-and-bound for coarsest candidates. SAD is a sum of non-negative terms, so after each complete
+// row its partial value is a lower bound on the final 64-tap SAD. If that lower bound plus the fixed regularisation
+// penalty cannot beat the best exact candidate, stop sampling this candidate. Returning the current limit is safe:
+// callers only accept strictly smaller costs. The selected vector and its final SAD64 value are therefore unchanged.
+float totalExactBounded(vec2 v, float limit) {
+  float penalty = COARSE_LAMBDA * uLambda * length(v - pred) + pullW * length(v - pv);
+  float sadLimit = limit - penalty;
+  if (sadLimit <= 0.0) return limit;
+  float s = 0.0;
+  vec2 base = vec2(wo) + v;
+  for (int j = 0; j < 8; j++) {
+    for (int i = 0; i < 8; i++) {
+      s += abs(a[j * 8 + i] - tgt(base + vec2(float(i), float(j))));
+    }
+    // Use the same normalization as sad64(); all remaining samples are non-negative.
+    if (s * 0.015625 >= sadLimit) return limit;
+  }
+  return s * 0.015625 + penalty;
+}
+
 void main() {
   ivec2 blk = ivec2(gl_FragCoord.xy);
   invSize = 1.0 / vec2(uSize);
@@ -160,7 +180,7 @@ void main() {
           if (dx == 0 && dy == 0) continue;              // the guess itself is already measured
           vec2 v = pv + vec2(float(dx), float(dy));
           if (abs(v.x) > float(uRange) || abs(v.y) > float(uRange)) continue;
-          float c = totalExact(v);
+          float c = totalExactBounded(v, bestC);
           if (c < bestC) { bestC = c; best = v; }
         }
       }
@@ -168,7 +188,7 @@ void main() {
       for (int dy = -uRange; dy <= uRange; dy++) {
         for (int dx = -uRange; dx <= uRange; dx++) {
           vec2 v = vec2(float(dx), float(dy));
-          float c = totalExact(v);
+          float c = totalExactBounded(v, bestC);
           if (c < bestC) { bestC = c; best = v; }
         }
       }

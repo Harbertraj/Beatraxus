@@ -197,6 +197,18 @@ class AdaptiveQualityControllerTest {
         assertTrue("no shedding in the same window", c.aiFusionAllowed)
     }
 
+    @Test fun highRateRestoresPresetAndNeverShedsAiFusionEvenWhenAStoredRungWasLower() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = true, batterySaver = false, startIndex = 4)
+        repeat(20) {
+            val d = c.onWindow(win(est = 60f, presented = 90, dropped = 40), 24f, 90f, ThermalLevel.NONE)
+            assertNull(d.fallback)
+        }
+        assertEquals(0, c.index)
+        assertEquals("Quality", c.level.label)
+        assertTrue(c.aiFusionAllowed)
+        assertTrue(c.level.subpixel)
+    }
+
     @Test fun sixtyFpsSourceOverloadStillDoesNotFallBack() {
         val c = AdaptiveQualityController(BoosterQuality.QUALITY, true, false)
         repeat(40) { assertNull(c.onWindow(win(est = 30f, presented = 70), 60f, 120f, ThermalLevel.NONE).fallback) }

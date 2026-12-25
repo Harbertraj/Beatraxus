@@ -2,6 +2,7 @@ package com.beatraxus.app.fpsbooster
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -113,6 +114,14 @@ class MotionComplexityTest {
         assertFalse(MotionPlan.plan(MotionComplexity.FAST, base, gpuHeadroom = true).subpixel)
     }
 
+    @Test fun highRateComplexMotionPreservesThePresetSearchAndSubpixelSettings() {
+        val quality = AdaptiveQualityController.LADDER[0]
+        assertEquals(
+            SearchPlan(quality.searchRange, quality.subpixel),
+            MotionPlan.plan(MotionComplexity.COMPLEX, quality, gpuHeadroom = false, preservePreset = true)
+        )
+    }
+
     // ---- target budget ----
 
     @Test fun onlyTargetsAbove60GetADrawBudget() {
@@ -137,48 +146,59 @@ class MotionComplexityTest {
         assertEquals(1, AdaptiveQualityController.indexFor(BoosterQuality.BALANCED))
     }
 
-    @Test fun aSlowDrawStepsDown90ButIsIgnoredAt60() {
-        val slow = window(draw = 8f)       // 8 ms: over 60% of an 11.1 ms period, well inside a 16.7 ms one
+    @Test fun highRateKeepsTheSelectedPresetWhile60RetainsItsExistingPolicy() {
+        val slow = window(draw = 8f)       // 8 ms exceeds the high-rate draw budget
         val at90 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
         val d90 = at90.onWindow(slow, 24f, 90f, ThermalLevel.NONE)
-        assertTrue(d90.changed)
-        assertEquals(2, at90.index)
+        assertFalse(d90.changed)
+        assertEquals(1, at90.index)
 
         val at60 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
         assertFalse(at60.onWindow(window(draw = 8f, presented = 60), 24f, 60f, ThermalLevel.NONE).changed)
         assertEquals(1, at60.index)
     }
 
-    @Test fun a120DrawBudgetIsTighterThan90() {
-        val w = window(draw = 5.5f, presented = 120)    // fine at 90 (6.7 ms budget), over at 120 (5 ms budget)
+    @Test fun highRateDrawPressureIsReportedWithoutChangingThePresetAt90Or120() {
+        val w = window(draw = 5.5f, presented = 120)
         val c90 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
         val c120 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
         assertFalse(c90.onWindow(w.copy(presented = 90), 24f, 90f, ThermalLevel.NONE).changed)
-        assertTrue(c120.onWindow(w, 24f, 120f, ThermalLevel.NONE).changed)
+        assertFalse(c120.onWindow(w, 24f, 120f, ThermalLevel.NONE).changed)
+        assertEquals(1, c90.index)
+        assertEquals(1, c120.index)
     }
 
-    @Test fun aDrawLongerThanTheWholePeriodStepsDownTwiceWithoutWaiting() {
+    @Test fun severeHighRateOverloadDoesNotSilentlyDowngradeTheQualityPreset() {
         val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = true, batterySaver = false)
-        // 14 ms > 11.1 ms period at 90: severe, even with the estimate and drops fine
-        c.onWindow(window(draw = 14f), 24f, 90f, ThermalLevel.NONE)
-        assertTrue(c.index >= 1)
+        // 14 ms > 11.1 ms period at 90: severe, but the selected preset and AI path remain intact.
+        val d = c.onWindow(window(draw = 14f), 24f, 90f, ThermalLevel.NONE)
+        assertNull(d.fallback)
+        assertFalse(d.changed)
+        assertEquals(0, c.index)
+        assertTrue(c.aiFusionAllowed)
+        assertTrue(c.level.subpixel)
     }
 
-    @Test fun reachesUltraFastOnlyUnderSustainedPressureAndNeverBelow() {
-        val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = true, batterySaver = false)
-        repeat(40) { c.onWindow(window(draw = 20f, est = 60f, dropped = 40), 24f, 120f, ThermalLevel.NONE) }
-        assertEquals(AdaptiveQualityController.LADDER.lastIndex, c.index)
-        assertEquals("Ultra Fast", c.level.label)
+    @Test fun sustained90And120PressureNeverMovesBelowTheChosenPresetOrDisablesFusion() {
+        for (target in listOf(90f, 120f)) {
+            val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = true, batterySaver = false, startIndex = 4)
+            repeat(40) {
+                val d = c.onWindow(window(draw = 20f, est = 60f, dropped = 40), 24f, target, ThermalLevel.NONE)
+                assertNull(d.fallback)
+            }
+            assertEquals(0, c.index)
+            assertEquals("Quality", c.level.label)
+            assertTrue(c.aiFusionAllowed)
+            assertTrue(c.level.subpixel)
+        }
     }
 
-    @Test fun a90RungIsOnlyRecoveredWhenTheDrawIsWellInsideTheBudget() {
+    @Test fun highRateRestoresALearnedLowerRungToTheUsersPreset() {
         val c = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false, startIndex = 3)
-        // draw 5 ms: under the 6.7 ms budget (not overloaded) but not under 60% of it (4 ms): never "calm"
-        repeat(30) { c.onWindow(window(draw = 5f, est = 2f), 24f, 90f, ThermalLevel.NONE) }
-        assertEquals(3, c.index)
-        // draw 3 ms: calm -> climbs back
-        repeat(30) { c.onWindow(window(draw = 3f, est = 2f), 24f, 90f, ThermalLevel.NONE) }
-        assertTrue(c.index < 3)
+        c.onWindow(window(draw = 5f, est = 2f), 24f, 90f, ThermalLevel.NONE)
+        assertEquals(1, c.index)
+        assertEquals("Balanced", c.level.label)
+        assertTrue(c.aiFusionAllowed)
     }
 
     @Test fun userPresetStillCapsAndWithoutAdaptiveOnlyLoadSheddingMovesTheRung() {

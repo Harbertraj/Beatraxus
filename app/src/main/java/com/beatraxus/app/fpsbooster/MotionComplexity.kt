@@ -111,16 +111,17 @@ object MotionPlan {
     /** Complex scenes are ambiguous; keep their coarse search bounded instead of expanding it to the FAST range. */
     const val COMPLEX_MAX_RANGE = 8
 
-    fun plan(c: MotionComplexity, base: QualityLevel, gpuHeadroom: Boolean): SearchPlan = when (c) {
+    fun plan(c: MotionComplexity, base: QualityLevel, gpuHeadroom: Boolean, preservePreset: Boolean = false): SearchPlan = when (c) {
         // Static: the shader already short-circuits unchanged pixels; the search only needs to confirm that.
         MotionComplexity.STATIC -> SearchPlan(minOf(base.searchRange, MIN_RANGE), false)
         MotionComplexity.FAST -> SearchPlan((base.searchRange + FAST_EXTRA_RANGE).coerceAtMost(MAX_RANGE), base.subpixel)
-        // Ambiguous motion: bound exhaustive search and never add refinement beyond the preset. Under GPU pressure,
-        // omit even the preset's subpixel pass; this keeps the expensive path from growing when matches are uncertain.
-        MotionComplexity.COMPLEX -> SearchPlan(
-            minOf(base.searchRange, COMPLEX_MAX_RANGE),
-            base.subpixel && gpuHeadroom
-        )
+        // Ambiguous motion: at ordinary targets, bound exhaustive search and omit subpixel work under GPU pressure.
+        // High-rate targets can opt into preservePreset to keep the exact search/refinement settings the user selected.
+        MotionComplexity.COMPLEX -> if (preservePreset) {
+            SearchPlan(base.searchRange, base.subpixel)
+        } else {
+            SearchPlan(minOf(base.searchRange, COMPLEX_MAX_RANGE), base.subpixel && gpuHeadroom)
+        }
         // Slow / unknown / cut: exactly what the quality level says (CUT pairs are not interpolated at all).
         MotionComplexity.SLOW, MotionComplexity.UNKNOWN, MotionComplexity.CUT -> SearchPlan(base.searchRange, base.subpixel)
     }
