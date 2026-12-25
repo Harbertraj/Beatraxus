@@ -99,7 +99,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -484,7 +483,7 @@ private val FeatureRowHeight = 30.dp
 
 /**
  * One intro card: the artwork, then the label, the two title lines and the features, which arrive one by one.
- * After that a soft highlight walks down the features. On short screens the card scrolls instead of squeezing.
+ * On short screens the card scrolls instead of squeezing.
  */
 @Composable
 private fun WelcomeIntroPage(
@@ -575,20 +574,6 @@ private fun WelcomeIntroPage(
                             val a = arrived(1 + titleLines.size + k)
                             alpha = a
                             translationX = -32.dp.toPx() * (1f - a)
-                        }
-                        .drawBehind {
-                            val t = time.value
-                            if (t > 0f && reveal.value >= steps) {
-                                val at = (t / 0.9f) % item.features.size
-                                val away = abs(at - k - 0.5f)
-                                val glow = (1f - min(away, item.features.size - away)).coerceAtLeast(0f)
-                                drawRoundRect(
-                                    Brush.horizontalGradient(
-                                        listOf(item.tint.copy(alpha = 0.18f * glow), Color.Transparent)
-                                    ),
-                                    cornerRadius = CornerRadius(size.height / 2f)
-                                )
-                            }
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -599,7 +584,7 @@ private fun WelcomeIntroPage(
                             .background(item.tint.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(feature.icon, contentDescription = null, tint = item.tint, modifier = Modifier.size(15.dp))
+                        Icon(feature.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                     }
                     Spacer(Modifier.width(10.dp))
                     Text(
