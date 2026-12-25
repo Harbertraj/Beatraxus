@@ -114,9 +114,9 @@ fun Modifier.lyricDesignMotion(
                     translationX += p * 16f * density
                     rotationY = p * 12f
                     rotationX = 9f // leans back like a standing sign: the 3D look of the current line
-                    // Smaller than the other lines' 1.08: the 3D sides and glow make it read larger. No bass pulse.
-                    scaleX = 0.95f
-                    scaleY = 0.95f
+                    // Same size as the lines above and below. No bass pulse.
+                    scaleX = 1.08f
+                    scaleY = 1.08f
                 } else {
                     // Every line that is not playing, above or below, is the same size and brightness (the list sets
                     // the brightness); only a fixed light tilt tells the room's depth. Only the ACTIVE line follows the
