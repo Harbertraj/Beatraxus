@@ -32,6 +32,9 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class AppearancePreferences(context: Context) {
     private val dataStore = context.dataStore
 
+    /** For the full data backup. */
+    val rawStore get() = dataStore
+
     val appearanceConfig: Flow<AppearanceConfig> = dataStore.data.map { preferences ->
         val isClassic = DeviceUtils.isClassicDevice()
         val defaultMode = if (isClassic) NowPlayingBackgroundMode.BLACK.name else NowPlayingBackgroundMode.BLUR.name

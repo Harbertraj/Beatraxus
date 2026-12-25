@@ -176,6 +176,12 @@ fun WelcomeScreen(
 
     // True when only the chosen folders are being scanned, so the scan screen shows covers from those folders.
     var foldersOnly by rememberSaveable { mutableStateOf(false) }
+    // A backup is offered once, after permission is granted and before the first scan reads anything.
+    var offerRestore by rememberSaveable { mutableStateOf(false) }
+    fun startChosenScan() {
+        offerRestore = false
+        if (foldersOnly) viewModel.startAddedFoldersScan() else viewModel.startFullScan()
+    }
     val time = rememberWelcomeTime()
 
     // The welcome flow replaces the cold-start screen for this launch.
@@ -235,13 +241,13 @@ fun WelcomeScreen(
                     folders = uiState.musicFolders,
                     onFullScan = {
                         foldersOnly = false
-                        onEnterFlow { viewModel.startFullScan() }
+                        onEnterFlow { offerRestore = true }
                     },
                     onAddFolder = { onEnterFlow { viewModel.openFolderPicker() } },
                     onRemoveFolder = { viewModel.removeMusicFolder(it) },
                     onScanFolders = {
                         foldersOnly = true
-                        onEnterFlow { viewModel.startAddedFoldersScan() }
+                        onEnterFlow { offerRestore = true }
                     }
                 )
                 else -> ScanProgress(
@@ -255,6 +261,7 @@ fun WelcomeScreen(
                 )
             }
         }
+        RestoreBackupOffer(visible = offerRestore, onSkip = { startChosenScan() })
     }
 }
 

@@ -396,6 +396,9 @@ class TelegramChannelRepository(private val context: Context) {
         }
     }
 
+    /** For the full data backup. */
+    val rawStore get() = context.telegramDataStore
+
     suspend fun exportPreferences(): Map<String, Any> {
         return context.telegramDataStore.data.first().asMap().mapKeys { it.key.name }.filterValues { it != null } as Map<String, Any>
     }

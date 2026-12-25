@@ -6955,7 +6955,7 @@ private fun StatChip(label: String, value: String) {
  * long enough and typed twice; when importing, a single field is enough.
  */
 @Composable
-private fun BackupPassphraseDialog(
+internal fun BackupPassphraseDialog(
     title: String,
     message: String,
     confirmLabel: String,
@@ -7066,6 +7066,8 @@ fun BackupRestoreContent(
             onClick = onImport
         )
     }
+
+    FullBackupSection()
 
     val stemContext = LocalContext.current
     var stemCacheBytes by remember { mutableStateOf(-1L) }

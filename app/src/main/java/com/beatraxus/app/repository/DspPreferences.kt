@@ -15,6 +15,9 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class DspPreferences(private val context: Context) {
 
     private val dataStore = context.dataStore
+
+    /** For the full data backup. */
+    val rawStore get() = dataStore
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
 
     private val _deviceIdFlow = MutableStateFlow(getCurrentDeviceId())

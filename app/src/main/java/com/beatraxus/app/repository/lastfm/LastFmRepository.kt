@@ -78,6 +78,9 @@ class LastFmRepository(private val context: Context) {
         }
     }
 
+    /** For the full data backup. */
+    val rawStore get() = context.lastFmDataStore
+
     suspend fun exportPreferences(): Map<String, Any> {
         return context.lastFmDataStore.data.first().asMap().mapKeys { it.key.name }.filterValues { it != null } as Map<String, Any>
     }
