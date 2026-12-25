@@ -24,6 +24,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.BorderStroke
+import com.beatraxus.app.ui.components.DrawerPageSkeleton
+import com.beatraxus.app.ui.components.PageSkeletonKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -360,6 +362,15 @@ private fun drawerSpring(stiffness: Float) =
 private const val DRAWER_CLOSE_MS = 400
 
 private fun drawerCloseSpec(): AnimationSpec<Float> = tween(durationMillis = DRAWER_CLOSE_MS, easing = FastOutSlowInEasing)
+
+private fun skeletonKindFor(view: LibraryView): PageSkeletonKind = when (view) {
+    LibraryView.HOME -> PageSkeletonKind.HOME
+    LibraryView.ALBUMS, LibraryView.ARTISTS, LibraryView.FOLDERS, LibraryView.YEARS,
+    LibraryView.GENRES, LibraryView.PLAYLISTS -> PageSkeletonKind.GRID
+    LibraryView.VIDEO_ALL, LibraryView.VIDEO_FOLDERS, LibraryView.VIDEO_FOLDER_DETAIL,
+    LibraryView.VIDEO_RECENTLY_ADDED, LibraryView.VIDEO_RECENTLY_PLAYED, LibraryView.LIVE_TV -> PageSkeletonKind.VIDEO
+    else -> PageSkeletonKind.LIST
+}
 
 /** The library switch the drawer is preparing; plain fields, so changing them never recomposes anything. */
 private class DrawerPageSwap {
@@ -1047,23 +1058,28 @@ fun MainScreen(
     }
 
     // Picking a library view or switching audio/video or the library source rebuilds the whole page, which takes a few
-    // frames. Doing that while the drawer is closing froze the page part-way. So the order is: the old page fades out
-    // while the drawer is still open, the new page is built while nothing is moving, and then the drawer closes with
-    // the new page fading in along the way.
+    // frames. Doing that while the drawer is closing froze the page part-way. So the order is: the old page turns into
+    // a skeleton while the drawer is still open, the new page is built under it, and then the drawer closes and the
+    // skeleton fades into the new page.
     val pageSwapAlpha = remember { Animatable(1f) }
     // Set while a new page is being prepared, so the menu's own close request cannot start the slide too early.
     val pageSwap = remember { DrawerPageSwap() }
-    val closeDrawerWithSwitch: (() -> Unit) -> Unit = remember {
-        { action ->
+    // Non-null only while a switch is in progress. Read inside RecomposeScope blocks only.
+    var skeletonKind by remember { mutableStateOf<PageSkeletonKind?>(null) }
+    val closeDrawerWithSwitch: (PageSkeletonKind, () -> Unit) -> Unit = remember {
+        { kind, action ->
             pageSwap.job?.cancel()
             pageSwap.preparing = true
             pageSwap.job = scope.launch {
-                pageSwapAlpha.animateTo(0f, tween(durationMillis = 110, easing = LinearEasing))
+                skeletonKind = kind
+                pageSwapAlpha.animateTo(0f, tween(durationMillis = 140, easing = LinearEasing))
                 action()
                 repeat(3) { withFrameNanos { } }
                 pageSwap.preparing = false
                 showDrawer = false
-                pageSwapAlpha.animateTo(1f, tween(durationMillis = DRAWER_CLOSE_MS, easing = FastOutSlowInEasing))
+                // The skeleton stays for the first part of the slide, then turns into the real page.
+                pageSwapAlpha.animateTo(1f, tween(durationMillis = 360, delayMillis = 220, easing = FastOutSlowInEasing))
+                skeletonKind = null
             }
         }
     }
@@ -1071,7 +1087,7 @@ fun MainScreen(
     val selectViewFromDrawer: (LibraryView) -> Unit = remember {
         { view ->
             if (viewModel.uiState.value.currentView == view) showDrawer = false
-            else closeDrawerWithSwitch { viewModel.setLibraryView(view) }
+            else closeDrawerWithSwitch(skeletonKindFor(view)) { viewModel.setLibraryView(view) }
         }
     }
 
@@ -1117,11 +1133,18 @@ fun MainScreen(
                     onSelectView = selectViewFromDrawer,
                     onSetLibraryMode = { mode ->
                         if (uiState.libraryMode == mode) showDrawer = false
-                        else closeDrawerWithSwitch { viewModel.setLibraryMode(mode) }
+                        else closeDrawerWithSwitch(
+                            skeletonKindFor(
+                                if (mode == LibraryMode.ADDONS) LibraryView.ADDONS else viewModel.uiState.value.currentView
+                            )
+                        ) { viewModel.setLibraryMode(mode) }
                     },
                     onSetPlaybackMode = { mode ->
                         if (uiState.playbackMode == mode) showDrawer = false
-                        else closeDrawerWithSwitch {
+                        else closeDrawerWithSwitch(
+                            if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) PageSkeletonKind.VIDEO
+                            else PageSkeletonKind.HOME
+                        ) {
                             if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
                                 onRequestPermissions { viewModel.setPlaybackMode(mode) }
                             } else viewModel.setPlaybackMode(mode)
@@ -1143,11 +1166,18 @@ fun MainScreen(
                     onSelectView = selectViewFromDrawer,
                     onSetLibraryMode = { mode ->
                         if (uiState.libraryMode == mode) showDrawer = false
-                        else closeDrawerWithSwitch { viewModel.setLibraryMode(mode) }
+                        else closeDrawerWithSwitch(
+                            skeletonKindFor(
+                                if (mode == LibraryMode.ADDONS) LibraryView.ADDONS else viewModel.uiState.value.currentView
+                            )
+                        ) { viewModel.setLibraryMode(mode) }
                     },
                     onSetPlaybackMode = { mode ->
                         if (uiState.playbackMode == mode) showDrawer = false
-                        else closeDrawerWithSwitch {
+                        else closeDrawerWithSwitch(
+                            if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) PageSkeletonKind.VIDEO
+                            else PageSkeletonKind.HOME
+                        ) {
                             if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
                                 onRequestPermissions { viewModel.setPlaybackMode(mode) }
                             } else viewModel.setPlaybackMode(mode)
@@ -4456,6 +4486,24 @@ items(artistSongs, key = { it.id }) { song ->
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        // The skeleton cross-fades with the page above while the side menu switches pages.
+                        RecomposeScope {
+                            skeletonKind?.let { kind ->
+                                // Video mode's Home is a video page.
+                                val shown = if (kind == PageSkeletonKind.HOME && uiState.playbackMode == PlaybackMode.VIDEO) {
+                                    PageSkeletonKind.VIDEO
+                                } else kind
+                                DrawerPageSkeleton(
+                                    kind = shown,
+                                    columns = categoryGridColumns,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(top = paddingValues.calculateTopPadding())
+                                        .graphicsLayer { alpha = 1f - pageSwapAlpha.value }
+                                )
                             }
                         }
 
