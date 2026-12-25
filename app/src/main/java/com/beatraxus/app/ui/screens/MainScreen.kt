@@ -23,7 +23,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -355,6 +354,18 @@ private fun BoxScope.RecomposeScopeBox(content: @Composable BoxScope.() -> Unit)
 // The default threshold (0.01) snaps the last 1% of the slide into place, which shows as a small jump.
 private fun drawerSpring(stiffness: Float) =
     spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = stiffness, visibilityThreshold = 0.001f)
+
+// Closing is timed, not sprung: every layer of the page lands together, and there is no long spring tail where the
+// last few pixels creep and the page looks stuck just short of full screen.
+private const val DRAWER_CLOSE_MS = 400
+
+private fun drawerCloseSpec(): AnimationSpec<Float> = tween(durationMillis = DRAWER_CLOSE_MS, easing = FastOutSlowInEasing)
+
+/** The library switch the drawer is preparing; plain fields, so changing them never recomposes anything. */
+private class DrawerPageSwap {
+    var job: kotlinx.coroutines.Job? = null
+    var preparing = false
+}
 
 /**
  * Like animateFloatAsState for the drawer, but [open] is never read during composition, so tapping the menu button
@@ -970,10 +981,10 @@ fun MainScreen(
     val drawerOpenTarget: () -> Boolean = remember { { showDrawer } }
     // 1.35x slower drawer motion while preserving the same critically damped, no-bounce feel.
     // Spring stiffness is divided by 1.35 squared to lengthen its settling time by approximately 1.35x.
-    val drawerProgressState = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 208.5f else 247f) }
+    val drawerProgressState = animateDrawerFloat(drawerOpenTarget) { opening -> if (opening) drawerSpring(190f) else drawerCloseSpec() }
     // The glass layers behind the page retain their parallax timing, also slowed by 1.35x.
-    val deckProgress1State = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 164.6f else 230f) }
-    val deckProgress2State = animateDrawerFloat(drawerOpenTarget) { opening -> drawerSpring(if (opening) 131.7f else 214f) }
+    val deckProgress1State = animateDrawerFloat(drawerOpenTarget) { opening -> if (opening) drawerSpring(150f) else drawerCloseSpec() }
+    val deckProgress2State = animateDrawerFloat(drawerOpenTarget) { opening -> if (opening) drawerSpring(120f) else drawerCloseSpec() }
     // Menu items appear a beat after the page starts sliding and leave first on close.
     val menuProgressState = animateDrawerFloat(drawerOpenTarget) { opening ->
         if (opening) {
@@ -986,7 +997,7 @@ fun MainScreen(
     // Strength of the coloured rim and highlight on the page's top edge: follows the page while opening, and fades out
     // evenly over the whole close (the spring alone drops most of it in the first moments).
     val drawerEdgeState = animateDrawerFloat(drawerOpenTarget) { opening ->
-        if (opening) drawerSpring(208.5f) else tween(durationMillis = 420, easing = LinearEasing)
+        if (opening) drawerSpring(190f) else tween(durationMillis = DRAWER_CLOSE_MS, easing = LinearEasing)
     }
 
     val contentRotation = 0f // Removed rotation for uniform spacing
@@ -1018,7 +1029,7 @@ fun MainScreen(
     // Corner radius of the page and the glass cards: full almost at once while opening, then shrinking with the page
     // while closing (same spring), so the curve flattens out exactly as the page fits the screen again.
     val drawerCornerState = animateDrawerFloat(drawerOpenTarget) { opening ->
-        if (opening) tween(durationMillis = 90) else drawerSpring(247f)
+        if (opening) tween(durationMillis = 90) else drawerCloseSpec()
     }
     val drawerCornerShape = remember {
         object : androidx.compose.ui.graphics.Shape {
@@ -1035,18 +1046,32 @@ fun MainScreen(
         }
     }
 
-    // Picking a library view or switching audio/video or the library source rebuilds the whole page. Doing that on the
-    // same frame the drawer starts to close made the close animation stutter (the "lag" when switching). The switch now
-    // waits until the page has almost settled back, so the close plays smoothly first and the new page appears right
-    // after it. The timeout is only a safety net so a selection can never be lost.
-    val runWhenDrawerClosed: (() -> Unit) -> Unit = remember {
+    // Picking a library view or switching audio/video or the library source rebuilds the whole page, which takes a few
+    // frames. Doing that while the drawer is closing froze the page part-way. So the order is: the old page fades out
+    // while the drawer is still open, the new page is built while nothing is moving, and then the drawer closes with
+    // the new page fading in along the way.
+    val pageSwapAlpha = remember { Animatable(1f) }
+    // Set while a new page is being prepared, so the menu's own close request cannot start the slide too early.
+    val pageSwap = remember { DrawerPageSwap() }
+    val closeDrawerWithSwitch: (() -> Unit) -> Unit = remember {
         { action ->
-            scope.launch {
-                withTimeoutOrNull(1200) {
-                    snapshotFlow { drawerProgressState.value }.first { it <= 0.08f }
-                }
+            pageSwap.job?.cancel()
+            pageSwap.preparing = true
+            pageSwap.job = scope.launch {
+                pageSwapAlpha.animateTo(0f, tween(durationMillis = 110, easing = LinearEasing))
                 action()
+                repeat(3) { withFrameNanos { } }
+                pageSwap.preparing = false
+                showDrawer = false
+                pageSwapAlpha.animateTo(1f, tween(durationMillis = DRAWER_CLOSE_MS, easing = FastOutSlowInEasing))
             }
+        }
+    }
+    val closeDrawerFromMenu: () -> Unit = remember { { if (!pageSwap.preparing) showDrawer = false } }
+    val selectViewFromDrawer: (LibraryView) -> Unit = remember {
+        { view ->
+            if (viewModel.uiState.value.currentView == view) showDrawer = false
+            else closeDrawerWithSwitch { viewModel.setLibraryView(view) }
         }
     }
 
@@ -1089,14 +1114,14 @@ fun MainScreen(
                     currentView = uiState.currentView,
                     libraryMode = uiState.libraryMode,
                     playbackMode = uiState.playbackMode,
-                    onSelectView = { view -> runWhenDrawerClosed { viewModel.setLibraryView(view) } },
+                    onSelectView = selectViewFromDrawer,
                     onSetLibraryMode = { mode ->
-                        showDrawer = false
-                        if (uiState.libraryMode != mode) runWhenDrawerClosed { viewModel.setLibraryMode(mode) }
+                        if (uiState.libraryMode == mode) showDrawer = false
+                        else closeDrawerWithSwitch { viewModel.setLibraryMode(mode) }
                     },
                     onSetPlaybackMode = { mode ->
-                        showDrawer = false
-                        if (uiState.playbackMode != mode) runWhenDrawerClosed {
+                        if (uiState.playbackMode == mode) showDrawer = false
+                        else closeDrawerWithSwitch {
                             if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
                                 onRequestPermissions { viewModel.setPlaybackMode(mode) }
                             } else viewModel.setPlaybackMode(mode)
@@ -1105,7 +1130,7 @@ fun MainScreen(
                     onNavigateToSettings = onNavigateToSettings,
                     onNavigateToDsp = onNavigateToDsp,
                     onNavigateToPlayTogether = onNavigateToPlayTogether,
-                    onClose = { showDrawer = false }
+                    onClose = closeDrawerFromMenu
 
                 ) else SlideDrawerMenu(
                     currentView = uiState.currentView,
@@ -1115,33 +1140,23 @@ fun MainScreen(
                     drawerProgress = menuProgressProvider,
                     isPlaying = uiState.isPlaying,
                     visible = drawerMenuVisibleProvider,
-                    onSelectView = { view ->
-                        runWhenDrawerClosed { viewModel.setLibraryView(view) }
-                    },
+                    onSelectView = selectViewFromDrawer,
                     onSetLibraryMode = { mode ->
-                        showDrawer = false // Auto close when library mode changes
-                        if (uiState.libraryMode != mode) {
-                            runWhenDrawerClosed { viewModel.setLibraryMode(mode) }
-                        }
+                        if (uiState.libraryMode == mode) showDrawer = false
+                        else closeDrawerWithSwitch { viewModel.setLibraryMode(mode) }
                     },
                     onSetPlaybackMode = { mode ->
-                        showDrawer = false
-                        if (uiState.playbackMode != mode) {
-                            runWhenDrawerClosed {
-                                if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
-                                    onRequestPermissions {
-                                        viewModel.setPlaybackMode(mode)
-                                    }
-                                } else {
-                                    viewModel.setPlaybackMode(mode)
-                                }
-                            }
+                        if (uiState.playbackMode == mode) showDrawer = false
+                        else closeDrawerWithSwitch {
+                            if (mode == com.beatraxus.app.model.PlaybackMode.VIDEO) {
+                                onRequestPermissions { viewModel.setPlaybackMode(mode) }
+                            } else viewModel.setPlaybackMode(mode)
                         }
                     },
                     onNavigateToSettings = onNavigateToSettings,
                     onNavigateToDsp = onNavigateToDsp,
                     onNavigateToPlayTogether = onNavigateToPlayTogether,
-                    onClose = { showDrawer = false }
+                    onClose = closeDrawerFromMenu
                 )
             }
         } }
@@ -1397,6 +1412,12 @@ fun MainScreen(
                         Column(
                             Modifier
                                 .fillMaxSize()
+                                // Fades the old page out and the new one in when the drawer switches library. The mini
+                                // player is outside this column, so it stays put.
+                                .graphicsLayer {
+                                    alpha = pageSwapAlpha.value
+                                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                                }
                                 .nestedScroll(nestedScrollConnection)
                                 .padding(
                                     top = paddingValues.calculateTopPadding(),
