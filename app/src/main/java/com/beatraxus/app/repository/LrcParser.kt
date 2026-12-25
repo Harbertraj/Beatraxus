@@ -63,6 +63,25 @@ object SpeakerDetector {
 object LrcParser {
     const val CARRY_FORWARD_SPEAKER = true
 
+    private val MUSIC_NOTE_PATTERN = Regex("(?:♩|♪|♫|♬|🎵|🎶|🎼)\uFE0F?")
+    private val MUSIC_TAG_PATTERN = Regex(
+        "[\\[({（【]\\s*(?:(?:upbeat|soft|background)\\s+)*(?:music(?:al)?|instrumental|bgm)" +
+            "(?:\\s+(?:playing|plays|continues|break|interlude|intro|outro))?\\s*[\\])}）】]",
+        RegexOption.IGNORE_CASE
+    )
+    private val BARE_MUSIC_PATTERN = Regex("(?:music|instrumental)?[\\s\\-~*.]*", RegexOption.IGNORE_CASE)
+
+    /**
+     * Removes music notes and "(music)" style tags. A line with nothing else left comes back empty, so it is treated
+     * like a blank line and the app's own instrumental animation shows in its place.
+     */
+    fun stripMusicMarkers(text: String): String {
+        if (!MUSIC_NOTE_PATTERN.containsMatchIn(text) && !MUSIC_TAG_PATTERN.containsMatchIn(text)) return text
+        val cleaned = text.replace(MUSIC_TAG_PATTERN, " ").replace(MUSIC_NOTE_PATTERN, " ")
+            .replace(Regex("\\s+"), " ").trim()
+        return if (BARE_MUSIC_PATTERN.matches(cleaned)) "" else cleaned
+    }
+
     // Fixed regex: support optional hours and 1-3 digit minutes
     private val TIME_PATTERN = Pattern.compile("\\[(?:(\\d+):)?(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]")
     val WORD_TIME_PATTERN = Pattern.compile("<(?:(\\d+):)?(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?>")
@@ -138,10 +157,17 @@ object LrcParser {
                 baseWordTimings.add(WordTiming(lastWordStartTime, 0L, remainingText))
             }
 
-            val cleanText = if (baseWordTimings.isNotEmpty()) {
+            val joinedText = if (baseWordTimings.isNotEmpty()) {
                 baseWordTimings.joinToString(" ") { it.text }
             } else {
                 content.replace(Regex("<[^>]+>"), "").trim()
+            }
+            val cleanText = stripMusicMarkers(joinedText)
+            if (cleanText != joinedText) {
+                // A tag split over several timed words ("(Music" "playing)") cannot be cleaned word by word.
+                val words = baseWordTimings.map { it.copy(text = stripMusicMarkers(it.text)) }.filter { it.text.isNotEmpty() }
+                baseWordTimings.clear()
+                if (words.joinToString(" ") { it.text } == cleanText) baseWordTimings.addAll(words)
             }
 
             for (ts in timestamps) {
@@ -166,7 +192,7 @@ object LrcParser {
         if (lines.isEmpty()) {
             val plainLines = rawLines.map { it.trim() }.filter {
                 it.isNotEmpty() && !OFFSET_PATTERN.matcher(it).matches() && !HEADER_PATTERN.matcher(it).matches()
-            }
+            }.map { stripMusicMarkers(it) }.filter { it.isNotEmpty() }
             if (plainLines.isEmpty()) return emptyList()
 
             val lineDuration = if (songDurationMs > 0) maxOf(1000L, songDurationMs / plainLines.size) else 3000L
@@ -193,10 +219,7 @@ object LrcParser {
 
             for (i in 0 until sortedLines.size) {
                 val line = sortedLines[i]
-                val isBlankOrInst = line.text.isBlank() ||
-                        line.text.contains("♪") ||
-                        line.text.equals("[Music]", ignoreCase = true) ||
-                        line.text.equals("(Instrumental)", ignoreCase = true)
+                val isBlankOrInst = line.text.isBlank()
 
                 val gapFromPrev = if (lastNonBlankStartTime >= 0) line.startTime - lastNonBlankStartTime else 0L
 
