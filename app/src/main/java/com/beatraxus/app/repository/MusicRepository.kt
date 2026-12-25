@@ -187,7 +187,7 @@ class MusicRepository(private val context: Context) {
         // MediaMetadataRetriever / MediaExtractor are native media components. Some vendor codecs
         // are unstable when several files are probed simultaneously during first-run scans.
         // Serialize metadata extraction to avoid exhausting native codec and file-descriptor resources.
-        val concurrency = 3
+        val concurrency = 4
 
         rawList.asFlow()
             .flatMapMerge(concurrency = concurrency) { raw ->
@@ -211,8 +211,12 @@ class MusicRepository(private val context: Context) {
                         val shouldReadRetriever = fullScan || isLosslessCandidate || raw.bitrate <= 0 || 
                                                 raw.genre.isBlank() || raw.genre.equals("unknown", ignoreCase = true)
                         
+                        // Exact stream facts from the file's own headers (null for containers it does not read).
+                        val header = readAudioHeader(uri, extension)
+
                         // CRITICAL: Guard against ALAC files which cause native crashes in MediaMetadataRetriever/MediaCodec on some devices
-                        val isAlacDetected = if (isLosslessCandidate) isAlacFile(context, uri) else false
+                        val isAlacDetected = if (header != null) header.format == "ALAC"
+                            else isLosslessCandidate && isAlacFile(context, uri)
                         
                         var sampleRate = guessSampleRate(raw.mime, raw.path)
                         var bitDepth = guessBitDepth(raw.mime, raw.path, raw.size, raw.duration)
@@ -228,7 +232,73 @@ class MusicRepository(private val context: Context) {
                         var extractedYear = raw.year
                         var bitrate = if (raw.bitrate > 0) raw.bitrate else 0
 
-                        if (shouldReadRetriever && !isAlacDetected) {
+                        if (header != null) {
+                            sampleRate = header.sampleRate
+                            bitDepth = header.bitDepth
+                            formatName = header.format
+                            if (header.bitrate > 0) bitrate = header.bitrate
+
+                            // FFprobe is slow, so it only runs when the headers could not give every tag.
+                            replayGain = if (header.tagsComplete) {
+                                ReplayGainMetadata(
+                                    trackGainDb = parseReplayGainDb(header.tags["REPLAYGAIN_TRACK_GAIN"]),
+                                    albumGainDb = parseReplayGainDb(header.tags["REPLAYGAIN_ALBUM_GAIN"]),
+                                    trackPeak = parsePeak(header.tags["REPLAYGAIN_TRACK_PEAK"]),
+                                    albumPeak = parsePeak(header.tags["REPLAYGAIN_ALBUM_PEAK"])
+                                )
+                            } else if (fullScan) {
+                                runCatching { extractReplayGain(uri) }.getOrDefault(ReplayGainMetadata())
+                            } else {
+                                ReplayGainMetadata()
+                            }
+
+                            if (isAlacDetected) {
+                                // The system tag reader is not safe for ALAC, so its tags come from the headers too.
+                                albumArtist = header.tags["ALBUMARTIST"]
+                                composer = header.tags["COMPOSER"]
+                                lyrics = header.tags["LYRICS"]
+                                trackNumber = header.tags["TRACKNUMBER"]?.toIntOrNull()
+                                discNumber = header.tags["DISCNUMBER"]?.toIntOrNull()
+                                if (extractedYear <= 0) extractedYear = header.tags["DATE"]?.take(4)?.toIntOrNull() ?: 0
+                                if (genre == "Unknown") genre = header.tags["GENRE"] ?: "Unknown"
+                            }
+
+                            val retriever = if (shouldReadRetriever && !isAlacDetected) MediaMetadataRetriever() else null
+                            try {
+                                retriever?.setDataSource(context, uri)
+                                if (retriever != null) {
+                                    albumArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                                    trackNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.toIntOrNull()
+                                    discNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)?.toIntOrNull()
+                                    composer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)
+                                    lyrics = retriever.extractMetadata(23)
+                                    if (extractedYear <= 0) {
+                                        val date = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)
+                                            ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+                                        extractedYear = date?.filter { it.isDigit() }?.take(4)?.toIntOrNull() ?: 0
+                                    }
+                                    if (genre == "Unknown") {
+                                        genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE) ?: "Unknown"
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                Log.w("MusicRepository", "Could not read tags of ${raw.path}", e)
+                            } finally {
+                                try { retriever?.release() } catch (e: Exception) {}
+                            }
+
+                            if (fullScan || isLosslessCandidate) {
+                                val picture = header.picture
+                                if (picture != null && picture.isNotEmpty()) {
+                                    albumArtUri = cacheEmbeddedAlbumArt(raw.id, raw.albumId, picture, forceRefresh = fullScan)
+                                } else if (!header.tagsComplete) {
+                                    // Only a file whose tags were not all read can still hide a cover.
+                                    val art = (if (extension == "wav") extractEmbeddedArtFromWavFile(uri, raw.path, raw.id, raw.albumId) else null)
+                                        ?: runCatching { extractEmbeddedArtWithFfmpeg(raw.id, uri, fullScan) }.getOrNull()
+                                    if (art != null) albumArtUri = art
+                                }
+                            }
+                        } else if (shouldReadRetriever && !isAlacDetected) {
                             val retriever = MediaMetadataRetriever()
                             try {
                                 retriever.setDataSource(context, uri)
@@ -426,7 +496,7 @@ class MusicRepository(private val context: Context) {
                             if (ffprobeData.bitrate > 0) bitrate = ffprobeData.bitrate
                         }
 
-                        if (bitDepth <= 16 && raw.bitrate > 2116000 && bitDepth > 0) bitDepth = 24
+                        if (header == null && bitDepth <= 16 && raw.bitrate > 2116000 && bitDepth > 0) bitDepth = 24
 
                         emit(Song(
                             id = raw.id.toString(),
@@ -504,6 +574,12 @@ class MusicRepository(private val context: Context) {
         if (raw.genre.isBlank() || raw.genre.equals("unknown", ignoreCase = true)) return true
         return raw.albumId <= 0L
     }
+
+    private fun readAudioHeader(uri: Uri, extension: String): AudioHeader? = runCatching {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+            java.io.FileInputStream(descriptor.fileDescriptor).use { AudioHeader.read(it.channel, extension) }
+        }
+    }.getOrNull()
 
     private fun isAlacFile(context: Context, uri: Uri): Boolean {
         val extractor = android.media.MediaExtractor()
@@ -710,8 +786,9 @@ class MusicRepository(private val context: Context) {
                 sampleFmt?.contains("s16") == true -> 16
                 else -> audioStream?.optString("bits_per_sample")?.toIntOrNull() ?: 0
             }
-            val ffBitrate = formatObj?.optString("bit_rate")?.toIntOrNull()
-                ?: audioStream?.optString("bit_rate")?.toIntOrNull()
+            // The audio stream's own rate first: the container's figure also counts the embedded cover.
+            val ffBitrate = audioStream?.optString("bit_rate")?.toIntOrNull()
+                ?: formatObj?.optString("bit_rate")?.toIntOrNull()
                 ?: 0
 
             ReplayGainMetadata(

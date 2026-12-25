@@ -86,6 +86,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -341,6 +342,9 @@ private fun WelcomeIntro(
     // Pages move on by themselves only until the listener takes over, and never past the last one.
     var userTookOver by rememberSaveable { mutableStateOf(false) }
     val filled = remember { Animatable(0f) }
+    // The page [filled] belongs to. The pager moves to the next page before it settles there; until the fill
+    // restarts, that page's segment must stay empty instead of showing the finished one.
+    var filledPage by remember { mutableIntStateOf(-1) }
     val page = pager.currentPage
     val last = page == WelcomePages.lastIndex
     val animationsOn = rememberAnimationsOn()
@@ -350,6 +354,7 @@ private fun WelcomeIntro(
     // final page use the same continuous fill animation; only auto-advance is disabled.
     LaunchedEffect(pager.settledPage, animationsOn) {
         filled.snapTo(0f)
+        filledPage = pager.settledPage
         if (animationsOn) {
             filled.animateTo(1f, tween((AUTO_ADVANCE_SECONDS * 1000).toInt(), easing = LinearEasing))
         } else {
@@ -428,7 +433,11 @@ private fun WelcomeIntro(
                             .clip(CircleShape)
                     ) {
                         drawRect(Color.White.copy(alpha = 0.14f))
-                        val part = if (i < page) 1f else if (i > page) 0f else filled.value
+                        val part = when {
+                            i < page -> 1f
+                            i == page && i == filledPage -> filled.value
+                            else -> 0f
+                        }
                         // Completed segments transition to the active page accent;
                         // the new segment then fills in that same color.
                         drawRect(tint, size = Size(size.width * part, size.height))
