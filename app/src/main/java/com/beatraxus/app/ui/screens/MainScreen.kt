@@ -8932,8 +8932,9 @@ fun VideoOptionsSheetContent(
         
         // Cloud videos are streamed: there is no file on this device to delete or rename.
         val options = listOfNotNull(
-            // Saves a higher frame rate copy of the file; needs the file on this device.
-            if (video.isCloud) null else Triple("Upgrade to Ultra Smooth ✨ 60·90·120", Icons.Rounded.AutoAwesome, onSmoothUpgrade),
+            // Saves a higher frame rate copy (cloud videos are downloaded first). A live channel has no end to convert.
+            if (video.source == com.beatraxus.app.model.VideoSource.LIVE_TV ||
+                video.source == com.beatraxus.app.model.VideoSource.NETWORK) null else Triple("Upgrade to Ultra Smooth ✨ 60·90·120", Icons.Rounded.AutoAwesome, onSmoothUpgrade),
             if (video.isCloud) null else Triple("Delete", Icons.Rounded.Delete, onDelete),
             if (video.isCloud) null else Triple("Edit Name", Icons.Rounded.Edit, onEditName),
             Triple("Mark", Icons.Rounded.CheckCircle, onMark),

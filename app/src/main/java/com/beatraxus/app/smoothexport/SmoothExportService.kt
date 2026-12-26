@@ -88,7 +88,7 @@ class SmoothExportService : Service() {
                     this, 1, Intent(this, SmoothExportService::class.java).setAction(ACTION_CANCEL),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
-                b.setContentTitle("Upgrading to ${state.targetFps} FPS · $percent%")
+                b.setContentTitle("${state.stage.label} · ${state.targetFps} FPS · $percent%")
                     .setContentText("${state.title} · ${ExportMath.formatEta(state.etaSeconds)}")
                     .setProgress(100, percent, false)
                     .setOngoing(true)

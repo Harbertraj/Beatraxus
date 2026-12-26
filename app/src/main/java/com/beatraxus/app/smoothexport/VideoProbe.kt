@@ -1,6 +1,7 @@
 package com.beatraxus.app.smoothexport
 
 import android.content.Context
+import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -17,13 +18,12 @@ data class VideoInfo(
     val durationUs: Long,
     val bitrate: Int,
     val isHdr: Boolean,
-    /** Audio tracks an MP4 can carry unchanged. */
-    val copyableAudio: Int,
-    /** Codec names of audio tracks that cannot be carried over. */
-    val droppedAudio: List<String>
+    /** [MediaFormat.KEY_COLOR_TRANSFER], 0 when unknown. */
+    val transfer: Int = 0,
+    val fullRange: Boolean = false
 )
 
-/** Size the phone's H.264 encoder can write at a given frame rate. */
+/** Size the phone's encoder can write at a given frame rate. */
 data class EncodeSize(val width: Int, val height: Int)
 
 object VideoProbe {
@@ -31,8 +31,12 @@ object VideoProbe {
     fun MediaFormat.intOr(key: String, default: Int): Int =
         if (containsKey(key)) runCatching { getInteger(key) }.getOrDefault(default) else default
 
-    fun canCopyAudio(mime: String): Boolean = mime == MediaFormat.MIMETYPE_AUDIO_AAC ||
-        mime == MediaFormat.MIMETYPE_AUDIO_AMR_NB || mime == MediaFormat.MIMETYPE_AUDIO_AMR_WB
+    fun hevcHdrProfile(transfer: Int): Int =
+        if (transfer == MediaFormat.COLOR_TRANSFER_ST2084 && Build.VERSION.SDK_INT >= 29) {
+            MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
+        } else {
+            MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+        }
 
     /** Null when the file has no readable video track. */
     fun probe(context: Context, uri: Uri): VideoInfo? {
@@ -40,15 +44,9 @@ object VideoProbe {
         return try {
             ex.setDataSource(context, uri, null)
             var video: MediaFormat? = null
-            var copyable = 0
-            val dropped = ArrayList<String>()
             for (i in 0 until ex.trackCount) {
                 val f = ex.getTrackFormat(i)
-                val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
-                if (mime.startsWith("video/") && video == null) video = f
-                if (mime.startsWith("audio/")) {
-                    if (canCopyAudio(mime)) copyable++ else dropped.add(mime.removePrefix("audio/").uppercase())
-                }
+                if (f.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) { video = f; break }
             }
             val v = video ?: return null
             val durationUs = if (v.containsKey(MediaFormat.KEY_DURATION)) v.getLong(MediaFormat.KEY_DURATION) else 0L
@@ -63,8 +61,8 @@ object VideoProbe {
                 durationUs = durationUs,
                 bitrate = v.intOr(MediaFormat.KEY_BIT_RATE, 0),
                 isHdr = transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG,
-                copyableAudio = copyable,
-                droppedAudio = dropped
+                transfer = transfer,
+                fullRange = v.intOr(MediaFormat.KEY_COLOR_RANGE, 0) == MediaFormat.COLOR_RANGE_FULL
             ).takeIf { it.width > 0 && it.height > 0 }
         } catch (e: Exception) {
             null
@@ -74,13 +72,17 @@ object VideoProbe {
     }
 
     /**
-     * The source size, or the largest smaller one (same shape) the H.264 encoder supports at [fps]. Null when even
-     * 640 px on the long side is refused.
+     * The source size, or the largest smaller one (same shape) the encoder supports at [fps]. Null when even 640 px on
+     * the long side is refused. A non-null [hdrTransfer] asks for a 10-bit HEVC encoder.
      */
-    fun encodeSize(width: Int, height: Int, fps: Int): EncodeSize? {
+    fun encodeSize(width: Int, height: Int, fps: Int, hdrTransfer: Int? = null): EncodeSize? {
+        val mime = if (hdrTransfer != null) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+        val profile = hdrTransfer?.let { hevcHdrProfile(it) }
         val caps = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
             .filter { it.isEncoder && (Build.VERSION.SDK_INT < 29 || it.isHardwareAccelerated) }
-            .mapNotNull { info -> runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities }.getOrNull() }
+            .mapNotNull { info -> runCatching { info.getCapabilitiesForType(mime) }.getOrNull() }
+            .filter { c -> profile == null || c.profileLevels.any { it.profile == profile } }
+            .mapNotNull { it.videoCapabilities }
         val longest = maxOf(width, height)
         for (edge in listOf(longest, 3840, 2560, 1920, 1280, 960, 640).filter { it <= longest }.distinct()) {
             val s = edge.toFloat() / longest

@@ -16,12 +16,13 @@ import com.beatraxus.app.fpsbooster.FallbackReason
 import com.beatraxus.app.fpsbooster.OpticalFlowRenderer
 import com.beatraxus.app.fpsbooster.WindowStats
 import com.beatraxus.app.smoothexport.VideoProbe.intOr
-import java.io.FileDescriptor
-import java.nio.ByteBuffer
+import java.io.File
 
 /**
  * Converts one file to a higher frame rate: decoder -> the FPS Booster's optical-flow renderer (offline mode) ->
- * H.264 encoder -> MP4, with the audio tracks copied unchanged. Blocking; run on a worker thread. Nothing is timed
+ * encoder -> a video-only MP4 ([SmoothMux] adds
+ * the audio and subtitles afterwards). H.264 for SDR; 10-bit HEVC when [hdr] keeps HDR; [toneMap] asks the decoder for
+ * an SDR picture on phones that cannot keep it. Blocking; run on a worker thread. Nothing is timed
  * against the screen, so no frame is ever dropped or repeated for being late.
  */
 class SmoothExporter(
@@ -31,21 +32,21 @@ class SmoothExporter(
     private val size: EncodeSize,
     private val targetFps: Int,
     private val bestQuality: Boolean,
+    private val hdr: Boolean,
+    private val toneMap: Boolean,
     private val isCancelled: () -> Boolean,
     private val onProgress: (Float) -> Unit
 ) {
     class Cancelled : Exception()
 
-    private class AudioTrack(val extractor: MediaExtractor, val muxTrack: Int, var done: Boolean = false)
-
-    fun export(out: FileDescriptor) {
+    /** Returns the source time (µs) of the first picture, which the muxer needs to keep audio in sync. */
+    fun export(out: File): Long {
         var extractor: MediaExtractor? = null
         var decoder: MediaCodec? = null
         var encoder: MediaCodec? = null
         var encoderSurface: Surface? = null
         var renderer: OpticalFlowRenderer? = null
         var muxer: MediaMuxer? = null
-        val audio = ArrayList<AudioTrack>()
         try {
             // ---- input ----
             val ex = MediaExtractor().also { extractor = it }
@@ -57,23 +58,40 @@ class SmoothExporter(
             val inFormat = ex.getTrackFormat(videoIndex)
 
             // ---- encoder ----
+            val mime = if (hdr) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
             val bitrate = ExportMath.bitrate(info.bitrate, info.fps, targetFps, size.width, size.height)
-            val outFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
+            val outFormat = MediaFormat.createVideoFormat(mime, size.width, size.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
                 setInteger(MediaFormat.KEY_FRAME_RATE, targetFps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-                // carry the source's colour description, so the copy does not look washed out or too dark
-                for (key in listOf(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.KEY_COLOR_RANGE, MediaFormat.KEY_COLOR_TRANSFER)) {
-                    val value = inFormat.intOr(key, 0)
-                    if (value != 0) setInteger(key, value)
+                if (hdr) {
+                    setInteger(MediaFormat.KEY_PROFILE, VideoProbe.hevcHdrProfile(info.transfer))
+                    setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
+                    setInteger(MediaFormat.KEY_COLOR_TRANSFER, info.transfer)
+                    setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+                    if (inFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)) {
+                        setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, inFormat.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO))
+                    }
+                } else if (toneMap) {
+                    setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
+                    setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+                    setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+                } else {
+                    // carry the source's colour description, so the copy does not look washed out or too dark
+                    for (key in listOf(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.KEY_COLOR_RANGE, MediaFormat.KEY_COLOR_TRANSFER)) {
+                        val value = inFormat.intOr(key, 0)
+                        if (value != 0) setInteger(key, value)
+                    }
                 }
             }
             val encoderName = MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(
-                MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height)
+                MediaFormat.createVideoFormat(mime, size.width, size.height).apply {
+                    if (hdr) setInteger(MediaFormat.KEY_PROFILE, VideoProbe.hevcHdrProfile(info.transfer))
+                }
             )
             val enc = (if (encoderName != null) MediaCodec.createByCodecName(encoderName)
-            else MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)).also { encoder = it }
+            else MediaCodec.createEncoderByType(mime)).also { encoder = it }
             enc.configure(outFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val encSurface = enc.createInputSurface().also { encoderSurface = it }
             enc.start()
@@ -84,19 +102,23 @@ class SmoothExporter(
                 override fun onInputSurfaceReady(surface: Surface) = Unit
                 override fun onWindow(stats: WindowStats, sourceFps: Float, workEdge: Int, addedDelayMs: Float) = Unit
                 override fun onError(reason: FallbackReason, message: String) { rendererError = message }
-            }, context, offline = true).also { renderer = it }
+            }, context, offline = true, hdrTransfer = if (hdr) info.transfer else 0, hdrFullRange = info.fullRange)
+                .also { renderer = it }
             val quality = AdaptiveQualityController.LADDER[if (bestQuality) 0 else 2]
             val decodeSurface = gl.offlineStart(info.width, info.height, targetFps, quality)
 
             // ---- decoder ----
             // Rotation is written into the MP4 instead of being applied to the pixels.
             inFormat.setInteger("rotation-degrees", 0)
-            if (Build.VERSION.SDK_INT >= 31) inFormat.setInteger(MediaFormat.KEY_ALLOW_FRAME_DROP, 0)
+            if (Build.VERSION.SDK_INT >= 31) {
+                inFormat.setInteger(MediaFormat.KEY_ALLOW_FRAME_DROP, 0)
+                if (toneMap) inFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+            }
             val dec = MediaCodec.createDecoderByType(inFormat.getString(MediaFormat.KEY_MIME)!!).also { decoder = it }
             dec.configure(inFormat, decodeSurface, null, 0)
             dec.start()
 
-            val mux = MediaMuxer(out, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { muxer = it }
+            val mux = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { muxer = it }
             mux.setOrientationHint(info.rotation)
 
             var videoTrack = -1
@@ -113,7 +135,6 @@ class SmoothExporter(
                     } else if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         // every track must be added before the muxer starts
                         videoTrack = mux.addTrack(enc.outputFormat)
-                        addAudioTracks(mux, audio)
                         mux.start()
                     } else if (index >= 0) {
                         idle = 0
@@ -122,7 +143,6 @@ class SmoothExporter(
                         if (encInfo.size > 0 && !config) {
                             check(videoTrack >= 0) { "encoder sent data before its format" }
                             mux.writeSampleData(videoTrack, buffer, encInfo)
-                            pumpAudio(mux, audio, encInfo.presentationTimeUs)
                         }
                         enc.releaseOutputBuffer(index, false)
                         if (encInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
@@ -169,6 +189,12 @@ class SmoothExporter(
                     }
                 }
                 val o = dec.dequeueOutputBuffer(decInfo, 5_000L)
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED && toneMap) {
+                    val transfer = dec.outputFormat.intOr(MediaFormat.KEY_COLOR_TRANSFER, 0)
+                    check(transfer != MediaFormat.COLOR_TRANSFER_ST2084 && transfer != MediaFormat.COLOR_TRANSFER_HLG) {
+                        "This phone can neither keep HDR nor convert it to SDR"
+                    }
+                }
                 if (o < 0) {
                     check(++stalled < 2000) { "the video decoder stopped responding" }
                     continue
@@ -193,9 +219,9 @@ class SmoothExporter(
             emitUntil(previousNs + lastGapNs)   // hold the last picture for its own duration
             enc.signalEndOfInputStream()
             drain(true)
-            pumpAudio(mux, audio, Long.MAX_VALUE)
             mux.stop()
             onProgress(1f)
+            return firstNs / 1000L
         } finally {
             runCatching { decoder?.stop() }
             runCatching { decoder?.release() }
@@ -205,46 +231,6 @@ class SmoothExporter(
             runCatching { encoderSurface?.release() }
             runCatching { muxer?.release() }
             runCatching { extractor?.release() }
-            audio.forEach { runCatching { it.extractor.release() } }
-        }
-    }
-
-    /** One extractor per audio track, so each can be read at its own pace. */
-    private fun addAudioTracks(mux: MediaMuxer, into: MutableList<AudioTrack>) {
-        val probe = MediaExtractor()
-        val wanted = try {
-            probe.setDataSource(context, source, null)
-            (0 until probe.trackCount).filter {
-                VideoProbe.canCopyAudio(probe.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty())
-            }
-        } finally {
-            probe.release()
-        }
-        for (index in wanted) {
-            val ex = MediaExtractor()
-            ex.setDataSource(context, source, null)
-            ex.selectTrack(index)
-            into.add(AudioTrack(ex, mux.addTrack(ex.getTrackFormat(index))))
-        }
-    }
-
-    private val audioBuffer: ByteBuffer = ByteBuffer.allocate(1 shl 20)
-
-    /** Copies audio up to [untilUs], keeping it interleaved with the video in the file. */
-    private fun pumpAudio(mux: MediaMuxer, tracks: List<AudioTrack>, untilUs: Long) {
-        val info = MediaCodec.BufferInfo()
-        for (t in tracks) {
-            // sampleTime is -1 at the end of the track; the read below then marks it done
-            while (!t.done && t.extractor.sampleTime <= untilUs) {
-                val n = t.extractor.readSampleData(audioBuffer, 0)
-                if (n < 0) { t.done = true; break }
-                // encoder priming before time zero: the muxer refuses negative times
-                if (t.extractor.sampleTime < 0) { t.extractor.advance(); continue }
-                val sync = t.extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
-                info.set(0, n, t.extractor.sampleTime, if (sync) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-                mux.writeSampleData(t.muxTrack, audioBuffer, info)
-                t.extractor.advance()
-            }
         }
     }
 

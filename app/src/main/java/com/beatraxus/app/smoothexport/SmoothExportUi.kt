@@ -67,10 +67,18 @@ fun SmoothExportScreen(video: Video, onClose: () -> Unit) {
     var best by remember(video.id) { mutableStateOf(true) }
 
     LaunchedEffect(video.id) {
+        if (video.isCloud) {   // nothing to read until it is downloaded
+            chosen = ExportMath.TARGETS.first()
+            return@LaunchedEffect
+        }
         probe = withContext(Dispatchers.IO) {
             val info = VideoProbe.probe(context, video.uri)
             val sizes = if (info == null) emptyMap() else ExportMath.TARGETS.associateWith {
-                if (ExportMath.worthUpgrading(info.fps, it)) VideoProbe.encodeSize(info.width, info.height, it) else null
+                if (!ExportMath.worthUpgrading(info.fps, it)) null else {
+                    // HDR: the 10-bit size, or the SDR one it would fall back to
+                    (if (info.isHdr) VideoProbe.encodeSize(info.width, info.height, it, info.transfer) else null)
+                        ?: VideoProbe.encodeSize(info.width, info.height, it)
+                }
             }
             Probe(info, sizes)
         }
@@ -79,7 +87,8 @@ fun SmoothExportScreen(video: Video, onClose: () -> Unit) {
 
     fun begin() {
         val request = SmoothExportManager.Request(
-            video.id, video.uri, video.title.ifBlank { video.displayName.substringBeforeLast('.') }, chosen, best
+            video.id, video.uri, video.title.ifBlank { video.displayName.substringBeforeLast('.') }, chosen, best,
+            video.isCloud, video.sizeBytes
         )
         if (SmoothExportManager.start(context, request)) {
             Toast.makeText(context, "Upgrade started. Watch it on the video home screen.", Toast.LENGTH_LONG).show()
@@ -106,18 +115,24 @@ fun SmoothExportScreen(video: Video, onClose: () -> Unit) {
             val p = probe
             val info = p?.info
             when {
-                p == null -> Text("Reading the video…", color = Color.White.copy(0.7f))
-                info == null -> Text("This video cannot be read.", color = Color.White)
-                info.isHdr || video.isHdr -> Text("HDR videos are not supported yet.", color = Color.White)
+                !video.isCloud && p == null -> Text("Reading the video…", color = Color.White.copy(0.7f))
+                !video.isCloud && info == null -> Text("This video cannot be read.", color = Color.White)
                 else -> {
-                    val fpsText = if (info.fps > 0f) "${Math.round(info.fps)} FPS" else "unknown FPS"
-                    Text("Now: ${info.width}×${info.height} · $fpsText", color = Color.White.copy(0.8f), fontSize = 14.sp)
+                    val now = if (info == null) {
+                        "Cloud video: downloaded first" +
+                            (if (video.sizeBytes > 0) " (${video.sizeBytes / 1_000_000} MB)" else "")
+                    } else {
+                        val fpsText = if (info.fps > 0f) "${Math.round(info.fps)} FPS" else "unknown FPS"
+                        "Now: ${info.width}×${info.height} · $fpsText" + (if (info.isHdr) " · HDR" else "")
+                    }
+                    Text(now, color = Color.White.copy(0.8f), fontSize = 14.sp)
                     Spacer(Modifier.height(16.dp))
                     Text("Upgrade to", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     ExportMath.TARGETS.forEach { fps ->
-                        val size = p.sizes[fps]
+                        val size = p?.sizes?.get(fps)
                         val detail = when {
+                            info == null -> "Size is checked after the download"
                             !ExportMath.worthUpgrading(info.fps, fps) -> "The video is already this smooth"
                             size == null -> "This phone's encoder cannot do it"
                             else -> {
@@ -126,7 +141,7 @@ fun SmoothExportScreen(video: Video, onClose: () -> Unit) {
                                 "${size.width}×${size.height} · about $mb MB"
                             }
                         }
-                        Choice("$fps FPS", detail, selected = chosen == fps, enabled = size != null) { chosen = fps }
+                        Choice("$fps FPS", detail, selected = chosen == fps, enabled = info == null || size != null) { chosen = fps }
                     }
                     Spacer(Modifier.height(16.dp))
                     Text("Picture", color = Color.White, fontWeight = FontWeight.Bold)
@@ -134,18 +149,9 @@ fun SmoothExportScreen(video: Video, onClose: () -> Unit) {
                     Choice("Best quality", "Finer motion detail, takes longer", best, true) { best = true }
                     Choice("Faster", "Finishes sooner", !best, true) { best = false }
                     Spacer(Modifier.height(12.dp))
-                    if (info.droppedAudio.isNotEmpty()) {
-                        val names = info.droppedAudio.distinct().joinToString()
-                        Text(
-                            if (info.copyableAudio == 0) "⚠ Audio ($names) cannot be copied: the new video will be SILENT."
-                            else "⚠ These audio tracks will be left out: $names",
-                            color = Color(0xFFFFB347), fontSize = 13.sp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
                     Text(
-                        "A new copy is saved in Movies/Beatraxus; your original stays as it is. Subtitles are not copied. " +
-                            "Long videos take a while, so keep the phone charging.",
+                        "A new copy with all audio tracks and subtitles is saved in Movies/Beatraxus (MP4 or MKV); your " +
+                            "original stays as it is. Long videos take a while, so keep the phone charging.",
                         color = Color.White.copy(0.55f), fontSize = 13.sp
                     )
                     Spacer(Modifier.height(20.dp))
@@ -193,7 +199,7 @@ fun SmoothExportBanner() {
         when (current) {
             is SmoothExportManager.State.Running -> {
                 val percent = (current.progress * 100).toInt()
-                Text("✨ Upgrading to ${current.targetFps} FPS · $percent%", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("✨ ${current.stage.label} · ${current.targetFps} FPS · $percent%", color = Color.White, fontWeight = FontWeight.Bold)
                 Text(current.title, color = Color.White.copy(0.7f), fontSize = 13.sp, maxLines = 1)
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(

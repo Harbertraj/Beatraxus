@@ -2,6 +2,7 @@ package com.beatraxus.app.fpsbooster
 
 import android.content.Context
 import android.graphics.SurfaceTexture
+import android.media.MediaFormat
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -76,8 +77,17 @@ class OpticalFlowRenderer(
      * True when converting a file (see smoothexport): no vsync, no dropping. The caller pushes each source frame with
      * [offlinePushFrame] and draws each output frame with [offlineDraw]; [outputSurface] is a video encoder's input.
      */
-    private val offline: Boolean = false
+    private val offline: Boolean = false,
+    /**
+     * Offline only. [MediaFormat.COLOR_TRANSFER_ST2084] or [MediaFormat.COLOR_TRANSFER_HLG] keeps HDR: frames stay
+     * 10-bit in the source's BT.2020 transfer all the way to the encoder. 0 = SDR.
+     */
+    private val hdrTransfer: Int = 0,
+    private val hdrFullRange: Boolean = false
 ) {
+
+    /** This GPU / driver cannot keep 10-bit HDR; the caller can fall back to SDR. */
+    class HdrUnsupported(message: String) : Exception(message)
 
     interface Callbacks {
         /** GL thread: ExoPlayer can now be pointed at [surface]. */
@@ -404,6 +414,7 @@ class OpticalFlowRenderer(
     // =====================================================================
 
     private val offlineFrameReady = Semaphore(0)
+    private val hdr: Boolean get() = offline && hdrTransfer != 0
 
     /** Creates the GL objects and returns the surface the video decoder must render into. */
     fun offlineStart(width: Int, height: Int, fps: Int, quality: QualityLevel): Surface {
@@ -486,16 +497,17 @@ class OpticalFlowRenderer(
         val configAttribs = intArrayOf(
             EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR,
             EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
-            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RED_SIZE, if (hdr) 10 else 8, EGL14.EGL_GREEN_SIZE, if (hdr) 10 else 8,
+            EGL14.EGL_BLUE_SIZE, if (hdr) 10 else 8, EGL14.EGL_ALPHA_SIZE, if (hdr) 2 else 8,
             // A video encoder's input surface needs a recordable config; harmless to leave out on screen.
             if (offline) EGL_RECORDABLE_ANDROID else EGL14.EGL_NONE, if (offline) 1 else EGL14.EGL_NONE,
             EGL14.EGL_NONE
         )
         val configs = arrayOfNulls<EGLConfig>(1)
         val numConfigs = IntArray(1)
-        check(EGL14.eglChooseConfig(eglDisplay, configAttribs, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0) {
-            "no ES3 EGL config"
-        }
+        val chosen = EGL14.eglChooseConfig(eglDisplay, configAttribs, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0
+        if (!chosen && hdr) throw HdrUnsupported("no 10-bit EGL config")
+        check(chosen) { "no ES3 EGL config" }
         // The motion search is heavy GPU work that shares the GPU with the app's UI (controls, sheets, Compose
         // animations). A LOW priority context lets the UI's frames preempt the booster, but the same context also
         // presents: at 60 FPS (an output frame every 16.7 ms) a preempted draw is a lost frame, which showed as e.g.
@@ -522,7 +534,19 @@ class OpticalFlowRenderer(
         }
         eglContext = ctx
         check(eglContext != EGL14.EGL_NO_CONTEXT) { "eglCreateContext" }
-        eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, configs[0], outputSurface, intArrayOf(EGL14.EGL_NONE), 0)
+        var surfaceAttribs = intArrayOf(EGL14.EGL_NONE)
+        if (hdr) {
+            val pq = hdrTransfer == MediaFormat.COLOR_TRANSFER_ST2084
+            val extension = if (pq) "EGL_EXT_gl_colorspace_bt2020_pq" else "EGL_EXT_gl_colorspace_bt2020_hlg"
+            if (EGL14.eglQueryString(eglDisplay, EGL14.EGL_EXTENSIONS)?.contains(extension) != true) {
+                throw HdrUnsupported("missing $extension")
+            }
+            surfaceAttribs = intArrayOf(
+                EGL_GL_COLORSPACE_KHR, if (pq) EGL_GL_COLORSPACE_BT2020_PQ else EGL_GL_COLORSPACE_BT2020_HLG, EGL14.EGL_NONE
+            )
+        }
+        eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, configs[0], outputSurface, surfaceAttribs, 0)
+        if (hdr && eglSurface == EGL14.EGL_NO_SURFACE) throw HdrUnsupported("HDR window surface refused")
         check(eglSurface != EGL14.EGL_NO_SURFACE) { "eglCreateWindowSurface" }
         check(EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) { "eglMakeCurrent" }
         EGL14.eglSwapInterval(eglDisplay, 1)
@@ -531,7 +555,10 @@ class OpticalFlowRenderer(
             "GPU cannot render to float textures"
         }
 
-        copyProg = Prog(VERTEX, COPY_OES_FRAGMENT)
+        if (hdr && GLES30.glGetString(GLES30.GL_EXTENSIONS)?.contains("GL_EXT_YUV_target") != true) {
+            throw HdrUnsupported("missing GL_EXT_YUV_target")
+        }
+        copyProg = Prog(VERTEX, if (hdr) hdrCopyFragment(hdrFullRange) else COPY_OES_FRAGMENT)
         lumaProg = Prog(VERTEX, asset("luma_work.frag"))
         downProg = Prog(VERTEX, asset("pyramid_down.frag"))
         searchProg = Prog(VERTEX, asset("flow_search.frag"))
@@ -599,7 +626,7 @@ class OpticalFlowRenderer(
 
         slots = Array(SLOT_COUNT + if (rifeOverlayHook?.supportsMidFrames() == true) MID_EXTRA_SLOTS else 0) {
             Slot(
-                full = newTexture(frameW, frameH, GLES30.GL_RGBA8),
+                full = newTexture(frameW, frameH, if (hdr) GLES30.GL_RGB10_A2 else GLES30.GL_RGBA8),
                 luma = newLuma(),
                 fw = newTexture(gridW[0], gridH[0], GLES30.GL_RGBA16F),
                 bw = newTexture(gridW[0], gridH[0], GLES30.GL_RGBA16F),
@@ -1689,5 +1716,34 @@ void main() {
 
         /** Copies the decoded OES frame, deinterlacing it on the way (see [DeinterlaceGlsl]). */
         private val COPY_OES_FRAGMENT: String = DeinterlaceGlsl.oesCopyFragment()
+
+        private const val EGL_GL_COLORSPACE_KHR = 0x309D
+        private const val EGL_GL_COLORSPACE_BT2020_PQ = 0x3340
+        private const val EGL_GL_COLORSPACE_BT2020_HLG = 0x3540
+
+        /**
+         * Copies a 10-bit HDR frame: reads the raw YUV (so the driver cannot tone-map it) and applies the BT.2020
+         * matrix. The values stay PQ / HLG encoded.
+         */
+        private fun hdrCopyFragment(fullRange: Boolean): String {
+            val y = if (fullRange) "yuv.x" else "(yuv.x - 64.0 / 1023.0) * (1023.0 / 876.0)"
+            val cScale = if (fullRange) "1.0" else "(1023.0 / 896.0)"
+            return """#version 300 es
+#extension GL_OES_EGL_image_external_essl3 : require
+#extension GL_EXT_YUV_target : require
+precision highp float;
+uniform __samplerExternal2DY2YEXT uTex;
+uniform mat4 uTexMatrix;
+in vec2 vUv;
+out vec4 o;
+void main() {
+  vec3 yuv = texture(uTex, (uTexMatrix * vec4(vUv, 0.0, 1.0)).xy).xyz;
+  float y = $y;
+  vec2 c = (yuv.yz - 512.0 / 1023.0) * $cScale;
+  vec3 rgb = vec3(y + 1.4746 * c.y, y - 0.16455 * c.x - 0.57135 * c.y, y + 1.8814 * c.x);
+  o = vec4(clamp(rgb, 0.0, 1.0), 1.0);
+}
+"""
+        }
     }
 }

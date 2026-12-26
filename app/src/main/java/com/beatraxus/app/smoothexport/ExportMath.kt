@@ -43,8 +43,8 @@ object ExportMath {
         else -> "About ${seconds / 3600} h ${(seconds % 3600) / 60} min left"
     }
 
-    fun fileName(title: String, fps: Int): String {
+    fun fileName(title: String, fps: Int, extension: String = "mp4"): String {
         val clean = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().take(80).ifBlank { "video" }
-        return "$clean ${fps}fps.mp4"
+        return "$clean ${fps}fps.$extension"
     }
 }
