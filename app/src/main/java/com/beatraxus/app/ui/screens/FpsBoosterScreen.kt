@@ -148,6 +148,17 @@ fun FpsBoosterSheetContent(
             else "Higher quality analyses motion on a larger image: fewer artifacts, more GPU and battery. The picture itself always keeps the original video resolution."
         )
 
+        // TURBO
+        if (!classicEngine) {
+            SectionLabel("Turbo engine")
+            ToggleRow(
+                "Turbo (lighter, for 90 / 120 FPS)",
+                "Moves a coarse mesh instead of judging every pixel: much less GPU work, same output resolution. " +
+                    "Edges of fast objects may stretch. AI fusion is not used while this is on.",
+                s.turbo
+            ) { onSettingsChange(s.copy(turbo = it)) }
+        }
+
         // AI fusion: offered for the engines built on the optical-flow renderer (Auto, Optical flow) and always
         // switchable. Classic has no flow candidates to fuse, so no switch is shown for it (a switch that
         // did nothing would be fake). The device test only adds a hint when it expects this GPU to struggle.

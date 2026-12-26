@@ -101,7 +101,9 @@ data class FpsBoosterSettings(
      * with this on the player's clock is moved by the same amount (see [com.beatraxus.app.engine.AutoDelayRamp]).
      * Off by default; the user's own audio delay stays on top of it.
      */
-    val avSync: Boolean = false
+    val avSync: Boolean = false,
+    /** TURBO: the light mesh-warp output pass (see [TurboWarp]). Optical flow only. */
+    val turbo: Boolean = false
 ) {
     val isOn: Boolean get() = mode != BoosterMode.OFF
 
@@ -109,7 +111,8 @@ data class FpsBoosterSettings(
         /** Builds settings from raw stored values; unknown / missing / corrupt values fall back to defaults. */
         fun fromStored(
             mode: String?, targetFps: Int?, engine: String?, quality: String?,
-            adaptive: Boolean?, batterySaver: Boolean?, showStats: Boolean?, aiFusion: Boolean? = null, avSync: Boolean? = null
+            adaptive: Boolean?, batterySaver: Boolean?, showStats: Boolean?, aiFusion: Boolean? = null, avSync: Boolean? = null,
+            turbo: Boolean? = null // TURBO
         ) = FpsBoosterSettings(
             mode = BoosterMode.fromName(mode),
             targetFps = BoosterTargets.sanitize(targetFps ?: BoosterTargets.DEFAULT),
@@ -119,7 +122,8 @@ data class FpsBoosterSettings(
             batterySaver = batterySaver ?: false,
             showStats = showStats ?: true,
             aiFusion = aiFusion ?: true,
-            avSync = avSync ?: false
+            avSync = avSync ?: false,
+            turbo = turbo ?: false // TURBO
         )
 
         /**
@@ -155,6 +159,7 @@ object FpsBoosterPrefs {
     const val SHOW_STATS = "fpsb_stats"
     const val AI_FUSION = "fpsb_ai_fusion"
     const val AV_SYNC = "fpsb_av_sync"
+    const val TURBO = "fpsb_turbo" // TURBO
     const val MIGRATED = "fpsb_migrated_v1"
     const val BENCH = "fpsb_bench"
     const val BENCH_SKIPPED = "fpsb_bench_skipped"
