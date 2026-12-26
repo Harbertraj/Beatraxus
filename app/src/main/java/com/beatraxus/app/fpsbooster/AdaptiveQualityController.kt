@@ -57,10 +57,11 @@ data class QualityDecision(
  *    frames could not get a motion estimate because the GPU was still busy with the previous one (those pairs
  *    are shown as real frames; with the estimate measured on every pair this is the clearest sign that a preset
  *    is too heavy for the device).
- *  - For targets above 60 FPS, draw + swap is measured against the tighter output-frame budget and overload is reported,
- *    but the selected preset is locked: no automatic motion-resolution, sub-pixel or AI-fusion downgrade. A high-rate
- *    target is an explicit quality/performance choice; the controller must not silently trade the user's preset for FPS.
- *  - At 60 FPS and below, adaptive resolution and the existing load-shedding/recovery policy remain available.
+ *  - For targets above 60 FPS, draw + swap is also measured against the tighter output-frame budget.
+ *  - Above 60 FPS with adaptive resolution OFF the selected preset is locked: overload is reported, but there is no
+ *    motion-resolution, sub-pixel or AI-fusion downgrade. With adaptive resolution ON the user has asked for the ladder,
+ *    so it works at every rate.
+ *  - At 60 FPS and below, adaptive resolution and load shedding / recovery work as before.
  *  - Severe thermal status still falls back immediately; performance overload alone never stops the booster.
  */
 class AdaptiveQualityController(
@@ -206,11 +207,12 @@ class AdaptiveQualityController(
         val drawCalm = drawBudgetMs == 0f || w.avgDrawMs < drawBudgetMs * 0.6f
         val shedRatio = if (w.presented > 0) w.shed.toFloat() / w.presented else 0f
         val highRate = TargetBudget.isHighRate(expectedPresentFps)
-        // High-rate playback is an explicit request to preserve the selected preset. Restore any learned lower rung
-        // before evaluating this window; overload is reported but must not silently lower motion-analysis quality.
+        // A high-rate target without adaptive resolution keeps the selected preset. Anything load shedding gave up while
+        // the target was still 60 or below is restored before this window is judged.
+        val lockPreset = highRate && !adaptive
         val before = index
         val levelBefore = level
-        if (highRate && index > bestIndex) {
+        if (lockPreset && (index > bestIndex || fusionShed || subpixelShed)) {
             index = bestIndex
             fusionShed = false
             subpixelShed = false
@@ -247,23 +249,25 @@ class AdaptiveQualityController(
         }
 
         var changed = false
-        // Thermal: moderate forces a step down at 60 FPS and below, and prevents climbing back.
-        if (!highRate && thermal == ThermalLevel.MODERATE && index < LADDER.lastIndex && index == bestIndex && adaptive) {
+        // Thermal: moderate forces a step down and prevents climbing back.
+        if (thermal == ThermalLevel.MODERATE && index < LADDER.lastIndex && index == bestIndex && adaptive) {
             index++
         }
 
         if (!overloaded && lastChangeWasUpgrade && windowsSinceUpgrade != Int.MAX_VALUE && windowsSinceUpgrade >= UPGRADE_HOLD) failedUpgrades = 0
 
-        if (!highRate && severeOverload && index < LADDER.lastIndex && sinceChange >= cooldown && index == before) {
-            // At 60 FPS and below, a source estimate that misses its source interval by a wide margin,
-            // or a majority of skipped estimates, needs a faster quality response.
+        if (!lockPreset && severeOverload && index < LADDER.lastIndex && sinceChange >= cooldown && index == before) {
+            // A device that cannot finish even one source-frame pair in time needs an immediate
+            // quality reduction, regardless of the optional adaptive-resolution preference.
+            // A 90 / 120 FPS target that is over its whole frame period (draw or shed share) is just as far off: two rungs.
             val steps = if (skipRatio > SEVERE_SKIP_RATIO ||
-                w.avgEstimateMs > interval * SEVERE_LATENCY_MULTIPLIER) 2 else 1
+                w.avgEstimateMs > interval * SEVERE_LATENCY_MULTIPLIER ||
+                (highRate && (drawSevere || shedRatio > SEVERE_SHED_RATIO))) 2 else 1
             index = (index + steps).coerceAtMost(LADDER.lastIndex)
             calmStreak = 0
             lastChangeWasUpgrade = false
             upgradeBlock = maxOf(upgradeBlock, UPGRADE_BLOCK)
-        } else if (!highRate && overloaded && adaptive && index < LADDER.lastIndex && sinceChange >= cooldown && index == before) {
+        } else if (overloaded && adaptive && index < LADDER.lastIndex && sinceChange >= cooldown && index == before) {
             index++
             // Most pairs got no motion estimate at all: one rung is not going to be enough, so do not spend two more
             // seconds of stuttering finding that out.
@@ -272,7 +276,7 @@ class AdaptiveQualityController(
                 upgradeBlock = UPGRADE_BLOCK shl failedUpgrades.coerceAtMost(MAX_BLOCK_DOUBLINGS)
                 failedUpgrades++
             }
-        } else if (!highRate && calm && adaptive && index > bestIndex && calmStreak >= UPGRADE_AFTER &&
+        } else if (calm && adaptive && index > bestIndex && calmStreak >= UPGRADE_AFTER &&
             upgradeBlock == 0 && thermal == ThermalLevel.NONE && !batterySaver
         ) {
             index--
@@ -282,7 +286,7 @@ class AdaptiveQualityController(
         }
 
         // Adaptive resolution off: a window that is overloaded but not severe used to change nothing. Shed work instead.
-        if (!highRate && !adaptive && index == before) shedOrRecover(overloaded)
+        if (!lockPreset && !adaptive && index == before) shedOrRecover(overloaded)
 
         if (index != before) {
             changed = true

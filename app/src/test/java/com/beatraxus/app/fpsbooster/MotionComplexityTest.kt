@@ -148,20 +148,20 @@ class MotionComplexityTest {
 
     @Test fun highRateKeepsTheSelectedPresetWhile60RetainsItsExistingPolicy() {
         val slow = window(draw = 8f)       // 8 ms exceeds the high-rate draw budget
-        val at90 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
+        val at90 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = false, batterySaver = false)
         val d90 = at90.onWindow(slow, 24f, 90f, ThermalLevel.NONE)
         assertFalse(d90.changed)
         assertEquals(1, at90.index)
 
-        val at60 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
+        val at60 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = false, batterySaver = false)
         assertFalse(at60.onWindow(window(draw = 8f, presented = 60), 24f, 60f, ThermalLevel.NONE).changed)
         assertEquals(1, at60.index)
     }
 
     @Test fun highRateDrawPressureIsReportedWithoutChangingThePresetAt90Or120() {
         val w = window(draw = 5.5f, presented = 120)
-        val c90 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
-        val c120 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
+        val c90 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = false, batterySaver = false)
+        val c120 = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = false, batterySaver = false)
         assertFalse(c90.onWindow(w.copy(presented = 90), 24f, 90f, ThermalLevel.NONE).changed)
         assertFalse(c120.onWindow(w, 24f, 120f, ThermalLevel.NONE).changed)
         assertEquals(1, c90.index)
@@ -169,7 +169,7 @@ class MotionComplexityTest {
     }
 
     @Test fun severeHighRateOverloadDoesNotSilentlyDowngradeTheQualityPreset() {
-        val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = true, batterySaver = false)
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = false, batterySaver = false)
         // 14 ms > 11.1 ms period at 90: severe, but the selected preset and AI path remain intact.
         val d = c.onWindow(window(draw = 14f), 24f, 90f, ThermalLevel.NONE)
         assertNull(d.fallback)
@@ -181,7 +181,7 @@ class MotionComplexityTest {
 
     @Test fun sustained90And120PressureNeverMovesBelowTheChosenPresetOrDisablesFusion() {
         for (target in listOf(90f, 120f)) {
-            val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = true, batterySaver = false, startIndex = 4)
+            val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = false, batterySaver = false, startIndex = 4)
             repeat(40) {
                 val d = c.onWindow(window(draw = 20f, est = 60f, dropped = 40), 24f, target, ThermalLevel.NONE)
                 assertNull(d.fallback)
@@ -194,20 +194,21 @@ class MotionComplexityTest {
     }
 
     @Test fun highRateRestoresALearnedLowerRungToTheUsersPreset() {
-        val c = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false, startIndex = 3)
+        val c = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = false, batterySaver = false, startIndex = 3)
         c.onWindow(window(draw = 5f, est = 2f), 24f, 90f, ThermalLevel.NONE)
         assertEquals(1, c.index)
         assertEquals("Balanced", c.level.label)
         assertTrue(c.aiFusionAllowed)
     }
 
-    @Test fun userPresetStillCapsAndWithoutAdaptiveOnlyLoadSheddingMovesTheRung() {
+    @Test fun userPresetStillCapsAndWithoutAdaptiveHighRateKeepsThePreset() {
         val c = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = false, batterySaver = false)
         repeat(AdaptiveQualityController.SHED_AFTER - 1) { c.onWindow(window(draw = 8f), 24f, 90f, ThermalLevel.NONE) }
         assertEquals(1, c.index)                      // a short overload changes nothing
         repeat(8) { c.onWindow(window(draw = 8f), 24f, 90f, ThermalLevel.NONE) }
-        // A sustained non-severe overload sheds AI fusion, sub-pixel and then one rung, but never goes below Performance.
-        assertEquals(AdaptiveQualityController.SHED_FLOOR_INDEX, c.index)
+        // Above 60 FPS without adaptive resolution, sustained overload sheds nothing.
+        assertEquals(1, c.index)
+        assertTrue(c.aiFusionAllowed)
         val calm = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
         repeat(60) { calm.onWindow(window(draw = 1f, est = 1f), 24f, 90f, ThermalLevel.NONE) }
         assertEquals(1, calm.index)     // never above the preset

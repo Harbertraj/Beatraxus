@@ -226,6 +226,9 @@ const float EDGE_SIGMA = 0.045;  // colour distance (0..1 per channel, RGB lengt
 
 // kL: where the flow is looked up (uv + kL * v0): -t for the forward field, -(1-t) for the backward one.
 // kA / kB: where frame A / frame B are read under a vector v (uv + kA * v, uv + kB * v).
+// Spread of the 4 block vectors seen by the last flowRefine call: the same value flowEdge() returns for that position, so
+// the fusion pass reads it here instead of fetching the same 4 blocks again.
+float blockSpread = 0.0;
 vec4 flowRefine(sampler2D s, vec2 uv, vec2 v0, float kL, float kA, float kB) {
   vec2 inv = 1.0 / uWork;
   vec2 p = uv + kL * v0 * inv;
@@ -241,6 +244,7 @@ vec4 flowRefine(sampler2D s, vec2 uv, vec2 v0, float kL, float kA, float kB) {
   vec4 t11 = texelFetch(s, clamp(i0 + ivec2(1, 1), ivec2(0), hi), 0);
   float spread = max(max(max(length(t00.xy - t10.xy), length(t00.xy - t01.xy)), max(length(t00.xy - t11.xy), length(t10.xy - t01.xy))),
                      max(length(t10.xy - t11.xy), length(t01.xy - t11.xy)));
+  blockSpread = spread;
   vec4 plain = blendBlocks(t00, t10, t01, t11, f);   // = flowAt(s, p) without fetching the 4 blocks twice
   // Smooth ramp, not a hard threshold: a pixel whose block spread hovers around the limit (noise, rotation, a slowly
   // changing phase t) must not pop between two different vectors from one generated frame to the next.
@@ -366,17 +370,31 @@ void main() {
     bool isStatic = max(dab.r, max(dab.g, dab.b)) < STATIC_DIFF && dot(f0.xy, f0.xy) < STATIC_FLOW2;
     if (!isStatic) {
       vec4 f = fwR(vUv, f0.xy, uT);
+#if EDGE_AWARE
+      float spreadF = blockSpread;                  // of the forward field, before the backward call overwrites it
+#endif
       vec3 fa = texture(uA, vUv - uT * f.xy * inv).rgb;
       vec3 fb = texture(uB, vUv + (1.0 - uT) * f.xy * inv).rgb;
       vec4 b0 = bw(vUv);
       vec4 b = bwR(vUv, b0.xy, uT);
+#if EDGE_AWARE
+      float spreadB = blockSpread;
+#endif
       vec3 ba = texture(uA, vUv + uT * b.xy * inv).rgb;
       vec3 bb = texture(uB, vUv - (1.0 - uT) * b.xy * inv).rgb;
       vec4 g4 = texelFetch(uGlobal, ivec2(0), 0);
       vec3 ga = texture(uA, vUv - uT * g4.xy * inv).rgb;
       vec3 gb = texture(uB, vUv + (1.0 - uT) * g4.xy * inv).rgb;
-      float edgeF = flowEdge(uFw, vUv - uT * f0.xy * inv);
-      float edgeB = flowEdge(uBw, vUv - (1.0 - uT) * b0.xy * inv);
+      // lite skips flowRefine, so only then (or without EDGE_AWARE) the blocks still have to be fetched here
+      float edgeF, edgeB;
+#if EDGE_AWARE
+      if (uLite == 0) { edgeF = spreadF; edgeB = spreadB; }
+      else
+#endif
+      {
+        edgeF = flowEdge(uFw, vUv - uT * f0.xy * inv);
+        edgeB = flowEdge(uBw, vUv - (1.0 - uT) * b0.xy * inv);
+      }
       float sf = 1.0 + 0.02 * length(f.xy);
       float sb = 1.0 + 0.02 * length(b.xy);
 
