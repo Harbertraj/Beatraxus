@@ -136,7 +136,7 @@ object SmoothExportManager {
             checkSpace(ExportMath.estimatedBytes(bitrate, info.durationUs / 1000, 0L) * 22 / 10)
             val startedAt = SystemClock.elapsedRealtime()
             var shown = -1
-            return SmoothExporter(
+            return ParallelExport(
                 context, source, info, size, request.targetFps, request.bestQuality,
                 hdr = hdr, toneMap = info.isHdr && !hdr,
                 isCancelled = { cancelled },

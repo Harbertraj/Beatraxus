@@ -35,7 +35,12 @@ class SmoothExporter(
     private val hdr: Boolean,
     private val toneMap: Boolean,
     private val isCancelled: () -> Boolean,
-    private val onProgress: (Float) -> Unit
+    private val onProgress: (Float) -> Unit,
+    /** The stretch of the source to convert. [startUs] and [endUs] must be key frames (or the two ends of the file). */
+    private val startUs: Long = 0L,
+    private val endUs: Long = Long.MAX_VALUE,
+    /** Time of the whole video's first picture, so that all parts share one output frame grid. -1: this is the start. */
+    private val gridStartUs: Long = -1L
 ) {
     class Cancelled : Exception()
 
@@ -56,6 +61,7 @@ class SmoothExporter(
             }
             ex.selectTrack(videoIndex)
             val inFormat = ex.getTrackFormat(videoIndex)
+            if (startUs > 0) ex.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
             // ---- encoder ----
             val mime = if (hdr) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
@@ -159,6 +165,9 @@ class SmoothExporter(
             var lastGapNs = 1_000_000_000L / 30
             var frame = 0L
             var stalled = 0
+            val startNs = if (startUs > 0) startUs * 1000L else Long.MIN_VALUE
+            val endNs = if (endUs == Long.MAX_VALUE) Long.MAX_VALUE else endUs * 1000L
+            var writtenFirstNs = -1L
 
             /** Writes every output frame that falls before [limitNs]. */
             fun emitUntil(limitNs: Long) {
@@ -166,6 +175,7 @@ class SmoothExporter(
                     if (isCancelled()) throw Cancelled()
                     val t = firstNs + ExportMath.outputTimeNs(frame, targetFps)
                     gl.offlineDraw(t, t)
+                    if (writtenFirstNs < 0) writtenFirstNs = t
                     drain(false)
                     frame++
                 }
@@ -202,26 +212,39 @@ class SmoothExporter(
                 stalled = 0
                 val eos = decInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                 val ns = decInfo.presentationTimeUs * 1000L
-                val show = decInfo.size > 0 && ns > previousNs
+                // pictures before this part's start belong to the part before it
+                val show = decInfo.size > 0 && ns > previousNs && ns >= startNs
                 dec.releaseOutputBuffer(o, show)
                 if (show) {
                     gl.offlinePushFrame(ns)
-                    if (firstNs < 0) firstNs = ns else {
+                    if (firstNs < 0) {
+                        firstNs = ns
+                        if (gridStartUs >= 0) {
+                            // join the whole video's frame grid at the first output time inside this part
+                            firstNs = gridStartUs * 1000L
+                            frame = maxOf(0L, (ns - firstNs) / 1_000_000_000L * targetFps)
+                            while (firstNs + ExportMath.outputTimeNs(frame, targetFps) < ns) frame++
+                        }
+                    } else {
                         lastGapNs = ns - previousNs
-                        emitUntil(ns)
+                        emitUntil(minOf(ns, endNs))
                     }
                     previousNs = ns
-                    if (info.durationUs > 0) onProgress((decInfo.presentationTimeUs.toFloat() / info.durationUs).coerceIn(0f, 0.99f))
+                    val partUs = minOf(endUs, info.durationUs) - startUs
+                    if (partUs > 0) onProgress(((decInfo.presentationTimeUs - startUs).toFloat() / partUs).coerceIn(0f, 0.99f))
+                    // the next part's first picture was only needed to blend up to it
+                    if (ns >= endNs) outputDone = true
                 }
                 if (eos) outputDone = true
             }
             check(firstNs >= 0) { "no video frame could be decoded" }
-            emitUntil(previousNs + lastGapNs)   // hold the last picture for its own duration
+            if (previousNs < endNs) emitUntil(minOf(previousNs + lastGapNs, endNs))   // hold the last picture
             enc.signalEndOfInputStream()
             drain(true)
             mux.stop()
             onProgress(1f)
-            return firstNs / 1000L
+            check(writtenFirstNs >= 0) { "no frame was written" }
+            return writtenFirstNs / 1000L
         } finally {
             runCatching { decoder?.stop() }
             runCatching { decoder?.release() }
