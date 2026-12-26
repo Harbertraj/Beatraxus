@@ -198,8 +198,10 @@ class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder
             underruns.clear()
             restart()
         } else {
+            val speed = session?.generationFps?.toInt() ?: 0
+            val reached = if (speed > 0) " (it managed $speed FPS)" else ""
             stopSession()
-            listener?.onUnavailable("this phone cannot prepare frames fast enough at ${plan?.targetFps} FPS")
+            listener?.onUnavailable("this phone cannot prepare frames fast enough at ${plan?.targetFps} FPS$reached")
         }
     }
 
@@ -211,12 +213,13 @@ class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder
         statsAtMs = now
         val state = if (presenting) "preload" else "preparing"
         val ready = "%.1f s ready".format(aheadUs.coerceAtLeast(0L) / 1_000_000f)
+        val speed = if (s.generationFps > 0f) ", generating ${s.generationFps.toInt()} FPS" else ""
         val noFusion = if (fusionDropped) ", AI fusion off" else ""
         listener?.onStats(
             BoosterStats(
                 running = true, engine = BoosterEngine.OPTICAL_FLOW, sourceFps = s.sourceFps,
                 targetFps = plan?.targetFps ?: 0, renderedFps = fps,
-                qualityLabel = "${plan?.quality?.label.orEmpty()} · $state, $ready$noFusion",
+                qualityLabel = "${plan?.quality?.label.orEmpty()} · $state, $ready$speed$noFusion",
                 presetLabel = plan?.quality?.label.orEmpty()
             )
         )
