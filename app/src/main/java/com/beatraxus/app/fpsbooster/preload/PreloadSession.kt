@@ -79,6 +79,9 @@ class PreloadSession(
         private set
     @Volatile var sourceFps = 0f
         private set
+    /** Frames generated per second of work (waiting for the player not counted); 0 until measured. */
+    @Volatile var generationFps = 0f
+        private set
 
     private val producer = Thread({
         guard {
@@ -234,6 +237,9 @@ class PreloadSession(
             var frame = 0L
             var stalled = 0
             val startNs = startUs * 1000L
+            var generated = 0
+            var workStartNs = 0L
+            var idleNs = 0L
 
             /** Generates every output frame before [limitNs], waiting while enough is ready already. */
             fun emitUntil(limitNs: Long) {
@@ -241,13 +247,18 @@ class PreloadSession(
                     val t = firstNs + ExportMath.outputTimeNs(frame, targetFps)
                     if (t >= limitNs) return
                     while (!stopped && t / 1000L - clock.nowUs() > PreloadPolicy.AHEAD_US) {
+                        val from = System.nanoTime()
                         drain(false)
                         Thread.sleep(15)
+                        idleNs += System.nanoTime() - from
                     }
                     if (stopped) return
                     gl.offlineDraw(t, t)
                     drain(false)
                     frame++
+                    if (workStartNs == 0L) workStartNs = System.nanoTime()
+                    val workNs = System.nanoTime() - workStartNs - idleNs
+                    if (++generated >= 30 && workNs > 0) generationFps = generated * 1e9f / workNs
                 }
             }
 
@@ -275,7 +286,9 @@ class PreloadSession(
                 val eos = decInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                 // Times from here on are on the player's timeline.
                 val ns = (decInfo.presentationTimeUs - baseUs) * 1000L
-                val show = decInfo.size > 0 && ns > previousNs
+                // Decoding starts at the key frame before the start point, often seconds earlier: no motion search
+                // is spent on those pictures, only on the last few.
+                val show = decInfo.size > 0 && ns > previousNs && ns >= startNs - PreloadPolicy.WARM_UP_NS
                 dec.releaseOutputBuffer(o, show)
                 if (show) {
                     gl.offlinePushFrame(ns)

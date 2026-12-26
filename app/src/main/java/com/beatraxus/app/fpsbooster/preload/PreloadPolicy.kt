@@ -6,6 +6,8 @@ object PreloadPolicy {
     const val AHEAD_US = 5_000_000L
     /** Generation starts this far ahead of the player; the original video plays until it gets there. */
     const val LEAD_US = 3_000_000L
+    /** Source pictures this far before the start are still analysed, so the first output has its pair. */
+    const val WARM_UP_NS = 250_000_000L
     /** The prepared picture takes over once this much of it is ready ... */
     const val SWITCH_AHEAD_US = 2_000_000L
     /** ... and gives way to the original video again below this. */
