@@ -25,7 +25,11 @@ import com.beatraxus.app.model.VideoOrientation
 import com.beatraxus.app.motionboost.MotionBoostTiming
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.max
@@ -67,7 +71,12 @@ import kotlin.math.min
 class OpticalFlowRenderer(
     private val outputSurface: Surface,
     private val callbacks: Callbacks,
-    private val context: Context
+    private val context: Context,
+    /**
+     * True when converting a file (see smoothexport): no vsync, no dropping. The caller pushes each source frame with
+     * [offlinePushFrame] and draws each output frame with [offlineDraw]; [outputSurface] is a video encoder's input.
+     */
+    private val offline: Boolean = false
 ) {
 
     interface Callbacks {
@@ -391,6 +400,80 @@ class OpticalFlowRenderer(
     }
 
     // =====================================================================
+    // Offline conversion (only when [offline]; call from one worker thread, never from the GL thread)
+    // =====================================================================
+
+    private val offlineFrameReady = Semaphore(0)
+
+    /** Creates the GL objects and returns the surface the video decoder must render into. */
+    fun offlineStart(width: Int, height: Int, fps: Int, quality: QualityLevel): Surface {
+        check(offline)
+        setTargetFps(fps)
+        level = quality
+        return onGl {
+            initGl()
+            applySourceSize(width, height)
+            inputSurface!!
+        }
+    }
+
+    /**
+     * Takes the frame the decoder has just released to the input surface, stamped [tsNs], and estimates the motion from
+     * the previous one to it. Blocks until that is submitted.
+     */
+    fun offlinePushFrame(tsNs: Long) {
+        check(offlineFrameReady.tryAcquire(5, TimeUnit.SECONDS)) { "the decoder delivered no frame" }
+        onGl {
+            val st = surfaceTexture!!
+            st.updateTexImage()
+            st.getTransformMatrix(texMatrix)
+            while (queue.size >= 2) freeSlots.add(queue.removeAt(0))
+            val slot = freeSlots.removeAt(freeSlots.size - 1)
+            uploadFrame(slot)
+            slot.tsNs = tsNs
+            slot.hasFlow = false
+            val previous = queue.lastOrNull()
+            queue.add(slot)
+            if (previous != null && tsNs - previous.tsNs in 1..MAX_FRAME_NS) {
+                frameIntervalNs = tsNs - previous.tsNs
+                beginEstimate(previous, slot, System.nanoTime())
+                while (estIdx < estSteps.size) estSteps[estIdx++].invoke()
+                GLES30.glFinish()
+            }
+        }
+    }
+
+    /**
+     * Draws one output frame stamped [presentationNs]: the picture at [contentNs], between the last two pushed frames.
+     * Outside that pair, or where there is no motion field, the nearest real frame is drawn.
+     */
+    fun offlineDraw(contentNs: Long, presentationNs: Long) = onGl {
+        var a = queue.first()
+        var b = queue.last()
+        var alpha = if (b.tsNs > a.tsNs) ((contentNs - a.tsNs).toFloat() / (b.tsNs - a.tsNs)).coerceIn(0f, 1f) else 1f
+        val warp = a !== b && b.hasFlow && alpha > 0f && alpha < 1f
+        if (!warp) {
+            val nearest = if (alpha < 0.5f) a else b
+            a = nearest; b = nearest; alpha = 1f
+        }
+        drawOutput(a, b, alpha, warp)
+        EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, presentationNs)
+        check(EGL14.eglSwapBuffers(eglDisplay, eglSurface)) { "eglSwapBuffers failed" }
+    }
+
+    /** Runs [block] on the GL thread, waits for it and re-throws its failure here. */
+    private fun <T> onGl(block: () -> T): T {
+        check(!released) { "renderer released" }
+        val task = FutureTask(Callable { block() })
+        check(handler.post(task)) { "GL thread gone" }
+        try {
+            return task.get(30, TimeUnit.SECONDS)
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        }
+    }
+
+    // =====================================================================
     // Setup
     // =====================================================================
 
@@ -404,6 +487,8 @@ class OpticalFlowRenderer(
             EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR,
             EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
             EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+            // A video encoder's input surface needs a recordable config; harmless to leave out on screen.
+            if (offline) EGL_RECORDABLE_ANDROID else EGL14.EGL_NONE, if (offline) 1 else EGL14.EGL_NONE,
             EGL14.EGL_NONE
         )
         val configs = arrayOfNulls<EGLConfig>(1)
@@ -470,11 +555,16 @@ class OpticalFlowRenderer(
         )) GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, p, v)
 
         val st = SurfaceTexture(oesTexture)
-        st.setOnFrameAvailableListener({ onFrameAvailable() }, handler)
+        st.setOnFrameAvailableListener({ if (offline) offlineFrameReady.release() else onFrameAvailable() }, handler)
         surfaceTexture = st
         inputSurface = Surface(st)
         callbacks.onInputSurfaceReady(inputSurface!!)
 
+        if (offline) {
+            // a background job: the UI must stay responsive
+            runCatching { Process.setThreadPriority(thread.threadId, Process.THREAD_PRIORITY_DEFAULT) }
+            return
+        }
         runCatching { Process.setThreadPriority(thread.threadId, Process.THREAD_PRIORITY_URGENT_DISPLAY) }
         choreographer = Choreographer.getInstance()
         choreographer?.postFrameCallback(frameCallback)
@@ -1538,6 +1628,7 @@ class OpticalFlowRenderer(
 
     companion object {
         private const val TAG = "FpsBoosterGL"
+        private const val EGL_RECORDABLE_ANDROID = 0x3142
         // EGL_IMG_context_priority (not in android.opengl.EGL14)
         private const val EGL_CONTEXT_PRIORITY_LEVEL_IMG = 0x3100
         private const val EGL_CONTEXT_PRIORITY_LOW_IMG = 0x3103

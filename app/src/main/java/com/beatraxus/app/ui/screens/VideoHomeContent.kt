@@ -162,6 +162,9 @@ fun LazyListScope.videoHomeItems(
       }
     }
 
+    // Running / finished "Ultra Smooth" upgrade (draws nothing when there is none).
+    item(key = "VIDEO_SMOOTH_EXPORT") { com.beatraxus.app.smoothexport.SmoothExportBanner() }
+
     // ── Live TV (available in every library mode, so it sits above the cloud gate) ───
     // Only drawn once the user has added a playlist; the drawer's "Playlists" entry is where the first one is added.
     item(key = "VIDEO_LIVE_TV") {

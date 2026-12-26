@@ -1,0 +1,98 @@
+package com.beatraxus.app.smoothexport
+
+import android.content.Context
+import android.media.MediaCodecList
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import android.os.Build
+
+/** What the setup screen needs to know about a file before converting it. */
+data class VideoInfo(
+    val width: Int,
+    val height: Int,
+    val rotation: Int,
+    /** 0 when the container does not say. */
+    val fps: Float,
+    val durationUs: Long,
+    val bitrate: Int,
+    val isHdr: Boolean,
+    /** Audio tracks an MP4 can carry unchanged. */
+    val copyableAudio: Int,
+    /** Codec names of audio tracks that cannot be carried over. */
+    val droppedAudio: List<String>
+)
+
+/** Size the phone's H.264 encoder can write at a given frame rate. */
+data class EncodeSize(val width: Int, val height: Int)
+
+object VideoProbe {
+
+    fun MediaFormat.intOr(key: String, default: Int): Int =
+        if (containsKey(key)) runCatching { getInteger(key) }.getOrDefault(default) else default
+
+    fun canCopyAudio(mime: String): Boolean = mime == MediaFormat.MIMETYPE_AUDIO_AAC ||
+        mime == MediaFormat.MIMETYPE_AUDIO_AMR_NB || mime == MediaFormat.MIMETYPE_AUDIO_AMR_WB
+
+    /** Null when the file has no readable video track. */
+    fun probe(context: Context, uri: Uri): VideoInfo? {
+        val ex = MediaExtractor()
+        return try {
+            ex.setDataSource(context, uri, null)
+            var video: MediaFormat? = null
+            var copyable = 0
+            val dropped = ArrayList<String>()
+            for (i in 0 until ex.trackCount) {
+                val f = ex.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("video/") && video == null) video = f
+                if (mime.startsWith("audio/")) {
+                    if (canCopyAudio(mime)) copyable++ else dropped.add(mime.removePrefix("audio/").uppercase())
+                }
+            }
+            val v = video ?: return null
+            val durationUs = if (v.containsKey(MediaFormat.KEY_DURATION)) v.getLong(MediaFormat.KEY_DURATION) else 0L
+            val fps = runCatching { v.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() }
+                .recoverCatching { v.getFloat(MediaFormat.KEY_FRAME_RATE) }.getOrDefault(0f)
+            val transfer = v.intOr(MediaFormat.KEY_COLOR_TRANSFER, 0)
+            VideoInfo(
+                width = v.intOr(MediaFormat.KEY_WIDTH, 0),
+                height = v.intOr(MediaFormat.KEY_HEIGHT, 0),
+                rotation = v.intOr("rotation-degrees", 0),
+                fps = fps,
+                durationUs = durationUs,
+                bitrate = v.intOr(MediaFormat.KEY_BIT_RATE, 0),
+                isHdr = transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG,
+                copyableAudio = copyable,
+                droppedAudio = dropped
+            ).takeIf { it.width > 0 && it.height > 0 }
+        } catch (e: Exception) {
+            null
+        } finally {
+            ex.release()
+        }
+    }
+
+    /**
+     * The source size, or the largest smaller one (same shape) the H.264 encoder supports at [fps]. Null when even
+     * 640 px on the long side is refused.
+     */
+    fun encodeSize(width: Int, height: Int, fps: Int): EncodeSize? {
+        val caps = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { it.isEncoder && (Build.VERSION.SDK_INT < 29 || it.isHardwareAccelerated) }
+            .mapNotNull { info -> runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities }.getOrNull() }
+        val longest = maxOf(width, height)
+        for (edge in listOf(longest, 3840, 2560, 1920, 1280, 960, 640).filter { it <= longest }.distinct()) {
+            val s = edge.toFloat() / longest
+            // keep the exact size when the encoder takes it; else round to multiples of 16, which every one does
+            for (align in listOf(2, 16)) {
+                val w = ((width * s).toInt() / align * align).coerceAtLeast(64)
+                val h = ((height * s).toInt() / align * align).coerceAtLeast(64)
+                if (caps.any { c -> runCatching { c.areSizeAndRateSupported(w, h, fps.toDouble()) }.getOrDefault(false) }) {
+                    return EncodeSize(w, h)
+                }
+            }
+        }
+        return null
+    }
+}

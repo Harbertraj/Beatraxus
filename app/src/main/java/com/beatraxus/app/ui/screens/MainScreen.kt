@@ -4899,6 +4899,11 @@ items(artistSongs, key = { it.id }) { song ->
             }
         }
 
+        var smoothExportVideo by remember { mutableStateOf<com.beatraxus.app.model.Video?>(null) }
+        smoothExportVideo?.let { video ->
+            com.beatraxus.app.smoothexport.SmoothExportScreen(video = video, onClose = { smoothExportVideo = null })
+        }
+
         selectedVideoForOptions?.let { video ->
             ModalBottomSheet(
                 onDismissRequest = { selectedVideoForOptions = null },
@@ -4940,7 +4945,8 @@ items(artistSongs, key = { it.id }) { song ->
                             }
                         }
                     },
-                    onCancelExtract = { com.beatraxus.app.util.VideoAudioExtractionManager.cancel() }
+                    onCancelExtract = { com.beatraxus.app.util.VideoAudioExtractionManager.cancel() },
+                    onSmoothUpgrade = { smoothExportVideo = video }
                 )
             }
         }
@@ -8910,7 +8916,8 @@ fun VideoOptionsSheetContent(
     /** Progress of the running "extract audio track" job (any video), or null. */
     extractState: com.beatraxus.app.util.VideoAudioExtractionManager.State? = null,
     onExtractAudio: () -> Unit = {},
-    onCancelExtract: () -> Unit = {}
+    onCancelExtract: () -> Unit = {},
+    onSmoothUpgrade: () -> Unit = {}
 ) {
     Column(modifier = Modifier.padding(16.dp).navigationBarsPadding()) {
         Text(
@@ -8925,6 +8932,8 @@ fun VideoOptionsSheetContent(
         
         // Cloud videos are streamed: there is no file on this device to delete or rename.
         val options = listOfNotNull(
+            // Saves a higher frame rate copy of the file; needs the file on this device.
+            if (video.isCloud) null else Triple("Upgrade to Ultra Smooth ✨ 60·90·120", Icons.Rounded.AutoAwesome, onSmoothUpgrade),
             if (video.isCloud) null else Triple("Delete", Icons.Rounded.Delete, onDelete),
             if (video.isCloud) null else Triple("Edit Name", Icons.Rounded.Edit, onEditName),
             Triple("Mark", Icons.Rounded.CheckCircle, onMark),
