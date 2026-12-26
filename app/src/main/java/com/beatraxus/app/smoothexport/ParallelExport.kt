@@ -35,17 +35,30 @@ class ParallelExport(
 ) {
     @Volatile private var abort = false
 
-    /** Same contract as [SmoothExporter.export]. Falls back to one pass when the phone cannot run parts. */
+    /** A part failed while converting, so the phone may manage with fewer of them. */
+    private class PartFailed(cause: Throwable) : Exception(cause)
+
+    /**
+     * Same contract as [SmoothExporter.export]. When the phone cannot run that many parts, tries half as many, and
+     * finally one pass.
+     */
     fun export(out: File): Long {
-        try {
-            val (starts, firstUs) = plan()
-            if (starts.size > 1) return parallel(out, starts, firstUs)
-        } catch (e: SmoothExporter.Cancelled) {
-            throw e
-        } catch (e: Exception) {
-            if (isCancelled()) throw SmoothExporter.Cancelled()
-            Log.w(TAG, "parallel conversion failed, converting in one pass", e)
-            out.delete()
+        var limit = ExportSegments.MAX_PARTS
+        while (limit > 1) {
+            try {
+                val (starts, firstUs) = plan(limit)
+                if (starts.size <= 1) break
+                limit = starts.size
+                return parallel(out, starts, firstUs)
+            } catch (e: SmoothExporter.Cancelled) {
+                throw e
+            } catch (e: Exception) {
+                if (isCancelled()) throw SmoothExporter.Cancelled()
+                out.delete()
+                // a failure outside the parts (planning, joining) would only repeat with fewer of them
+                limit = if (e is PartFailed) limit / 2 else 1
+                Log.w(TAG, "parallel conversion failed, trying $limit part(s)", e)
+            }
         }
         return exporter(isCancelled, onProgress).export(out)
     }
@@ -58,7 +71,7 @@ class ParallelExport(
     )
 
     /** Part start times and the time of the video's first picture. */
-    private fun plan(): Pair<List<Long>, Long> {
+    private fun plan(limit: Int): Pair<List<Long>, Long> {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, source, null)
@@ -74,7 +87,7 @@ class ParallelExport(
                 info.durationUs, info.width, info.height, Runtime.getRuntime().availableProcessors(),
                 minOf(instances(inMime, false), instances(outMime, true)), memory?.isLowRamDevice == true
             )
-            val starts = ExportSegments.starts(info.durationUs, parts) {
+            val starts = ExportSegments.starts(info.durationUs, minOf(parts, limit)) {
                 extractor.seekTo(it, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                 extractor.sampleTime
             }
@@ -118,7 +131,7 @@ class ParallelExport(
             onProgress(1f)
             return results[0]
         } catch (e: ExecutionException) {
-            throw e.cause as? Exception ?: e
+            throw PartFailed(e.cause ?: e)
         } finally {
             abort = true
             pool.shutdown()
