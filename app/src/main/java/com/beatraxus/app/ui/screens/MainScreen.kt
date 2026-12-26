@@ -8934,7 +8934,7 @@ fun VideoOptionsSheetContent(
         val options = listOfNotNull(
             // Saves a higher frame rate copy (cloud videos are downloaded first). A live channel has no end to convert.
             if (video.source == com.beatraxus.app.model.VideoSource.LIVE_TV ||
-                video.source == com.beatraxus.app.model.VideoSource.NETWORK) null else Triple("Upgrade to Ultra Smooth ✨ 60·90·120", Icons.Rounded.AutoAwesome, onSmoothUpgrade),
+                video.source == com.beatraxus.app.model.VideoSource.NETWORK) null else Triple("Upgrade FPS", Icons.Rounded.AutoAwesome, onSmoothUpgrade),
             if (video.isCloud) null else Triple("Delete", Icons.Rounded.Delete, onDelete),
             if (video.isCloud) null else Triple("Edit Name", Icons.Rounded.Edit, onEditName),
             Triple("Mark", Icons.Rounded.CheckCircle, onMark),
@@ -9002,7 +9002,12 @@ fun VideoOptionsSheetContent(
             ) {
                 Icon(icon, null, tint = Color.White.copy(0.7f), modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
-                Text(label, color = Color.White, fontSize = 16.sp)
+                Column {
+                    Text(label, color = Color.White, fontSize = 16.sp)
+                    if (label == "Upgrade FPS") {
+                        Text("Make motion smoother", color = Color.White.copy(0.5f), fontSize = 12.sp)
+                    }
+                }
             }
         }
     }

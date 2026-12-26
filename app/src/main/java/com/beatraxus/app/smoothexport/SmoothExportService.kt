@@ -35,7 +35,7 @@ class SmoothExportService : Service() {
         }
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Smooth video upgrade", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "FPS upgrade", NotificationManager.IMPORTANCE_LOW))
         }
         val first = build(SmoothExportManager.state.value)
         try {
@@ -98,7 +98,7 @@ class SmoothExportService : Service() {
                 .setContentText("Saved in Movies/Beatraxus: ${state.fileName}").setAutoCancel(true)
             is SmoothExportManager.State.Failed -> b.setContentTitle("Upgrade failed")
                 .setContentText("${state.title}: ${state.reason}").setAutoCancel(true)
-            null -> b.setContentTitle("Smooth video upgrade")
+            null -> b.setContentTitle("FPS upgrade")
         }
         return b.build()
     }
