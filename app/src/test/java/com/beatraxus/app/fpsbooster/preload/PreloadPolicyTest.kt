@@ -6,12 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreloadPolicyTest {
-    @Test fun holdsWhenFramesRunOutButNotAtTheEnd() {
-        assertTrue(PreloadPolicy.shouldHold(50_000L, false))
-        assertFalse(PreloadPolicy.shouldHold(50_000L, true))
-        assertFalse(PreloadPolicy.canResume(1_000_000L, false))
-        assertTrue(PreloadPolicy.canResume(PreloadPolicy.RESUME_US, false))
-        assertTrue(PreloadPolicy.canResume(0L, true))
+    @Test fun switchesOnlyOnceEnoughIsReadyAtTheStartPoint() {
+        assertFalse(PreloadPolicy.shouldSwitch(1_000_000L, 3_000_000L, 9_000_000L, false, true))
+        assertFalse(PreloadPolicy.shouldSwitch(3_000_000L, 3_000_000L, 4_000_000L, false, true))
+        assertTrue(PreloadPolicy.shouldSwitch(3_000_000L, 3_000_000L, 5_000_000L, false, true))
+        assertFalse(PreloadPolicy.shouldSwitch(3_000_000L, 3_000_000L, 5_000_000L, false, false))
+        assertTrue(PreloadPolicy.shouldSwitch(3_000_000L, 3_000_000L, 4_000_000L, true, true))
+    }
+
+    @Test fun runsOutBeforeTheEndOnly() {
+        assertTrue(PreloadPolicy.ranOut(5_000_000L, 5_100_000L, false))
+        assertFalse(PreloadPolicy.ranOut(5_000_000L, 5_100_000L, true))
+        assertFalse(PreloadPolicy.ranOut(5_000_000L, 6_000_000L, false))
     }
 
     @Test fun givesUpOnlyAfterRepeatedRunOutsInTheWindow() {

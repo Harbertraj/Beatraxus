@@ -173,7 +173,7 @@ fun FpsBoosterSheetContent(
             "Preload frames",
             "Prepares frames a few seconds ahead with your quality preset, so short slowdowns do not drop frames. " +
                 "Local videos with the Optical flow engine, without colour, rotate or deinterlace changes. " +
-                "Short wait after start and seek; more battery and heat.",
+                "The original video plays for a few seconds after start and seek; more battery and heat.",
             s.preload
         ) { onSettingsChange(s.copy(preload = it)) }
         ToggleRow(
