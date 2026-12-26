@@ -44,6 +44,15 @@ class VideoUpscaleModeTest {
     }
 
     @Test
+    fun `smaller video is cleaned more`() {
+        assertEquals(1f, UpscaleSizing.cleanupAmount(256, 144), 0f)
+        assertEquals(1f, UpscaleSizing.cleanupAmount(360, 640), 0f)
+        assertEquals(0.7f, UpscaleSizing.cleanupAmount(854, 480), 0f)
+        assertEquals(0.4f, UpscaleSizing.cleanupAmount(1280, 720), 0f)
+        assertEquals(0f, UpscaleSizing.cleanupAmount(1920, 1080), 0f)
+    }
+
+    @Test
     fun `invalid input is passed through`() {
         assertEquals(0 to 0, UpscaleSizing.outputSize(0, 0, 2400, 1080))
     }

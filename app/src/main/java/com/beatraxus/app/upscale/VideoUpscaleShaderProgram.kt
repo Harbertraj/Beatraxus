@@ -1,5 +1,6 @@
 package com.beatraxus.app.upscale
 
+import android.opengl.GLES20
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
@@ -7,32 +8,35 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import com.beatraxus.app.model.UpscaleSizing
 
-/** Single pass: scale to the shown size (Catmull-Rom up, box down), optional edge smoothing, adaptive sharpen, gamma. */
+/**
+ * Draws the frame at the shown size. Enlarging SDR with the upscaler on runs [UpscaleShaders] (clean-up, FSR 1 scaling,
+ * FSR 1 sharpening); everything else (upscaler off, shrinking, HDR) is one pass with adaptive sharpening and gamma.
+ */
 @UnstableApi
 class VideoUpscaleShaderProgram(
-    useHdr: Boolean,
+    private val useHdr: Boolean,
     private val effect: VideoUpscaleEffect,
     private val displayLongSide: Int,
     private val displayShortSide: Int
 ) : BaseGlShaderProgram(useHdr, 1) {
 
     private val glProgram: GlProgram
+    private var fsr: Fsr? = null
+    private val vertexShader = """
+        attribute vec4 aFramePosition;
+        attribute vec4 aTexSamplingCoords;
+        varying vec2 vTexSamplingCoords;
+        void main() {
+          gl_Position = aFramePosition;
+          vTexSamplingCoords = aTexSamplingCoords.xy;
+        }
+    """.trimIndent()
     private var inW = 1f
     private var inH = 1f
     private var outW = 1f
     private var outH = 1f
 
     init {
-        val vertexShader = """
-            attribute vec4 aFramePosition;
-            attribute vec4 aTexSamplingCoords;
-            varying vec2 vTexSamplingCoords;
-            void main() {
-              gl_Position = aFramePosition;
-              vTexSamplingCoords = aTexSamplingCoords.xy;
-            }
-        """.trimIndent()
-
         val fragmentShader = """
             #ifdef GL_FRAGMENT_PRECISION_HIGH
             precision highp float;
@@ -140,6 +144,7 @@ class VideoUpscaleShaderProgram(
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         inW = inputWidth.coerceAtLeast(1).toFloat()
         inH = inputHeight.coerceAtLeast(1).toFloat()
+        fsr?.releaseTargets()
         val (w, h) = UpscaleSizing.outputSize(inputWidth, inputHeight, displayLongSide, displayShortSide)
         outW = w.coerceAtLeast(1).toFloat()
         outH = h.coerceAtLeast(1).toFloat()
@@ -147,22 +152,101 @@ class VideoUpscaleShaderProgram(
     }
 
     override fun drawFrame(inputTextureId: Int, presentationTimeUs: Long) {
+        val upscalerSharpening = if (effect.mode.isOn) effect.strength else 0f
+        val sharpening = (upscalerSharpening + effect.sharpness).coerceIn(0f, 1f)
+        // FSR expects display-encoded SDR values and only ever enlarges.
+        if (effect.mode.isOn && !useHdr && outW > inW * 1.01f) {
+            (fsr ?: Fsr().also { fsr = it }).draw(inputTextureId, sharpening)
+            return
+        }
         glProgram.use()
         glProgram.setSamplerTexIdUniform("uTexSampler", inputTextureId, 0)
         glProgram.setFloatsUniform("uInSize", floatArrayOf(inW, inH))
         glProgram.setFloatsUniform("uOutTexel", floatArrayOf(1f / outW, 1f / outH))
         glProgram.setIntUniform("uMode", effect.mode.shaderValue)
-        val upscalerSharpening = if (effect.mode.isOn) effect.strength else 0f
-        glProgram.setFloatUniform("uSharp", (upscalerSharpening + effect.sharpness).coerceIn(0f, 1f))
+        glProgram.setFloatUniform("uSharp", sharpening)
         glProgram.setFloatUniform("uGamma", effect.gamma)
-        glProgram.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), 4)
-        glProgram.setBufferAttribute("aTexSamplingCoords", GlUtil.getTextureCoordinateBounds(), 4)
-        glProgram.bindAttributesAndUniforms()
-        android.opengl.GLES20.glDrawArrays(android.opengl.GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        drawQuad(glProgram)
+    }
+
+    private fun drawQuad(program: GlProgram) {
+        program.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), 4)
+        program.setBufferAttribute("aTexSamplingCoords", GlUtil.getTextureCoordinateBounds(), 4)
+        program.bindAttributesAndUniforms()
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
     }
 
     override fun release() {
         super.release()
         glProgram.delete()
+        fsr?.release()
+        fsr = null
+    }
+
+    /** An off-screen picture one pass writes and the next reads. */
+    private class Target(val width: Int, val height: Int) {
+        val texture = GlUtil.createTexture(width, height, false)
+        val fbo = GlUtil.createFboForTexture(texture)
+        fun release() {
+            GlUtil.deleteFbo(fbo)
+            GlUtil.deleteTexture(texture)
+        }
+    }
+
+    private inner class Fsr {
+        private val cleanup = GlProgram(vertexShader, UpscaleShaders.CLEANUP)
+        private val easu = GlProgram(vertexShader, UpscaleShaders.EASU)
+        private val rcas = GlProgram(vertexShader, UpscaleShaders.RCAS)
+        private var cleaned: Target? = null
+        private var enlarged: Target? = null
+
+        fun draw(inputTextureId: Int, sharpening: Float) {
+            // the framebuffer the caller bound for this effect's output
+            val output = IntArray(1)
+            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, output, 0)
+
+            var source = inputTextureId
+            val amount = UpscaleSizing.cleanupAmount(inW.toInt(), inH.toInt())
+            if (amount > 0f) {
+                val target = cleaned ?: Target(inW.toInt(), inH.toInt()).also { cleaned = it }
+                GlUtil.focusFramebufferUsingCurrentContext(target.fbo, target.width, target.height)
+                cleanup.use()
+                cleanup.setSamplerTexIdUniform("uTexSampler", source, 0)
+                cleanup.setFloatsUniform("uInSize", floatArrayOf(inW, inH))
+                cleanup.setFloatUniform("uAmount", amount)
+                drawQuad(cleanup)
+                source = target.texture
+            }
+
+            val big = enlarged ?: Target(outW.toInt(), outH.toInt()).also { enlarged = it }
+            GlUtil.focusFramebufferUsingCurrentContext(big.fbo, big.width, big.height)
+            easu.use()
+            easu.setSamplerTexIdUniform("uTexSampler", source, 0)
+            easu.setFloatsUniform("uInSize", floatArrayOf(inW, inH))
+            easu.setIntUniform("uMode", effect.mode.shaderValue)
+            drawQuad(easu)
+
+            GlUtil.focusFramebufferUsingCurrentContext(output[0], outW.toInt(), outH.toInt())
+            rcas.use()
+            rcas.setSamplerTexIdUniform("uTexSampler", big.texture, 0)
+            rcas.setFloatsUniform("uInSize", floatArrayOf(outW, outH))
+            rcas.setFloatUniform("uSharp", sharpening)
+            rcas.setFloatUniform("uGamma", effect.gamma)
+            drawQuad(rcas)
+        }
+
+        fun releaseTargets() {
+            cleaned?.release()
+            cleaned = null
+            enlarged?.release()
+            enlarged = null
+        }
+
+        fun release() {
+            releaseTargets()
+            cleanup.delete()
+            easu.delete()
+            rcas.delete()
+        }
     }
 }

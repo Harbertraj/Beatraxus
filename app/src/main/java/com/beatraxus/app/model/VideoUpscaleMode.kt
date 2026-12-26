@@ -8,17 +8,17 @@ import kotlin.math.roundToInt
  * Video upscaler: redraws every frame on the GPU at a higher resolution than the file, so low-resolution video
  * looks cleaner on a high-resolution screen.
  *
- * These are lightweight single-pass shaders (not the heavy neural-network upscalers of desktop players), so they
- * run on ordinary phones.
+ * These are lightweight shaders (AMD FSR 1, not the neural-network upscalers of desktop players), so they run on
+ * ordinary phones.
  */
 enum class VideoUpscaleMode(val label: String, val description: String) {
     OFF("Off", "Show the picture at the size the video has; the screen scales it"),
 
-    /** Catmull-Rom bicubic scaling followed by a limited sharpen. */
-    CLEAN("Clean upscale", "Smooth bicubic scaling with gentle sharpening. Best for movies and live action"),
+    /** Low-resolution clean-up, FSR 1 scaling and sharpening. */
+    CLEAN("Clean upscale", "Reduces noise in low-resolution video, then FSR 1 upscaling and sharpening. Best for movies and live action"),
 
-    /** Edge-directed smoothing on top of the bicubic result, then the same sharpen. */
-    EDGE("Edge-smooth", "Smooths jagged diagonal lines along their edges, then sharpens. Best for anime, cartoons and low-resolution video");
+    /** The same, with extra smoothing along edges. */
+    EDGE("Edge-smooth", "Like Clean upscale, with extra smoothing of jagged lines. Best for anime, cartoons and low-resolution video");
 
     val isOn: Boolean get() = this != OFF
 
@@ -38,6 +38,17 @@ enum class VideoUpscaleMode(val label: String, val description: String) {
 object UpscaleSizing {
     /** Never draw more pixels than a 4K frame, whatever the screen says. */
     const val MAX_OUTPUT_PIXELS = 3840L * 2160L
+
+    /** How strongly to clean a frame before enlarging it (0..1): the smaller the video, the more it needs. */
+    fun cleanupAmount(inputWidth: Int, inputHeight: Int): Float {
+        val shortSide = min(inputWidth, inputHeight)
+        return when {
+            shortSide <= 360 -> 1f
+            shortSide <= 480 -> 0.7f
+            shortSide <= 720 -> 0.4f
+            else -> 0f
+        }
+    }
 
     /**
      * The size the frame is shown at when it fits the screen, so it is scaled once, by the shader, and sharpened at
