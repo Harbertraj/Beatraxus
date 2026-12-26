@@ -158,7 +158,7 @@ fun SmoothExportScreen(video: Video, onClose: () -> Unit) {
                             val rate = ExportMath.bitrate(info.bitrate, info.fps, chosen, size.width, size.height)
                             val mb = ExportMath.estimatedBytes(rate, info.durationUs / 1000, 0L) / 1_000_000
                             Spacer(Modifier.height(8.dp))
-                            Text("${size.width}×${size.height} · about $mb MB", color = AccentBlueBlue, fontSize = 13.sp)
+                            Text("${size.width}×${size.height} · about $mb MB", color = AccentBlue, fontSize = 13.sp)
                         } else if (info != null && chosen == 0) {
                             Spacer(Modifier.height(8.dp))
                             Text("This phone's encoder cannot do it.", color = Color.White.copy(0.7f), fontSize = 13.sp)
