@@ -62,7 +62,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
     fun configure(plan: BoosterPlan, settings: FpsBoosterSettings) {
         val key = plan to settings
         if (key == applied) return
-        renderer?.setTurbo(settings.turbo) // TURBO
         // Engine switched while a renderer is live (OPTICAL_FLOW <-> CLASSIC): the old renderer
         // must be fully torn down and a new one built for the new engine, otherwise the stale renderer
         // keeps the surface and the new one fights it.
@@ -188,7 +187,6 @@ class FpsBoosterSurfaceView(context: Context) : SurfaceView(context), SurfaceHol
         created.setOrientation(orientation)
         created.setDeinterlace(deinterlace.shaderValue)
         if (aiFusion && fusionAllowedByLoad) created.setAiFusion(true)
-        created.setTurbo(settings.turbo) // TURBO
         player?.let { pl ->
             pl.addListener(playerListener)
             val size = pl.videoSize

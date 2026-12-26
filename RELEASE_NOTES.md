@@ -5,6 +5,3 @@
 - The copy keeps the audio tracks (including AC3, E-AC3 and DTS) and subtitles, as MP4 or MKV.
 - HDR videos stay HDR where the phone supports it, otherwise they are converted to SDR.
 - Cloud videos can be upgraded too; they are downloaded first.
-
-#### FPS Booster
-- New Turbo switch (off by default): a lighter way to generate frames, aimed at 90 and 120 FPS. Edges of fast objects may stretch.

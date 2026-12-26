@@ -389,24 +389,6 @@ class OpticalFlowRenderer(
         handler.post { if (!released && eglContext != EGL14.EGL_NO_CONTEXT) applyAiFusion() }
     }
 
-    // TURBO: see TurboWarp.kt
-    private val turboWarp = TurboWarp()
-    @Volatile private var turboWanted = false
-    /** What the GL thread has applied. */
-    private var turbo = false
-
-    fun setTurbo(enabled: Boolean) { // TURBO
-        if (turboWanted == enabled) return
-        turboWanted = enabled
-        handler.post {
-            if (released || turbo == enabled) return@post
-            turbo = enabled
-            val lv = appliedLevel
-            if (eglContext != EGL14.EGL_NO_CONTEXT && slots.isNotEmpty() && lv != null) reconfigureAnalysis(lv, srcW, srcH)
-            dirty = true
-        }
-    }
-
     /** Posts an action to run on the GL thread. */
     fun postToGlThread(action: Runnable) {
         if (!released) handler.post(action)
@@ -792,8 +774,7 @@ class OpticalFlowRenderer(
 
     /** Pyramid, grid and work sizes of [lv] for a [width] x [height] source. */
     private fun setupLevels(width: Int, height: Int, lv: QualityLevel) {
-        val edge = if (turbo) minOf(lv.workEdge, TurboWarp.WORK_EDGE) else lv.workEdge // TURBO
-        val (wW, wH) = FrameSizing.work(width, height, edge)
+        val (wW, wH) = FrameSizing.work(width, height, lv.workEdge)
         levels = FlowPyramid.levels(wW, wH)
         levelW = levels.width
         levelH = levels.height
@@ -1235,7 +1216,7 @@ class OpticalFlowRenderer(
         }
 
         // Risk map
-        if (!turbo) estSteps.add { // TURBO does not read the risk map
+        estSteps.add {
             val risk = riskProg!!
             bindTarget(b.risk, (levelW[0] + RISK_CELL - 1) / RISK_CELL, (levelH[0] + RISK_CELL - 1) / RISK_CELL)
             risk.use()
@@ -1537,19 +1518,13 @@ class OpticalFlowRenderer(
         val aip = aiInterpProg
         val aiReady = fp != null && aip != null && fuseTex.size == 2
         // Near a real frame the shader shows that frame untouched (REAL_SNAP in flow_interp.frag): no fusion map needed.
-        if (!turbo && aiReady && warp && minOf(alpha, 1f - alpha) >= 0.04f) fusePass(fp!!, a, b, alpha) // TURBO
+        if (aiReady && warp && minOf(alpha, 1f - alpha) >= 0.04f) fusePass(fp!!, a, b, alpha)
         val w = IntArray(1)
         val h = IntArray(1)
         EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL14.EGL_WIDTH, w, 0)
         EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL14.EGL_HEIGHT, h, 0)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, max(1, w[0]), max(1, h[0]))
-
-        if (turbo && turboWarp.draw( // TURBO
-                a.full, b.full, b.fw, b.bw, b.cut, b.glob, alpha, warp, levelW[0], levelH[0], gridW[0], gridH[0],
-                PITCH.toFloat(), orientationMatrix, brightness, contrast, saturation, colorDelta, CONS_LO, CONS_HI
-            )
-        ) return
 
         val ip = if (aiReady) aip!! else interpProg!!
         ip.use()
@@ -1613,7 +1588,6 @@ class OpticalFlowRenderer(
             inputSurface?.release()
             surfaceTexture?.release()
             freeResources()
-            turboWarp.release() // TURBO
             if (oesTexture != 0) GLES30.glDeleteTextures(1, intArrayOf(oesTexture), 0)
             if (fbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
             if (complexityPbo != 0) GLES30.glDeleteBuffers(1, intArrayOf(complexityPbo), 0)
