@@ -22,4 +22,4 @@ jobs:
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.0"
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile and test
-        run: ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.beatraxus.app.fpsbooster.*' --stacktrace
+        run: bash ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.beatraxus.app.fpsbooster.*' --stacktrace
