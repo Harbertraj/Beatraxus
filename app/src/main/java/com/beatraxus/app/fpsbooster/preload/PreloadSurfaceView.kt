@@ -12,16 +12,16 @@ import android.view.SurfaceView
 import android.view.Window
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.ui.AspectRatioFrameLayout
 import com.beatraxus.app.fpsbooster.BoosterEngine
 import com.beatraxus.app.fpsbooster.BoosterPlan
 import com.beatraxus.app.fpsbooster.BoosterStats
 import com.beatraxus.app.motionboost.BoosterDisplaySession
 
 /**
- * Video output of the FPS Booster with "Preload frames" on. The player keeps playing the sound and the clock;
- * it gets no video surface, the picture comes from a [PreloadSession]. Playback waits when the prepared frames
- * run out, and hands back to the live booster ([Listener.onUnavailable]) when that keeps happening.
+ * Video output of the FPS Booster with "Preload frames" on. The player keeps playing the sound and the clock.
+ * While frames are being prepared it also draws the original video here; then the surface is handed to the
+ * [PreloadSession]. It goes back to the original video on a seek or when the prepared frames run out, and to
+ * the live booster ([Listener.onUnavailable]) when the phone keeps failing to get ahead.
  */
 class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
 
@@ -36,13 +36,18 @@ class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder
     private val main = Handler(Looper.getMainLooper())
     private var plan: BoosterPlan? = null
     private var aiFusion = false
+    /** AI fusion was too heavy to stay ahead with: preload goes on without it. */
+    private var fusionDropped = false
     private var session: PreloadSession? = null
+    /** The last session, running or stopped: the next one waits for its codecs. */
+    private var lastSession: PreloadSession? = null
     private var clock: PreloadClock? = null
+    private var startUs = 0L
     private var surfaceReady = false
-    private var holding = false
-    /** Waiting after a start or a seek is expected and does not count against the phone. */
-    private var filling = true
-    private var resumedByUserAtMs = 0L
+    /** True: the original video is on the surface. False: the prepared one is (or nothing yet). */
+    private var playerAttached = false
+    private var presenting = false
+    private var waitedMs = 0L
     private val underruns = ArrayDeque<Long>()
     private var statsAtMs = 0L
     private var statsShown = 0L
@@ -52,11 +57,14 @@ class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder
 
     private val playerListener = object : Player.Listener {
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
-            if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) restart()
+            if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT ||
+                reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+            ) restart()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             underruns.clear()
+            fusionDropped = false
             restart()
         }
     }
@@ -75,6 +83,8 @@ class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder
         this.plan = plan
         this.aiFusion = aiFusion
         if (surfaceReady && changed) {
+            underruns.clear()
+            fusionDropped = false
             displaySession.start(plan.targetFps)
             restart()
         }
@@ -82,6 +92,7 @@ class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         surfaceReady = true
+        showOriginal()
         player?.addListener(playerListener)
         plan?.let { displaySession.start(it.targetFps) }
         startSession()
@@ -95,16 +106,39 @@ class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder
         main.removeCallbacks(tick)
         main.removeCallbacks(restartRunnable)
         player?.removeListener(playerListener)
-        session?.stop()
-        // The presenter must let go of the surface before it is gone.
-        session?.awaitStopped(1_000)
-        session = null
+        stopSession()
+        if (playerAttached) player?.clearVideoSurface(holder.surface)
+        playerAttached = false
         displaySession.stop()
+    }
+
+    private fun showOriginal() {
+        session?.stopPresenting()
+        presenting = false
+        if (surfaceReady && !playerAttached) {
+            player?.setVideoSurface(holder.surface)
+            playerAttached = true
+        }
+    }
+
+    private fun showPrepared(s: PreloadSession) {
+        // Blocks until the player's decoder has been told to leave the surface.
+        player?.clearVideoSurface(holder.surface)
+        playerAttached = false
+        presenting = true
+        s.startPresenting(holder.surface)
+    }
+
+    private fun stopSession() {
+        session?.stop()
+        session = null
+        presenting = false
     }
 
     /** Debounced, so that scrubbing does not start a session for every step. */
     private fun restart() {
-        session?.stop()
+        stopSession()
+        showOriginal()
         main.removeCallbacks(restartRunnable)
         main.postDelayed(restartRunnable, 250)
     }
@@ -114,17 +148,19 @@ class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder
         val p = plan ?: return
         if (!surfaceReady) return
         val uri: Uri = pl.currentMediaItem?.localConfiguration?.uri ?: return
-        val startUs = pl.currentPosition.coerceAtLeast(0L) * 1000L
-        val newClock = PreloadClock(startUs)
-        val old = session
-        old?.stop()
+        val positionUs = pl.currentPosition.coerceAtLeast(0L) * 1000L
+        startUs = positionUs + PreloadPolicy.LEAD_US
+        val newClock = PreloadClock(positionUs)
+        stopSession()
+        showOriginal()
         var created: PreloadSession? = null
         created = PreloadSession(
-            context.applicationContext, uri, holder.surface, p.targetFps, p.quality, aiFusion, startUs, newClock, old
+            context.applicationContext, uri, p.targetFps, p.quality, aiFusion && !fusionDropped, startUs, newClock, lastSession
         ) { message -> main.post { if (session === created) listener?.onUnavailable(message) } }
         clock = newClock
         session = created
-        filling = true
+        lastSession = created
+        waitedMs = 0
         statsShown = 0
         statsAtMs = SystemClock.elapsedRealtime()
         created.start()
@@ -136,54 +172,54 @@ class PreloadSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder
         val c = clock ?: return
         val positionUs = pl.currentPosition * 1000L
         c.set(positionUs, pl.playbackParameters.speed, pl.isPlaying)
-        keepAspect(pl)
 
-        val aheadUs = s.readyUntilUs - positionUs
-        val now = SystemClock.elapsedRealtime()
-        if (holding) {
-            if (pl.playWhenReady) {
-                // the user pressed play while we were waiting
-                holding = false
-                resumedByUserAtMs = now
-            } else if (PreloadPolicy.canResume(aheadUs, s.finished)) {
-                holding = false
-                filling = false
-                pl.play()
-            }
-        } else if (pl.playWhenReady && now - resumedByUserAtMs > 2_000 && PreloadPolicy.shouldHold(aheadUs, s.finished)) {
-            if (!filling && PreloadPolicy.onUnderrun(underruns, now)) {
-                listener?.onUnavailable("this phone cannot prepare frames fast enough at ${plan?.targetFps} FPS")
+        val readyUs = s.readyUntilUs
+        if (presenting) {
+            if (PreloadPolicy.ranOut(positionUs, readyUs, s.finished)) {
+                if (PreloadPolicy.onUnderrun(underruns, SystemClock.elapsedRealtime())) giveUp() else restart()
                 return
             }
-            holding = true
-            pl.pause()
+        } else if (PreloadPolicy.shouldSwitch(positionUs, startUs, readyUs, s.finished, pl.isPlaying)) {
+            showPrepared(s)
+        } else if (pl.isPlaying && !s.finished) {
+            waitedMs += TICK_MS
+            if (waitedMs >= PreloadPolicy.GIVE_UP_MS) {
+                giveUp()
+                return
+            }
         }
-        if (!s.finished && aheadUs >= PreloadPolicy.RESUME_US) filling = false
+        report(s, readyUs - positionUs)
+    }
 
-        if (now - statsAtMs >= 1_000) {
-            val fps = (s.shown - statsShown) * 1000f / (now - statsAtMs)
-            statsShown = s.shown
-            statsAtMs = now
-            listener?.onStats(
-                BoosterStats(
-                    running = true, engine = BoosterEngine.OPTICAL_FLOW, sourceFps = s.sourceFps,
-                    targetFps = plan?.targetFps ?: 0, renderedFps = fps,
-                    addedDelayMs = aheadUs.coerceAtLeast(0L) / 1000f,
-                    qualityLabel = "${plan?.quality?.label.orEmpty()} · preload", presetLabel = plan?.quality?.label.orEmpty()
-                )
-            )
+    /** The phone cannot stay ahead: first without AI fusion, and if that fails too, the live booster. */
+    private fun giveUp() {
+        if (aiFusion && !fusionDropped) {
+            fusionDropped = true
+            underruns.clear()
+            restart()
+        } else {
+            stopSession()
+            listener?.onUnavailable("this phone cannot prepare frames fast enough at ${plan?.targetFps} FPS")
         }
     }
 
-    /** Without a video surface the player may not report the picture size: take it from the track. */
-    private fun keepAspect(pl: Player) {
-        if (pl.videoSize.width > 0) return
-        val format = pl.currentTracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && it.isSelected }
-            ?.getTrackFormat(0) ?: return
-        if (format.width <= 0 || format.height <= 0) return
-        var ratio = format.width * format.pixelWidthHeightRatio / format.height
-        if (format.rotationDegrees == 90 || format.rotationDegrees == 270) ratio = 1f / ratio
-        (parent as? AspectRatioFrameLayout)?.setAspectRatio(ratio)
+    private fun report(s: PreloadSession, aheadUs: Long) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - statsAtMs < 1_000) return
+        val fps = if (presenting) (s.shown - statsShown) * 1000f / (now - statsAtMs) else s.sourceFps
+        statsShown = s.shown
+        statsAtMs = now
+        val state = if (presenting) "preload" else "preparing"
+        val ready = "%.1f s ready".format(aheadUs.coerceAtLeast(0L) / 1_000_000f)
+        val noFusion = if (fusionDropped) ", AI fusion off" else ""
+        listener?.onStats(
+            BoosterStats(
+                running = true, engine = BoosterEngine.OPTICAL_FLOW, sourceFps = s.sourceFps,
+                targetFps = plan?.targetFps ?: 0, renderedFps = fps,
+                qualityLabel = "${plan?.quality?.label.orEmpty()} · $state, $ready$noFusion",
+                presetLabel = plan?.quality?.label.orEmpty()
+            )
+        )
     }
 
     private fun findWindow(): Window? {

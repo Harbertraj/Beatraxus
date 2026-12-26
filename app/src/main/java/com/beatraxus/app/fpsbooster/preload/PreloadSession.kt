@@ -44,14 +44,14 @@ class PreloadClock(startUs: Long) {
  *
  *  producer: file -> decoder -> the booster's renderer (offline mode) -> encoder -> packets kept in memory,
  *            up to [PreloadPolicy.AHEAD_US] ahead of the picture on screen;
- *  presenter: packets -> decoder -> [output], each frame at its time on the player's [clock].
+ *  presenter: packets -> decoder -> screen, each frame at its time on the player's [clock]. It is started
+ *             separately ([startPresenting]), once enough is ready and the player has let go of the surface.
  *
  * A seek needs a new session. [stop] is safe to call from the main thread; [awaitStopped] waits for both threads.
  */
 class PreloadSession(
     private val context: Context,
     private val source: Uri,
-    private val output: Surface,
     private val targetFps: Int,
     private val quality: BoosterQuality,
     private val aiFusion: Boolean,
@@ -80,27 +80,45 @@ class PreloadSession(
     @Volatile var sourceFps = 0f
         private set
 
-    private val producer = Thread({ guard { produce() } }, "preload-produce")
-    private val presenter = Thread({ guard { present() } }, "preload-present")
+    private val producer = Thread({
+        guard {
+            previous?.awaitStopped(3_000)
+            previous = null
+            if (!stopped) produce()
+        }
+    }, "preload-produce")
+    @Volatile private var presenting = false
+    private var presenter: Thread? = null
 
     fun start() {
         producer.start()
-        presenter.start()
+    }
+
+    /** Draws onto [output] from now on. Nothing else may be connected to it. */
+    fun startPresenting(output: Surface) {
+        presenting = true
+        presenter = Thread({ guard { present(output) } }, "preload-present").also { it.start() }
+    }
+
+    /** Returns once the presenter has let go of the surface. */
+    fun stopPresenting() {
+        presenting = false
+        runCatching { presenter?.join(1_000) }
+        presenter = null
     }
 
     fun stop() {
         stopped = true
+        stopPresenting()
     }
 
     fun awaitStopped(timeoutMs: Long) {
-        runCatching { presenter.join(timeoutMs); producer.join(timeoutMs) }
+        runCatching { producer.join(timeoutMs) }
     }
 
     private fun guard(block: () -> Unit) {
         try {
-            previous?.awaitStopped(3_000)
-            previous = null
-            if (!stopped) block()
+            block()
         } catch (t: Throwable) {
             Log.e(TAG, "preload failed", t)
             if (!stopped) {
@@ -139,9 +157,8 @@ class PreloadSession(
             ex.seekTo(baseUs + startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
             val mime = MediaFormat.MIMETYPE_VIDEO_AVC
-            // Generous: the generated picture should not look any softer than the original.
-            val bitrate = (ExportMath.bitrate(info.bitrate, info.fps, targetFps, size.width, size.height) * 3L / 2L)
-                .coerceAtMost(80_000_000L).toInt()
+            // The same as "Upgrade FPS" uses, which the phone's encoder is known to accept.
+            val bitrate = ExportMath.bitrate(info.bitrate, info.fps, targetFps, size.width, size.height)
             val outFormat = MediaFormat.createVideoFormat(mime, size.width, size.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
@@ -291,21 +308,48 @@ class PreloadSession(
         }
     }
 
-    private fun present() {
+    /** Skips what is already in the past, up to the last key frame at or before the player's position. */
+    private fun dropPast() {
+        val now = clock.nowUs()
+        var key: Packet? = null
+        for (p in packets) {
+            if (p.ptsUs > now) break
+            if (p.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) key = p
+        }
+        val from = key ?: return
+        while (packets.peek() !== from) packets.poll()
+    }
+
+    private fun present(output: Surface) {
         var decoder: MediaCodec? = null
         try {
-            while (!stopped && streamFormat == null) Thread.sleep(5)
-            val format = streamFormat ?: return
+            val format = streamFormat ?: error("nothing was encoded")
             format.setInteger("rotation-degrees", rotation)
-            val dec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).also { decoder = it }
-            dec.configure(format, output, null, 0)
+            val mime = format.getString(MediaFormat.KEY_MIME)!!
+            var opened: MediaCodec? = null
+            var attempts = 0
+            while (opened == null) {
+                val candidate = MediaCodec.createDecoderByType(mime)
+                try {
+                    candidate.configure(format, output, null, 0)
+                    opened = candidate
+                } catch (e: Exception) {
+                    // the player's decoder may still be letting go of the surface
+                    candidate.release()
+                    if (++attempts >= 20) throw e
+                    Thread.sleep(10)
+                }
+            }
+            val dec: MediaCodec = opened
+            decoder = dec
             dec.start()
+            dropPast()
 
             val info = MediaCodec.BufferInfo()
             var held = -1
             var heldUs = 0L
             var first = true
-            while (!stopped) {
+            while (presenting && !stopped) {
                 val next = packets.peek()
                 if (next != null) {
                     val i = dec.dequeueInputBuffer(0L)
@@ -324,8 +368,8 @@ class PreloadSession(
                 }
                 val dueUs = heldUs - clock.nowUs()
                 when {
-                    // the first picture of a session is shown at once, also while paused
-                    first -> { dec.releaseOutputBuffer(held, true); held = -1; first = false; shown++ }
+                    // while paused the first picture is shown at once
+                    first && !clock.playing -> { dec.releaseOutputBuffer(held, true); held = -1; first = false; shown++ }
                     dueUs < -40_000L -> { dec.releaseOutputBuffer(held, false); held = -1 }
                     !clock.playing || dueUs > 30_000L -> Thread.sleep(4)
                     else -> {
