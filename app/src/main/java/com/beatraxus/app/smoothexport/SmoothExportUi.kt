@@ -210,7 +210,10 @@ private fun MainButton(text: String, enabled: Boolean, onClick: () -> Unit) {
             contentColor = if (AccentBlue.luminance() > 0.5f) Color.Black else Color.White
         ),
         modifier = Modifier.fillMaxWidth().height(52.dp)
-    ) { Text(text, fontWeight = FontWeight.Bold) }
+    ) {
+        // Coloured on the Text itself, so the theme's text style cannot override it.
+        Text(text, color = if (enabled) Color.Black else Color.White.copy(0.5f), fontWeight = FontWeight.Bold)
+    }
 }
 
 /** One of the side-by-side choices of a row. */
