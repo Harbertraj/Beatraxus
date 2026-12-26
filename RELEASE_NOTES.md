@@ -1,16 +1,10 @@
-### What's new in 3.4.4.7-beta
+### What's new in 3.4.4.8-beta
 
-#### Lyrics
-- 3D Soundstage: the current line is smaller and no longer grows with the bass.
-- Music notes and "(music)" / "[Instrumental]" tags now show as the app's own instrumental animation.
+#### Ultra Smooth video
+- "Upgrade to Ultra Smooth" saves a 60, 90 or 120 FPS copy of a video, with progress in the notification and on the video home.
+- The copy keeps the audio tracks (including AC3, E-AC3 and DTS) and subtitles, as MP4 or MKV.
+- HDR videos stay HDR where the phone supports it, otherwise they are converted to SDR.
+- Cloud videos can be upgraded too; they are downloaded first.
 
-#### Welcome and library scan
-- Animated progress segments that follow each page's colour.
-- Scan screen shows completed song count, and unique album and artist counts.
-- Better spacing on the scan screen, and white feature icons on the welcome cards.
-
-#### Library scan
-- Exact sample rate, bit depth and bit rate read from file headers.
-
-#### Backup
-- Full data backup with tick-box export, a daily backup to a Beatraxus folder, and restore on first scan.
+#### FPS Booster
+- New Turbo switch (off by default): a lighter way to generate frames, aimed at 90 and 120 FPS. Edges of fast objects may stretch.
