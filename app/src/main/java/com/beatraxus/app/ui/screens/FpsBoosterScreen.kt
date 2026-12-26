@@ -170,13 +170,6 @@ fun FpsBoosterSheetContent(
             Hint("AI fusion is for Optical flow; the Classic engine has no motion field to fuse.")
         }
         ToggleRow(
-            "Preload frames",
-            "Prepares frames a few seconds ahead with your quality preset, so short slowdowns do not drop frames. " +
-                "Local videos with the Optical flow engine, without colour, rotate or deinterlace changes. " +
-                "The original video plays for a few seconds after start and seek; more battery and heat.",
-            s.preload
-        ) { onSettingsChange(s.copy(preload = it)) }
-        ToggleRow(
             "Adaptive resolution",
             "Off: always uses the quality you chose. On: may lower the motion-analysis size when the device is struggling. The booster stays on either way.",
             s.adaptiveResolution

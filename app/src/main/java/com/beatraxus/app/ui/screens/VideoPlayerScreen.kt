@@ -63,7 +63,6 @@ import com.beatraxus.app.fpsbooster.BoosterQuality
 import com.beatraxus.app.fpsbooster.BoosterStats
 import com.beatraxus.app.fpsbooster.FallbackReason
 import com.beatraxus.app.fpsbooster.FpsBoosterSurfaceView
-import com.beatraxus.app.fpsbooster.preload.PreloadSurfaceView
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.*
@@ -673,14 +672,7 @@ fun VideoPlayerScreen(
         val useTextureSurface = !boostActive && !hdrVideo &&
             (gradingActive || sheetType == PlayerSheetType.COLOR || !orientation.isIdentity || nightFilterActive)
 
-        // "Preload frames": local files only, and only while the picture needs no live adjustment.
-        val videoUri = viewModel.getPlayer()?.currentMediaItem?.localConfiguration?.uri
-        var preloadRefused by remember(videoUri, uiState.fpsBooster.targetFps, uiState.fpsBooster.preload) { mutableStateOf(false) }
-        val preloadActive = boostActive && boostEngine == BoosterEngine.OPTICAL_FLOW && uiState.fpsBooster.preload &&
-            !preloadRefused && !gradingActive && orientation.isIdentity && uiState.deinterlaceMode == DeinterlaceMode.OFF &&
-            videoUri?.scheme in listOf("content", "file")
-
-        key(useTextureSurface, boostActive, boostEngine, uiState.playerGeneration, preloadActive) {
+        key(useTextureSurface, boostActive, boostEngine, uiState.playerGeneration) {
         AndroidView(
             factory = { ctx ->
                 val pv = when {
@@ -697,19 +689,7 @@ fun VideoPlayerScreen(
                     if (boostActive) {
                         // Same spot PlayerView uses for its own surface: under the subtitle layer.
                         val frame = findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
-                        val boostView: android.view.View = if (preloadActive) {
-                            PreloadSurfaceView(ctx).apply {
-                                this.player = viewModel.getPlayer()
-                                listener = object : PreloadSurfaceView.Listener {
-                                    override fun onStats(stats: BoosterStats) = viewModel.updateFpsBoosterStats(stats)
-                                    override fun onUnavailable(reason: String) {
-                                        preloadRefused = true
-                                        android.widget.Toast.makeText(ctx, "Preload off: $reason", android.widget.Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                                configure(boostPlan, aiFusionOn)
-                            }
-                        } else if (boostEngine == BoosterEngine.OPTICAL_FLOW) {
+                        val boostView: android.view.View = if (boostEngine == BoosterEngine.OPTICAL_FLOW) {
                             FpsBoosterSurfaceView(ctx).apply {
                                 this.player = viewModel.getPlayer()
                                 listener = object : FpsBoosterSurfaceView.Listener {
@@ -755,7 +735,6 @@ fun VideoPlayerScreen(
             onRelease = { it.player = null },
             update = { view ->
                 when (val boostView = view.tag) {
-                    is PreloadSurfaceView -> boostView.configure(boostPlan, aiFusionOn)
                     is FpsBoosterSurfaceView -> boostView.apply {
                         configure(boostPlan, uiState.fpsBooster)
                         setAiFusion(aiFusionOn)

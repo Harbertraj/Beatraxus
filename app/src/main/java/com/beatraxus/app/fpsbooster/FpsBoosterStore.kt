@@ -30,8 +30,7 @@ object FpsBoosterStore {
             batterySaver = if (prefs.contains(FpsBoosterPrefs.BATTERY)) prefs.getBoolean(FpsBoosterPrefs.BATTERY, false) else null,
             showStats = if (prefs.contains(FpsBoosterPrefs.SHOW_STATS)) prefs.getBoolean(FpsBoosterPrefs.SHOW_STATS, true) else null,
             aiFusion = if (prefs.contains(FpsBoosterPrefs.AI_FUSION)) prefs.getBoolean(FpsBoosterPrefs.AI_FUSION, false) else null,
-            avSync = if (prefs.contains(FpsBoosterPrefs.AV_SYNC)) prefs.getBoolean(FpsBoosterPrefs.AV_SYNC, true) else null,
-            preload = prefs.getBoolean(FpsBoosterPrefs.PRELOAD, false)
+            avSync = if (prefs.contains(FpsBoosterPrefs.AV_SYNC)) prefs.getBoolean(FpsBoosterPrefs.AV_SYNC, true) else null
         )
     }
 
@@ -46,7 +45,6 @@ object FpsBoosterStore {
             .putBoolean(FpsBoosterPrefs.SHOW_STATS, s.showStats)
             .putBoolean(FpsBoosterPrefs.AI_FUSION, s.aiFusion)
             .putBoolean(FpsBoosterPrefs.AV_SYNC, s.avSync)
-            .putBoolean(FpsBoosterPrefs.PRELOAD, s.preload)
             // Keys of the removed Multiple method: dropped on the first save.
             .remove("fpsb_style").remove("fpsb_multiple").remove("fpsb_multiple_target")
             .apply()

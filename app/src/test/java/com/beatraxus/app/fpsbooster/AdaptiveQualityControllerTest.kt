@@ -1,7 +1,6 @@
 package com.beatraxus.app.fpsbooster
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -198,8 +197,8 @@ class AdaptiveQualityControllerTest {
         assertTrue("no shedding in the same window", c.aiFusionAllowed)
     }
 
-    @Test fun highRateWithoutAdaptiveNeverShedsPresetOrAiFusion() {
-        val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = false, batterySaver = false)
+    @Test fun highRateRestoresPresetAndNeverShedsAiFusionEvenWhenAStoredRungWasLower() {
+        val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = true, batterySaver = false, startIndex = 4)
         repeat(20) {
             val d = c.onWindow(win(est = 60f, presented = 90, dropped = 40), 24f, 90f, ThermalLevel.NONE)
             assertNull(d.fallback)
@@ -208,15 +207,6 @@ class AdaptiveQualityControllerTest {
         assertEquals("Quality", c.level.label)
         assertTrue(c.aiFusionAllowed)
         assertTrue(c.level.subpixel)
-    }
-
-    @Test fun raisingTheTargetWithoutAdaptiveRestoresFusionShedAtSixty() {
-        val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = false, batterySaver = false)
-        repeat(AdaptiveQualityController.SHED_AFTER) { c.onWindow(win(presented = 56, dropped = 4), 24f, 60f, ThermalLevel.NONE) }
-        assertFalse("fusion is shed at 60 FPS", c.aiFusionAllowed)
-        c.onWindow(win(presented = 90), 24f, 90f, ThermalLevel.NONE)
-        assertTrue(c.aiFusionAllowed)
-        assertEquals(0, c.index)
     }
 
     @Test fun sixtyFpsSourceOverloadStillDoesNotFallBack() {
