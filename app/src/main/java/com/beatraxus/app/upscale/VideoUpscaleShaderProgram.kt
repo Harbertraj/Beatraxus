@@ -1,19 +1,23 @@
 package com.beatraxus.app.upscale
 
+import android.content.Context
 import android.opengl.GLES20
+import android.util.Log
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import com.beatraxus.app.model.UpscaleSizing
+import com.beatraxus.app.model.VideoUpscaleMode
 
 /**
  * Draws the frame at the shown size. Enlarging SDR with the upscaler on runs [UpscaleShaders] (clean-up, FSR 1 scaling,
- * FSR 1 sharpening); everything else (upscaler off, shrinking, HDR) is one pass with adaptive sharpening and gamma.
+ * FSR 1 sharpening, with Anime4K in between in AI mode); everything else (upscaler off, shrinking, HDR) is one pass with adaptive sharpening and gamma.
  */
 @UnstableApi
 class VideoUpscaleShaderProgram(
+    private val context: Context,
     private val useHdr: Boolean,
     private val effect: VideoUpscaleEffect,
     private val displayLongSide: Int,
@@ -22,6 +26,7 @@ class VideoUpscaleShaderProgram(
 
     private val glProgram: GlProgram
     private var fsr: Fsr? = null
+    private var aiFailed = false
     private val vertexShader = """
         attribute vec4 aFramePosition;
         attribute vec4 aTexSamplingCoords;
@@ -154,10 +159,16 @@ class VideoUpscaleShaderProgram(
     override fun drawFrame(inputTextureId: Int, presentationTimeUs: Long) {
         val upscalerSharpening = if (effect.mode.isOn) effect.strength else 0f
         val sharpening = (upscalerSharpening + effect.sharpness).coerceIn(0f, 1f)
-        // FSR expects display-encoded SDR values and only ever enlarges.
+        val sizes = "${inW.toInt()}×${inH.toInt()} → ${outW.toInt()}×${outH.toInt()}"
+        // FSR and the network expect display-encoded SDR values and only ever enlarge.
         if (effect.mode.isOn && !useHdr && outW > inW * 1.01f) {
-            (fsr ?: Fsr().also { fsr = it }).draw(inputTextureId, sharpening)
+            (fsr ?: Fsr().also { fsr = it }).draw(inputTextureId, sharpening, sizes)
             return
+        }
+        effect.status = when {
+            !effect.mode.isOn -> ""
+            useHdr -> "Basic sharpening only (HDR) · $sizes"
+            else -> "Nothing to enlarge, sharpening only · $sizes"
         }
         glProgram.use()
         glProgram.setSamplerTexIdUniform("uTexSampler", inputTextureId, 0)
@@ -181,11 +192,12 @@ class VideoUpscaleShaderProgram(
         glProgram.delete()
         fsr?.release()
         fsr = null
+        effect.status = ""
     }
 
     /** An off-screen picture one pass writes and the next reads. */
-    private class Target(val width: Int, val height: Int) {
-        val texture = GlUtil.createTexture(width, height, false)
+    private class Target(val width: Int, val height: Int, highPrecision: Boolean = false) {
+        val texture = GlUtil.createTexture(width, height, highPrecision)
         val fbo = GlUtil.createFboForTexture(texture)
         fun release() {
             GlUtil.deleteFbo(fbo)
@@ -199,14 +211,22 @@ class VideoUpscaleShaderProgram(
         private val rcas = GlProgram(vertexShader, UpscaleShaders.RCAS)
         private var cleaned: Target? = null
         private var enlarged: Target? = null
+        private val copy = GlProgram(vertexShader, UpscaleShaders.COPY)
+        private var network: Anime4k? = null
 
-        fun draw(inputTextureId: Int, sharpening: Float) {
+        fun draw(inputTextureId: Int, sharpening: Float, sizes: String) {
             // the framebuffer the caller bound for this effect's output
             val output = IntArray(1)
             GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, output, 0)
 
             var source = inputTextureId
-            val amount = UpscaleSizing.cleanupAmount(inW.toInt(), inH.toInt())
+            var width = inW.toInt()
+            var height = inH.toInt()
+            val wantsAi = effect.mode == VideoUpscaleMode.AI
+            val stages = if (wantsAi) UpscaleSizing.aiStages(width, height, outW.toInt()) else emptyList()
+            val useAi = stages.isNotEmpty() && !aiFailed
+            // the network does its own restoring, so it gets a lighter clean-up
+            val amount = UpscaleSizing.cleanupAmount(width, height) * (if (useAi) 0.5f else 1f)
             if (amount > 0f) {
                 val target = cleaned ?: Target(inW.toInt(), inH.toInt()).also { cleaned = it }
                 GlUtil.focusFramebufferUsingCurrentContext(target.fbo, target.width, target.height)
@@ -218,13 +238,41 @@ class VideoUpscaleShaderProgram(
                 source = target.texture
             }
 
+            if (useAi) {
+                try {
+                    val net = network ?: Anime4k().also { network = it }
+                    val result = net.run(stages, source, width, height)
+                    source = result.texture
+                    width = result.width
+                    height = result.height
+                } catch (e: Exception) {
+                    // no float render targets, or the driver rejects a shader: stay with FSR for this video
+                    Log.w("VideoUpscale", "AI upscale unavailable", e)
+                    aiFailed = true
+                    while (GLES20.glGetError() != GLES20.GL_NO_ERROR) Unit // or the next pass reports this one
+                }
+            }
+            effect.status = when {
+                !wantsAi -> "FSR running · $sizes"
+                stages.isEmpty() -> "FSR running (AI is for video up to 720p) · $sizes"
+                aiFailed -> "FSR running (this phone cannot run the AI) · $sizes"
+                else -> "AI running · $sizes"
+            }
+
             val big = enlarged ?: Target(outW.toInt(), outH.toInt()).also { enlarged = it }
             GlUtil.focusFramebufferUsingCurrentContext(big.fbo, big.width, big.height)
-            easu.use()
-            easu.setSamplerTexIdUniform("uTexSampler", source, 0)
-            easu.setFloatsUniform("uInSize", floatArrayOf(inW, inH))
-            easu.setIntUniform("uMode", effect.mode.shaderValue)
-            drawQuad(easu)
+            if (outW > width * 1.01f) {
+                easu.use()
+                easu.setSamplerTexIdUniform("uTexSampler", source, 0)
+                easu.setFloatsUniform("uInSize", floatArrayOf(width.toFloat(), height.toFloat()))
+                easu.setIntUniform("uMode", effect.mode.shaderValue)
+                drawQuad(easu)
+            } else {
+                // COPY reads no size uniform
+                copy.use()
+                copy.setSamplerTexIdUniform("uTexSampler", source, 0)
+                drawQuad(copy)
+            }
 
             GlUtil.focusFramebufferUsingCurrentContext(output[0], outW.toInt(), outH.toInt())
             rcas.use()
@@ -240,6 +288,7 @@ class VideoUpscaleShaderProgram(
             cleaned = null
             enlarged?.release()
             enlarged = null
+            network?.releaseTargets()
         }
 
         fun release() {
@@ -247,6 +296,65 @@ class VideoUpscaleShaderProgram(
             cleanup.delete()
             easu.delete()
             rcas.delete()
+            copy.delete()
+            network?.release()
         }
     }
+
+    /** Runs Anime4K files one after another, each pass into its own off-screen picture. */
+    private inner class Anime4k {
+        private val files = HashMap<String, List<Pair<Anime4kShader.Pass, GlProgram>>>()
+        private val targets = HashMap<String, Target>()
+
+        init {
+            check(GLES20.glGetString(GLES20.GL_VERSION).orEmpty().contains("OpenGL ES 3")) { "needs OpenGL ES 3" }
+        }
+
+        private fun load(name: String) = files.getOrPut(name) {
+            val source = context.assets.open("anime4k/Anime4K_$name.glsl").bufferedReader().use { it.readText() }
+            Anime4kShader.parse(source).map { it to GlProgram(Anime4kShader.VERTEX, it.fragment) }
+        }
+
+        fun run(stages: List<String>, input: Int, inputWidth: Int, inputHeight: Int): Picture {
+            var main = Picture(input, inputWidth, inputHeight)
+            stages.forEachIndexed { stage, name ->
+                val pictures = hashMapOf("MAIN" to main)
+                load(name).forEachIndexed { index, (pass, program) ->
+                    val base = pictures.getValue(pass.sizeOf)
+                    val target = targets.getOrPut("$stage/$index") {
+                        // passes before the last one hand on signed values, which need half floats
+                        Target(base.width * pass.scale, base.height * pass.scale, pass.save != "MAIN").also {
+                            GlUtil.focusFramebufferUsingCurrentContext(it.fbo, it.width, it.height)
+                            val complete = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) ==
+                                GLES20.GL_FRAMEBUFFER_COMPLETE
+                            if (!complete) it.release()
+                            check(complete) { "this GPU cannot render the network's pictures" }
+                        }
+                    }
+                    GlUtil.focusFramebufferUsingCurrentContext(target.fbo, target.width, target.height)
+                    program.use()
+                    pass.binds.forEachIndexed { unit, bind ->
+                        program.setSamplerTexIdUniform(bind, pictures.getValue(bind).texture, unit)
+                    }
+                    drawQuad(program)
+                    pictures[pass.save] = Picture(target.texture, target.width, target.height)
+                }
+                main = pictures.getValue("MAIN")
+            }
+            return main
+        }
+
+        fun releaseTargets() {
+            targets.values.forEach { it.release() }
+            targets.clear()
+        }
+
+        fun release() {
+            releaseTargets()
+            files.values.forEach { passes -> passes.forEach { it.second.delete() } }
+            files.clear()
+        }
+    }
+
+    private class Picture(val texture: Int, val width: Int, val height: Int)
 }

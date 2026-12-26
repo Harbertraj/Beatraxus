@@ -18,11 +18,14 @@ enum class VideoUpscaleMode(val label: String, val description: String) {
     CLEAN("Clean upscale", "Reduces noise in low-resolution video, then FSR 1 upscaling and sharpening. Best for movies and live action"),
 
     /** The same, with extra smoothing along edges. */
-    EDGE("Edge-smooth", "Like Clean upscale, with extra smoothing of jagged lines. Best for anime, cartoons and low-resolution video");
+    EDGE("Edge-smooth", "Like Clean upscale, with extra smoothing of jagged lines. Best for anime, cartoons and low-resolution video"),
+
+    /** Anime4K neural networks, then FSR 1 for what is left of the way to the screen size. */
+    AI("AI upscale", "Anime4K neural network for video up to 720p. Made for anime and cartoons; uses much more GPU");
 
     val isOn: Boolean get() = this != OFF
 
-    /** Shader switch value: 0 = off, 1 = clean, 2 = edge-smooth. */
+    /** Shader switch value: 0 = off, 1 = clean, 2 = edge-smooth, 3 = AI. */
     val shaderValue: Int get() = ordinal
 
     companion object {
@@ -48,6 +51,20 @@ object UpscaleSizing {
             shortSide <= 720 -> 0.4f
             else -> 0f
         }
+    }
+
+    /**
+     * The Anime4K files (assets/anime4k) to run one after another, or none when the video is too large for the network
+     * to keep up with, or is not enlarged enough to matter.
+     */
+    fun aiStages(inputWidth: Int, inputHeight: Int, outputWidth: Int): List<String> {
+        val pixels = inputWidth.toLong() * inputHeight
+        if (pixels <= 0 || pixels > 1280L * 720L || outputWidth <= inputWidth * 1.2f) return emptyList()
+        val size = if (min(inputWidth, inputHeight) <= 480) "M" else "S"
+        val stages = mutableListOf("Restore_CNN_$size", "Upscale_CNN_x2_$size")
+        // a very small video is still far from the screen after one doubling
+        if (outputWidth > inputWidth * 2 * 1.2f && pixels * 4 <= 1280L * 720L) stages += "Upscale_CNN_x2_S"
+        return stages
     }
 
     /**

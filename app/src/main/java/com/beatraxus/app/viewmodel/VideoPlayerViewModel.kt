@@ -3877,33 +3877,10 @@ class VideoPlayerViewModel(
         showPictureMessage(pictureEffectsBlocker().takeIf { mode.isOn } ?: "Upscaler: ${mode.label}")
     }
 
-    /**
-     * One tap "Cinema": the Clean upscaler at 50% sharpening together with the surround simulator in 5.1.
-     * Both stay changeable afterwards in their own sheets.
-     */
-    fun applyCinemaPreset() {
-        setUpscaleMode(VideoUpscaleMode.CLEAN)
-        setUpscaleStrength(0.5f)
-        // No-op when the layout already is 5.1 (applySurroundConfig skips unchanged configs).
-        setSurroundLayout(SurroundLayout.FIVE_ONE)
-        if (!_uiState.value.surroundSimulatorEnabled) setSurroundSimulatorEnabled(true)
-    }
-
-    /**
-     * One tap "Cam print cleanup" for soft, washed-out, colour-cast recordings (theatre / camcorder prints):
-     * Clean upscaler at 45%, auto deinterlace, a little contrast and warmth to cancel the blue cast,
-     * slightly less saturation, and light sharpening (strong sharpening only exaggerates noise on such files).
-     * Every value stays changeable afterwards in the Upscaler and Color Grading sheets.
-     */
-    fun applyCamPrintCleanupPreset() {
-        setUpscaleMode(VideoUpscaleMode.CLEAN)
-        setUpscaleStrength(0.45f)
-        setDeinterlaceMode(DeinterlaceMode.AUTO)
-        _uiState.update { it.copy(colorGamma = 0.95f, colorHue = 0f, colorTemperature = 0.12f, colorSharpness = 0.25f) }
-        setColorGrading(0f, 1.12f, 0.9f) // persists and refreshes the effects
-        _uiState.update { it.copy(aspectRatioMessage = "Cam print cleanup applied") }
-        viewModelScope.launch { delay(2000); _uiState.update { it.copy(aspectRatioMessage = null) } }
-    }
+    /** One line for the upscaler sheet: whether it is really running, and if not, why. */
+    fun upscaleStatus(): String = pictureEffectsBlocker()
+        ?: upscaleEffect.status.takeIf { effectsInstalled && it.isNotEmpty() }
+        ?: "Waiting for a frame. Press play."
 
     /** Sharpening strength of the upscaler, 0..1. Applies on the next frame. */
     fun setUpscaleStrength(strength: Float) {

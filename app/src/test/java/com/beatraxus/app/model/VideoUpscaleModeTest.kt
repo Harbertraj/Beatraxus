@@ -53,6 +53,15 @@ class VideoUpscaleModeTest {
     }
 
     @Test
+    fun `the network runs only where it can help and keep up`() {
+        assertEquals(listOf("Restore_CNN_M", "Upscale_CNN_x2_M", "Upscale_CNN_x2_S"), UpscaleSizing.aiStages(426, 240, 1920))
+        assertEquals(listOf("Restore_CNN_M", "Upscale_CNN_x2_M"), UpscaleSizing.aiStages(854, 480, 1920))
+        assertEquals(listOf("Restore_CNN_S", "Upscale_CNN_x2_S"), UpscaleSizing.aiStages(1280, 720, 1920))
+        assertTrue(UpscaleSizing.aiStages(1920, 1080, 2400).isEmpty())
+        assertTrue(UpscaleSizing.aiStages(1280, 720, 1280).isEmpty())
+    }
+
+    @Test
     fun `invalid input is passed through`() {
         assertEquals(0 to 0, UpscaleSizing.outputSize(0, 0, 2400, 1080))
     }

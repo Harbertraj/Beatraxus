@@ -20,10 +20,13 @@ class VideoUpscaleEffect(
     @Volatile var sharpness: Float = 0f,
     @Volatile var gamma: Float = 1f
 ) : GlEffect {
+    /** What the shader is really doing, for the upscaler sheet. Empty until a frame has been drawn. */
+    @Volatile var status: String = ""
+
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         val metrics = context.resources.displayMetrics
         return VideoUpscaleShaderProgram(
-            useHdr, this,
+            context.applicationContext, useHdr, this,
             maxOf(metrics.widthPixels, metrics.heightPixels),
             minOf(metrics.widthPixels, metrics.heightPixels)
         )

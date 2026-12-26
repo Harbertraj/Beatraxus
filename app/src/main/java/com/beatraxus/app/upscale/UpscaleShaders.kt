@@ -154,6 +154,13 @@ void main() {
 }
 """
 
+    /** A plain resize, for the network's output when it is already larger than the screen. */
+    const val COPY = HEADER + """
+void main() {
+    gl_FragColor = vec4(texture2D(uTexSampler, vTexSamplingCoords).rgb, 1.0);
+}
+"""
+
     /** Robust contrast adaptive sharpening, run at the output size ([uInSize] is that size here), then gamma. */
     const val RCAS = HEADER + """
 uniform float uSharp; // 0..1
