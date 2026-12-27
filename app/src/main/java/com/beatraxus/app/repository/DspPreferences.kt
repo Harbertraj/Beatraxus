@@ -139,6 +139,9 @@ class DspPreferences(private val context: Context) {
             soxrQuality = runCatching {
                 SoxrQuality.valueOf(prefNullable(SOXR_QUALITY) ?: SoxrQuality.HIGH.name)
             }.getOrDefault(SoxrQuality.HIGH),
+            soxrPhase = runCatching {
+                SoxrPhase.valueOf(prefNullable(SOXR_PHASE) ?: SoxrPhase.LINEAR.name)
+            }.getOrDefault(SoxrPhase.LINEAR),
             float64Enabled = pref(FLOAT64_ENABLED, false),
             resamplerMode = ResamplerMode.valueOf(prefNullable(RESAMPLER_MODE) ?: ResamplerMode.AUTO.name),
             resamplerCutoffRatio = pref(RESAMPLER_CUTOFF, 0.97f),
@@ -320,6 +323,7 @@ class DspPreferences(private val context: Context) {
             set(MMAP_BUFFER_FRAMES, config.mmapRequestedBufferSizeFrames)
             set(HIGH_QUALITY_RESAMPLER, config.highQualityResampler)
             set(SOXR_QUALITY, config.soxrQuality.name)
+            set(SOXR_PHASE, config.soxrPhase.name)
             set(FLOAT64_ENABLED, config.float64Enabled)
             set(RESAMPLER_MODE, config.resamplerMode.name)
             set(RESAMPLER_CUTOFF, config.resamplerCutoffRatio)
@@ -520,6 +524,7 @@ class DspPreferences(private val context: Context) {
                 set(MMAP_BUFFER_FRAMES, config.mmapRequestedBufferSizeFrames)
                 set(HIGH_QUALITY_RESAMPLER, config.highQualityResampler)
                 set(SOXR_QUALITY, config.soxrQuality.name)
+                set(SOXR_PHASE, config.soxrPhase.name)
                 set(FLOAT64_ENABLED, config.float64Enabled)
                 set(RESAMPLER_MODE, config.resamplerMode.name)
                 set(RESAMPLER_CUTOFF, config.resamplerCutoffRatio)
@@ -988,6 +993,7 @@ class DspPreferences(private val context: Context) {
         private val BIT_PERFECT_UNBYPASS_LIMITER = booleanPreferencesKey("bit_perfect_unbypass_limiter")
         private val MMAP_BUFFER_FRAMES = intPreferencesKey("mmap_buffer_frames")
         private val SOXR_QUALITY = stringPreferencesKey("soxr_quality")
+        private val SOXR_PHASE = stringPreferencesKey("soxr_phase")
         private val FLOAT64_ENABLED = booleanPreferencesKey("float64_enabled")
         private val HIGH_QUALITY_RESAMPLER = booleanPreferencesKey("high_quality_resampler")
         private val RESAMPLER_MODE = stringPreferencesKey("resampler_mode")

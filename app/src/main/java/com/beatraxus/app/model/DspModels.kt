@@ -148,6 +148,13 @@ enum class SoxrQuality(val displayName: String, val nativeValue: Int) {
     VERY_HIGH("Very High", 4)
 }
 
+/** SoXR filter phase: how the filter's ringing is spread around a sharp sound. [nativeValue] is SoXR's recipe bits. */
+enum class SoxrPhase(val displayName: String, val nativeValue: Int) {
+    LINEAR("Linear", 0x00),
+    INTERMEDIATE("Intermediate", 0x10),
+    MINIMUM("Minimum", 0x30)
+}
+
 enum class DitherType(val displayName: String, val nativeValue: Int) {
     NONE("None", 0),
     TPDF("TPDF", 1),          // Triangular PDF — standard, flat noise spectrum
@@ -209,6 +216,7 @@ data class DspConfig(
     val outputMode: OutputMode = OutputMode.HI_RES,
     val highQualityResampler: Boolean = false,   // false = SW Cubic (default), true = SoXR
     val soxrQuality: SoxrQuality = SoxrQuality.HIGH,
+    val soxrPhase: SoxrPhase = SoxrPhase.LINEAR,
     val float64Enabled: Boolean = false,
     val resamplerMode: ResamplerMode = ResamplerMode.AUTO,
     val resamplerCutoffRatio: Float = 0.99f,

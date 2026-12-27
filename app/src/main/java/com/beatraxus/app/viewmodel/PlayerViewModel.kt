@@ -5429,6 +5429,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         applyDspConfig { it.copy(soxrQuality = quality) }
     }
 
+    fun setSoxrPhase(phase: com.beatraxus.app.model.SoxrPhase) {
+        applyDspConfig { it.copy(soxrPhase = phase) }
+    }
+
     fun setFloat64Enabled(enabled: Boolean) {
         applyDspConfig { it.copy(float64Enabled = enabled) }
     }

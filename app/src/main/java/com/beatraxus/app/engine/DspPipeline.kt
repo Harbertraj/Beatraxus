@@ -644,6 +644,8 @@ private class NativeDspProcessor(
         if (useSoxr) {
             val quality = if (soxrQualityOpen) cfg.soxrQuality else com.beatraxus.app.model.SoxrQuality.HIGH
             dsp.setSoxrQuality(quality.nativeValue)
+            val phase = if (soxrQualityOpen) cfg.soxrPhase else com.beatraxus.app.model.SoxrPhase.LINEAR
+            dsp.setSoxrPhase(phase.nativeValue)
         }
         dsp.setFloat64(if (isBP) cfg.bitPerfectUnbypassFloat64 else cfg.float64Enabled)
         dsp.setCutoffRatio(if (resampleActive) cfg.resamplerCutoffRatio else 0.95f)

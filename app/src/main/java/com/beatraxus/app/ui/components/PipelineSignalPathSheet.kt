@@ -293,6 +293,7 @@ fun buildPipelineStages(song: Song, uiState: PlayerUiState): PipelineResult {
             details = listOf(
                 "Resampler Engine" to if (isResampled) resamplerTypeStr else "None (Bypassed)",
                 "Quality Preset" to dspConf.soxrQuality.displayName,
+                "Filter Phase" to dspConf.soxrPhase.displayName,
                 "Cutoff Ratio" to String.format(Locale.US, "%.2f", dspConf.resamplerCutoffRatio),
                 "Input Sample Rate" to formatSampleRate(inputSr),
                 "Output Sample Rate" to formatSampleRate(outputSr)

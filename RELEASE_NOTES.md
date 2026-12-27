@@ -11,3 +11,4 @@
 - Now Playing: the blur fades out gradually as the sleep timer sheet closes.
 - Settings: Toggle Style and Slider Style are now tiles with their own screens.
 - About: added "Check for updates" with a beta program switch, listed more features, and removed the Open Source note.
+- Resampler: new SoXR "Filter phase" choice (Linear, Intermediate, Minimum). Linear stays the default.

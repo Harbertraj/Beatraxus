@@ -149,6 +149,7 @@ import com.beatraxus.app.model.OutputMode
 import com.beatraxus.app.model.DvcMode
 import com.beatraxus.app.model.ParametricEqBand
 import com.beatraxus.app.model.ResamplerMode
+import com.beatraxus.app.model.SoxrPhase
 import com.beatraxus.app.model.SoxrQuality
 import com.beatraxus.app.model.DitherType
 import com.beatraxus.app.model.NowPlayingBackgroundMode
@@ -3764,6 +3765,52 @@ private fun SoxrQualityCard(uiState: PlayerUiState, viewModel: PlayerViewModel) 
                     }
                 }
             }
+        }
+
+        // Filter phase. SoXR's Quick preset is plain cubic interpolation, which has no filter to change.
+        val canChangePhase = canChange && config.soxrQuality != SoxrQualityEnum.QUICK
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Filter phase", color = TextWhite.copy(if (canChangePhase) 0.8f else 0.3f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoxrPhase.entries.forEach { phase ->
+                    val isSelected = config.soxrPhase == phase && canChangePhase
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(BxRadius.Sm))
+                            .background(if (isSelected) PrimaryCyan.copy(0.15f) else Color.White.copy(0.04f))
+                            .border(1.dp, if (isSelected) PrimaryCyan else Color.White.copy(0.08f), RoundedCornerShape(BxRadius.Sm))
+                            .selectable(selected = isSelected, enabled = canChangePhase, role = Role.RadioButton) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.setSoxrPhase(phase)
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            phase.displayName,
+                            color = if (isSelected) PrimaryCyan else TextWhite.copy(if (canChangePhase) 0.6f else 0.2f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Text(
+                if (config.soxrQuality == SoxrQualityEnum.QUICK) "Quick quality has no filter phase."
+                else when (config.soxrPhase) {
+                    SoxrPhase.LINEAR -> "Exact timing; faint ringing before and after sharp sounds."
+                    SoxrPhase.INTERMEDIATE -> "Less ringing before sharp sounds."
+                    SoxrPhase.MINIMUM -> "No ringing before sharp sounds; highs arrive slightly later."
+                },
+                color = TextWhite.copy(if (canChangePhase) 0.5f else 0.2f),
+                fontSize = 11.sp,
+                lineHeight = 15.sp
+            )
         }
 
         if (config.soxrQuality == SoxrQualityEnum.VERY_HIGH && isResamplerOn && !config.bitPerfectEnabled) {

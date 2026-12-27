@@ -1983,7 +1983,8 @@ public:
             case 0: recipe = SOXR_QQ; break; case 1: recipe = SOXR_LQ; break; case 2: recipe = SOXR_MQ; break;
             case 3: recipe = SOXR_HQ; break; case 4: recipe = SOXR_VHQ; break; default: recipe = SOXR_HQ; break;
         }
-        soxr_quality_spec_t q_spec = soxr_quality_spec(recipe, SOXR_LINEAR_PHASE);
+        // The phase choice is part of the recipe, not of the flags argument.
+        soxr_quality_spec_t q_spec = soxr_quality_spec(recipe | (unsigned long)soxrPhase, 0);
         // Passband edge follows the Cutoff Ratio setting (it used to be fixed at 0.997, which made the
         // filter extremely steep: ~0.67 s of delay and ~25 ms of pre-ringing). 0.95..0.97 stays flat to
         // 21 kHz at 44.1/48 kHz with ~40 ms delay. Clamped so a bad value can never build a broken filter.
@@ -2415,6 +2416,7 @@ public:
     void setUseSox(bool use) { if (useSox != use) { useSox = use; resetCubic(); updateSoxr(); } }
     void setCutoffRatio(float ratio) { if (fabsf(cutoffRatio - ratio) > 0.001f) { cutoffRatio = ratio; updateSoxr(); } }
     void setSoxrQuality(int quality) { if (soxrQuality != quality) { soxrQuality = quality; updateSoxr(); } }
+    void setSoxrPhase(int phase) { if (soxrPhase != phase) { soxrPhase = phase; updateSoxr(); } }
     void setFloat64Mode(bool enabled) { float64Enabled = enabled; }
     void setSpeed(float speed, bool pitchCorrection) {
         if (playbackSpeed != speed || preservePitch != pitchCorrection) {
@@ -2464,6 +2466,7 @@ private:
     bool limiterHardModeEnabled = false;
     float limiterThresholdDb = -0.2f, limiterAttackMs = 5.0f, limiterReleaseMs = 100.0f;
     float cutoffRatio; int soxrQuality;
+    int soxrPhase = 0;
     bool float64Enabled;
     bool headroomManagementEnabled;
     bool noHeadroomGainEnabled;
@@ -3254,6 +3257,7 @@ JNIEXPORT void JNICALL Java_com_beatraxus_app_engine_NativeDsp_nSetMono(JNIEnv* 
 }
 JNIEXPORT void JNICALL Java_com_beatraxus_app_engine_NativeDsp_nSetCutoffRatio(JNIEnv* env, jobject thiz, jlong handle, jfloat ratio) { if (handle) ((DSP*)handle)->setCutoffRatio(ratio); }
 JNIEXPORT void JNICALL Java_com_beatraxus_app_engine_NativeDsp_nSetSoxrQuality(JNIEnv* env, jobject thiz, jlong handle, jint quality) { if (handle) ((DSP*)handle)->setSoxrQuality(quality); }
+JNIEXPORT void JNICALL Java_com_beatraxus_app_engine_NativeDsp_nSetSoxrPhase(JNIEnv* env, jobject thiz, jlong handle, jint phase) { if (handle) ((DSP*)handle)->setSoxrPhase(phase); }
 JNIEXPORT void JNICALL Java_com_beatraxus_app_engine_NativeDsp_nSetFloat64(JNIEnv* env, jobject thiz, jlong handle, jboolean enabled) { if (handle) ((DSP*)handle)->setFloat64Mode(enabled); }
 
 // MMAP Audio Output JNI

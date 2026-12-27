@@ -205,6 +205,10 @@ class NativeDsp : AutoCloseable {
         if (nativeHandle != 0L) nSetHighQualityResampler(nativeHandle, enabled)
     }
 
+    fun setSoxrPhase(phase: Int) = lock.readLock().withLock {
+        if (nativeHandle != 0L) nSetSoxrPhase(nativeHandle, phase)
+    }
+
     fun setSoxrQuality(quality: Int) = lock.readLock().withLock {
         if (nativeHandle != 0L) nSetSoxrQuality(nativeHandle, quality)
     }
@@ -421,6 +425,7 @@ class NativeDsp : AutoCloseable {
     private external fun nGetLevels(handle: Long): FloatArray
     private external fun nSetHighQualityResampler(handle: Long, enabled: Boolean)
     private external fun nSetSoxrQuality(handle: Long, quality: Int)
+    private external fun nSetSoxrPhase(handle: Long, phase: Int)
     private external fun nSetFloat64(handle: Long, enabled: Boolean)
     private external fun nSetMono(handle: Long, enabled: Boolean)
     private external fun nSetSoftLimiter(handle: Long, enabled: Boolean)

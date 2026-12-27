@@ -217,6 +217,7 @@ fun DspConfig.toSurroundEngineConfig(): DspConfig = DspConfig(
     outputMode = outputMode,
     highQualityResampler = highQualityResampler,
     soxrQuality = soxrQuality,
+    soxrPhase = soxrPhase,
     float64Enabled = float64Enabled,
     resamplerMode = resamplerMode,
     resamplerCutoffRatio = resamplerCutoffRatio,
