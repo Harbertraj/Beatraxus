@@ -2507,12 +2507,6 @@ fun SettingMenuItem(
         modifier = Modifier
             .fillMaxWidth()
             .scale(scale)
-            .shadow(
-                elevation = (glowAlpha * 15).dp,
-                shape = RoundedCornerShape(BxRadius.Lg),
-                ambientColor = iconColor.copy(alpha = 0.5f),
-                spotColor = iconColor.copy(alpha = 0.5f)
-            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -3401,12 +3395,6 @@ private fun PremiumChip(
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(
-                elevation = if (selected) 12.dp else 0.dp,
-                shape = CircleShape,
-                ambientColor = PrimaryCyan.copy(0.3f),
-                spotColor = PrimaryCyan.copy(0.3f)
-            )
             .clip(CircleShape)
             .background(
                 if (selected) Brush.verticalGradient(listOf(PrimaryCyan.copy(0.15f), Color.Black.copy(0.8f)))
@@ -3717,12 +3705,6 @@ private fun SoxrQualityCard(uiState: PlayerUiState, viewModel: PlayerViewModel) 
                             scaleX = if (isSelected && canChange) 1.05f else 1f
                             scaleY = if (isSelected && canChange) 1.05f else 1f
                         }
-                        .shadow(
-                            elevation = if (isSelected && canChange) 12.dp else 0.dp,
-                            shape = RoundedCornerShape(BxRadius.Lg),
-                            ambientColor = PrimaryCyan.copy(0.3f),
-                            spotColor = PrimaryCyan.copy(0.3f)
-                        )
                         .clip(RoundedCornerShape(BxRadius.Lg))
                         .background(
                             if (isSelected && canChange) Brush.verticalGradient(listOf(PrimaryCyan.copy(0.15f), Color.Black.copy(0.8f)))
@@ -3944,12 +3926,6 @@ private fun DitherCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                             scaleX = if (isSelected && canSelect) 1.05f else 1f
                             scaleY = if (isSelected && canSelect) 1.05f else 1f
                         }
-                        .shadow(
-                            elevation = if (isSelected && canSelect) 12.dp else 0.dp,
-                            shape = RoundedCornerShape(BxRadius.Lg),
-                            ambientColor = PrimaryCyan.copy(0.3f),
-                            spotColor = PrimaryCyan.copy(0.3f)
-                        )
                         .clip(RoundedCornerShape(BxRadius.Lg))
                         .background(
                             if (isSelected && canSelect) Brush.verticalGradient(listOf(PrimaryCyan.copy(0.15f), Color.Black.copy(0.8f)))
@@ -5896,13 +5872,7 @@ private fun WhatsNewSection(title: String, items: List<Pair<String, List<String>
 fun FeatureCatalogCard() {
     Surface(
         modifier = Modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = 12.dp,
-                shape = RoundedCornerShape(BxRadius.Xl),
-                ambientColor = Color.Black.copy(0.4f),
-                spotColor = Color.Black.copy(0.4f)
-            ),
+            .fillMaxWidth(),
         shape = RoundedCornerShape(BxRadius.Xl),
         color = Color.Black.copy(alpha = 0.1f),
         border = BorderStroke(
@@ -6030,13 +6000,7 @@ fun AboutContent() {
 
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 12.dp,
-                    shape = RoundedCornerShape(BxRadius.Xl),
-                    ambientColor = Color.Black.copy(0.4f),
-                    spotColor = Color.Black.copy(0.4f)
-                ),
+                .fillMaxWidth(),
             shape = RoundedCornerShape(BxRadius.Xl),
             color = Color.Black.copy(alpha = 0.12f),
             border = BorderStroke(
@@ -6620,13 +6584,7 @@ fun SettingsSection(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer(alpha = alpha)
-            .shadow(
-                elevation = if (isActive) 12.dp else 4.dp,
-                shape = RoundedCornerShape(BxRadius.Xl),
-                ambientColor = Color.Black.copy(0.5f),
-                spotColor = Color.Black.copy(0.5f)
-            ),
+            .graphicsLayer(alpha = alpha),
         shape = RoundedCornerShape(BxRadius.Lg),
         color = bgTone(0xFF111216).copy(alpha = 0.70f),
         border = BorderStroke(
@@ -6760,12 +6718,6 @@ fun OutputModeButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(
-                elevation = if (selected) 12.dp else 0.dp,
-                shape = CircleShape,
-                ambientColor = PrimaryCyan.copy(0.3f),
-                spotColor = PrimaryCyan.copy(0.3f)
-            )
             .clip(CircleShape)
             .background(
                 if (selected) Brush.verticalGradient(listOf(PrimaryCyan.copy(0.15f), Color.Black.copy(0.8f)))
@@ -7618,12 +7570,7 @@ fun TelegramCloudContent(
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Card(
-            modifier = Modifier.fillMaxWidth().shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(BxRadius.Lg),
-                ambientColor = Color.Black.copy(0.35f),
-                spotColor = Color.Black.copy(0.35f)
-            ),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(BxRadius.Lg),
             colors = CardDefaults.cardColors(
                 containerColor = CardSurface.copy(alpha = 0.85f)
