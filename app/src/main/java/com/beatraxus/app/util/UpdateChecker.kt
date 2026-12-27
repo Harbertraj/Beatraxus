@@ -3,6 +3,7 @@ package com.beatraxus.app.util
 import android.content.Context
 import android.os.Build
 import com.beatraxus.app.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -48,6 +50,9 @@ data class PatchUpdate(
     val targetSha256: String,
 )
 
+/** Outcome of "Check for updates" on the About screen. */
+enum class ManualCheckResult { FOUND, UP_TO_DATE, FAILED }
+
 /**
  * Looks for a newer GitHub release when the app opens. One small request, no account needed.
  * Any failure (offline, rate limit, odd tag) simply means "no update": it never disturbs the user.
@@ -79,61 +84,96 @@ object UpdateChecker {
     internal fun isOffered(tag: String, prerelease: Boolean, betaTester: Boolean): Boolean =
         betaTester || (!prerelease && !tag.contains("beta", ignoreCase = true))
 
+    private val requested = MutableStateFlow<AppUpdate?>(null)
+    /** An update found by [checkNow], waiting for the update card to show it. */
+    val requestedUpdate = requested.asStateFlow()
+
+    fun consumeRequestedUpdate() {
+        requested.value = null
+    }
+
+    /** The check made when the app opens: quiet on failure, and it respects "Later". */
     suspend fun check(context: Context): AppUpdate? = withContext(Dispatchers.IO) {
         try {
-            val local = parseVersion(BuildConfig.VERSION_NAME) ?: return@withContext null
-            val list = JSONArray(httpGetText(RELEASES_URL, json = true) ?: return@withContext null)
-
-            // Every published release newer than the installed app, newest first. Betas only for beta testers.
-            val betaTester = isBetaTester(context)
-            val newer = ArrayList<Pair<List<Int>, JSONObject>>()
-            var sameVersion: JSONObject? = null
-            for (i in 0 until list.length()) {
-                val r = list.getJSONObject(i)
-                if (r.optBoolean("draft")) continue
-                val rTag = r.optString("tag_name")
-                if (!isOffered(rTag, r.optBoolean("prerelease"), betaTester)) continue
-                val v = parseVersion(rTag) ?: continue
-                val c = compare(v, local)
-                if (c > 0) newer.add(v to r)
-                else if (c == 0 && isInstalledTag(rTag, BuildConfig.VERSION_NAME)) sameVersion = r
-            }
-            // No higher version. The release of the installed version itself may have been replaced by a rebuild.
-            if (newer.isEmpty()) return@withContext sameVersion?.let { checkRebuild(context, it) }
-            newer.sortWith { x, y -> compare(y.first, x.first) }
-            val json = newer[0].second
-
-            val tag = json.optString("tag_name")
-            if (isPostponed(context, tag)) return@withContext null
-
-            val pageUrl = json.optString("html_url")
-            val assets = json.optJSONArray("assets")
-            val best = pickApk(listApks(assets))
-
-            // The release manifest gives the patch for the installed build and the checksum of the full APK.
-            val manifest = try { loadManifest(context, assets) } catch (_: Exception) { null }
-            val patchInfo = try { manifest?.let { findPatch(context, it) } } catch (_: Exception) { null }
-            val fullSha = try { manifest?.let { fullApkSha(it, best?.name) } } catch (_: Exception) { null }
-
-            // Show the card only when the release can really be installed: an APK file or a patch for this phone
-            // (at least one). A release with neither (for example while its files are still uploading) is skipped.
-            val hasApk = best != null && best.url.isNotBlank()
-            if (!hasApk && patchInfo == null) return@withContext null
-
-            AppUpdate(
-                versionName = tag.trimStart('v', 'V', '.'),
-                title = json.optString("name").ifBlank { tag },
-                notes = combineNotes(newer.map { it.second.optString("tag_name") to it.second.optString("body") }),
-                downloadUrl = best?.url?.takeIf { it.isNotBlank() } ?: pageUrl,
-                sizeBytes = best?.size ?: 0L,
-                releasePageUrl = pageUrl,
-                versionCode = manifest?.optInt("versionCode") ?: 0,
-                patch = patchInfo,
-                fullApkSha256 = fullSha,
-            )
+            findUpdate(context, ignoreLater = false)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * The check the user asks for: it ignores "Later", opens the update card when there is an update, and
+     * tells a failed check (offline, rate limit) apart from "already up to date".
+     */
+    suspend fun checkNow(context: Context): ManualCheckResult = withContext(Dispatchers.IO) {
+        try {
+            val update = findUpdate(context, ignoreLater = true)
+            if (update == null) {
+                ManualCheckResult.UP_TO_DATE
+            } else {
+                requested.value = update
+                ManualCheckResult.FOUND
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ManualCheckResult.FAILED
+        }
+    }
+
+    private fun findUpdate(context: Context, ignoreLater: Boolean): AppUpdate? {
+        val local = parseVersion(BuildConfig.VERSION_NAME) ?: throw IOException("Unreadable app version")
+        val list = JSONArray(httpGetText(RELEASES_URL, json = true) ?: throw IOException("Release list unavailable"))
+
+        // Every published release newer than the installed app, newest first. Betas only for beta testers.
+        val betaTester = isBetaTester(context)
+        val newer = ArrayList<Pair<List<Int>, JSONObject>>()
+        var sameVersion: JSONObject? = null
+        for (i in 0 until list.length()) {
+            val r = list.getJSONObject(i)
+            if (r.optBoolean("draft")) continue
+            val rTag = r.optString("tag_name")
+            if (!isOffered(rTag, r.optBoolean("prerelease"), betaTester)) continue
+            val v = parseVersion(rTag) ?: continue
+            val c = compare(v, local)
+            if (c > 0) newer.add(v to r)
+            else if (c == 0 && isInstalledTag(rTag, BuildConfig.VERSION_NAME)) sameVersion = r
+        }
+        // No higher version. The release of the installed version itself may have been replaced by a rebuild.
+        if (newer.isEmpty()) return sameVersion?.let { checkRebuild(context, it, ignoreLater) }
+        newer.sortWith { x, y -> compare(y.first, x.first) }
+        val json = newer[0].second
+
+        val tag = json.optString("tag_name")
+        if (!ignoreLater && isPostponed(context, tag)) return null
+
+        val pageUrl = json.optString("html_url")
+        val assets = json.optJSONArray("assets")
+        val best = pickApk(listApks(assets))
+
+        // The release manifest gives the patch for the installed build and the checksum of the full APK.
+        val manifest = try { loadManifest(context, assets) } catch (_: Exception) { null }
+        val patchInfo = try { manifest?.let { findPatch(context, it) } } catch (_: Exception) { null }
+        val fullSha = try { manifest?.let { fullApkSha(it, best?.name) } } catch (_: Exception) { null }
+
+        // Show the card only when the release can really be installed: an APK file or a patch for this phone
+        // (at least one). A release with neither (for example while its files are still uploading) is skipped.
+        val hasApk = best != null && best.url.isNotBlank()
+        if (!hasApk && patchInfo == null) return null
+
+        return AppUpdate(
+            versionName = tag.trimStart('v', 'V', '.'),
+            title = json.optString("name").ifBlank { tag },
+            notes = combineNotes(newer.map { it.second.optString("tag_name") to it.second.optString("body") }),
+            downloadUrl = best?.url?.takeIf { it.isNotBlank() } ?: pageUrl,
+            sizeBytes = best?.size ?: 0L,
+            releasePageUrl = pageUrl,
+            versionCode = manifest?.optInt("versionCode") ?: 0,
+            patch = patchInfo,
+            fullApkSha256 = fullSha,
+        )
     }
 
     /** One APK file of a release. [sha256] is GitHub's own digest of the uploaded file (null on old uploads). */
@@ -177,7 +217,7 @@ object UpdateChecker {
      * update (a small patch when the manifest has one for the installed build, always the full APK as well), or null
      * when this phone already runs the published build, or when it cannot be told (nothing to compare with).
      */
-    private fun checkRebuild(context: Context, json: JSONObject): AppUpdate? {
+    private fun checkRebuild(context: Context, json: JSONObject, ignoreLater: Boolean): AppUpdate? {
         val tag = json.optString("tag_name")
         val assets = json.optJSONArray("assets")
         val apks = listApks(assets)
@@ -203,7 +243,7 @@ object UpdateChecker {
         val fullSha = bestDigest ?: fresh?.let { fullApkSha(it, best?.name) }
         val buildId = (fullSha ?: patch?.targetSha256 ?: "").take(12)
         val versionName = tag.trimStart('v', 'V', '.')
-        if (isPostponed(context, dismissKey(versionName, buildId))) return null
+        if (!ignoreLater && isPostponed(context, dismissKey(versionName, buildId))) return null
 
         return AppUpdate(
             versionName = versionName,

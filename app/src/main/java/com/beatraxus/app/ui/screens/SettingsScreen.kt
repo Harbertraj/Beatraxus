@@ -5964,22 +5964,79 @@ fun FeatureCatalogCard() {
                 )
             )
 
-            HorizontalDivider(color = Color.White.copy(0.08f))
+            WhatsNewSection(
+                title = "✨ Smart Tools",
+                items = listOf(
+                    "" to listOf(
+                        "**AI EQ**: Suggests an EQ curve for each song, on your device.",
+                        "**EQ Assistant**: Describe the sound you want and it sets the EQ.",
+                        "**Stem Mixer**: Separate and mix vocals, drums and more.",
+                        "**Lossless Check**: Finds fake lossless and fake Hi-Res files.",
+                        "**Inspector**: Spectrogram and detailed information for any song."
+                    )
+                )
+            )
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "❤️ Open Source",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+            WhatsNewSection(
+                title = "🔊 Sound Shaping",
+                items = listOf(
+                    "" to listOf(
+                        "**Surround**: 5.1 / 7.1 upmixer and 3D sound stage.",
+                        "**Reverb & Crossfeed**: Room presets plus stereo and tone tools.",
+                        "**Audio Upscaler**: Optional enhancement stage in the DSP chain.",
+                        "**ReplayGain & Crossfade**: Even loudness and smooth transitions."
+                    )
                 )
-                Text(
-                    "Beatraxus is built for audiophiles who value privacy, transparency, and pure audio performance.",
-                    color = Color.White.copy(0.6f),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
+            )
+
+            WhatsNewSection(
+                title = "📚 Library & Playback",
+                items = listOf(
+                    "" to listOf(
+                        "**Smart Playlists**: Automatic playlists and library grouping.",
+                        "**Tools**: Tag editor, ringtone cutter, A-B repeat and sleep timer.",
+                        "**Lyrics**: Online search, local LRC files, karaoke highlighting and translation.",
+                        "**Backup & Restore**: Export and import your app data."
+                    )
                 )
-            }
+            )
+
+            WhatsNewSection(
+                title = "🎬 Video Player",
+                items = listOf(
+                    "" to listOf(
+                        "**FPS Booster**: Frame interpolation for smoother motion on supported devices.",
+                        "**Picture Tools**: Video upscaler, deinterlacing and color adjustments.",
+                        "**Subtitles**: Online search, auto-generation and translation.",
+                        "**Picture-in-Picture**: Keep watching while using other apps."
+                    )
+                )
+            )
+
+            WhatsNewSection(
+                title = "🌐 Online & Sharing",
+                items = listOf(
+                    "" to listOf(
+                        "**Add-ons**: Navidrome/Subsonic, Jellyfin, Emby, Stremio, Jamendo, Audius, LibriVox, PeerTube and Internet Archive.",
+                        "**Radio & Live TV**: Internet radio and your own M3U playlists.",
+                        "**Cast**: Google Cast and DLNA devices.",
+                        "**Play Together**: Listen in sync with friends.",
+                        "**Last.fm**: Scrobble what you play."
+                    )
+                )
+            )
+
+            WhatsNewSection(
+                title = "🎨 Personalization",
+                items = listOf(
+                    "" to listOf(
+                        "**Looks**: Themes, fonts, icon styles and seekbar styles.",
+                        "**Layout**: Customizable home screen and mini player.",
+                        "**Widgets**: Controls on your Android home screen."
+                    )
+                )
+            )
+
         }
     }
 }
@@ -5997,6 +6054,8 @@ fun AboutContent() {
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         FeatureCatalogCard()
+
+        UpdateSection()
 
         Surface(
             modifier = Modifier
@@ -6090,58 +6149,98 @@ fun AboutContent() {
                 }
             }
         }
+    }
+}
 
-        // Last item on the page: join the beta program to get beta updates (not joined by default).
-        var betaTester by remember { mutableStateOf(com.beatraxus.app.util.UpdateChecker.isBetaTester(context)) }
-        val betaShape = RoundedCornerShape(BxRadius.Xl)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(betaShape)
-                .background(Color.Black.copy(alpha = 0.12f))
-                .border(0.6.dp, Color.White.copy(0.08f), betaShape)
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+
+/** About > Check for updates: a manual check, with the beta program switch underneath. */
+@Composable
+private fun UpdateSection() {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var betaTester by remember { mutableStateOf(com.beatraxus.app.util.UpdateChecker.isBetaTester(context)) }
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<com.beatraxus.app.util.ManualCheckResult?>(null) }
+    val shape = RoundedCornerShape(BxRadius.Xl)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.12f))
+            .border(0.6.dp, Color.White.copy(0.08f), shape)
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        "Join beta program",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        if (betaTester) "You are in the beta program: you get beta and stable updates"
-                        else "You get stable updates only",
-                        color = Color.White.copy(0.5f),
-                        fontSize = 11.sp
-                    )
-                }
-                val haptic = LocalHapticFeedback.current
-                if (betaTester) {
-                    OutlinedButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            betaTester = false
-                            com.beatraxus.app.util.UpdateChecker.setBetaTester(context, false)
-                        },
-                        border = BorderStroke(1.dp, Color.White.copy(0.3f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                    ) { Text("Unjoin", fontWeight = FontWeight.Bold) }
-                } else {
-                    Button(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            betaTester = true
-                            com.beatraxus.app.util.UpdateChecker.setBetaTester(context, true)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
-                    ) { Text("Join", color = Color.Black, fontWeight = FontWeight.Bold) }
-                }
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Check for updates", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    when {
+                        checking -> "Checking…"
+                        result == com.beatraxus.app.util.ManualCheckResult.FOUND -> "Update available"
+                        result == com.beatraxus.app.util.ManualCheckResult.UP_TO_DATE -> "No new update found"
+                        result == com.beatraxus.app.util.ManualCheckResult.FAILED -> "Could not check. Try again later."
+                        else -> "Look for a newer version"
+                    },
+                    color = Color.White.copy(0.5f),
+                    fontSize = 11.sp
+                )
+            }
+            Button(
+                enabled = !checking,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    checking = true
+                    scope.launch {
+                        result = com.beatraxus.app.util.UpdateChecker.checkNow(context)
+                        checking = false
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+            ) { Text("Check", fontWeight = FontWeight.Bold) }
+        }
+
+        HorizontalDivider(color = Color.White.copy(0.08f))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Join beta program", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (betaTester) "You are in the beta program: you get beta and stable updates"
+                    else "You get stable updates only",
+                    color = Color.White.copy(0.5f),
+                    fontSize = 11.sp
+                )
+            }
+            val toggle = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                betaTester = !betaTester
+                result = null
+                com.beatraxus.app.util.UpdateChecker.setBetaTester(context, betaTester)
+            }
+            if (betaTester) {
+                OutlinedButton(
+                    enabled = !checking,
+                    onClick = toggle,
+                    border = BorderStroke(1.dp, Color.White.copy(0.3f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                ) { Text("Unjoin", fontWeight = FontWeight.Bold) }
+            } else {
+                Button(
+                    enabled = !checking,
+                    onClick = toggle,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+                ) { Text("Join", color = Color.Black, fontWeight = FontWeight.Bold) }
             }
         }
     }

@@ -106,6 +106,15 @@ fun UpdateAvailableHost() {
         }
         update = UpdateChecker.check(context)
     }
+    // Found by "Check for updates" on the About screen: show it now.
+    val requestedUpdate by UpdateChecker.requestedUpdate.collectAsState()
+    LaunchedEffect(requestedUpdate) {
+        requestedUpdate?.let {
+            message = null
+            update = it
+            UpdateChecker.consumeRequestedUpdate()
+        }
+    }
 
     val u = update ?: return
     val busy = workLabel != null
