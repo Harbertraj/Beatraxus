@@ -45,10 +45,10 @@ class VideoUpscaleModeTest {
 
     @Test
     fun `smaller video is cleaned more`() {
-        assertEquals(1f, UpscaleSizing.cleanupAmount(256, 144), 0f)
-        assertEquals(1f, UpscaleSizing.cleanupAmount(360, 640), 0f)
-        assertEquals(0.7f, UpscaleSizing.cleanupAmount(854, 480), 0f)
-        assertEquals(0.4f, UpscaleSizing.cleanupAmount(1280, 720), 0f)
+        assertEquals(0.7f, UpscaleSizing.cleanupAmount(256, 144), 0f)
+        assertEquals(0.7f, UpscaleSizing.cleanupAmount(360, 640), 0f)
+        assertEquals(0.5f, UpscaleSizing.cleanupAmount(854, 480), 0f)
+        assertEquals(0.3f, UpscaleSizing.cleanupAmount(1280, 720), 0f)
         assertEquals(0f, UpscaleSizing.cleanupAmount(1920, 1080), 0f)
     }
 
@@ -59,6 +59,22 @@ class VideoUpscaleModeTest {
         assertEquals(listOf("Restore_CNN_S", "Upscale_CNN_x2_S"), UpscaleSizing.aiStages(1280, 720, 1920))
         assertTrue(UpscaleSizing.aiStages(1920, 1080, 2400).isEmpty())
         assertTrue(UpscaleSizing.aiStages(1280, 720, 1280).isEmpty())
+    }
+
+    @Test
+    fun `the live-action network runs on small videos that are enlarged`() {
+        assertTrue(UpscaleSizing.liveAiRuns(854, 480, 1920))
+        assertFalse(UpscaleSizing.liveAiRuns(1280, 720, 1920))
+        assertFalse(UpscaleSizing.liveAiRuns(854, 480, 1000))
+        assertFalse(UpscaleSizing.liveAiRuns(0, 0, 1920))
+    }
+
+    @Test
+    fun `only a real change of the shown size redraws`() {
+        assertTrue(UpscaleSizing.sizeChanged(null, 1080 to 608))
+        assertTrue(UpscaleSizing.sizeChanged(1080 to 608, 2400 to 1080))
+        assertFalse(UpscaleSizing.sizeChanged(1080 to 608, 1080 to 610))
+        assertFalse(UpscaleSizing.sizeChanged(1080 to 608, 0 to 0))
     }
 
     @Test

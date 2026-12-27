@@ -21,11 +21,14 @@ enum class VideoUpscaleMode(val label: String, val description: String) {
     EDGE("Edge-smooth", "Like Clean upscale, with extra smoothing of jagged lines. Best for anime, cartoons and low-resolution video"),
 
     /** Anime4K neural networks, then FSR 1 for what is left of the way to the screen size. */
-    AI("AI upscale", "Anime4K neural network for video up to 720p. Made for anime and cartoons; uses much more GPU");
+    AI("AI upscale (anime)", "Anime4K neural network for video up to 720p. Made for anime and cartoons; uses much more GPU"),
+
+    /** FSRCNNX neural network on the brightness channel, then FSR 1 for the rest of the way. */
+    AI_LIVE("AI upscale (live action)", "FSRCNNX neural network for video up to 576p. Trained on real pictures; uses much more GPU");
 
     val isOn: Boolean get() = this != OFF
 
-    /** Shader switch value: 0 = off, 1 = clean, 2 = edge-smooth, 3 = AI. */
+    /** Shader switch value: 0 = off, 1 = clean, 2 = edge-smooth, 3 = AI (anime), 4 = AI (live action). */
     val shaderValue: Int get() = ordinal
 
     companion object {
@@ -46,9 +49,9 @@ object UpscaleSizing {
     fun cleanupAmount(inputWidth: Int, inputHeight: Int): Float {
         val shortSide = min(inputWidth, inputHeight)
         return when {
-            shortSide <= 360 -> 1f
-            shortSide <= 480 -> 0.7f
-            shortSide <= 720 -> 0.4f
+            shortSide <= 360 -> 0.7f
+            shortSide <= 480 -> 0.5f
+            shortSide <= 720 -> 0.3f
             else -> 0f
         }
     }
@@ -65,6 +68,23 @@ object UpscaleSizing {
         // a very small video is still far from the screen after one doubling
         if (outputWidth > inputWidth * 2 * 1.2f && pixels * 4 <= 1280L * 720L) stages += "Upscale_CNN_x2_S"
         return stages
+    }
+
+    /** The largest input the live-action network is run on: it is heavier than the anime one. */
+    const val MAX_LIVE_AI_PIXELS = 1024L * 576L
+
+    /** The live-action network doubles the frame once, when the video is small enough and is enlarged enough. */
+    fun liveAiRuns(inputWidth: Int, inputHeight: Int, outputWidth: Int): Boolean {
+        val pixels = inputWidth.toLong() * inputHeight
+        return pixels in 1..MAX_LIVE_AI_PIXELS && outputWidth > inputWidth * 1.3f
+    }
+
+    /** Whether a new on-screen size of the video differs enough from [old] to redraw at it. */
+    fun sizeChanged(old: Pair<Int, Int>?, new: Pair<Int, Int>): Boolean {
+        if (new.first <= 0 || new.second <= 0) return false
+        if (old == null) return true
+        return kotlin.math.abs(new.first - old.first) > old.first * 0.08f ||
+            kotlin.math.abs(new.second - old.second) > old.second * 0.08f
     }
 
     /**

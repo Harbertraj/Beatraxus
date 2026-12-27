@@ -18,17 +18,19 @@ class VideoUpscaleEffect(
     @Volatile var mode: VideoUpscaleMode,
     @Volatile var strength: Float,
     @Volatile var sharpness: Float = 0f,
-    @Volatile var gamma: Float = 1f
+    @Volatile var gamma: Float = 1f,
+    /** The size the video is shown at, in screen pixels; null until the player view has been laid out. */
+    val viewSize: Pair<Int, Int>? = null
 ) : GlEffect {
+    /** Split screen: the left half is drawn without the upscaler, to see what it changes. */
+    @Volatile var compare: Boolean = false
+
     /** What the shader is really doing, for the upscaler sheet. Empty until a frame has been drawn. */
     @Volatile var status: String = ""
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         val metrics = context.resources.displayMetrics
-        return VideoUpscaleShaderProgram(
-            context.applicationContext, useHdr, this,
-            maxOf(metrics.widthPixels, metrics.heightPixels),
-            minOf(metrics.widthPixels, metrics.heightPixels)
-        )
+        val (w, h) = viewSize ?: (metrics.widthPixels to metrics.heightPixels)
+        return VideoUpscaleShaderProgram(context.applicationContext, useHdr, this, maxOf(w, h), minOf(w, h))
     }
 }

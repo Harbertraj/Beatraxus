@@ -101,6 +101,7 @@ import com.beatraxus.app.model.withSurroundTrimsReset
 import com.beatraxus.app.model.VideoRecentlyPlayedEntity
 import com.beatraxus.app.deinterlace.DeinterlaceEffect
 import com.beatraxus.app.upscale.VideoUpscaleEffect
+import com.beatraxus.app.model.UpscaleSizing
 import com.beatraxus.app.model.VideoUpscaleMode
 import com.beatraxus.app.model.HdrFormat
 import com.beatraxus.app.model.HdrInfo
@@ -156,6 +157,7 @@ data class VideoPlayerUiState(
     /** Video upscaler (mode + sharpening strength 0..1); both are remembered for the next video. */
     val upscaleMode: VideoUpscaleMode = VideoUpscaleMode.OFF,
     val upscaleStrength: Float = VideoUpscaleMode.DEFAULT_STRENGTH,
+    val upscaleCompare: Boolean = false,
     /** Goes up each time the player is rebuilt in place (booster / video-effects switch), so the screen binds to the new player. */
     val playerGeneration: Int = 0,
     /** Feature 17: warm night / blue-light veil over the player. Remembered between sessions. */
@@ -548,7 +550,7 @@ class VideoPlayerViewModel(
     private var sleepTimerJob: Job? = null
     
     private val deinterlaceEffect = DeinterlaceEffect(DeinterlaceMode.OFF)
-    private val upscaleEffect = VideoUpscaleEffect(VideoUpscaleMode.OFF, VideoUpscaleMode.DEFAULT_STRENGTH)
+    private var upscaleEffect = VideoUpscaleEffect(VideoUpscaleMode.OFF, VideoUpscaleMode.DEFAULT_STRENGTH)
 
     // Feature 20: decoder names the device picked, reported by the player.
     private var videoDecoderName: String? = null
@@ -3875,6 +3877,29 @@ class VideoPlayerViewModel(
         _uiState.update { it.copy(upscaleMode = mode) }
         updateVideoEffects()
         showPictureMessage(pictureEffectsBlocker().takeIf { mode.isOn } ?: "Upscaler: ${mode.label}")
+    }
+
+    /** Split screen (left plain, right upscaled) while the upscaler is on. Not remembered. */
+    fun setUpscaleCompare(compare: Boolean) {
+        _uiState.update { it.copy(upscaleCompare = compare) }
+        upscaleEffect.compare = compare
+        exoPlayer?.let { if (effectsInstalled) redrawPausedFrame(it) }
+    }
+
+    /**
+     * The video was laid out at a new size on screen (first layout, rotation, aspect change): the upscaler draws at
+     * exactly that size, so the screen does not scale its picture again.
+     */
+    fun setVideoViewSize(width: Int, height: Int) {
+        val old = upscaleEffect
+        if (!UpscaleSizing.sizeChanged(old.viewSize, width to height)) return
+        // media3 keeps its shader programs while the effect list compares equal, so a new size needs a new effect
+        upscaleEffect = VideoUpscaleEffect(old.mode, old.strength, old.sharpness, old.gamma, width to height)
+            .also { it.compare = old.compare }
+        if (effectsInstalled && _uiState.value.upscaleMode.isOn) {
+            appliedEffectsKey = -1
+            updateVideoEffects()
+        }
     }
 
     /** One line for the upscaler sheet: whether it is really running, and if not, why. */

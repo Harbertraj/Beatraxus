@@ -728,6 +728,10 @@ fun VideoPlayerScreen(
                             )
                         )
                         tag = boostView
+                    } else {
+                        videoSurfaceView?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                            v.post { viewModel.setVideoViewSize(v.width, v.height) }
+                        }
                     }
                     playerViewRef = this
                 }
@@ -3513,6 +3517,13 @@ fun VideoUpscalerSection(uiState: VideoPlayerUiState, viewModel: VideoPlayerView
                 onValueChange = { viewModel.setUpscaleStrength(it) },
                 mxOrange = mxOrange
             )
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { viewModel.setUpscaleCompare(!uiState.upscaleCompare) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Compare (left: off, right: on)", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Switch(checked = uiState.upscaleCompare, onCheckedChange = { viewModel.setUpscaleCompare(it) })
+            }
         }
         Spacer(Modifier.height(4.dp))
         Text(

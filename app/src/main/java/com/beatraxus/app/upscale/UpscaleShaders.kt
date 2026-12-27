@@ -154,6 +154,24 @@ void main() {
 }
 """
 
+    /** The brightness of the picture, which is all the live-action network works on. */
+    const val LUMA = HEADER + """
+void main() {
+    float y = dot(texture2D(uTexSampler, vTexSamplingCoords).rgb, vec3(0.299, 0.587, 0.114));
+    gl_FragColor = vec4(y, y, y, 1.0);
+}
+"""
+
+    /** Puts the network's brightness (twice the size, in uLuma) together with the colour of the source. */
+    const val MERGE = HEADER + """
+uniform sampler2D uLuma;
+void main() {
+    vec3 c = texture2D(uTexSampler, vTexSamplingCoords).rgb;
+    float y = dot(c, vec3(0.299, 0.587, 0.114));
+    gl_FragColor = vec4(clamp(c + (texture2D(uLuma, vTexSamplingCoords).r - y), 0.0, 1.0), 1.0);
+}
+"""
+
     /** A plain resize, for the network's output when it is already larger than the screen. */
     const val COPY = HEADER + """
 void main() {
@@ -165,6 +183,8 @@ void main() {
     const val RCAS = HEADER + """
 uniform float uSharp; // 0..1
 uniform float uGamma;
+uniform sampler2D uOriginal; // the untouched source frame
+uniform int uCompare; // 1: left half plain, right half upscaled
 
 void main() {
     vec2 uv = vTexSamplingCoords;
@@ -181,6 +201,10 @@ void main() {
     vec3 lobeRgb = max(-hitMin, hitMax);
     float lobe = max(-0.1875, min(max(lobeRgb.r, max(lobeRgb.g, lobeRgb.b)), 0.0)) * uSharp;
     vec3 rgb = (lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0);
+    if (uCompare == 1) {
+        if (uv.x < 0.5) rgb = texture2D(uOriginal, uv).rgb;
+        if (abs(uv.x - 0.5) < 1.5 * t.x) rgb = vec3(1.0);
+    }
     gl_FragColor = vec4(pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / max(uGamma, 0.01))), 1.0);
 }
 """
