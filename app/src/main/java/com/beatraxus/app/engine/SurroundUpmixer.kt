@@ -30,10 +30,15 @@ import kotlin.math.tanh
  *  - surround= +/- g_side * delayed, softened s   (7.1: split between the side and back pair)
  *  - LFE     = 4th-order low-pass of m
  *
- * The centre/surround shares are removed from the front pair by exactly the amount a standard ITU fold-down
- * (centre and surrounds at -3 dB) adds back, so if an output device can only play two channels and the
- * platform folds the 5.1/7.1 stream down, a mono-compatible signal comes out at its original level instead of
- * jumping louder. Per-channel trims (dB) are applied on top and are smoothed to avoid zipper noise.
+ * The centre share is removed from the front pair by exactly the amount a fold-down (centre at -3 dB) adds back, so
+ * mono material keeps its level. The front pair keeps as much of the side signal as constant power allows, so real
+ * speakers do not lose their front stage when the surrounds come on. Per-channel trims (dB) are applied on top and are
+ * smoothed to avoid zipper noise.
+ *
+ * Stereo outputs (headphones, earbuds, Bluetooth, phone speakers) use `stereoFold`: the multichannel frame is mixed
+ * back to two channels by [foldToStereo] and never by the platform. There the original left / right pass through at
+ * full bandwidth and full width with no delay; the surrounds only ADD a quiet, decorrelated ambience, the trims act
+ * relative to the Default preset, and the subwoofer level becomes a bass shelf.
  */
 internal class SurroundUpmixer(sampleRate: Int) {
 
@@ -101,6 +106,16 @@ internal class SurroundUpmixer(sampleRate: Int) {
     private val corrDecay: Float = exp(-1.0 / (SMART_WINDOW_SECONDS * sr)).toFloat()
     private val smartSmoothing: Float = (1.0 - exp(-1.0 / (SMART_SMOOTH_SECONDS * sr))).toFloat()
 
+    // --- stereo outputs: transparent fold-down (see class comment) ---
+    private var stereoFold = false
+    private val ambienceFilters = Array(4) { AmbienceFilter(sr, AMBIENCE_ALLPASS_MS[it][0], AMBIENCE_ALLPASS_MS[it][1]) }
+    private var bassShelfL: LowShelf? = null
+    private var bassShelfR: LowShelf? = null
+    private var bassShelfDb = 0.0
+    private var bassShelfHz = 0.0
+    private var limiterGain = 1f
+    private val limiterRelease: Float = (1.0 - exp(-1.0 / (LIMITER_RELEASE_SECONDS * sr))).toFloat()
+
     // --- bass management: 4th-order (two Butterworth sections) high-pass on every main speaker ---
     private var bassWanted = false
     private var bassBlend = 0f
@@ -158,7 +173,8 @@ internal class SurroundUpmixer(sampleRate: Int) {
         tuning: SurroundTuning,
         trimsDb: List<Float>,
         move: SurroundMoveMix? = null,
-        extras: SurroundExtras = SurroundExtras.NONE
+        extras: SurroundExtras = SurroundExtras.NONE,
+        stereoFold: Boolean = false
     ) {
         require(outChannels == 6 || outChannels == 8) { "Unsupported surround channel count: $outChannels" }
         this.outChannels = outChannels
@@ -168,7 +184,12 @@ internal class SurroundUpmixer(sampleRate: Int) {
         val rear = if (outChannels == 8) tuning.rearShare.coerceIn(0f, 1f) else 0f
         sideGain = total * (1f - rear)
         backGain = total * rear
-        frontSideKeep = 1f - FOLD * total
+        frontSideKeep = if (stereoFold) 1f else frontSideFor(total)
+        if (stereoFold != this.stereoFold) {
+            this.stereoFold = stereoFold
+            configured = false // the trim reference changes, so snap instead of gliding from the other layout
+            resetFold()
+        }
 
         sideDelay = msToSamples(tuning.surroundDelayMs)
         backDelay = msToSamples(tuning.rearDelayMs)
@@ -177,14 +198,78 @@ internal class SurroundUpmixer(sampleRate: Int) {
 
         val trims = sanitizeSurroundTrims(trimsDb)
         for (i in 0 until CHANNELS_UI) {
-            targetGain[i] = 10.0.pow(trims[i] / 20.0).toFloat()
+            val db = if (stereoFold) trims[i] - DEFAULT_SURROUND_TRIMS_DB[i] else trims[i]
+            targetGain[i] = 10.0.pow(db / 20.0).toFloat()
         }
+        configureBassShelf(
+            if (stereoFold) (trims[IDX_SW] - DEFAULT_SURROUND_TRIMS_DB[IDX_SW]).toDouble() else 0.0,
+            tuning.lfeCrossoverHz.toDouble().coerceIn(40.0, 250.0)
+        )
         if (!configured) {
             targetGain.copyInto(currentGain)
             configured = true
         }
         configureMove(move)
         configureExtras(tuning, extras)
+    }
+
+    private fun configureBassShelf(db: Double, hz: Double) {
+        if (db == bassShelfDb && hz == bassShelfHz) return
+        bassShelfDb = db
+        bassShelfHz = hz
+        val active = abs(db) > 0.05
+        bassShelfL = if (active) LowShelf(sr, hz, db, BASS_SHELF_SLOPE) else null
+        bassShelfR = if (active) LowShelf(sr, hz, db, BASS_SHELF_SLOPE) else null
+    }
+
+    private fun resetFold() {
+        for (f in ambienceFilters) f.reset()
+        bassShelfL?.reset()
+        bassShelfR?.reset()
+        limiterGain = 1f
+    }
+
+    /** How much of the side signal real front speakers keep: constant power against what the surrounds take. */
+    private fun frontSideFor(surroundTotal: Float): Float {
+        val taken = FOLD * surroundTotal
+        return sqrt(1f - taken * taken)
+    }
+
+    /**
+     * Mixes [frames] frames written by [process] (configured with `stereoFold`) into [output] (interleaved stereo).
+     * With the Default preset this is the original signal plus the quiet ambience. A peak limiter that only acts above
+     * full scale replaces per-sample clipping.
+     */
+    fun foldToStereo(input: FloatArray, frames: Int, output: FloatArray) {
+        val outCh = outChannels
+        val sevenOne = outCh == 8
+        val shelfL = bassShelfL
+        val shelfR = bassShelfR
+        val shelfMix = 1f - holdBlend
+        val test = if (testSlot == SLOT_LFE) testBlend else 0f
+        for (f in 0 until frames) {
+            val b = f * outCh
+            var left = input[b] + FOLD * (input[b + 2] + input[b + 4])
+            var right = input[b + 1] + FOLD * (input[b + 2] + input[b + 5])
+            if (sevenOne) {
+                left += FOLD * input[b + 6]
+                right += FOLD * input[b + 7]
+            }
+            // The subwoofer feed only repeats bass the front pair already carries; it is heard for the speaker test.
+            if (test > 0f) {
+                left += input[b + SLOT_LFE] * test
+                right += input[b + SLOT_LFE] * test
+            }
+            if (shelfL != null && shelfR != null) {
+                left += (shelfL.process(left) - left) * shelfMix
+                right += (shelfR.process(right) - right) * shelfMix
+            }
+            val peak = maxOf(abs(left), abs(right))
+            if (peak * limiterGain > 1f) limiterGain = 1f / peak
+            else limiterGain += limiterRelease * (1f - limiterGain)
+            output[f * 2] = clamp(left * limiterGain)
+            output[f * 2 + 1] = clamp(right * limiterGain)
+        }
     }
 
     private fun configureExtras(tuning: SurroundTuning, extras: SurroundExtras) {
@@ -269,6 +354,7 @@ internal class SurroundUpmixer(sampleRate: Int) {
         calWp = 0
         corrLL = 0f; corrRR = 0f; corrLR = 0f
         smartCentre = 1f; smartSurround = 1f
+        resetFold()
     }
 
     /**
@@ -295,6 +381,9 @@ internal class SurroundUpmixer(sampleRate: Int) {
         val sDelay = sideDelay
         val bDelay = backDelay
         val amb = ambienceCoef
+        val fold = stereoFold
+        // Speaker values are intermediate in fold mode: the limiter in foldToStereo handles full scale.
+        val limit = if (fold) FOLD_HEADROOM else 1f
 
         var wp = writePos
         var sAmb = sideAmbience
@@ -370,29 +459,44 @@ internal class SurroundUpmixer(sampleRate: Int) {
                 if (totalBase > 0f && totalBase * mul > 1f) mul = 1f / totalBase
                 gSideCur = gSide * mul
                 gBackCur = gBack * mul
-                frontSideCur = 1f - FOLD * totalBase * mul
+                frontSideCur = if (fold) 1f else frontSideFor(totalBase * mul)
             }
             val front = frontMidCur * m
             val frontL = front + frontSideCur * s
             val frontR = front - frontSideCur * s
             val centreSig = centreCur * m
-            val surroundL = gSideCur * sAmb
-            val surroundR = -surroundL
+            val surroundL: Float
+            val surroundR: Float
+            if (fold) {
+                surroundL = gSideCur * FOLD_AMBIENCE * ambienceFilters[0].process(sAmb)
+                surroundR = -gSideCur * FOLD_AMBIENCE * ambienceFilters[1].process(sAmb)
+            } else {
+                surroundL = gSideCur * sAmb
+                surroundR = -surroundL
+            }
 
             val ob = f * outCh
-            output[ob] = clamp(frontL * currentGain[IDX_L])
-            output[ob + 1] = clamp(frontR * currentGain[IDX_R])
-            output[ob + 2] = clamp(centreSig * currentGain[IDX_C])
-            output[ob + 3] = clamp(lfe * currentGain[IDX_SW])
+            output[ob] = clamp(frontL * currentGain[IDX_L], limit)
+            output[ob + 1] = clamp(frontR * currentGain[IDX_R], limit)
+            output[ob + 2] = clamp(centreSig * currentGain[IDX_C], limit)
+            output[ob + 3] = clamp(lfe * currentGain[IDX_SW], limit)
             if (sevenOne) {
-                val backL = gBackCur * bAmb
-                output[ob + 4] = clamp(backL * currentGain[IDX_BL])
-                output[ob + 5] = clamp(-backL * currentGain[IDX_BR])
-                output[ob + 6] = clamp(surroundL * currentGain[IDX_SL])
-                output[ob + 7] = clamp(surroundR * currentGain[IDX_SR])
+                val backL: Float
+                val backR: Float
+                if (fold) {
+                    backL = gBackCur * FOLD_AMBIENCE * ambienceFilters[2].process(bAmb)
+                    backR = -gBackCur * FOLD_AMBIENCE * ambienceFilters[3].process(bAmb)
+                } else {
+                    backL = gBackCur * bAmb
+                    backR = -backL
+                }
+                output[ob + 4] = clamp(backL * currentGain[IDX_BL], limit)
+                output[ob + 5] = clamp(backR * currentGain[IDX_BR], limit)
+                output[ob + 6] = clamp(surroundL * currentGain[IDX_SL], limit)
+                output[ob + 7] = clamp(surroundR * currentGain[IDX_SR], limit)
             } else {
-                output[ob + 4] = clamp(surroundL * currentGain[IDX_SL])
-                output[ob + 5] = clamp(surroundR * currentGain[IDX_SR])
+                output[ob + 4] = clamp(surroundL * currentGain[IDX_SL], limit)
+                output[ob + 5] = clamp(surroundR * currentGain[IDX_SR], limit)
             }
 
             // 360° move: fade to the panned song, or back to the plain upmix when the move is switched off.
@@ -415,7 +519,8 @@ internal class SurroundUpmixer(sampleRate: Int) {
                 mixMoved(output, ob, IDX_L, keep, blend, lIn, rIn)
                 mixMoved(output, ob, IDX_R, keep, blend, lIn, rIn)
                 output[ob + 2] = output[ob + 2] * keep +
-                    softClip(SQRT2 * kc * m * currentGain[IDX_C]) * blend
+                    (if (fold) SQRT2 * kc * m * currentGain[IDX_C]
+                    else softClip(SQRT2 * kc * m * currentGain[IDX_C])) * blend
                 if (sevenOne) {
                     mixMoved(output, ob, IDX_BL, keep, blend, lIn, rIn)
                     mixMoved(output, ob, IDX_BR, keep, blend, lIn, rIn)
@@ -573,7 +678,8 @@ internal class SurroundUpmixer(sampleRate: Int) {
      */
     private fun mixMoved(output: FloatArray, ob: Int, ui: Int, keep: Float, blend: Float, lIn: Float, rIn: Float) {
         val slot = outputSlot(ui)
-        val moved = softClip((lIn * moveCurrentL[ui] + rIn * moveCurrentR[ui]) * currentGain[ui])
+        val raw = (lIn * moveCurrentL[ui] + rIn * moveCurrentR[ui]) * currentGain[ui]
+        val moved = if (stereoFold) raw else softClip(raw)
         output[ob + slot] = output[ob + slot] * keep + moved * blend
     }
 
@@ -622,7 +728,8 @@ internal class SurroundUpmixer(sampleRate: Int) {
         a2 = (1.0 - alpha) / a0
     }
 
-    private fun clamp(v: Float): Float = if (v > 1f) 1f else if (v < -1f) -1f else if (v - v != 0f) 0f else v
+    private fun clamp(v: Float, limit: Float = 1f): Float =
+        if (v > limit) limit else if (v < -limit) -limit else if (v - v != 0f) 0f else v
 
     companion object {
         private const val CHANNELS_UI = 8
@@ -648,6 +755,16 @@ internal class SurroundUpmixer(sampleRate: Int) {
         private const val MAX_DELAY_SECONDS = 0.06
         private const val AMBIENCE_LOWPASS_HZ = 7_000.0
 
+        /** Level of the added ambience on stereo outputs, relative to what a real surround speaker would get. */
+        private const val FOLD_AMBIENCE = 0.55f
+        private const val FOLD_HEADROOM = 8f
+        private const val LIMITER_RELEASE_SECONDS = 0.2
+        private const val BASS_SHELF_SLOPE = 0.7
+        /** All-pass delays per ambience feed: side left, side right, back left, back right. */
+        private val AMBIENCE_ALLPASS_MS = arrayOf(
+            doubleArrayOf(3.1, 7.9), doubleArrayOf(4.3, 9.7), doubleArrayOf(5.3, 11.3), doubleArrayOf(6.1, 13.1)
+        )
+
         private const val MAX_SLOTS = 8
         private const val SLOT_LFE = 3
         private const val SMART_WINDOW_SECONDS = 0.05
@@ -655,6 +772,43 @@ internal class SurroundUpmixer(sampleRate: Int) {
         private const val MAX_CAL_DELAY_SECONDS = 0.045
         private const val TEST_LEVEL = 0.06f
         private const val METER_DECAY = 0.82f
+    }
+}
+
+/**
+ * Shapes the ambience added on stereo outputs: a 250 Hz high-pass keeps the bass solid, two Schroeder all-passes smear
+ * it in time (flat magnitude) so it is not heard as an echo and does not comb against the direct sound in fixed notches.
+ */
+private class AmbienceFilter(sr: Double, firstMs: Double, secondMs: Double) {
+    private val hpCoef = (1.0 - exp(-2.0 * PI * 250.0 / sr)).toFloat()
+    private var low = 0f
+    private val a = FloatArray((firstMs * sr / 1000.0).toInt().coerceAtLeast(1))
+    private val b = FloatArray((secondMs * sr / 1000.0).toInt().coerceAtLeast(1))
+    private var ai = 0
+    private var bi = 0
+
+    fun process(x: Float): Float {
+        low += hpCoef * (x - low)
+        val high = x - low
+        val da = a[ai]
+        val va = high + 0.5f * da
+        val ya = da - 0.5f * va
+        a[ai] = if (abs(va) < 1e-20f) 0f else va
+        if (++ai == a.size) ai = 0
+        val db = b[bi]
+        val vb = ya + 0.5f * db
+        val yb = db - 0.5f * vb
+        b[bi] = if (abs(vb) < 1e-20f) 0f else vb
+        if (++bi == b.size) bi = 0
+        return yb
+    }
+
+    fun reset() {
+        a.fill(0f)
+        b.fill(0f)
+        low = 0f
+        ai = 0
+        bi = 0
     }
 }
 

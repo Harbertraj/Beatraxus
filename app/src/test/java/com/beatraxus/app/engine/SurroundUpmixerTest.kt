@@ -192,7 +192,7 @@ class SurroundUpmixerTest {
         config: DspConfig,
         source: Int = 2,
         dop: Boolean = false,
-        device: Int = 2
+        device: Int = 8
     ) = resolveSurroundOutputChannels(config, source, dop, device)
 
     @Test
@@ -236,7 +236,8 @@ class SurroundUpmixerTest {
     fun stageIsDiscreteForRealMultichannelAndUpmixForStereo() {
         val on = DspConfig(surroundEnabled = true)
         assertEquals(SurroundStage.UPMIX, resolveSurroundStage(on, 2, false, 6))
-        assertEquals(SurroundStage.OFF, resolveSurroundStage(on, 2, false, 2))
+        // Stereo output: the pipeline upmixes and mixes back itself.
+        assertEquals(SurroundStage.UPMIX, resolveSurroundStage(on, 2, false, 2))
         assertEquals(SurroundStage.DISCRETE, resolveSurroundStage(on, 6, false, 6))
         assertEquals(SurroundStage.DISCRETE, resolveSurroundStage(on, 8, false, 8))
         assertEquals(SurroundStage.OFF, resolveSurroundStage(on, 6, false, 2))
@@ -263,8 +264,11 @@ class SurroundUpmixerTest {
         val five = user.copy(surroundLayout = SurroundLayout.FIVE_ONE).toSurroundEngineConfig()
         val seven = user.copy(surroundLayout = SurroundLayout.SEVEN_ONE).toSurroundEngineConfig()
         val auto = user.copy(surroundLayout = SurroundLayout.AUTO).toSurroundEngineConfig()
-        assertEquals(6, resolveSurroundOutputChannels(five, 2, false, 2))
-        assertEquals(8, resolveSurroundOutputChannels(seven, 2, false, 2))
+        assertEquals(6, resolveSurroundOutputChannels(five, 2, false, 8))
+        assertEquals(8, resolveSurroundOutputChannels(seven, 2, false, 8))
+        // A stereo device is never widened.
+        assertEquals(2, resolveSurroundOutputChannels(five, 2, false, 2))
+        assertEquals(2, resolveSurroundOutputChannels(seven, 2, false, 2))
         assertEquals(2, resolveSurroundOutputChannels(auto, 2, false, 8))
         assertEquals(6, resolveSurroundOutputChannels(auto, 6, false, 8))
         assertEquals(8, resolveSurroundOutputChannels(auto, 8, false, 8))

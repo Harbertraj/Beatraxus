@@ -896,9 +896,25 @@ class AudioTrackOutput(
     override fun outputChannelCount(): Int = lifecycleLock.readLock().withLock { channels }
 
     override fun maxOutputChannels(): Int = try {
-        val device = resolvePreferredOutputDevice()
-        // An empty list means the platform does not know (typical for Bluetooth): treat as stereo.
-        device?.channelCounts?.maxOrNull()?.coerceAtLeast(2) ?: 2
+        val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        // Headphones, Bluetooth and the phone speaker are two-channel whatever their mixer profile lists. Only USB and
+        // HDMI can carry real 5.1 / 7.1; the built-in speaker is always listed, so HDMI must be looked for before it.
+        val bluetooth = devices.any { it.type in BLUETOOTH_TYPES }
+        val usb = devices.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+        val hdmi = devices.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_HDMI || it.type == AudioDeviceInfo.TYPE_HDMI_ARC ||
+                it.type == AudioDeviceInfo.TYPE_HDMI_EARC
+        }
+        when {
+            usbExclusiveEnabled && usb != null -> usb.channelCounts.maxOrNull()?.coerceAtLeast(2) ?: 2
+            bluetooth -> 2
+            usb != null -> usb.channelCounts.maxOrNull()?.coerceAtLeast(2) ?: 2
+            // An HDMI sink that reports nothing keeps the old behaviour (try 5.1; a refusal falls back).
+            hdmi != null -> hdmi.channelCounts.maxOrNull()?.coerceAtLeast(2) ?: 6
+            else -> 2
+        }
     } catch (_: Exception) {
         2
     }

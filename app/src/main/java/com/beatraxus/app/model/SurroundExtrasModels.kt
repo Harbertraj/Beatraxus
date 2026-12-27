@@ -25,8 +25,20 @@ fun resolveSurroundBinauralChannels(
     sourceChannels: Int,
     isDoP: Boolean,
     outputChannels: Int
+): Int =
+    if (config.surroundHeadphoneMode) resolveSurroundVirtualChannels(config, sourceChannels, isDoP, outputChannels) else 0
+
+/**
+ * Number of virtual speakers the pipeline runs for a stereo source on a stereo output (mixed back to two channels
+ * inside the app), or 0 when that stage is not in the signal path.
+ */
+fun resolveSurroundVirtualChannels(
+    config: DspConfig,
+    sourceChannels: Int,
+    isDoP: Boolean,
+    outputChannels: Int
 ): Int {
-    if (!config.surroundEnabled || !config.surroundHeadphoneMode) return 0
+    if (!config.surroundEnabled) return 0
     if (config.bypassAll || config.bitPerfectEnabled || isDoP) return 0
     if (sourceChannels != 2 || outputChannels != 2) return 0
     return when (config.surroundLayout) {
