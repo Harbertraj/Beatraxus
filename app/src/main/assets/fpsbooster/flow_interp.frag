@@ -95,6 +95,12 @@ const float LINE_TAP = 3.0;           // frame texels along a line at which the 
 // Colour disagreement between the two warps (RGB length) at which a warp is rejected on text; the normal gate is 0.03 .. 0.10.
 const float TEXT_WARP_LO = 0.012;
 const float TEXT_WARP_HI = 0.050;
+// Ghost guard: where the two real frames differ by nearly the whole luma range (black <-> white edges of graphics, titles,
+// silhouettes), a mix of them is a grey double image. Such pixels fall back to the nearer real frame instead, and the AI
+// composite takes its strongest candidate rather than an average. Ordinary film rarely differs that much at one pixel.
+const float HARD_LO = 0.55;
+const float HARD_HI = 0.80;
+const float HARD_PULL = 0.0;          // AI composite: how far a hard-edge pixel is pulled to the strongest candidate
 const float LOW_MOTION_LO = 0.7;     // work px: flow speed below which a pair counts as (nearly) static
 const float LOW_MOTION_HI = 1.6;     // ... and above which the warp is used in full
 const float LOW_MOTION_BLEND = 1.0;  // how far the near-static pair is pulled to the plain blend
@@ -106,21 +112,12 @@ const float GLOBAL_MIN_SPEED = 1.0;   // below this (px) the nearest frame is as
 // patch borders appear and the rest of the picture keeps its motion compensation. Measured on a real action film
 // (harness: eval_clip.py): hand-tuned 0.03..0.12, AI composite 0.12..0.32 (the learned weights are already more careful).
 #if AI_FUSION
-const float RISK_LO = 0.12;
-const float RISK_HI = 0.32;
+const float RISK_LO = 0.30;
+const float RISK_HI = 0.60;
 #else
 const float RISK_LO = 0.03;
 const float RISK_HI = 0.12;
 #endif
-// AI composite only, flat-area guard (see "Flat / motion-blurred area" in main). Where the regional risk is already above
-// FLAT_RISK_LO (the two flow fields disagree somewhat) AND the picture has little detail, fade to the plain blend with the
-// strictness of the hand-tuned path (0.03 .. 0.12) instead of the AI path's looser 0.12 .. 0.32. Detail below FLAT_LO is fully
-// flat, above FLAT_HI fully detailed (textured content keeps the loose thresholds, so zooms / rotations / sharp film are untouched).
-const float FLAT_RISK_LO = 0.03;
-const float FLAT_RISK_HI = 0.12;
-const float FLAT_LO = 0.020;
-const float FLAT_HI = 0.060;
-const float FLAT_TAP = 2.0;           // tap distance, work px
 const float AI_MIN_WEIGHT = 0.02;     // a candidate with less weight than this is not fetched at all
 // Hand-tuned path only: minimum weight of a warp for a pixel that moves against the picture's dominant motion (a walking
 // person in a static shot). Plateau 0.35..0.40 on real pedestrian footage; 0.2 does nothing, 0.5 and above starts to smear.
@@ -482,7 +479,9 @@ void main() {
       // What an untrusted pixel falls back to: the blend of the two real frames, but never on text (it would double the
       // letters): there the nearest real frame is shown instead (a little judder beats a ghost).
       vec3 plainBlend = mix(pa, pb, uT);
-      if (tg > 0.0) plainBlend = mix(plainBlend, nearestReal(pa, pb, sharpReal), tg);
+      float hard = smoothstep(HARD_LO, HARD_HI, abs(lum(pa) - lum(pb)));
+      float keep = max(tg, hard);
+      if (keep > 0.0) plainBlend = mix(plainBlend, nearestReal(pa, pb, sharpReal), keep);
 #if AI_FUSION
       // --- learned fusion: blend the candidates the fusion map asks for -------------------------------------------
       vec4 f = fwR(vUv, f0.xy, uT);
@@ -555,7 +554,7 @@ void main() {
       // Averaging candidates that sit a fraction of a pixel apart is a low-pass: pull toward the strongest one to keep detail.
       // Text is never averaged.
       float pull = liteSharp ? AI_LITE_PULL : AI_DOMINANT_PULL;
-      rgb = mix(rgb, bestC, mix(pull, AI_TEXT_PULL, tg));
+      rgb = mix(rgb, bestC, max(mix(pull, AI_TEXT_PULL, tg), HARD_PULL * hard));
 #else
       // --- forward-field warp: refine the vector where the content was at time t ---
       vec4 f = fwR(vUv, f0.xy, uT);
@@ -674,29 +673,6 @@ void main() {
       float riskRaw = texture(uRisk, vUv).r;
       float risk = smoothstep(riskLo, riskHi, riskRaw);
       rgb = mix(rgb, plainBlend, risk);
-#if AI_FUSION
-      // Flat / motion-blurred area: no detail to anchor a motion vector (any shift matches), so the vectors there are
-      // arbitrary and neighbouring patches take different ones: the picture breaks into smeared "peeling paint" patches
-      // with hard borders, and the learned fusion is looser about it (RISK_LO / RISK_HI above) than the hand-tuned logic.
-      // A blend of the two real frames of a smooth area is visually exact (nothing to ghost), so use it there once the
-      // regional risk shows the flow fields disagree. Detail = largest luma step to the 4 neighbours FLAT_TAP work px away in
-      // the nearer real frame; only evaluated where there is some risk (clean content costs nothing).
-      if (riskRaw > FLAT_RISK_LO) {
-        vec2 st = FLAT_TAP * inv;
-        float lc = lum((uT < 0.5) ? pa : pb);
-        float dl, dr, du, dd;
-        if (uT < 0.5) {
-          dl = lum(texture(uA, vUv - vec2(st.x, 0.0)).rgb); dr = lum(texture(uA, vUv + vec2(st.x, 0.0)).rgb);
-          du = lum(texture(uA, vUv - vec2(0.0, st.y)).rgb); dd = lum(texture(uA, vUv + vec2(0.0, st.y)).rgb);
-        } else {
-          dl = lum(texture(uB, vUv - vec2(st.x, 0.0)).rgb); dr = lum(texture(uB, vUv + vec2(st.x, 0.0)).rgb);
-          du = lum(texture(uB, vUv - vec2(0.0, st.y)).rgb); dd = lum(texture(uB, vUv + vec2(0.0, st.y)).rgb);
-        }
-        float detail = max(max(abs(lc - dl), abs(lc - dr)), max(abs(lc - du), abs(lc - dd)));
-        float flatAmt = 1.0 - smoothstep(FLAT_LO, FLAT_HI, detail);
-        rgb = mix(rgb, plainBlend, smoothstep(FLAT_RISK_LO, FLAT_RISK_HI, riskRaw) * flatAmt);
-      }
-#endif
 
       if (uRifeValid == 1) {
         vec3 rifeRgb = texture(uRife, vUv).rgb;
@@ -709,7 +685,9 @@ void main() {
       }
     }
   } else if (uWarp == 1 && texture(uCut, vec2(0.5)).b > 1.5) {
-    rgb = mix(pa, pb, uT);   // whip pan: a cross-fade, not a frozen frame
+    // whip pan: a cross-fade, not a frozen frame (hard black/white edges keep the nearer frame: see the ghost guard)
+    float hard = smoothstep(HARD_LO, HARD_HI, abs(lum(pa) - lum(pb)));
+    rgb = mix(mix(pa, pb, uT), (uT < 0.5) ? pa : pb, hard);
   } else {
     rgb = nearestReal(pa, pb, sharpReal);   // no flow for this pair, or a hard scene cut: the nearest real frame
   }
