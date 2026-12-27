@@ -2584,12 +2584,15 @@ fun QueueView(
                     SectionHeader("PREVIOUSLY PLAYED", previousSongs.size, headerColor)
                 }
                 items(previousSongs, key = { "prev_${it.id}" }) { song ->
-                    SongQueueItem(
-                        song = song,
-                        isPrevious = true,
-                        onPlay = { onPlayFromQueue(song.id) },
-                        onRemove = { onRemoveFromQueue(song.id) }
-                    )
+                    // Close the gap smoothly after a swipe, as Next Up does.
+                    Box(Modifier.animateItem()) {
+                        SongQueueItem(
+                            song = song,
+                            isPrevious = true,
+                            onPlay = { onPlayFromQueue(song.id) },
+                            onRemove = { onRemoveFromQueue(song.id) }
+                        )
+                    }
                 }
             }
 
@@ -2824,16 +2827,41 @@ private fun SongQueueItem(
             customActions = listOf(CustomAccessibilityAction("Remove from queue") { currentOnRemove(); true })
         },
         backgroundContent = {
-            if (swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+            // The row is see-through, so the red area is only as wide as the gap the row has left behind.
+            // It never sits under the title, the art or the drag handle.
+            fun revealedPx(): Float = -runCatching { swipeState.requireOffset() }.getOrDefault(0f)
+            val armed = swipeState.targetValue == SwipeToDismissBoxValue.EndToStart
+            val fill by animateColorAsState(
+                Color(0xFFFF453A).copy(alpha = if (armed) 0.9f else 0.35f), tween(150), label = "swipeFill"
+            )
+            val iconScale by animateFloatAsState(if (armed) 1.2f else 1f, tween(150), label = "swipeIcon")
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(BxRadius.Sm))
-                        .background(Color(0xFFFF453A).copy(alpha = 0.35f))
-                        .padding(end = 20.dp),
-                    contentAlignment = Alignment.CenterEnd
+                        .fillMaxHeight()
+                        .padding(vertical = 4.dp)
+                        .layout { measurable, constraints ->
+                            val width = (revealedPx() - 8.dp.toPx()).toInt().coerceIn(0, constraints.maxWidth)
+                            val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                            layout(width, placeable.height) { placeable.place(0, 0) }
+                        }
+                        .clip(RoundedCornerShape(BxRadius.Md))
+                        .background(fill),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Delete, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Icon(
+                        Icons.Rounded.Delete,
+                        null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer {
+                                // Fades in once there is room for it.
+                                alpha = ((revealedPx() - 24.dp.toPx()) / 32.dp.toPx()).coerceIn(0f, 1f)
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                    )
                 }
             }
         }
