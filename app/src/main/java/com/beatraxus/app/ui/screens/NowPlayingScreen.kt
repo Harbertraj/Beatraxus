@@ -748,53 +748,67 @@ fun NowPlayingScreen(
                     label = "lyricsHeader"
                 ) { compactHeader ->
                     if (compactHeader) {
-                        Row(
+                        // Title and artist sit in the exact middle of the screen, like the Queue header. The same side
+                        // space (two buttons wide) is kept on both sides; longer names scroll.
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .windowInsetsPadding(TopAppBarDefaults.windowInsets)
                                 .padding(start = 12.dp, end = 12.dp)
-                                .height(56.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .height(56.dp)
                         ) {
                             // Acts directly instead of pressing the system Back button: once nothing was left to
                             // close, a second tap pressed Back on the app itself and left it.
-                            IconButton(onClick = guardedBack {
-                                if (alwaysExpandLyrics) {
-                                    onTogglePipeline(false)
-                                    onClose()
-                                } else {
-                                    lyricsExpandRequested = false
+                            IconButton(
+                                modifier = Modifier.align(Alignment.CenterStart),
+                                onClick = guardedBack {
+                                    if (alwaysExpandLyrics) {
+                                        onTogglePipeline(false)
+                                        onClose()
+                                    } else {
+                                        lyricsExpandRequested = false
+                                    }
                                 }
-                            }) {
+                            ) {
                                 Icon(
                                     Icons.Rounded.KeyboardArrowDown, contentDescription = "Back",
                                     tint = Color.White, modifier = Modifier.size(28.dp)
                                 )
                             }
-                            Spacer(Modifier.width(4.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 96.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
                                 Text(
-                                    song.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    song.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
                                 )
                                 Text(
                                     song.artist, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
                                 )
                             }
-                            IconButton(onClick = onFavoriteClick) {
-                                Icon(
-                                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                                    tint = if (isFavorite) Color(0xFFFF4081) else Color.White.copy(0.7f),
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            IconButton(onClick = { showSongOptions = true }) {
-                                Icon(
-                                    Icons.Rounded.MoreVert, contentDescription = "More options",
-                                    tint = Color.White.copy(0.7f), modifier = Modifier.size(24.dp)
-                                )
+                            Row(
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = onFavoriteClick) {
+                                    Icon(
+                                        if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                                        tint = if (isFavorite) Color(0xFFFF4081) else Color.White.copy(0.7f),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                IconButton(onClick = { showSongOptions = true }) {
+                                    Icon(
+                                        Icons.Rounded.MoreVert, contentDescription = "More options",
+                                        tint = Color.White.copy(0.7f), modifier = Modifier.size(24.dp)
+                                    )
+                                }
                             }
                         }
                     } else {
