@@ -696,6 +696,14 @@ fun SettingsScreen(
                             "Appearance: Home Interface" -> HomeScreenAppearanceContent(uiState, playerViewModel, sectionStack)
                             "Appearance: Home Screen Layout" -> HomeScreenLayoutContent(uiState, playerViewModel)
                             "Appearance: Settings Interface" -> SettingsScreenAppearanceContent(uiState, playerViewModel, sectionStack)
+                            "Appearance: Toggle Style" -> ToggleStyleSection(
+                                selected = uiState.appearance.toggleStyle,
+                                onSelect = { playerViewModel.setToggleStyle(it) }
+                            )
+                            "Appearance: Slider Style" -> SliderStyleSection(
+                                selected = uiState.appearance.sliderStyle,
+                                onSelect = { playerViewModel.setSliderStyle(it) }
+                            )
                             "Appearance: Dual Colour Palette" -> DspPaletteContent(uiState, playerViewModel,
                                 onOpenIconStyle = { sectionStack.add("Appearance: Studio DSP Icon Style") })
                             "Appearance: Surround Screen" -> SurroundAppearanceContent(uiState, playerViewModel)
@@ -2150,19 +2158,21 @@ fun SettingsScreenAppearanceContent(uiState: PlayerUiState, playerViewModel: Pla
 
         HorizontalDivider(color = Color.White.copy(0.05f))
 
-        ToggleStyleSection(
-            selected = appearance.toggleStyle,
-            onSelect = { playerViewModel.setToggleStyle(it) }
+        SettingMenuItem(
+            title = "Toggle Style",
+            subtitle = appearance.toggleStyle.label + " · Look of every on/off toggle in the app",
+            icon = Icons.Rounded.ToggleOn,
+            iconColor = PrimaryCyan,
+            onClick = { sectionStack.add("Appearance: Toggle Style") }
         )
 
-        HorizontalDivider(color = Color.White.copy(0.05f))
-
-        SliderStyleSection(
-            selected = appearance.sliderStyle,
-            onSelect = { playerViewModel.setSliderStyle(it) }
+        SettingMenuItem(
+            title = "Slider Style",
+            subtitle = appearance.sliderStyle.label + " · Look of the sliders on the settings screens",
+            icon = Icons.Rounded.Tune,
+            iconColor = PrimaryCyan,
+            onClick = { sectionStack.add("Appearance: Slider Style") }
         )
-
-        HorizontalDivider(color = Color.White.copy(0.05f))
 
         SettingMenuItem(
             title = "Icon Style",

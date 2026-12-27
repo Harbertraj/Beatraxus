@@ -37,7 +37,7 @@ Beatraxus plays your local files, cloud drives, network shares and online source
 
 ### 🎧 Sound quality
 - **Own playback engine** with gapless playback and crossfade.
-- **Hi-Res output** up to 32-bit float and 192 kHz.
+- **Hi-Res output** up to 32-bit float and 384 kHz.
 - **Bit-perfect and USB DAC modes** that keep the signal untouched.
 - **Direct Volume Control** for DAC, Bluetooth or system volume.
 - **Wide format support**, including FLAC, ALAC, WAV, DSD, AC3, E-AC3 and DTS.
