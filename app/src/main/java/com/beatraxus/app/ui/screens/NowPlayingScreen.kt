@@ -128,7 +128,6 @@ import com.beatraxus.app.ui.components.PremiumSwitch
 import com.beatraxus.app.ui.components.rememberCoverPalette
 import com.beatraxus.app.ui.components.SongInfoDialog
 import com.beatraxus.app.ui.components.SongOptionsSheet
-import com.beatraxus.app.ui.components.StereoFieldVisualizerDialog
 import com.beatraxus.app.ui.components.glassIconBackground
 import com.beatraxus.app.ui.utils.FastBlurTransformation
 import com.beatraxus.app.ui.utils.RenderEffectHelper
@@ -280,7 +279,6 @@ fun NowPlayingScreen(
     var sleepSheetClosing by remember { mutableStateOf(false) }
     var showSongOptions by remember { mutableStateOf(false) }
     var showSongInfo by remember { mutableStateOf(false) }
-    var showStereoFieldVisualizer by remember { mutableStateOf(false) }
     var showLyricsSourcesSheet by remember { mutableStateOf(false) }
     var showLyricsTranslateSheet by remember { mutableStateOf(false) }
 
@@ -464,7 +462,7 @@ fun NowPlayingScreen(
     //  - Sleep timer / lyric sources: deeper dim, softer blur (focus on the sheet).
     //  - Song info / signal path: only a LITTLE dim on top of the existing blur.
     val strongOverlay = (showSleepTimerSheet && !sleepSheetClosing) || showLyricsSourcesSheet || showLyricsTranslateSheet
-    val lightOverlay = showPipelineOverlay || showSongInfo || showStereoFieldVisualizer
+    val lightOverlay = showPipelineOverlay || showSongInfo
     val overlayBlurActive = strongOverlay || lightOverlay
     // Quick to blur, slower to clear, so closing a popup looks gradual.
     val overlayFadeMs = if (overlayBlurActive) 280 else 600
@@ -534,7 +532,7 @@ fun NowPlayingScreen(
         // --- NEW DYNAMIC BACKGROUND ---
         val appearance = uiState.appearance
         val fullCoverArt = appearance.nowPlayingFullCoverArt
-        val isFullCoverArtBlurred = showLyrics || showQueue || (showSleepTimerSheet && !sleepSheetClosing) || showLyricsSourcesSheet || showLyricsTranslateSheet || showSongInfo || showPipelineOverlay || showStereoFieldVisualizer
+        val isFullCoverArtBlurred = showLyrics || showQueue || (showSleepTimerSheet && !sleepSheetClosing) || showLyricsSourcesSheet || showLyricsTranslateSheet || showSongInfo || showPipelineOverlay
         // Full Cover Art: window-Y of the bottom of the audio-quality badge row. The cover is sized to end
         // there, so it touches the badge instead of leaving an empty band above it.
         // Starts from the last measured position (kept for the whole app session): reopening Now Playing with the
@@ -1756,15 +1754,7 @@ fun NowPlayingScreen(
                 showMark = false,
                 abLoopLabel = abLoop.label,
                 abLoopActive = abLoop.pointA != null,
-                onAbLoop = { abLoop.tap(progressMs()) },
-                onStereoFieldVisualizer = { showStereoFieldVisualizer = true }
-            )
-        }
-
-        if (showStereoFieldVisualizer) {
-            StereoFieldVisualizerDialog(
-                captureLiveWindow = captureLiveWindow,
-                onDismiss = { showStereoFieldVisualizer = false }
+                onAbLoop = { abLoop.tap(progressMs()) }
             )
         }
 

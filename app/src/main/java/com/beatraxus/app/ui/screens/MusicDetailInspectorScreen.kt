@@ -48,6 +48,7 @@ import coil.request.ImageRequest
 import com.beatraxus.app.engine.AudioSpectrumAnalyzer
 import com.beatraxus.app.model.Song
 import com.beatraxus.app.model.SongQualityEntity
+import com.beatraxus.app.ui.components.SoundFieldPanel
 import com.beatraxus.app.viewmodel.PlayerViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -797,17 +798,16 @@ private fun thermalColor(mag: Float): Color {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Live meters during playback — VU-style green/yellow/red FFT bars, phase
-// correlation, level meters.
+// 5. Live meters during playback — VU-style green/yellow/red FFT bars, level meters
+// and the stereo sound field.
 //
 // Reads AudioTrackOutput.captureLiveWindow() (via PlayerViewModel) instead of
 // android.media.audiofx.Visualizer. Visualizer only taps the regular mixer session, so it
 // went dark during MMAP-exclusive (bit-perfect) output — which is exactly why this card
 // used to show "Live meters aren't available for the current output mode." Reading
 // straight from the PCM pipeline instead means these meters now work in every output
-// mode. Capture is mixed-down for the spectrum/level math, so "phase" below is a
-// correlation proxy, not true L/R — called out in the UI rather than fabricating fake
-// per-channel data. Peak/RMS here are a fast windowed approximation ("approx."); the
+// mode. Spectrum and level math use a mono mix; the sound field
+// (SoundFieldPanel) reads the real L/R channels. Peak/RMS here are a fast windowed approximation ("approx."); the
 // exact ITU-R BS.1770 LUFS is the static "Overall" figure in the Quality card above.
 // ---------------------------------------------------------------------------
 private const val LIVE_FFT_SIZE = 512
@@ -822,7 +822,7 @@ private fun LiveMetersCard(viewModel: PlayerViewModel, isActive: Boolean, qualit
     ) {
         if (!isActive) {
             Text(
-                "Play this track to see live FFT, phase, and level meters.",
+                "Play this track to see the live spectrum, levels and sound field.",
                 color = Color.White.copy(0.4f),
                 fontSize = 12.sp
             )
@@ -831,7 +831,6 @@ private fun LiveMetersCard(viewModel: PlayerViewModel, isActive: Boolean, qualit
 
         var fftBars by remember { mutableStateOf(FloatArray(32)) }
         var peakBars by remember { mutableStateOf(FloatArray(32)) }
-        var correlation by remember { mutableFloatStateOf(0f) }
         var rmsDb by remember { mutableFloatStateOf(-60f) }
         var peakDb by remember { mutableFloatStateOf(-60f) }
         var noSignalYet by remember { mutableStateOf(true) }
@@ -848,7 +847,6 @@ private fun LiveMetersCard(viewModel: PlayerViewModel, isActive: Boolean, qualit
                     if (frames > 0) {
                         var sumSq = 0.0
                         var peak = 0f
-                        var corrSum = 0.0
                         for (f in 0 until frames) {
                             val l = capture.samples[f * ch]
                             val r = if (ch > 1) capture.samples[f * ch + 1] else l
@@ -858,12 +856,10 @@ private fun LiveMetersCard(viewModel: PlayerViewModel, isActive: Boolean, qualit
                             if (abs(l) > peak) peak = abs(l)
                             if (abs(r) > peak) peak = abs(r)
                             sumSq += (mono * mono).toDouble()
-                            corrSum += (l * r).toDouble()
                         }
                         val rms = sqrt(sumSq / frames)
                         rmsDb = (20.0 * log10(rms.coerceAtLeast(1e-6))).toFloat()
                         peakDb = (20.0 * log10(peak.toDouble().coerceAtLeast(1e-6))).toFloat()
-                        correlation = (corrSum / frames).toFloat().coerceIn(-1f, 1f)
 
                         val windowed = FloatArray(LIVE_FFT_SIZE) { idx ->
                             val sample = ring[(ringPos + idx) % LIVE_FFT_SIZE]
@@ -951,16 +947,11 @@ private fun LiveMetersCard(viewModel: PlayerViewModel, isActive: Boolean, qualit
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             LiveMeterStat("PEAK (approx.)", "%.1f dB".format(peakDb), InspectorPalette.LiveMeters)
             LiveMeterStat("RMS (approx.)", "%.1f dB".format(rmsDb), InspectorPalette.Waveform)
-            LiveMeterStat("PHASE", "%.2f".format(correlation), InspectorPalette.Spectrogram)
             LiveMeterStat("LUFS (Overall)", quality?.let { "%.1f".format(it.lufs) } ?: "—", InspectorPalette.Metadata)
         }
 
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Phase is a correlation proxy from a mixed-down capture — this device doesn't expose true per-channel L/R here.",
-            color = Color.White.copy(0.35f),
-            fontSize = 10.sp
-        )
+        Spacer(Modifier.height(18.dp))
+        SoundFieldPanel(captureLiveWindow = { viewModel.captureLiveWindow() })
     }
 }
 
