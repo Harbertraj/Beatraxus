@@ -160,6 +160,7 @@ fun RadioNowPlayingScreen(
 
     var showStations by rememberSaveable { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
+    var sleepSheetClosing by remember { mutableStateOf(false) }
     var showStationInfo by remember { mutableStateOf(false) }
     var showPipeline by remember { mutableStateOf(false) }
 
@@ -198,16 +199,17 @@ fun RadioNowPlayingScreen(
     }
 
     // ---- Screen behind every popup is blurred + dimmed (same behaviour as the song screen) ----
-    val strongOverlay = showSleepTimerSheet
+    val strongOverlay = showSleepTimerSheet && !sleepSheetClosing
     val lightOverlay = showPipeline || showStationInfo
     val overlayBlurActive = strongOverlay || lightOverlay
+    val overlayFadeMs = if (overlayBlurActive) 280 else 600
     val overlayBlurRadius by animateDpAsState(
         targetValue = when {
             strongOverlay -> 14.dp
             lightOverlay -> 24.dp
             else -> 0.dp
         },
-        animationSpec = tween(280),
+        animationSpec = tween(overlayFadeMs),
         label = "radioOverlayBlur"
     )
     val overlayDim by animateFloatAsState(
@@ -216,7 +218,7 @@ fun RadioNowPlayingScreen(
             lightOverlay -> 0.16f
             else -> 0f
         },
-        animationSpec = tween(280),
+        animationSpec = tween(overlayFadeMs),
         label = "radioOverlayDim"
     )
     val overlayScale by animateFloatAsState(
@@ -262,7 +264,7 @@ fun RadioNowPlayingScreen(
                 .then(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && overlayBlurRadius > 0.dp) {
                         Modifier.blur(radius = overlayBlurRadius, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                    } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && overlayBlurActive) {
+                    } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && overlayScale < 1f) {
                         Modifier.graphicsLayer {
                             scaleX = overlayScale
                             scaleY = overlayScale
@@ -777,7 +779,11 @@ fun RadioNowPlayingScreen(
                 uiState = uiState,
                 onSetTimer = onSetSleepTimer,
                 onStopTimer = onStopSleepTimer,
-                onDismiss = { showSleepTimerSheet = false },
+                onDismiss = {
+                    showSleepTimerSheet = false
+                    sleepSheetClosing = false
+                },
+                onClosing = { sleepSheetClosing = it },
                 liveStream = true
             )
         }

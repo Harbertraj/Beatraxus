@@ -30,6 +30,7 @@ import androidx.compose.material.icons.sharp.PlayArrow
 import androidx.compose.material.icons.sharp.Pause
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.beatraxus.app.utils.ImageUtils
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -275,6 +276,8 @@ fun NowPlayingScreen(
         onDispose { if (keepAwake) hostView.keepScreenOn = false }
     }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
+    // True while the sleep timer sheet slides away, so the blur fades out together with it.
+    var sleepSheetClosing by remember { mutableStateOf(false) }
     var showSongOptions by remember { mutableStateOf(false) }
     var showSongInfo by remember { mutableStateOf(false) }
     var showStereoFieldVisualizer by remember { mutableStateOf(false) }
@@ -460,16 +463,18 @@ fun NowPlayingScreen(
     // Screen behind every popup is blurred + dimmed.
     //  - Sleep timer / lyric sources: deeper dim, softer blur (focus on the sheet).
     //  - Song info / signal path: only a LITTLE dim on top of the existing blur.
-    val strongOverlay = showSleepTimerSheet || showLyricsSourcesSheet || showLyricsTranslateSheet
+    val strongOverlay = (showSleepTimerSheet && !sleepSheetClosing) || showLyricsSourcesSheet || showLyricsTranslateSheet
     val lightOverlay = showPipelineOverlay || showSongInfo || showStereoFieldVisualizer
     val overlayBlurActive = strongOverlay || lightOverlay
+    // Quick to blur, slower to clear, so closing a popup looks gradual.
+    val overlayFadeMs = if (overlayBlurActive) 280 else 600
     val pipelineBlurRadius by animateDpAsState(
         targetValue = when {
             strongOverlay -> 14.dp
             lightOverlay -> 24.dp
             else -> 0.dp
         },
-        animationSpec = tween(280),
+        animationSpec = tween(overlayFadeMs),
         label = "pipelineBlur"
     )
     val overlayDim by animateFloatAsState(
@@ -478,7 +483,7 @@ fun NowPlayingScreen(
             lightOverlay -> 0.16f
             else -> 0f
         },
-        animationSpec = tween(280),
+        animationSpec = tween(overlayFadeMs),
         label = "overlayDim"
     )
     val pipelineScale by animateFloatAsState(
@@ -516,7 +521,7 @@ fun NowPlayingScreen(
                             radius = pipelineBlurRadius,
                             edgeTreatment = BlurredEdgeTreatment.Unbounded
                         )
-                    } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && overlayBlurActive) {
+                    } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && pipelineScale < 1f) {
                         Modifier.graphicsLayer {
                             scaleX = pipelineScale
                             scaleY = pipelineScale
@@ -529,7 +534,7 @@ fun NowPlayingScreen(
         // --- NEW DYNAMIC BACKGROUND ---
         val appearance = uiState.appearance
         val fullCoverArt = appearance.nowPlayingFullCoverArt
-        val isFullCoverArtBlurred = showLyrics || showQueue || showSleepTimerSheet || showLyricsSourcesSheet || showLyricsTranslateSheet || showSongInfo || showPipelineOverlay || showStereoFieldVisualizer
+        val isFullCoverArtBlurred = showLyrics || showQueue || (showSleepTimerSheet && !sleepSheetClosing) || showLyricsSourcesSheet || showLyricsTranslateSheet || showSongInfo || showPipelineOverlay || showStereoFieldVisualizer
         // Full Cover Art: window-Y of the bottom of the audio-quality badge row. The cover is sized to end
         // there, so it touches the badge instead of leaving an empty band above it.
         // Starts from the last measured position (kept for the whole app session): reopening Now Playing with the
@@ -1688,7 +1693,11 @@ fun NowPlayingScreen(
                     onSetSleepTimer(seconds, finishTrack, playCount)
                 },
                 onStopTimer = onStopSleepTimer,
-                onDismiss = { showSleepTimerSheet = false },
+                onDismiss = {
+                    showSleepTimerSheet = false
+                    sleepSheetClosing = false
+                },
+                onClosing = { sleepSheetClosing = it },
                 coverPalette = coverPalette
             )
         }
@@ -2941,13 +2950,14 @@ private fun FullCoverArtBackground(
     var coverBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     LaunchedEffect(coverBounds, strongBlur) { onCoverBounds(if (strongBlur) null else coverBounds) }
     DisposableEffect(Unit) { onDispose { onCoverBounds(null) } }
+    val blurFadeMs = if (strongBlur || isBlurred) 350 else 600
     val blurRadius by animateDpAsState(
         targetValue = when {
             strongBlur -> 80.dp
             isBlurred -> 32.dp
             else -> 0.dp
         },
-        animationSpec = tween(350),
+        animationSpec = tween(blurFadeMs),
         label = "fullCoverBlurRadius"
     )
     val blurDim by animateFloatAsState(
@@ -2956,7 +2966,7 @@ private fun FullCoverArtBackground(
             isBlurred -> 0.24f
             else -> 0f
         },
-        animationSpec = tween(350),
+        animationSpec = tween(blurFadeMs),
         label = "fullCoverBlurDim"
     )
 
@@ -3173,7 +3183,9 @@ internal fun SleepTimerSheet(
     // Live radio has no tracks: hides "Play Count" and "Finish current track", duration only.
     liveStream: Boolean = false,
     // Full Cover Art only: art-derived colour mesh + accent for the sheet. Null = classic look.
-    coverPalette: State<CoverPalette>? = null
+    coverPalette: State<CoverPalette>? = null,
+    // True as soon as the sheet starts to close, false again if it comes back (a swipe that is let go).
+    onClosing: (Boolean) -> Unit = {}
 ) {
     val palette = coverPalette?.value
     val accent = palette?.accent ?: Color(0xFFFFB2AD)
@@ -3188,6 +3200,28 @@ internal fun SleepTimerSheet(
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true
     )
+    val scope = rememberCoroutineScope()
+    val currentOnClosing by rememberUpdatedState(onClosing)
+    // Swipe down, tap outside and Back: the sheet's target turns Hidden when it starts to leave.
+    LaunchedEffect(sheetState) {
+        var opened = false
+        snapshotFlow { sheetState.targetValue }.collect { target ->
+            if (target != SheetValue.Hidden) {
+                opened = true
+                currentOnClosing(false)
+            } else if (opened) {
+                currentOnClosing(true)
+            }
+        }
+    }
+    // Buttons: slide the sheet down first, then apply the choice and remove it.
+    fun closeSheet(action: () -> Unit = {}) {
+        currentOnClosing(true)
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            action()
+            onDismiss()
+        }
+    }
 
     val selectedMinutes = remember(timerValue) {
         val index = (timerValue * (presets.size - 1)).roundToInt()
@@ -3409,8 +3443,7 @@ internal fun SleepTimerSheet(
                         if (uiState.isSleepTimerActive) {
                             Button(
                                 onClick = {
-                                    onStopTimer()
-                                    onDismiss()
+                                    closeSheet { onStopTimer() }
                                 },
                                 modifier = Modifier.weight(1f).height(64.dp),
                                 shape = RoundedCornerShape(BxRadius.Lg),
@@ -3424,8 +3457,7 @@ internal fun SleepTimerSheet(
                         Button(
                             onClick = {
                                 if (selectedMinutes > 0 || selectedPlayCount > 0) {
-                                    onSetTimer(selectedMinutes * 60, endOfTrack && !liveStream, selectedPlayCount)
-                                    onDismiss()
+                                    closeSheet { onSetTimer(selectedMinutes * 60, endOfTrack && !liveStream, selectedPlayCount) }
                                 } else {
                                     showCustomPicker = true
                                 }
@@ -3445,7 +3477,7 @@ internal fun SleepTimerSheet(
 
                         if (!uiState.isSleepTimerActive) {
                             IconButton(
-                                onClick = onDismiss,
+                                onClick = { closeSheet() },
                                 modifier = Modifier
                                     .size(64.dp)
                                     .background(Color.White.copy(0.05f), RoundedCornerShape(BxRadius.Lg))
@@ -3464,9 +3496,8 @@ internal fun SleepTimerSheet(
         CustomTimePickerDialog(
             onDismiss = { showCustomPicker = false },
             onConfirm = { seconds ->
-                onSetTimer(seconds, endOfTrack && !liveStream, 0)
                 showCustomPicker = false
-                onDismiss()
+                closeSheet { onSetTimer(seconds, endOfTrack && !liveStream, 0) }
             }
         )
     }
