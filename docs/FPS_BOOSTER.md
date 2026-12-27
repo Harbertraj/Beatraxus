@@ -389,7 +389,7 @@ Part 2 (follow-up change): first trained weights, Kotlin integration, still **of
   Trained on only ~1000 (A, B, t) records (synthetic + real video, held-out media excluded), 30 epochs on a CPU.
   **Preliminary:** retrain on far more data before shipping.
 - `InterpShaderSource.kt` (+ `InterpShaderSourceTest`): builds the three programs; mirror of `interp_source` in `new_engine.py`.
-- `OpticalFlowRenderer.setAiFusion(Boolean)`: fusion pass (2 float attachments, at motion-search size, capped at 960 px)
+- `OpticalFlowRenderer.setAiFusion(Boolean)`: fusion pass (2 float attachments, at motion-search size, capped at 480 px)
   + AI composite. Any compile / allocation failure keeps the hand-tuned path.
 - `run_eval.py --engines new,new_ai` compares both on the harness (640x360, balanced, desktop llvmpipe):
 

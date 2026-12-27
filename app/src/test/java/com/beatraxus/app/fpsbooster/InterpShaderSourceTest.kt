@@ -44,9 +44,9 @@ class InterpShaderSourceTest {
     }
 
     @Test fun fuseSizeIsCappedAndKeepsAspect() {
-        assertEquals(640 to 360, InterpShaderSource.fuseSize(640, 360))
-        assertEquals(960 to 540, InterpShaderSource.fuseSize(1280, 720))
-        assertEquals(960 to 400, InterpShaderSource.fuseSize(1920, 800))
+        assertEquals(480 to 270, InterpShaderSource.fuseSize(640, 360))
+        assertEquals(480 to 270, InterpShaderSource.fuseSize(1280, 720))
+        assertEquals(480 to 200, InterpShaderSource.fuseSize(1920, 800))
         assertEquals(16 to 16, InterpShaderSource.fuseSize(16, 16))
     }
 }

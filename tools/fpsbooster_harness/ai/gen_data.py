@@ -48,6 +48,7 @@ SAMPLE_CONTESTED = 5000     # per record, pixels where the candidates disagree (
 SAMPLE_RANDOM = 1500        # per record, any valid pixel
 ROT_STD = 0.25              # deg / frame, scene camera roll (std of a normal draw; used by half of the scenes)
 ZOOM_STD = 0.004            # relative zoom per frame (std; half of the scenes). The regression gate zooms 1.2 % / frame: widen with --zoom-std
+STRESS = False              # --stress: only fast camera motion and many independent movers (the fast / complex classes of the app)
 CONTESTED_SPREAD = 0.02     # max colour difference between a candidate and the nearest frame that counts as "contested"
 
 
@@ -109,6 +110,8 @@ class RandomScene:
         self.rng = rng
         self.w, self.h = w, h
         speed = float(rng.choice([0.004, 0.01, 0.02, 0.04, 0.07, 0.11]))      # fraction of the width per frame
+        if STRESS:
+            speed = float(rng.choice([0.01, 0.02, 0.04, 0.07, 0.11]))
         ang = rng.uniform(0, 2 * np.pi)
         self.vbg = speed * w * np.array([np.cos(ang), np.sin(ang)])
         self.rot = float(rng.normal(0, ROT_STD)) if rng.random() < 0.5 else 0.0
@@ -118,6 +121,8 @@ class RandomScene:
         self.canvas = S.make_canvas(str(rng.choice(TRAIN_IMAGES)), int((w + 2 * margin) * 1.2), int((h + 2 * margin) * 1.2),
                                     int(rng.integers(1 << 30)))
         self.sprites = [Sprite(rng, w, h, self.vbg, 1.0) for _ in range(int(rng.choice([0, 1, 1, 2, 2, 3, 4])))]
+        if STRESS:
+            self.sprites = [Sprite(rng, w, h, self.vbg, 1.0) for _ in range(int(rng.integers(3, 8)))]
         self.wobble = (float(rng.uniform(0, 3.0)), float(rng.uniform(0.01, 0.04)), float(rng.uniform(0, 2 * np.pi))) \
             if rng.random() < 0.3 else None
         self.sigma = float(rng.choice([0.0, 0.0, 1.0, 2.5]))
@@ -227,7 +232,9 @@ def main() -> int:
                     help="synthetic frame sizes with weights, e.g. 960x540:6,1280x720:2")
     ap.add_argument("--rot-std", type=float, default=ROT_STD, help="std of the camera roll (deg / frame) in synthetic scenes")
     ap.add_argument("--zoom-std", type=float, default=ZOOM_STD, help="std of the camera zoom per frame in synthetic scenes")
+    ap.add_argument("--stress", action="store_true", help="fast camera motion and 3-7 movers per synthetic scene")
     args = ap.parse_args()
+    globals()["STRESS"] = args.stress
     globals()["ROT_STD"], globals()["ZOOM_STD"] = args.rot_std, args.zoom_std   # read by RandomScene at scene creation
 
     out = Path(args.out)

@@ -19,7 +19,7 @@ object InterpShaderSource {
     const val WEIGHTS_MARKER = "// @AI_FUSION_WEIGHTS@"
 
     /** Longest side (px) of the fusion map: the motion-search size, capped. Keep in sync with FUSE_MAX_EDGE in new_engine.py. */
-    const val FUSE_MAX_EDGE = 960
+    const val FUSE_MAX_EDGE = 480
 
     fun build(source: String, ai: Boolean = false, fuse: Boolean = false, weights: String? = null): String {
         val nl = source.indexOf('\n')
