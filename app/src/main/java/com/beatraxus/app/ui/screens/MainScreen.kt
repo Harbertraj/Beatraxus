@@ -1623,103 +1623,17 @@ fun MainScreen(
                                             label = "headerTitleTransition"
                                         ) { headerTarget ->
                                         if (headerTarget == null) {
-                                            // Unique Home Brand Look - BEATRAXUS
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(vertical = 4.dp)
-                                            ) {
-                                                Text(
-                                                    text = "BEAT",
-                                                    fontWeight = FontWeight.Black,
-                                                    fontSize = 22.sp,
-                                                    color = Color.White,
-                                                    letterSpacing = 1.sp
-                                                )
-
-                                                // Unique Music Planet Icon (Custom drawn for premium look)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(28.dp)
-                                                        .padding(horizontal = 4.dp),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                                        val centerPoint = Offset(size.width / 2, size.height / 2)
-                                                        val planetRadius = size.minDimension * 0.38f
-
-                                                        // 1. Planet Atmosphere Glow
-                                                        drawCircle(
-                                                            brush = Brush.radialGradient(
-                                                                colors = listOf(viewAccentColor.copy(alpha = 0.4f), Color.Transparent),
-                                                                center = centerPoint,
-                                                                radius = planetRadius * 2.2f
-                                                            ),
-                                                            radius = planetRadius * 2.2f
-                                                        )
-
-                                                        // 2. The Planet Sphere with custom multi-stop gradient
-                                                        drawCircle(
-                                                            brush = Brush.linearGradient(
-                                                                colors = listOf(
-                                                                    Color(0xFF00E676), // Home Accent (Green)
-                                                                    Color(0xFF00B0FF), // Cyber Blue
-                                                                    Color(0xFFD500F9)  // Deep Purple
-                                                                ),
-                                                                start = Offset.Zero,
-                                                                end = Offset(size.width, size.height)
-                                                            ),
-                                                            radius = planetRadius
-                                                        )
-
-                                                        // 3. Saturn-style Planet Ring (Unique touch)
-                                                        withTransform({
-                                                            rotate(-25f, centerPoint)
-                                                        }) {
-                                                            drawOval(
-                                                                brush = Brush.linearGradient(
-                                                                    colors = listOf(
-                                                                        Color.White.copy(alpha = 0.1f),
-                                                                        Color.White.copy(alpha = 0.8f),
-                                                                        Color.White.copy(alpha = 0.1f)
-                                                                    )
-                                                                ),
-                                                                topLeft = Offset(centerPoint.x - planetRadius * 1.7f, centerPoint.y - planetRadius * 0.3f),
-                                                                size = Size(planetRadius * 3.4f, planetRadius * 0.6f),
-                                                                style = Stroke(width = 1.5.dp.toPx())
-                                                            )
-                                                        }
-                                                    }
-
-                                                    // 4. Unique Music Symbol (Glassy/Neon effect)
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.MusicNote,
-                                                        contentDescription = null,
-                                                        modifier = Modifier
-                                                            .size(15.dp)
-                                                            .graphicsLayer(alpha = 0.99f)
-                                                            .drawWithCache {
-                                                                onDrawWithContent {
-                                                                    drawContent()
-                                                                    drawRect(
-                                                                        Brush.verticalGradient(
-                                                                            colors = listOf(Color.White, Color.White.copy(alpha = 0.8f))
-                                                                        ),
-                                                                        blendMode = BlendMode.SrcAtop
-                                                                    )
-                                                                }
-                                                            },
-                                                        tint = Color.White
-                                                    )
-                                                }
-
-                                                Text(
-                                                    text = "RAXUS",
-                                                    fontWeight = FontWeight.Black,
-                                                    fontSize = 22.sp,
-                                                    color = viewAccentColor,
-                                                    letterSpacing = 1.sp
-                                                )
-                                            }
+                                            // Brand wordmark, shared by the audio and video home screens.
+                                            androidx.compose.foundation.Image(
+                                                painter = androidx.compose.ui.res.painterResource(com.beatraxus.app.R.drawable.beatraxus_wordmark),
+                                                contentDescription = "Beatraxus",
+                                                modifier = Modifier
+                                                    .padding(vertical = 8.dp)
+                                                    .height(20.dp)
+                                                    // 755 x 114, so the width follows the height.
+                                                    .aspectRatio(755f / 114f),
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                                            )
                                         } else {
                                             Column(
                                                 modifier = Modifier.padding(vertical = 2.dp),

@@ -12,3 +12,4 @@
 - Settings: Toggle Style and Slider Style are now tiles with their own screens.
 - About: added "Check for updates" with a beta program switch, listed more features, and removed the Open Source note.
 - Resampler: new SoXR "Filter phase" choice (Linear, Intermediate, Minimum). Linear stays the default.
+- Home: new Beatraxus wordmark title on the audio and video home screens.
