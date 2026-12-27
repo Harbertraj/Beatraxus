@@ -1,7 +1,6 @@
-### What's new in 3.4.4.8-beta
+### What's new in 3.4.4.9-beta
 
-#### Upgrade FPS
-- "Upgrade FPS" in the video menu saves a 60, 90 or 120 FPS copy of a video, with progress in the notification and on the video home.
-- The copy keeps the audio tracks (including AC3, E-AC3 and DTS) and subtitles, as MP4 or MKV.
-- HDR videos stay HDR where the phone supports it, otherwise they are converted to SDR.
-- Cloud videos can be upgraded too; they are downloaded first.
+- Surround on headphones, earbuds, Bluetooth and phone speakers now keeps the song's detail and soundstage; only a soft ambience is added.
+- Surround on USB and HDMI speakers keeps a wider front stage.
+- Full-screen lyrics: song title and artist are centred.
+- Settings: removed the double-shape shadow behind see-through cards and pills.
