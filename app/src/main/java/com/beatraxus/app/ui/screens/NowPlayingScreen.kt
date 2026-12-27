@@ -29,6 +29,9 @@ import androidx.compose.material.icons.sharp.SkipNext
 import androidx.compose.material.icons.sharp.PlayArrow
 import androidx.compose.material.icons.sharp.Pause
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -2572,7 +2575,7 @@ fun QueueView(
         LazyColumn(
             state = lazyListState,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding = PaddingValues(bottom = 120.dp)
         ) {
             // Previous Songs Section
@@ -2583,12 +2586,9 @@ fun QueueView(
                 items(previousSongs, key = { "prev_${it.id}" }) { song ->
                     SongQueueItem(
                         song = song,
-                        isCurrent = false,
                         isPrevious = true,
-                        animatedDominantColor = animatedDominantColor,
                         onPlay = { onPlayFromQueue(song.id) },
-                        onRemove = { onRemoveFromQueue(song.id) },
-                        glass = glass
+                        onRemove = { onRemoveFromQueue(song.id) }
                     )
                 }
             }
@@ -2692,74 +2692,24 @@ fun QueueView(
                 }
                 items(upcomingSongs, key = { it.id }) { song ->
                     ReorderableItem(reorderableState, key = song.id) { isDragging ->
-                        val elevation by animateDpAsState(if (isDragging) 12.dp else 0.dp)
-
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onPlayFromQueue(song.id) },
-                            shape = RoundedCornerShape(BxRadius.Lg),
-                            color = if (isDragging)
-                                (palette?.c1 ?: animatedDominantColor).copy(alpha = 0.4f)
-                            else
-                                Color.White.copy(alpha = if (glass) 0.09f else 0.05f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDragging) Color.White.copy(alpha = 0.3f) else Color.White.copy(alpha = if (glass) 0.08f else 0.03f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                        SongQueueItem(
+                            song = song,
+                            isPrevious = false,
+                            onPlay = { onPlayFromQueue(song.id) },
+                            onRemove = { onRemoveFromQueue(song.id) },
+                            background = if (isDragging) (palette?.c1 ?: animatedDominantColor).copy(alpha = 0.6f)
+                            else Color.Transparent,
+                            dragHandle = {
                                 Icon(
                                     Icons.Rounded.DragHandle,
-                                    null,
-                                    tint = Color.White.copy(alpha = 0.2f),
-                                    modifier = Modifier.draggableHandle()
+                                    "Drag to reorder",
+                                    tint = Color.White.copy(alpha = 0.35f),
+                                    modifier = Modifier
+                                        .draggableHandle()
+                                        .padding(horizontal = 8.dp, vertical = 10.dp)
                                 )
-                                Spacer(Modifier.width(12.dp))
-                                Box(modifier = Modifier.size(52.dp)) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(LocalContext.current)
-                                            .data(song.albumArtUri)
-                                            .error(ImageUtils.getDefaultAlbumArtRes())
-                                            .fallback(ImageUtils.getDefaultAlbumArtRes())
-                                            .diskCachePolicy(CachePolicy.ENABLED)
-                                            .memoryCachePolicy(CachePolicy.ENABLED)
-                                            .build(),
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(BxRadius.Sm)),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                }
-                                Spacer(Modifier.width(16.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        song.title,
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        song.artist,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                        color = Color.White.copy(alpha = 0.5f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onRemoveFromQueue(song.id) },
-                                    modifier = Modifier.alpha(0.6f)
-                                ) {
-                                    Icon(Icons.Rounded.RemoveCircleOutline, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                                }
                             }
-                        }
+                        )
                     }
                 }
             } else if (previousSongs.isEmpty()) {
@@ -2837,54 +2787,86 @@ private fun SectionHeader(title: String, count: Int, color: Color) {
     }
 }
 
+/** One slim queue row. Swiping it to the left removes the song. */
 @Composable
 private fun SongQueueItem(
     song: Song,
-    isCurrent: Boolean,
     isPrevious: Boolean,
-    animatedDominantColor: Color,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
-    glass: Boolean = false
+    background: Color = Color.Transparent,
+    dragHandle: (@Composable () -> Unit)? = null
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onPlay() },
-        shape = RoundedCornerShape(BxRadius.Lg),
-        color = if (isPrevious) Color.White.copy(alpha = if (glass) 0.05f else 0.02f)
-        else Color.White.copy(alpha = if (glass) 0.09f else 0.05f),
-        border = BorderStroke(
-            1.dp,
-            if (isPrevious) Color.White.copy(alpha = if (glass) 0.04f else 0.01f)
-            else Color.White.copy(alpha = if (glass) 0.08f else 0.03f)
+    val currentOnRemove by rememberUpdatedState(onRemove)
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    // Plain remember, not the saveable one: a song that is queued again must not come back already swiped away.
+    val swipeState = remember {
+        SwipeToDismissBoxState(
+            initialValue = SwipeToDismissBoxValue.Settled,
+            density = density,
+            confirmValueChange = { value ->
+                if (value == SwipeToDismissBoxValue.EndToStart) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    currentOnRemove()
+                }
+                true
+            },
+            positionalThreshold = { width -> width * 0.4f }
         )
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp).alpha(if (isPrevious) 0.6f else 1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.size(52.dp)) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(song.albumArtUri)
-                        .error(ImageUtils.getDefaultAlbumArtRes())
-                        .fallback(ImageUtils.getDefaultAlbumArtRes())
-                        .diskCachePolicy(CachePolicy.ENABLED)
-                        .memoryCachePolicy(CachePolicy.ENABLED)
-                        .build(),
-                    contentDescription = null,
+    }
+
+    SwipeToDismissBox(
+        state = swipeState,
+        enableDismissFromStartToEnd = false,
+        modifier = Modifier.semantics {
+            // The swipe has no button, so screen readers get the action by name.
+            customActions = listOf(CustomAccessibilityAction("Remove from queue") { currentOnRemove(); true })
+        },
+        backgroundContent = {
+            if (swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(BxRadius.Sm)),
-                    contentScale = ContentScale.Crop
-                )
+                        .clip(RoundedCornerShape(BxRadius.Sm))
+                        .background(Color(0xFFFF453A).copy(alpha = 0.35f))
+                        .padding(end = 20.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Icon(Icons.Rounded.Delete, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                }
             }
-            Spacer(Modifier.width(16.dp))
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(BxRadius.Sm))
+                .background(background)
+                .clickable { onPlay() }
+                .padding(start = 8.dp, top = 6.dp, bottom = 6.dp)
+                .alpha(if (isPrevious) 0.6f else 1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(song.albumArtUri)
+                    .error(ImageUtils.getDefaultAlbumArtRes())
+                    .fallback(ImageUtils.getDefaultAlbumArtRes())
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .build(),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(BxRadius.Sm)),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     song.title,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2892,17 +2874,12 @@ private fun SongQueueItem(
                 Text(
                     song.artist,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = Color.White.copy(alpha = 0.55f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = onRemove,
-                modifier = Modifier.alpha(0.6f)
-            ) {
-                Icon(Icons.Rounded.RemoveCircleOutline, null, tint = Color.White, modifier = Modifier.size(20.dp))
-            }
+            dragHandle?.invoke()
         }
     }
 }
