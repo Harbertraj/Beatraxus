@@ -119,9 +119,9 @@ class OpticalFlowRenderer(
     @Volatile var rifeOverlayHook: RifeOverlayHook? = null
 
     /** [full] is the stored frame; everything else is analysis data sized by the quality level, which [reconfigureAnalysis] replaces in place. */
-    private class Slot(val full: Int, var luma: IntArray, var fw: Int, var bw: Int, var cut: Int, var glob: Int, var risk: Int) {
+    private class Slot(val full: Int, var luma: IntArray, var fw: Int, var bw: Int, var cut: Int, var glob: Int, var risk: Int, var expo: Int) {
         var tsNs: Long = 0L
-        /** fw / bw / cut / glob / risk hold the flow from the previous queued frame to this one. */
+        /** fw / bw / cut / glob / risk / expo hold the flow from the previous queued frame to this one. */
         var hasFlow: Boolean = false
         /** The estimate for this frame was not started because the GPU was busy: show real frames, do not retry. */
         var flowSkipped: Boolean = false
@@ -170,6 +170,7 @@ class OpticalFlowRenderer(
     private var searchProg: Prog? = null
     private var consProg: Prog? = null
     private var cutProg: Prog? = null
+    private var exposureProg: Prog? = null        // brightness fit of a flash / fade pair (exposure.frag)
     private var riskProg: Prog? = null
     private var globalProg: Prog? = null
     private var interpProg: Prog? = null            // the hand-tuned blend; always present, also the fallback
@@ -564,6 +565,7 @@ class OpticalFlowRenderer(
         searchProg = Prog(VERTEX, asset("flow_search.frag"))
         consProg = Prog(VERTEX, asset("flow_consistency.frag"))
         cutProg = Prog(VERTEX, asset("cut_detect.frag"))
+        exposureProg = Prog(VERTEX, asset("exposure.frag"))
         riskProg = Prog(VERTEX, asset("risk_map.frag"))
         globalProg = Prog(VERTEX, asset("global_motion.frag"))
         interpProg = Prog(PRESENT_VERTEX, asset("flow_interp.frag"))
@@ -632,7 +634,8 @@ class OpticalFlowRenderer(
                 bw = newTexture(gridW[0], gridH[0], GLES30.GL_RGBA16F),
                 cut = newTexture(1, 1, GLES30.GL_RGBA16F),
                 glob = newTexture(1, 1, GLES30.GL_RGBA16F),
-                risk = newTexture(riskW(), riskH(), GLES30.GL_RGBA16F)
+                risk = newTexture(riskW(), riskH(), GLES30.GL_RGBA16F),
+                expo = newTexture(1, 1, GLES30.GL_RGBA16F)
             )
         }
         allocFlowTextures()
@@ -810,7 +813,7 @@ class OpticalFlowRenderer(
         cancelEstimate()
         estimatePacer.reset(); drawDetail.reset(); liteDraw = false
         val old = ArrayList<Int>()
-        slots.forEach { sl -> sl.luma.forEach { old.add(it) }; old.add(sl.fw); old.add(sl.bw); old.add(sl.cut); old.add(sl.glob); old.add(sl.risk) }
+        slots.forEach { sl -> sl.luma.forEach { old.add(it) }; old.add(sl.fw); old.add(sl.bw); old.add(sl.cut); old.add(sl.glob); old.add(sl.risk); old.add(sl.expo) }
         flowTex.forEach { dir -> dir.forEach { pair -> pair.forEach { old.add(it) } } }
         globalCoarse.forEach { old.add(it) }
         fuseTex.forEach { old.add(it) }
@@ -825,6 +828,7 @@ class OpticalFlowRenderer(
             sl.cut = newTexture(1, 1, GLES30.GL_RGBA16F)
             sl.glob = newTexture(1, 1, GLES30.GL_RGBA16F)
             sl.risk = newTexture(riskW(), riskH(), GLES30.GL_RGBA16F)
+            sl.expo = newTexture(1, 1, GLES30.GL_RGBA16F)
             sl.hasFlow = false
             sl.flowPending = false
             sl.midPending = false
@@ -992,7 +996,8 @@ class OpticalFlowRenderer(
      */
     private fun search(
         ref: Int, tgt: Int, parent: Int, dst: Int, lvl: Int, mode: Int, range: Int, subpel: Boolean, parentLvl: Int,
-        global: Int, globalScale: Float, fullCost: Boolean, prior: Int, priorCut: Int, priorScale: Float
+        global: Int, globalScale: Float, fullCost: Boolean, prior: Int, priorCut: Int, priorScale: Float,
+        exposure: Int, exposureDir: Int
     ) {
         val p = searchProg!!
         bindTarget(dst, gridW[lvl], gridH[lvl])
@@ -1000,6 +1005,8 @@ class OpticalFlowRenderer(
         tex(0, p, "uRef", ref); tex(1, p, "uTgt", tgt); tex(2, p, "uParent", parent); tex(3, p, "uGlobal", global)
         tex(4, p, "uPrior", prior); tex(5, p, "uPriorCut", priorCut)
         GLES30.glUniform1f(p.loc("uPriorScale"), priorScale)
+        tex(6, p, "uExposure", exposure)
+        GLES30.glUniform1i(p.loc("uExposureDir"), exposureDir)
         val pw = if (parentLvl >= 0) levelW[parentLvl] else levelW[lvl]
         val ph = if (parentLvl >= 0) levelH[parentLvl] else levelH[lvl]
         val pgw = if (parentLvl >= 0) gridW[parentLvl] else gridW[lvl]
@@ -1130,6 +1137,15 @@ class OpticalFlowRenderer(
         val fwScale = FlowWarmStart.shaderScale(priorRatio, forward = true)
         val bwScale = FlowWarmStart.shaderScale(priorRatio, forward = false)
 
+        // Brightness change between the two frames (lightning, flash, fade): the searches below compensate for it
+        estSteps.add {
+            val expo = exposureProg!!
+            bindTarget(b.expo, 1, 1)
+            expo.use()
+            tex(0, expo, "uLumaA", a.luma[n - 1]); tex(1, expo, "uLumaB", b.luma[n - 1])
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        }
+
         // Forward flow search per pyramid level
         for (lvl in n - 1 downTo 0) {
             val fA = flowTex[0][lvl][0]
@@ -1141,12 +1157,12 @@ class OpticalFlowRenderer(
             val g = globalCoarse[0]
 
             if (lvl == n - 1) {
-                estSteps.add { search(a.luma[lvl], b.luma[lvl], fB, fA, lvl, 2, plan.searchRange, false, -1, g, 0f, false, prior, priorCut, fwScale) }
+                estSteps.add { search(a.luma[lvl], b.luma[lvl], fB, fA, lvl, 2, plan.searchRange, false, -1, g, 0f, false, prior, priorCut, fwScale, b.expo, 1) }
             } else {
                 val parentRes = flowTex[0][lvl + 1][1]
-                estSteps.add { search(a.luma[lvl], b.luma[lvl], parentRes, fA, lvl, 0, 0, false, lvl + 1, g, gScale, false, prior, priorCut, fwScale) }
+                estSteps.add { search(a.luma[lvl], b.luma[lvl], parentRes, fA, lvl, 0, 0, false, lvl + 1, g, gScale, false, prior, priorCut, fwScale, b.expo, 1) }
             }
-            estSteps.add { search(a.luma[lvl], b.luma[lvl], fA, fB, lvl, 1, 0, sub, -1, g, gScale, exact, prior, priorCut, fwScale) }
+            estSteps.add { search(a.luma[lvl], b.luma[lvl], fA, fB, lvl, 1, 0, sub, -1, g, gScale, exact, prior, priorCut, fwScale, b.expo, 1) }
             if (lvl == n - 1 && n > 1) {
                 estSteps.add { globalMotion(fB, lvl, g) }
             }
@@ -1163,12 +1179,12 @@ class OpticalFlowRenderer(
             val g = globalCoarse[1]
 
             if (lvl == n - 1) {
-                estSteps.add { search(b.luma[lvl], a.luma[lvl], fB, fA, lvl, 2, plan.searchRange, false, -1, g, 0f, false, prior, priorCut, bwScale) }
+                estSteps.add { search(b.luma[lvl], a.luma[lvl], fB, fA, lvl, 2, plan.searchRange, false, -1, g, 0f, false, prior, priorCut, bwScale, b.expo, -1) }
             } else {
                 val parentRes = flowTex[1][lvl + 1][bwPong]
-                estSteps.add { search(b.luma[lvl], a.luma[lvl], parentRes, fA, lvl, 0, 0, false, lvl + 1, g, gScale, false, prior, priorCut, bwScale) }
+                estSteps.add { search(b.luma[lvl], a.luma[lvl], parentRes, fA, lvl, 0, 0, false, lvl + 1, g, gScale, false, prior, priorCut, bwScale, b.expo, -1) }
             }
-            estSteps.add { search(b.luma[lvl], a.luma[lvl], fA, fB, lvl, 1, 0, sub, -1, g, gScale, exact, prior, priorCut, bwScale) }
+            estSteps.add { search(b.luma[lvl], a.luma[lvl], fA, fB, lvl, 1, 0, sub, -1, g, gScale, exact, prior, priorCut, bwScale, b.expo, -1) }
             if (lvl == n - 1 && n > 1) {
                 estSteps.add { globalMotion(fB, lvl, g) }
             }
@@ -1490,7 +1506,7 @@ class OpticalFlowRenderer(
     /** Uniforms / textures the hand-tuned program, the fusion pass and the AI composite all read. */
     private fun setInterpInputs(p: Prog, a: Slot, b: Slot, alpha: Float, warp: Boolean) {
         tex(0, p, "uA", a.full); tex(1, p, "uB", b.full)
-        tex(2, p, "uFw", b.fw); tex(3, p, "uBw", b.bw); tex(4, p, "uCut", b.cut); tex(5, p, "uGlobal", b.glob); tex(8, p, "uRisk", b.risk)
+        tex(2, p, "uFw", b.fw); tex(3, p, "uBw", b.bw); tex(4, p, "uCut", b.cut); tex(5, p, "uGlobal", b.glob); tex(8, p, "uRisk", b.risk); tex(10, p, "uExposure", b.expo)
         GLES30.glUniform1f(p.loc("uT"), if (warp) alpha else 1f)
         GLES30.glUniform1i(p.loc("uWarp"), if (warp) 1 else 0)
         GLES30.glUniform2f(p.loc("uWork"), levelW[0].toFloat(), levelH[0].toFloat())
@@ -1531,7 +1547,7 @@ class OpticalFlowRenderer(
         setInterpInputs(ip, a, b, alpha, warp)
         if (aiReady) { tex(6, ip, "uFuse0", fuseTex[0]); tex(7, ip, "uFuse1", fuseTex[1]) }
         val rifeTex = rifeOverlayHook?.getRifeTexture(a.tsNs, b.tsNs) ?: 0
-        tex(8, ip, "uRife", if (rifeTex != 0) rifeTex else 0)
+        tex(9, ip, "uRife", rifeTex)   // its own unit: unit 8 is uRisk
         GLES30.glUniform1i(ip.loc("uRifeValid"), if (rifeTex != 0) 1 else 0)
         GLES30.glUniformMatrix2fv(ip.loc("uOrient"), 1, false, orientationMatrix, 0)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
@@ -1568,7 +1584,7 @@ class OpticalFlowRenderer(
     private fun freeResources() {
         cancelEstimate()
         val ids = ArrayList<Int>()
-        slots.forEach { sl -> ids.add(sl.full); sl.luma.forEach { ids.add(it) }; ids.add(sl.fw); ids.add(sl.bw); ids.add(sl.cut); ids.add(sl.glob); ids.add(sl.risk) }
+        slots.forEach { sl -> ids.add(sl.full); sl.luma.forEach { ids.add(it) }; ids.add(sl.fw); ids.add(sl.bw); ids.add(sl.cut); ids.add(sl.glob); ids.add(sl.risk); ids.add(sl.expo) }
         flowTex.forEach { dir -> dir.forEach { pair -> pair.forEach { ids.add(it) } } }
         globalCoarse.forEach { ids.add(it) }
         fuseTex.forEach { ids.add(it) }
@@ -1592,7 +1608,7 @@ class OpticalFlowRenderer(
             if (fbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
             if (complexityPbo != 0) GLES30.glDeleteBuffers(1, intArrayOf(complexityPbo), 0)
             complexityPbo = 0
-            listOf(copyProg, lumaProg, downProg, searchProg, consProg, cutProg, riskProg, globalProg, interpProg, blitProg, aiInterpProg, fuseProg).forEach { it?.delete() }
+            listOf(copyProg, lumaProg, downProg, searchProg, consProg, cutProg, riskProg, globalProg, interpProg, blitProg, aiInterpProg, fuseProg, exposureProg).forEach { it?.delete() }
         }
         surfaceTexture = null
         inputSurface = null

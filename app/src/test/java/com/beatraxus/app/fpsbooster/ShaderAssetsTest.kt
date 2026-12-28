@@ -20,14 +20,16 @@ class ShaderAssetsTest {
         "luma_work.frag" to listOf("uSrc", "uTexel"),
         "pyramid_down.frag" to listOf("uSrc", "uSrcSize"),
         "flow_search.frag" to listOf(
+            "uExposure", "uExposureDir",
             "uRef", "uTgt", "uParent", "uGlobal", "uSize", "uGrid", "uParentGrid", "uScale", "uGlobalScale",
             "uMode", "uRange", "uSubpel", "uFullCost", "uLambda", "uPrior", "uPriorCut", "uPriorScale"
         ),
         "global_motion.frag" to listOf("uFlow", "uGrid", "uSamples", "uMaxCost"),
         "flow_consistency.frag" to listOf("uSelf", "uOther", "uGrid"),
         "cut_detect.frag" to listOf("uFlow", "uGrid", "uMeanThresh", "uPoorThresh", "uCons", "uConsGrid", "uPrev", "uPrevValid", "uLumaA", "uLumaB"),
+        "exposure.frag" to listOf("uLumaA", "uLumaB"),
         "risk_map.frag" to listOf("uA", "uB", "uFw", "uBw", "uGlobal", "uWork", "uFlowUv"),
-        "flow_interp.frag" to listOf("uA", "uB", "uFw", "uBw", "uCut", "uRisk", "uGlobal", "uT", "uWarp", "uWork", "uFlowUv", "uGrade", "uColorDelta", "uConsLo", "uConsHi", "uSharp", "uLite", "uFuse0", "uFuse1", "uRife", "uRifeValid")
+        "flow_interp.frag" to listOf("uA", "uB", "uFw", "uBw", "uCut", "uRisk", "uGlobal", "uT", "uWarp", "uWork", "uFlowUv", "uGrade", "uColorDelta", "uConsLo", "uConsHi", "uSharp", "uLite", "uFuse0", "uFuse1", "uRife", "uRifeValid", "uExposure")
     )
 
     @Test fun everyShaderExistsAndIsEs3() {

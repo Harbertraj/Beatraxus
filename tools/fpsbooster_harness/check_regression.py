@@ -12,6 +12,8 @@ import engines as E
 import eval_interior as EI
 import metrics as M
 import new_engine as N
+import numpy as np
+
 import run_eval as R
 import scenarios as S
 
@@ -42,6 +44,27 @@ def check_whip(eng, ai, blend) -> bool:
             good = r >= b - 0.5
             ok &= good
             print(f"{'PASS' if good else 'FAIL'}  whip {speed}px/f {label:10s} {r:5.1f} dB  (blend {b:.1f}, must not be worse)")
+    return ok
+
+
+def check_flash(eng, scenes) -> bool:
+    """Brightness change between A and B (lightning): motion compensation must carry on (exposure.frag), not cross-fade."""
+    def light(img, gain, offset):
+        return np.clip(img.astype(np.float32) * gain + offset, 0, 255).astype(np.uint8)
+    ok = True
+    # name, (gain, offset) of A, of B, floor in dB (a cross-fade scores about 13 to 18 on these)
+    for name, a, b, floor in (("lightning on dark", (0.35, 0), (0.9, 25), 30.0), ("small flash", (1, 0), (1.25, 12), 22.0)):
+        sc = scenes["pan 28,0px/f"]
+        vals = []
+        for t in sc.phases:
+            eng.reset()
+            eng.push(light(sc.render(0.0), *a))
+            eng.push(light(sc.render(1.0), *b))
+            mid = [x + (y - x) * t for x, y in zip(a, b)]
+            vals.append(M.psnr(eng.interpolate(t), light(sc.render(t), *mid)))
+        r = float(np.mean(vals))
+        ok &= r >= floor
+        print(f"{'PASS' if r >= floor else 'FAIL'}  flash: {name:20s} {r:5.1f} dB  (floor {floor})")
     return ok
 
 
@@ -118,6 +141,7 @@ def main() -> int:
     good = real["ssim"] >= rb["ssim"] - 0.002
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  real footage SSIM {real['ssim']:.3f} vs blend {rb['ssim']:.3f}")
+    ok &= check_flash(eng, scenes)
     ok &= check_whip(eng, N.NewEngine("balanced", ai=True) if "--no-ai" not in sys.argv else eng, blend)
     if "--no-ai" not in sys.argv:
         ok &= check_ai(eng, N.NewEngine("balanced", ai=True), scenes, blend)

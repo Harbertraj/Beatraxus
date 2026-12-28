@@ -58,6 +58,7 @@ uniform sampler2D uRisk;     // RGBA16F, LINEAR, ~1 texel per 16 work px (risk_m
 uniform sampler2D uGlobal;   // 1x1 RGBA16F, NEAREST: rg = dominant A->B motion (work px), b = share of the picture that agrees
 uniform sampler2D uFuse0;    // AI composite only: RGBA16F fusion map, LINEAR: weights of candidates 0..3
 uniform sampler2D uFuse1;    // AI composite only: RGBA16F fusion map, LINEAR: weights of candidates 4, 5
+uniform sampler2D uExposure; // 1x1 (exposure.frag): r = gain, g = offset from the darker frame to the brighter, b = +1 B brighter, -1 A brighter
 uniform sampler2D uRife;     // HYBRID mode: RIFE AI synthesis texture (RGBA8, LINEAR)
 uniform int uRifeValid;      // 1 if uRife is valid for the current pair, 0 otherwise
 uniform float uT;
@@ -318,6 +319,13 @@ float textGuard(vec3 centre) {
     lineV = smoothstep(0.55, 0.85, min(xl, xr) / max(cx, 1e-3));
   }
   return tg * (1.0 - max(lineH, lineV));
+}
+
+// Colour distance between a sample of frame A and one of frame B once the darker one is brought to the other's brightness.
+float fitGap(vec3 a, vec3 b, vec4 ex) {
+  if (ex.b > 0.5) a = clamp(a * ex.r + ex.g, 0.0, 1.0);
+  else if (ex.b < -0.5) b = clamp(b * ex.r + ex.g, 0.0, 1.0);
+  return length(a - b);
 }
 
 // Final colour grade shared by every path.
@@ -684,6 +692,38 @@ void main() {
         rgb = mix(rgb, rifeRgb, rifeConf);
       }
     }
+  } else if (uWarp == 1 && texture(uCut, vec2(0.5)).b > 2.8) {
+    // Flash / fade (b = 3): the motion was searched with the brightness change compensated (exposure.frag), so warp as
+    // usual and compare the two warps at matching brightness. Mixing the warps of A and B at uT also gives the in-between
+    // brightness. Where the warps still disagree (two different pictures: a dissolve) the plain cross-fade remains.
+    vec4 ex = texelFetch(uExposure, ivec2(0), 0);
+    vec4 f0 = fw(vUv);
+    vec4 b0 = bw(vUv);
+    vec4 f = fw(vUv - uT * f0.xy * inv);
+    vec4 b = bw(vUv - (1.0 - uT) * b0.xy * inv);
+    vec2 ufa = vUv - uT * f.xy * inv;
+    vec2 ufb = vUv + (1.0 - uT) * f.xy * inv;
+    vec2 uba = vUv + uT * b.xy * inv;
+    vec2 ubb = vUv - (1.0 - uT) * b.xy * inv;
+    vec3 fa = texture(uA, ufa).rgb;
+    vec3 fb = texture(uB, ufb).rgb;
+    vec3 ba = texture(uA, uba).rgb;
+    vec3 bb = texture(uB, ubb).rgb;
+    float sf = 1.0 + 0.02 * length(f.xy);
+    float sb = 1.0 + 0.02 * length(b.xy);
+    float wf = (1.0 - smoothstep(uConsLo * sf, uConsHi * sf, f.a))
+             * (1.0 - smoothstep(0.08, 0.22, fitGap(fa, fb, ex)))
+             * (1.0 - smoothstep(0.25, 0.50, f.b));
+    float wb = (1.0 - smoothstep(uConsLo * sb, uConsHi * sb, b.a))
+             * (1.0 - smoothstep(0.08, 0.22, fitGap(ba, bb, ex)))
+             * (1.0 - smoothstep(0.25, 0.50, b.b));
+    if (sharp) {
+      if (wf > 0.001) { fa = sampleSharp(uA, ufa); fb = sampleSharp(uB, ufb); }
+      if (wb > 0.001) { ba = sampleSharp(uA, uba); bb = sampleSharp(uB, ubb); }
+    }
+    vec3 warped = (wf * mix(fa, fb, uT) + wb * mix(ba, bb, uT)) / max(wf + wb, 1e-4);
+    float conf = smoothstep(0.15, 0.50, clamp(max(wf, wb) + 0.25 * min(wf, wb), 0.0, 1.0));
+    rgb = mix(mix(pa, pb, uT), warped, conf);
   } else if (uWarp == 1 && texture(uCut, vec2(0.5)).b > 1.5) {
     // whip pan: a cross-fade, not a frozen frame (hard black/white edges keep the nearer frame: see the ghost guard)
     float hard = smoothstep(HARD_LO, HARD_HI, abs(lum(pa) - lum(pb)));

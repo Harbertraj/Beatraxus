@@ -97,6 +97,7 @@ class NewEngine(Engine):
         self.p_search = gl.program(_src("flow_search.frag"))
         self.p_cons = gl.program(_src("flow_consistency.frag"))
         self.p_cut = gl.program(_src("cut_detect.frag"))
+        self.p_expo = gl.program(_src("exposure.frag"))
         self.p_risk = gl.program(_src("risk_map.frag"))
         self.ai = bool(self.cfg.get("ai", False))
         self.sharp = int(self.cfg.get("sharp", 1))      # the app ships with 1 (PRESERVE_SHARPNESS)
@@ -149,6 +150,7 @@ class NewEngine(Engine):
         self.risk = gl.texture(self.riskW, self.riskH, G.GL_RGBA16F, G.GL_LINEAR)
         self.gcoarse = {d: gl.texture(1, 1, G.GL_RGBA16F, G.GL_NEAREST) for d in ("fw", "bw")}   # dominant motion, coarsest field
         self.gfinal = gl.texture(1, 1, G.GL_RGBA16F, G.GL_NEAREST)                                # dominant motion, final fw field
+        self.expo = gl.texture(1, 1, G.GL_RGBA16F, G.GL_NEAREST)                                  # brightness fit (exposure.frag)
         self.out = gl.texture(self.frameW, self.frameH, G.GL_RGBA8)
         self.fuseW, self.fuseH = fuse_size(self.workW, self.workH)
         self.fuse = [gl.texture(self.fuseW, self.fuseH, G.GL_RGBA16F, G.GL_LINEAR) for _ in range(2)]
@@ -167,7 +169,7 @@ class NewEngine(Engine):
             for pair in d:
                 for t in pair:
                     gl.delete_texture(t)
-        for t in (*self.final.values(), *self.gcoarse.values(), *self.cuts, self.risk, self.gfinal, self.out, *self.fuse, *self.dump_tex):
+        for t in (*self.final.values(), *self.gcoarse.values(), *self.cuts, self.risk, self.gfinal, self.expo, self.out, *self.fuse, *self.dump_tex):
             gl.delete_texture(t)
         self.slots = []
         self.size = None
@@ -207,7 +209,7 @@ class NewEngine(Engine):
 
     # ---- flow ----
     def _search(self, ref, tgt, parent, dst, lvl, mode, rng=0, subpel=0, parent_lvl=None,
-                gtex=None, gscale=0.0, full_cost=0, prior=None, prior_scale=0.0) -> None:
+                gtex=None, gscale=0.0, full_cost=0, prior=None, prior_scale=0.0, expo_dir=0) -> None:
         gl = self.gl
         sw, sh = self.sizes[lvl]
         gw, gh = self.grids[lvl]
@@ -220,6 +222,7 @@ class NewEngine(Engine):
         p.f2("uScale", sw / ps[0], sh / ps[1]).i1("uMode", mode).i1("uRange", rng).i1("uSubpel", subpel)
         p.f1("uGlobalScale", gscale).i1("uFullCost", full_cost)
         p.f1("uLambda", self.lam)
+        p.tex(6, "uExposure", self.expo).i1("uExposureDir", expo_dir)
         # warm start: with no prior the sampler still gets a texture that is never this pass's target (scale 0 = unused)
         p.tex(4, "uPrior", prior if prior is not None else parent).tex(5, "uPriorCut", self.cut)
         p.f1("uPriorScale", prior_scale if prior is not None else 0.0)
@@ -241,6 +244,7 @@ class NewEngine(Engine):
         tex = self.flow[d]
         result = None
         gtex = None
+        edir = (1 if d == "fw" else -1) if self.cfg.get("exposure", True) else 0
         use_global = self.cfg["use_global"] and self.p_glob is not None and n > 1
         # warm start: the previous pair's backward field is the prior of both directions (forward: negated)
         pscale = (-self.dt_ratio if d == "fw" else self.dt_ratio) if warm else 0.0
@@ -256,13 +260,13 @@ class NewEngine(Engine):
             gscale = (self.sizes[lvl][0] / self.sizes[n - 1][0]) if (use_global and lvl < n - 1) else 0.0
             if lvl == n - 1:
                 # parent is unused in mode 2; bind the *other* texture so it is never sampler + target at once
-                self._search(ref, tgt, b, a, lvl, 2, rng=self.cfg["range"], prior=prior, prior_scale=pscale)
+                self._search(ref, tgt, b, a, lvl, 2, rng=self.cfg["range"], prior=prior, prior_scale=pscale, expo_dir=edir)
             else:
                 self._search(ref, tgt, result, a, lvl, 0, subpel=0, parent_lvl=lvl + 1, gtex=gtex, gscale=gscale,
-                             prior=prior, prior_scale=pscale)
+                             prior=prior, prior_scale=pscale, expo_dir=edir)
             # one propagation pass, ping-pong a -> b
             self._search(ref, tgt, a, b, lvl, 1, subpel=sub, gtex=gtex, gscale=gscale, full_cost=exact,
-                         prior=prior, prior_scale=pscale)
+                         prior=prior, prior_scale=pscale, expo_dir=edir)
             result = b
             if lvl == n - 1 and use_global:
                 gtex = self.gcoarse[d]
@@ -276,6 +280,10 @@ class NewEngine(Engine):
         warm = bool(self.cfg["warm"] and self.warm_B is A and self.prev_pair_valid
                     and WARM_RATIO[0] <= self.dt_ratio <= WARM_RATIO[1])
         self.warm_used = warm
+        n = len(self.sizes)
+        gl.bind_target(self.expo, 1, 1)
+        self.p_expo.use().tex(0, "uLumaA", A["luma"][n - 1]).tex(1, "uLumaB", B["luma"][n - 1])
+        gl.draw()
         fw0 = self._flow_dir("fw", A, B, warm)
         bw0 = self._flow_dir("bw", B, A, warm)
         gw, gh = self.grids[0]
@@ -315,7 +323,7 @@ class NewEngine(Engine):
     def _bind_interp_inputs(self, p, A, B, t: float, warp: bool) -> None:
         gw, gh = self.grids[0]
         p.tex(0, "uA", A["full"]).tex(1, "uB", B["full"]).tex(2, "uFw", self.final["fw"]) \
-            .tex(3, "uBw", self.final["bw"]).tex(4, "uCut", self.cut).tex(5, "uGlobal", self.gfinal).tex(8, "uRisk", self.risk)
+            .tex(3, "uBw", self.final["bw"]).tex(4, "uCut", self.cut).tex(5, "uGlobal", self.gfinal).tex(8, "uRisk", self.risk).tex(9, "uExposure", self.expo)
         if warp:
             p.f1("uT", t).i1("uWarp", 1)
         else:  # nothing to interpolate with: show the only frame

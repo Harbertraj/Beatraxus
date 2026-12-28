@@ -58,6 +58,8 @@ uniform int uFullCost;       // 1: report the exact 64-tap cost (levels whose co
 uniform float uLambda;       // smoothness penalty per pixel of deviation from the prediction
 uniform sampler2D uPrior;    // RGBA16F flow (fetched per block): the previous pair's BACKWARD field at THIS level (grid = uGrid)
 uniform sampler2D uPriorCut; // 1x1: cut verdict of the pair that made uPrior (b >= 0.5: cut / sustained break -> ignore the prior)
+uniform sampler2D uExposure; // 1x1 (exposure.frag): r = gain, g = offset (darker -> brighter), b = +1 / -1 / 0
+uniform int uExposureDir;    // +1: uRef is frame A, -1: uRef is frame B, 0: off (the sampler is not read)
 uniform float uPriorScale;   // 0 = no warm start; else prior * uPriorScale is the guess: -(dt ratio) forward, +(dt ratio) backward
 out vec4 o;
 
@@ -73,7 +75,8 @@ float a[64];
 ivec2 wo;                    // window origin (this level px)
 vec2 invSize;
 
-float tgt(vec2 px) { return texture(uTgt, (px + 0.5) * invSize).r; }
+vec2 tgtFit = vec2(1.0, 0.0);   // gain, offset applied to the target (flash / fade only, see main)
+float tgt(vec2 px) { return clamp(texture(uTgt, (px + 0.5) * invSize).r * tgtFit.x + tgtFit.y, 0.0, 1.0); }
 
 // mean abs diff between the reference window and the target window displaced by v: every 2nd texel (16 taps)
 float sad16(vec2 v) {
@@ -137,6 +140,18 @@ void main() {
   for (int j = 0; j < 8; j++) {
     for (int i = 0; i < 8; i++) {
       a[j * 8 + i] = texelFetch(uRef, clamp(wo + ivec2(i, j), ivec2(0), uSize - 1), 0).r;
+    }
+  }
+
+  // Flash / fade: brighten whichever side is the darker frame, so blocks still match through the change.
+  if (uExposureDir != 0) {
+    vec4 ex = texelFetch(uExposure, ivec2(0), 0);
+    if (abs(ex.b) > 0.5) {
+      if (ex.b * float(uExposureDir) > 0.0) {   // uRef is the darker frame
+        for (int k = 0; k < 64; k++) a[k] = clamp(a[k] * ex.r + ex.g, 0.0, 1.0);
+      } else {
+        tgtFit = ex.rg;
+      }
     }
   }
 

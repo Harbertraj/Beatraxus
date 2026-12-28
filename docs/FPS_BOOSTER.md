@@ -966,3 +966,23 @@ and a manually chosen target is pinned, so the governor could not step it down e
 - Tests: `AdaptiveQualityControllerTest` (9 new, 1 renamed), `MotionComplexityTest` (1 updated). Run on the JVM with a Kotlin
   compiler and a JUnit stand-in (160 tests across the fpsbooster controller / governor / stats / planner / settings classes);
   Gradle build and device run were not done.
+
+---
+
+## Flash / lightning fix: motion through a brightness change
+
+Report: during lightning / white flashes the boosted picture stuttered and doubled. Cause: any pair whose mean brightness
+changed by more than 0.025 was drawn as a plain cross-fade (cut_detect.frag b = 3), so motion compensation switched off for
+as long as the light was changing.
+
+- `exposure.frag` fits gain and offset from the darker to the brighter frame (two quantiles, so blown-out highlights do not
+  distort it). `flow_search.frag` applies it while matching; `flow_interp.frag` warps both frames and compares them at
+  matching brightness. Where the compensated search still fails (dissolve, whip pan) the cross-fade remains (b = 2.6);
+  hard cuts keep priority.
+- Also fixed: `OpticalFlowRenderer` bound the unused RIFE texture to unit 8, the unit of `uRisk`, so the regional safeguard
+  (risk_map.frag) read an empty texture on devices. The harness was not affected.
+- Lesson for future changes: test brightness changes (check_regression.py `check_flash`), and give every sampler its own unit.
+- Limits: desktop harness only, not run on a phone. Very strong flashes that turn most of the picture white gain only a few
+  dB, because clipped areas have no detail to match. The real-clip test used a screen recording of the booster's own output,
+  so its reference frames are not camera originals. The interior 60,30 px/frame pan check fails before and after this change.
+

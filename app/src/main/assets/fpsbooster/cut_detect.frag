@@ -20,13 +20,12 @@
 // frames, which is what a real blurred whip pan looks like. Measured on a real film (19 s clip, 3 cuts, 1 whip pan):
 // the cut flag fired on all 13 pairs of the whip pan; the share test alone cannot tell them from cuts (0.56-0.85 vs 0.79-0.94).
 //
-// Brightness fade / flash / dissolve (b = 3): when the picture's brightness changes between the two frames (a flash, a fade
-// to white or black, a dissolve) the motion search is matching two pictures that really differ in exposure, so it finds
-// confident-looking but wrong vectors: faces and walls come out torn, smeared and warped, and no per-pixel trust check can
-// see it. The truth in such a step IS a cross-fade, so that is what is shown (the interpolation shader treats b > 1.5 as
-// "plain blend of the two real frames"). Test: change of the mean luma of the coarsest pyramid level between A and B.
+// Brightness fade / flash / dissolve (b = 3, or 2.6): the picture's mean brightness changes between the two frames.
+// b = 3: the motion search, run with the change compensated (exposure.frag), still matches, so flow_interp.frag warps with
+// brightness compensation and motion stays smooth through a lightning flash. b = 2.6: it does not match (dissolve, new
+// content), so the two frames are cross-faded. Test: change of the mean luma of the coarsest pyramid level between A and B.
 // Measured on real footage (per pair of distinct frames): ordinary scenes, pans and fast action <= 0.010; the flash / fade
-// transitions in the reported clip 0.03 .. 0.13. A hard cut keeps priority over a fade (b = 1 or 2, not 3).
+// transitions in the reported clips 0.03 .. 0.13. A hard cut keeps priority over a fade (b = 1 or 2).
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -45,6 +44,8 @@ out vec4 o;
 const float CUT_COST = 0.012;    // match cost above which a block matches badly (real motion: median 0.003-0.010)
 const float CUT_INCONS = 2.0;    // forward/backward inconsistency (px, at zero speed) above which the vector is arbitrary
 const float CUT_SHARE = 0.55;    // share of lattice points that must be both: between 0.45 (action) and 0.65 (cuts)
+const float FADE_MATCH_SHARE = 0.50;  // flash pair: share of unrelated points above which warping is given up
+const float FADE_CUT_SHARE = 0.65;    // ... and above which it is a cut after all (measured cuts: 0.65 and up)
 const float FADE_SHIFT = 0.025;  // change of the mean luma (0..1) between A and B above which the pair is a fade / flash / dissolve
 
 // Mean luma of a (small) R8 level on a 32 x 18 lattice.
@@ -85,10 +86,14 @@ void main() {
     }
   }
   float share = unrelated / float(SX * SY);
-  bool cut = (mean > uMeanThresh && frac > 0.5) || share > CUT_SHARE;
+  bool fadeShift = abs(meanLuma(uLumaB) - meanLuma(uLumaA)) > FADE_SHIFT;
+  // With a brightness change the search runs exposure-compensated. Where it still fails for much of the picture, but not as
+  // badly as on a cut, the change is a dissolve or new content (e.g. a whip pan): cross-fade instead of warping (b = 2.6).
+  bool unmatched = fadeShift && share > FADE_MATCH_SHARE && share <= FADE_CUT_SHARE;
+  bool cut = (mean > uMeanThresh && frac > 0.5) || (share > CUT_SHARE && !unmatched);
   // a fade / flash pair (b = 3) is not a cut: it must not turn the next hard cut into a "sustained break"
   float prevB = (uPrevValid == 1) ? texture(uPrev, vec2(0.5)).b : 0.0;
   bool prevFlagged = prevB >= 0.5 && prevB < 2.5;
-  bool fade = !cut && abs(meanLuma(uLumaB) - meanLuma(uLumaA)) > FADE_SHIFT;
-  o = vec4(mean, frac, cut ? (prevFlagged ? 2.0 : 1.0) : (fade ? 3.0 : 0.0), share);
+  bool fade = !cut && fadeShift;
+  o = vec4(mean, frac, cut ? (prevFlagged ? 2.0 : 1.0) : (fade ? (unmatched ? 2.6 : 3.0) : 0.0), share);
 }
