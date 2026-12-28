@@ -282,6 +282,7 @@ internal class FfmpegAlacDecoder(
                 val sampleCount = totalBytes / FLOAT_SIZE_BYTES
                 
                 if (sampleCount > 0) {
+                    if (totalSamplesWritten == 0L) Log.i(TAG, "First audio from ${request.startPositionMs} ms")
                     unpackFloats(byteBuffer, floatBuffer, sampleCount)
                     sink.write(floatBuffer, sampleCount)
                     totalSamplesWritten += sampleCount
@@ -604,8 +605,18 @@ internal class FfmpegAlacDecoder(
             }
             if (opened != null) return@coroutineScope opened
             stop.set(true)
-            // Release a reader that is still blocked in open() by briefly opening the write end ourselves.
-            try { java.io.FileOutputStream(pipePath).close() } catch (_: Exception) {}
+            // Release a reader that is still blocked in open() by briefly opening the write end ourselves. The open
+            // must not block: when a seek is already pending, the reader may not have reached its own open() yet and
+            // will now never call it, and a blocking open for writing would then wait forever (silent "playing").
+            while (!opener.isCompleted) {
+                try {
+                    val flags = android.system.OsConstants.O_WRONLY or android.system.OsConstants.O_NONBLOCK
+                    android.system.Os.close(android.system.Os.open(pipePath, flags, 0))
+                } catch (_: Exception) {
+                    // ENXIO: no reader yet.
+                }
+                kotlinx.coroutines.delay(10)
+            }
             try { opener.await()?.close() } catch (_: Exception) {}
             null
         }

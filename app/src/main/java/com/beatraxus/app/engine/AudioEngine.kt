@@ -1780,14 +1780,17 @@ class AudioEngine(
         }
 
         fun performSeek(positionMs: Long) {
-            Log.d("AudioEngine", "performSeek: $positionMs ms")
+            Log.i("AudioEngine", "performSeek: $positionMs ms")
             triggerFadeIn(30, pcmFormat?.sampleRate ?: 48000)
             basePositionMs = positionMs
             decoderCompleted = false
             ringBuffer.clear()
             output.flush()
-            dspPipeline.flush()
-            dspPipeline.seekTo(positionMs)
+            // The flush re-creates native DSP state (resampler included): keep the render thread out meanwhile.
+            dspLock.writeLock().withLock {
+                dspPipeline.flush()
+                dspPipeline.seekTo(positionMs)
+            }
             // BUGFIX: this used to be hardcoded to 0L, which made currentRenderedPositionMs()
             // compute elapsed time from the RAW absolute hardware frame counter (running since
             // the audio output was first created) instead of relative to this seeker point. That

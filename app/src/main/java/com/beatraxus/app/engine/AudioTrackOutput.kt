@@ -613,7 +613,9 @@ class AudioTrackOutput(
     }
 
     override fun flush() {
-        lifecycleLock.readLock().withLock {
+        // Write lock: a write() running between pause() and flush() would restart the track, and Android ignores
+        // flush() on a playing track.
+        lifecycleLock.writeLock().withLock {
             if (usingMmap) { mmapOutput?.flush(); return }
             try {
                 audioTrack?.let {
