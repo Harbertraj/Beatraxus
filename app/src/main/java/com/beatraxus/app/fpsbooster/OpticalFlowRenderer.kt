@@ -260,8 +260,6 @@ class OpticalFlowRenderer(
     private val drawDetail = DrawDetailPolicy()
     /** Lite picture pass for the frame being drawn (see [DrawDetailPolicy]); read by [setInterpInputs]. */
     private var liteDraw = false
-    /** Only with adaptive resolution on may the picture pass get cheaper; otherwise every frame is drawn in full. */
-    @Volatile var allowLiteDraw = false
 
     // ---- vsync period estimation (late callbacks must never read as a slower panel: see VsyncPeriodEstimator) ----
     private val vsyncEstimator = VsyncPeriodEstimator()
@@ -372,7 +370,7 @@ class OpticalFlowRenderer(
         if (newLevel == level && appliedLevel == newLevel) return
         val old = level
         level = newLevel
-        // Only sub-pixel refinement changed : [beginEstimate] reads it per pair, so nothing is reallocated.
+        // Only sub-pixel refinement changed (load shedding): [beginEstimate] reads it per pair, so nothing is reallocated.
         if (old.workEdge == newLevel.workEdge && old.frameEdge == newLevel.frameEdge && old.searchRange == newLevel.searchRange) return
         handler.post { runGuarded("resize failed") { if (srcW > 0 && srcH > 0) applySourceSize(srcW, srcH) } }
     }
@@ -1368,7 +1366,7 @@ class OpticalFlowRenderer(
         val lateNs = lateNowNs
         val dueBeforeDrawNs = nextDueNs
         val workStart = System.nanoTime()
-        liteDraw = allowLiteDraw && warp && drawDetail.update(pairComplexity, estimatePacer.share)
+        liteDraw = warp && drawDetail.update(pairComplexity, estimatePacer.share)
         drawOutput(a = a, b = b, alpha = alpha, warp = warp)
         if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
             fail(FallbackReason.GPU_ERROR, "eglSwapBuffers failed (0x${Integer.toHexString(EGL14.eglGetError())})", null)
