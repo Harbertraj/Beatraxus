@@ -280,6 +280,8 @@ fun PremiumSurroundCard(uiState: PlayerUiState, viewModel: PlayerViewModel) {
                 fallback -> "This output device only accepts stereo, so playback stays in stereo."
                 config.surroundEnabled && config.surroundLayout == SurroundLayout.STEREO -> "Layout is Stereo, so nothing is upmixed. Pick 5.1, 7.1 or Auto."
                 config.surroundEnabled && plannedChannels > 2 && !uiState.isPlaying -> "Ready. Surround starts with the next play."
+                config.surroundEnabled && plannedChannels > 2 && liveChannels <= 2 ->
+                    "Stereo output: all the 5.1 / 7.1 speakers are mixed into your two channels inside the app."
                 !config.surroundEnabled -> "Surround is off. Audio plays exactly as before. Turn it on to use the level bars and sliders."
                 else -> null
             }

@@ -238,7 +238,7 @@ internal fun VideoSurroundSection(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Phone speakers, headphones and Bluetooth play this folded down to stereo. " +
+                    text = "Phone speakers, headphones and Bluetooth play all the speakers mixed into two channels. " +
                         "HDMI, a USB DAC or an AV receiver give real discrete speakers.",
                     color = Color.White.copy(0.55f),
                     fontSize = 11.sp

@@ -1,5 +1,7 @@
 ### What's new in 3.4.4.9-beta
 
+- Surround Simulator: fuller, clearer 5.1 / 7.1 on headphones and speakers; every speaker level is heard, with more bass.
+- Surround on USB and HDMI speakers keeps a wider front stage.
 - Full-screen lyrics: song title and artist are centred.
 - Settings: removed the double-shape shadow behind see-through cards and pills.
 - Queue: slimmer rows fit more songs; swipe left to remove, and drag the handle on the right to reorder.
