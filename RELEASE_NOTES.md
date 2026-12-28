@@ -6,6 +6,7 @@
 - Inspect > Live Meters: the sound field is now a compact card.
 - About: fixed the unreadable text on the "Check" button.
 - Full-screen lyrics: song title and artist are centred.
+- Settings: cards with only a toggle no longer show a separator line; other cards have a softer one.
 - Settings: removed the double-shape shadow behind see-through cards and pills.
 - Queue: slimmer rows fit more songs; swipe left to remove, and drag the handle on the right to reorder.
 - Video upscaler: new "AI upscale (live action)" mode for video up to 576p, and a Compare split (left off, right on).

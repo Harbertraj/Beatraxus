@@ -6761,8 +6761,7 @@ fun SettingsSection(
                         listOf(accentColor.copy(alpha = if (isActive) 0.09f else 0.05f), Color.Transparent)
                     )
                 )
-                .padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -6841,17 +6840,38 @@ fun SettingsSection(
                     headerActions()
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(accentColor.copy(alpha = 0.45f), Color.White.copy(alpha = 0.04f), Color.Transparent)
-                        )
-                    )
+            SettingsSectionBody(accentColor, content)
+        }
+    }
+}
+
+/**
+ * The part of a settings card below its header. The separator line is drawn only when the card
+ * really has something there, so a card that is just a title and a toggle stays clean.
+ */
+@Composable
+private fun SettingsSectionBody(accentColor: Color, content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.ui.layout.Layout(
+        content = {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(accentColor.copy(alpha = 0.14f)))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = content
             )
-            content()
+        }
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val body = measurables[1].measure(loose)
+        if (body.height == 0) {
+            layout(body.width, 0) {}
+        } else {
+            val line = measurables[0].measure(loose)
+            val gap = 16.dp.roundToPx()
+            layout(body.width, gap + line.height + gap + body.height) {
+                line.placeRelative(0, gap)
+                body.placeRelative(0, gap + line.height + gap)
+            }
         }
     }
 }
