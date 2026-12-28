@@ -200,7 +200,7 @@ fun FpsBoosterSheetContent(
                 if (!plan.active || !stats.running && stats.sourceFps <= 0f) {
                     StatLine("Status", if (plan.active) "Waiting for playback…" else "Not running")
                 } else {
-                    // Say plainly when the running rung is not the preset the user chose (load shedding / adaptive resolution moved it).
+                    // Say plainly when the running rung is not the preset the user chose (adaptive resolution / battery saver moved it).
                     StatLine("Engine", stats.engine.label + when {
                         stats.qualityLabel.isEmpty() -> ""
                         stats.belowPreset && stats.presetLabel.isNotEmpty() ->
@@ -225,7 +225,6 @@ fun FpsBoosterSheetContent(
                     if (stats.deadlineShedFrames > 0) StatLine("Deadline-shed frames", "%d".format(stats.deadlineShedFrames))
                     // Lite draw: the GPU was late, so these frames skip the costly vector vote; the picture itself keeps its bicubic resample.
                     if (stats.liteDrawPct >= 1f) StatLine("Lite draw (cheaper pass)", "%.0f %% of frames".format(stats.liteDrawPct))
-                    if (stats.loadShed.isNotEmpty()) StatLine("Load shedding", stats.loadShed)
                     if (stats.thermalState.isNotEmpty()) {
                         StatLine("Thermal", if (stats.thermalHeadroom >= 0f) "%s (headroom %.2f)".format(stats.thermalState, stats.thermalHeadroom) else stats.thermalState)
                     }

@@ -34,15 +34,11 @@ data class QualityLevel(
     val subpixel: Boolean
 )
 
-/**
- * Result of evaluating one statistics window.
- * [aiFusionAllowed] is false while load shedding has switched the AI fusion pass off (see [AdaptiveQualityController]).
- */
+/** Result of evaluating one statistics window. */
 data class QualityDecision(
     val level: QualityLevel,
     val changed: Boolean,
-    val fallback: FallbackReason?,
-    val aiFusionAllowed: Boolean = true
+    val fallback: FallbackReason?
 )
 
 /**
@@ -60,7 +56,7 @@ data class QualityDecision(
  *  - For targets above 60 FPS, draw + swap is measured against the tighter output-frame budget and overload is reported,
  *    but the selected preset is locked: no automatic motion-resolution, sub-pixel or AI-fusion downgrade. A high-rate
  *    target is an explicit quality/performance choice; the controller must not silently trade the user's preset for FPS.
- *  - At 60 FPS and below, adaptive resolution and the existing load-shedding/recovery policy remain available.
+ *  - With adaptive resolution off nothing is ever lowered: the preset and AI fusion stay exactly as the user set them.
  *  - Severe thermal status still falls back immediately; performance overload alone never stops the booster.
  */
 class AdaptiveQualityController(
@@ -96,17 +92,6 @@ class AdaptiveQualityController(
         /** Rungs the ladder gives back when the target is lowered (see [onTargetChanged]). */
         const val TARGET_DROP_RECOVERY = 2
 
-        /** Load shedding (adaptive resolution off): consecutive overloaded windows before a step, and windows between two steps. */
-        const val SHED_AFTER = 3
-        const val SHED_COOLDOWN = 3
-        /** Windows without overload before one shed step is undone. */
-        const val SHED_RECOVER_AFTER = 30
-        /** Block on further undo steps after an undo failed (an overload within [SHED_RECOVER_FAIL_WITHIN] windows); doubles up to [MAX_BLOCK_DOUBLINGS] times. */
-        const val SHED_RECOVER_BLOCK = 60
-        const val SHED_RECOVER_FAIL_WITHIN = 5
-        /** Lowest rung load shedding may reach: PERFORMANCE (640 px). Minimal / Ultra Fast stay reserved for adaptive resolution. */
-        const val SHED_FLOOR_INDEX = 2
-
         val LADDER: List<QualityLevel> = listOf(
             QualityLevel("Quality", 1280, FRAME_EDGE_ORIGINAL, FlowPyramid.COARSEST_RANGE, true),
             QualityLevel("Balanced", 960, FRAME_EDGE_ORIGINAL, FlowPyramid.COARSEST_RANGE, true),
@@ -130,31 +115,11 @@ class AdaptiveQualityController(
     private val bestIndex: Int = if (batterySaver) maxOf(2, indexFor(userQuality)) else indexFor(userQuality)
     var index: Int = if (adaptive && startIndex != null) startIndex.coerceIn(bestIndex, LADDER.lastIndex) else bestIndex
         private set
-    /** Current processing level: the rung, with sub-pixel refinement removed while load shedding has switched it off. */
-    val level: QualityLevel get() = LADDER[index].let { if (subpixelShed && it.subpixel) it.copy(subpixel = false) else it }
+    /** Current processing level. */
+    val level: QualityLevel get() = LADDER[index]
 
-    /** False while load shedding has switched the AI fusion pass off. */
-    val aiFusionAllowed: Boolean get() = !fusionShed
-
-    /** True while the running rung is below the one the user chose (adaptive resolution or load shedding moved it): the statistics must say so. */
+    /** True while the running rung is below the one the user chose (adaptive resolution moved it): the statistics must say so. */
     val belowPreset: Boolean get() = index > bestIndex
-
-    /** Short text for the live statistics: what load shedding has given up right now ("" when nothing). */
-    val shedNote: String
-        get() = buildList {
-            if (fusionShed) add("AI fusion off")
-            if (subpixelShed && LADDER[index].subpixel) add("sub-pixel off")
-            if (!adaptive && index > bestIndex) add("${LADDER[index].label} search")
-        }.joinToString(", ")
-
-    private var fusionShed = false
-    private var subpixelShed = false
-    private var overloadStreak = 0
-    private var steadyStreak = 0
-    private var shedSince = SHED_COOLDOWN
-    private var recoverBlock = 0
-    private var windowsSinceRecover = Int.MAX_VALUE
-    private var failedRecoveries = 0
 
     /** How the most recent window was judged; read by [TargetGovernor] to decide the output target. */
     var verdict: LoadVerdict = LoadVerdict.NORMAL
@@ -209,16 +174,8 @@ class AdaptiveQualityController(
         // High-rate playback is an explicit request to preserve the selected preset. Restore any learned lower rung
         // before evaluating this window; overload is reported but must not silently lower motion-analysis quality.
         val before = index
-        val levelBefore = level
         if (highRate && index > bestIndex) {
             index = bestIndex
-            fusionShed = false
-            subpixelShed = false
-            overloadStreak = 0
-            steadyStreak = 0
-            shedSince = SHED_COOLDOWN
-            recoverBlock = 0
-            windowsSinceRecover = Int.MAX_VALUE
             calmStreak = 0
             lastChangeWasUpgrade = false
         }
@@ -234,11 +191,6 @@ class AdaptiveQualityController(
             w.skippedEstimates == 0 && drawCalm && w.shed == 0
 
         calmStreak = if (calm) calmStreak + 1 else 0
-        overloadStreak = if (overloaded) overloadStreak + 1 else 0
-        steadyStreak = if (!overloaded) steadyStreak + 1 else 0
-        shedSince++
-        if (recoverBlock > 0) recoverBlock--
-        if (windowsSinceRecover != Int.MAX_VALUE) windowsSinceRecover++
         verdict = when {
             severeOverload -> LoadVerdict.SEVERE
             overloaded -> LoadVerdict.OVERLOADED
@@ -254,7 +206,7 @@ class AdaptiveQualityController(
 
         if (!overloaded && lastChangeWasUpgrade && windowsSinceUpgrade != Int.MAX_VALUE && windowsSinceUpgrade >= UPGRADE_HOLD) failedUpgrades = 0
 
-        if (!highRate && severeOverload && index < LADDER.lastIndex && sinceChange >= cooldown && index == before) {
+        if (!highRate && adaptive && severeOverload && index < LADDER.lastIndex && sinceChange >= cooldown && index == before) {
             // At 60 FPS and below, a source estimate that misses its source interval by a wide margin,
             // or a majority of skipped estimates, needs a faster quality response.
             val steps = if (skipRatio > SEVERE_SKIP_RATIO ||
@@ -281,54 +233,12 @@ class AdaptiveQualityController(
             windowsSinceUpgrade = 0
         }
 
-        // Adaptive resolution off: a window that is overloaded but not severe used to change nothing. Shed work instead.
-        if (!highRate && !adaptive && index == before) shedOrRecover(overloaded)
-
         if (index != before) {
             changed = true
             sinceChange = 0
             if (index > before) lastChangeWasUpgrade = false
         }
-        if (!changed && level != levelBefore) { changed = true; sinceChange = 0 }
 
-        return QualityDecision(level, changed, null, aiFusionAllowed)
-    }
-
-    /** One load-shedding step down ([SHED_AFTER] overloaded windows in a row) or one step back up (a long run without overload). */
-    private fun shedOrRecover(overloaded: Boolean) {
-        if (overloaded && overloadStreak >= SHED_AFTER && shedSince >= SHED_COOLDOWN) {
-            val stepped = when {
-                !fusionShed -> { fusionShed = true; true }
-                !subpixelShed && LADDER[index].subpixel -> { subpixelShed = true; true }
-                index < SHED_FLOOR_INDEX -> { index++; true }
-                else -> false
-            }
-            if (stepped) {
-                shedSince = 0
-                steadyStreak = 0
-                // An overload soon after an undo says the undone step is needed: keep it for longer each time.
-                if (windowsSinceRecover <= SHED_RECOVER_FAIL_WITHIN) {
-                    recoverBlock = SHED_RECOVER_BLOCK shl failedRecoveries.coerceAtMost(MAX_BLOCK_DOUBLINGS)
-                    failedRecoveries++
-                }
-                windowsSinceRecover = Int.MAX_VALUE
-            }
-        } else if (!overloaded && steadyStreak >= SHED_RECOVER_AFTER && recoverBlock == 0 && shedSince >= SHED_COOLDOWN) {
-            // Undo in reverse order. The rung only comes back while load shedding (not the user) moved it away from the preset.
-            val undone = when {
-                index > bestIndex -> { index--; true }
-                subpixelShed -> { subpixelShed = false; true }
-                fusionShed -> { fusionShed = false; true }
-                else -> false
-            }
-            if (undone) {
-                shedSince = 0
-                steadyStreak = 0
-                windowsSinceRecover = 0
-            }
-        }
-        // Everything is back and has held for UPGRADE_HOLD windows: forget earlier failed undos.
-        val restored = !fusionShed && !subpixelShed && index == bestIndex
-        if (restored && windowsSinceRecover != Int.MAX_VALUE && windowsSinceRecover > UPGRADE_HOLD) failedRecoveries = 0
+        return QualityDecision(level, changed, null)
     }
 }
