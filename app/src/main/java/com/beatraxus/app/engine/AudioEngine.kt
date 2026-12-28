@@ -16,7 +16,7 @@ import com.beatraxus.app.model.SampleFormat
 import com.beatraxus.app.model.Song
 import com.beatraxus.app.model.SurroundLayout
 import com.beatraxus.app.model.SurroundStage
-import com.beatraxus.app.model.resolveSurroundVirtualChannels
+import com.beatraxus.app.model.resolveSurroundBinauralChannels
 import com.beatraxus.app.model.resolveSurroundOutputChannels
 import com.beatraxus.app.model.resolveSurroundStage
 import com.beatraxus.app.model.toSurroundEngineConfig
@@ -1105,8 +1105,8 @@ class AudioEngine(
             config = config,
             sourceChannels = format.channels,
             isDoP = format.isDoP,
-            // A stereo device is never widened, whatever the layout; skip the query while surround is off.
-            deviceMaxChannels = if (config.surroundEnabled) {
+            // Only the "Auto" layout needs to know what the device can do; skip the query otherwise.
+            deviceMaxChannels = if (config.surroundEnabled && config.surroundLayout == SurroundLayout.AUTO) {
                 output.maxOutputChannels()
             } else {
                 2
@@ -1121,9 +1121,9 @@ class AudioEngine(
         return if (deviceChannels > 2 && format.channels in 1..2 && !format.isDoP) deviceChannels else 0
     }
 
-    /** 6 / 8 virtual speakers while a stereo stream is upmixed and mixed back to a stereo output, else 0. */
+    /** 6 / 8 virtual speakers while headphone surround folds this stereo stream to two ears, else 0. */
     private fun binauralChannelsForOutput(format: PcmAudioFormat): Int =
-        resolveSurroundVirtualChannels(dspConfig, format.channels, format.isDoP, output.outputChannelCount())
+        resolveSurroundBinauralChannels(dspConfig, format.channels, format.isDoP, output.outputChannelCount())
 
     /**
      * Live level of every surround speaker for the room view (music, or the video soundtrack when video audio runs

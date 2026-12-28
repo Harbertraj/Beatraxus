@@ -126,7 +126,7 @@ fun sanitizeSurroundTrims(trims: List<Float>?): List<Float> {
  * see [SurroundStage.DISCRETE]). Video soundtracks that are routed through the Audio Engine take part like any
  * other source: a stereo track is upmixed, a 5.1 track is left alone.
  *
- * @param deviceMaxChannels widest layout the output device can really play (2 = headphones, Bluetooth, phone speaker).
+ * @param deviceMaxChannels widest layout the output device reports; only used for [SurroundLayout.AUTO].
  */
 fun resolveSurroundOutputChannels(
     config: DspConfig,
@@ -137,9 +137,9 @@ fun resolveSurroundOutputChannels(
     if (!config.surroundEnabled || config.bypassAll || config.bitPerfectEnabled) return sourceChannels
     if (isDoP) return sourceChannels
     if (sourceChannels !in 1..2) return sourceChannels
-    // A stereo device is never widened: the platform's own fold-down of a 5.1 stream comb-filters the music and narrows
-    // the stage. The pipeline upmixes and folds back itself instead (see [resolveSurroundVirtualChannels]).
-    if (deviceMaxChannels <= 2) return sourceChannels
+    // Headphone surround runs inside the pipeline and hands the output two channels, so a stereo device is not widened.
+    // A device that really has 5.1 / 7.1 speakers keeps the normal discrete upmix.
+    if (config.surroundHeadphoneMode && deviceMaxChannels <= 2) return sourceChannels
     val target = when (config.surroundLayout) {
         SurroundLayout.STEREO -> 2
         SurroundLayout.FIVE_ONE -> 6
@@ -182,7 +182,7 @@ fun resolveSurroundStage(
 ): SurroundStage {
     if (!config.surroundEnabled || config.bypassAll || config.bitPerfectEnabled || isDoP) return SurroundStage.OFF
     return when (sourceChannels) {
-        1, 2 -> if (outputChannels > 2 || resolveSurroundVirtualChannels(config, sourceChannels, isDoP, outputChannels) > 0) {
+        1, 2 -> if (outputChannels > 2 || resolveSurroundBinauralChannels(config, sourceChannels, isDoP, outputChannels) > 0) {
             SurroundStage.UPMIX
         } else {
             SurroundStage.OFF

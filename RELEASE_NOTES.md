@@ -1,7 +1,5 @@
 ### What's new in 3.4.4.9-beta
 
-- Surround on headphones, earbuds, Bluetooth and phone speakers now keeps the song's detail and soundstage; only a soft ambience is added.
-- Surround on USB and HDMI speakers keeps a wider front stage.
 - Full-screen lyrics: song title and artist are centred.
 - Settings: removed the double-shape shadow behind see-through cards and pills.
 - Queue: slimmer rows fit more songs; swipe left to remove, and drag the handle on the right to reorder.
@@ -13,4 +11,3 @@
 - About: added "Check for updates" with a beta program switch, listed more features, and removed the Open Source note.
 - Resampler: new SoXR "Filter phase" choice (Linear, Intermediate, Minimum). Linear stays the default.
 - Home: new Beatraxus wordmark title on the audio and video home screens.
-- Surround Simulator: clearly audible again on headphones, Bluetooth and phone speakers (wider stage and more ambience).

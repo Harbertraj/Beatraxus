@@ -80,8 +80,8 @@ internal class AudioDspPipeline(
     @Volatile private var discreteActive = false
     private var surroundTrimmer: SurroundTrimmer? = null
 
-    // Stereo outputs: a stereo source is upmixed to 6 / 8 virtual speakers and mixed back to two channels here (by
-    // SurroundUpmixer.foldToStereo, or by the binauralizer in headphone mode). 0 = off. Mutually exclusive with a real 6 / 8 channel output (surroundOutChannels).
+    // Headphone surround: a stereo source is upmixed to 6 / 8 virtual speakers and folded back to two ears, so the
+    // output keeps its stereo layout. 0 = off. Mutually exclusive with a real 6 / 8 channel output (surroundOutChannels).
     @Volatile private var binauralChannels = 0
     private var binauralizer: SurroundBinauralizer? = null
     private var binauralBuffer = FloatArray(0)
@@ -107,22 +107,15 @@ internal class AudioDspPipeline(
         surroundOutChannels = outChannels
     }
 
-    private fun configureUpmixer(
-        upmixer: SurroundUpmixer,
-        outChannels: Int,
-        cfg: DspConfig,
-        binaural: Boolean,
-        stereoFold: Boolean = false
-    ) {
+    private fun configureUpmixer(upmixer: SurroundUpmixer, outChannels: Int, cfg: DspConfig, binaural: Boolean) {
         upmixer.configure(
             outChannels, cfg.surroundEffectiveTuning(), cfg.surroundChannelTrimsDb,
-            cfg.surroundMoveMixOrNull(outChannels == 8), cfg.surroundExtras(outChannels == 8, binaural),
-            stereoFold
+            cfg.surroundMoveMixOrNull(outChannels == 8), cfg.surroundExtras(outChannels == 8, binaural)
         )
     }
 
     /**
-     * Turns stereo-output surround on for [virtualChannels] = 6 (5.1) or 8 (7.1) virtual speakers, or off for anything
+     * Turns headphone surround on for [virtualChannels] = 6 (5.1) or 8 (7.1) virtual speakers, or off for anything
      * else. Only a stereo source can use it; the output stays stereo.
      */
     fun setBinauralChannels(virtualChannels: Int) {
@@ -132,13 +125,10 @@ internal class AudioDspPipeline(
             return
         }
         val upmixer = surroundUpmixer ?: SurroundUpmixer(outputSampleRate).also { surroundUpmixer = it }
-        val headphone = surroundConfig.surroundHeadphoneMode
-        configureUpmixer(upmixer, virtualChannels, surroundConfig, binaural = headphone, stereoFold = !headphone)
-        if (headphone) {
-            val binaural = binauralizer ?: SurroundBinauralizer(outputSampleRate).also { binauralizer = it }
-            binaural.configure(virtualChannels)
-            binaural.setHold(surroundConfig.surroundHoldOriginal)
-        }
+        configureUpmixer(upmixer, virtualChannels, surroundConfig, binaural = true)
+        val binaural = binauralizer ?: SurroundBinauralizer(outputSampleRate).also { binauralizer = it }
+        binaural.configure(virtualChannels)
+        binaural.setHold(surroundConfig.surroundHoldOriginal)
         binauralChannels = virtualChannels
     }
 
@@ -146,7 +136,7 @@ internal class AudioDspPipeline(
     fun syncBinauralChannels(virtualChannels: Int) {
         val wanted = if (virtualChannels == 6 || virtualChannels == 8) virtualChannels else 0
         if (wanted != binauralChannels) setBinauralChannels(wanted)
-        else if (wanted > 0 && surroundConfig.surroundHeadphoneMode && binauralizer?.hrtfUpgradeAvailable == true) setBinauralChannels(wanted) // HRTF finished loading
+        else if (wanted > 0 && binauralizer?.hrtfUpgradeAvailable == true) setBinauralChannels(wanted) // HRTF finished loading
     }
 
     /**
@@ -209,16 +199,15 @@ internal class AudioDspPipeline(
         val virtual = binauralChannels
         if (virtual > 2 && inChannels == 2 && !base.isDoP) {
             val up = surroundUpmixer
-            val binaural = binauralizer.takeIf { surroundConfig.surroundHeadphoneMode }
-            if (up != null) {
+            val binaural = binauralizer
+            if (up != null && binaural != null) {
                 val frames = base.sampleCount / 2
                 val needed = frames * virtual
                 if (surroundBuffer.size < needed) surroundBuffer = FloatArray(needed + needed / 4)
                 up.process(base.data, 2, frames, surroundBuffer)
                 val outNeeded = frames * 2
                 if (binauralBuffer.size < outNeeded) binauralBuffer = FloatArray(outNeeded + outNeeded / 4)
-                if (binaural != null) binaural.process(surroundBuffer, frames, binauralBuffer, base.data)
-                else up.foldToStereo(surroundBuffer, frames, binauralBuffer)
+                binaural.process(surroundBuffer, frames, binauralBuffer, base.data)
                 return DspProcessResult(data = binauralBuffer, sampleCount = outNeeded, sampleRate = base.sampleRate)
             }
         }
@@ -314,8 +303,7 @@ internal class AudioDspPipeline(
         }
         val virtual = binauralChannels
         if (virtual > 2) {
-            val headphone = config.surroundHeadphoneMode
-            surroundUpmixer?.let { configureUpmixer(it, virtual, config, binaural = headphone, stereoFold = !headphone) }
+            surroundUpmixer?.let { configureUpmixer(it, virtual, config, binaural = true) }
             binauralizer?.setHold(config.surroundHoldOriginal)
         }
         if (discreteActive) {
