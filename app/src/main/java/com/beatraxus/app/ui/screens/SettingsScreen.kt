@@ -6260,7 +6260,7 @@ private fun UpdateSection() {
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
-            ) { Text("Check", fontWeight = FontWeight.Bold) }
+            ) { Text("Check", color = Color.Black, fontWeight = FontWeight.Bold) }
         }
 
         HorizontalDivider(color = Color.White.copy(0.08f))

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Source
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Check
@@ -663,41 +664,42 @@ fun KaraokeLyricsView(
         }
 
         if (isLongPressing) {
-            AlertDialog(
-                onDismissRequest = { isLongPressing = false },
-                title = { Text("Manual Sync Adjustment") },
-                text = {
-                    Column {
-                        Text("Enter offset (ms). Positive values delay lyrics, negative values speed them up.")
-                        Spacer(Modifier.height(16.dp))
-                        OutlinedTextField(
-                            value = tempOffsetStr,
-                            onValueChange = {
-                                if (it.isEmpty() || it == "-" || it.toLongOrNull() != null) {
-                                    tempOffsetStr = it
-                                }
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Offset (ms)") }
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        tempOffsetStr.toLongOrNull()?.let { onSetOffset(it) }
-                        isLongPressing = false
-                    }) {
-                        Text("Save Offset")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { isLongPressing = false }) {
-                        Text("Cancel")
-                    }
+            // Same glass popup as Song Details and the other app dialogs.
+            InfoStyleDialog(
+                title = "Sync Adjustment",
+                icon = Icons.Rounded.Sync,
+                onDismiss = { isLongPressing = false },
+                footer = {
+                    InfoActionButton("Cancel", onClick = { isLongPressing = false }, modifier = Modifier.weight(1f))
+                    InfoActionButton(
+                        "Save Offset",
+                        onClick = {
+                            tempOffsetStr.toLongOrNull()?.let { onSetOffset(it) }
+                            isLongPressing = false
+                        },
+                        modifier = Modifier.weight(1f),
+                        primary = true,
+                        enabled = tempOffsetStr.toLongOrNull() != null
+                    )
                 }
-            )
+            ) {
+                Text(
+                    "Positive values delay the lyrics, negative values speed them up.",
+                    color = Color.White.copy(0.6f),
+                    fontSize = 12.sp
+                )
+                InfoTextField(
+                    label = "Offset (ms)",
+                    value = tempOffsetStr,
+                    onValueChange = {
+                        if (it.isEmpty() || it == "-" || it.toLongOrNull() != null) {
+                            tempOffsetStr = it
+                        }
+                    },
+                    numeric = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

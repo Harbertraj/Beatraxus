@@ -2,6 +2,9 @@
 
 - Surround Simulator: fuller, clearer 5.1 / 7.1 on headphones and speakers; every speaker level is heard, with more bass.
 - Surround on USB and HDMI speakers keeps a wider front stage.
+- Lyrics: the sync adjustment popup now matches the rest of the app.
+- Inspect > Live Meters: the sound field is now a compact card.
+- About: fixed the unreadable text on the "Check" button.
 - Full-screen lyrics: song title and artist are centred.
 - Settings: removed the double-shape shadow behind see-through cards and pills.
 - Queue: slimmer rows fit more songs; swipe left to remove, and drag the handle on the right to reorder.

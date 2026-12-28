@@ -9,12 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -126,99 +125,94 @@ fun SoundFieldPanel(
     val now = trail.firstOrNull()
     val correlation by animateFloatAsState(now?.correlation ?: 0f, tween(140), label = "soundFieldCorrelation")
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val panelShape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(panelShape)
+            .background(Color.White.copy(0.04f))
+            .border(0.6.dp, Color.White.copy(0.08f), panelShape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         Text("SOUND FIELD", color = Color.White.copy(0.4f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
 
-        val scopeShape = RoundedCornerShape(20.dp)
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .widthIn(max = 340.dp)
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(scopeShape)
-                .background(Brush.radialGradient(listOf(Color(0xFF132436), Color(0xFF05070B))))
-                .border(1.dp, Trace.copy(alpha = 0.18f), scopeShape)
-        ) {
-            Canvas(Modifier.fillMaxSize().padding(22.dp)) {
-                val c = Offset(size.width / 2f, size.height / 2f)
-                val radius = size.minDimension / 2f
-                val grid = Color.White.copy(alpha = 0.10f)
-                val thin = 1.dp.toPx()
-                fun diamond(r: Float) = Path().apply {
-                    moveTo(c.x, c.y - r)
-                    lineTo(c.x + r, c.y)
-                    lineTo(c.x, c.y + r)
-                    lineTo(c.x - r, c.y)
-                    close()
-                }
-                drawPath(diamond(radius), grid, style = Stroke(thin))
-                drawPath(diamond(radius * 0.5f), grid.copy(alpha = 0.06f), style = Stroke(thin))
-                // Mono and side axes, then the left-only and right-only diagonals.
-                drawLine(grid, Offset(c.x, c.y - radius), Offset(c.x, c.y + radius), thin)
-                drawLine(grid, Offset(c.x - radius, c.y), Offset(c.x + radius, c.y), thin)
-                val d = radius * 0.5f
-                drawLine(grid, Offset(c.x - d, c.y - d), Offset(c.x + d, c.y + d), thin)
-                drawLine(grid, Offset(c.x + d, c.y - d), Offset(c.x - d, c.y + d), thin)
-
-                // Oldest first, so the newest reading is on top.
-                for (age in trail.indices.reversed()) {
-                    val strength = 1f - age / TRAIL_FRAMES.toFloat()
-                    val color = if (age < 2) Trace else TraceOld
-                    val dots = trail[age].points.map { Offset(c.x + it.x * radius, c.y - it.y * radius) }
-                    if (age == 0) {
-                        drawPoints(dots, PointMode.Points, color.copy(alpha = 0.10f), 9.dp.toPx(), StrokeCap.Round)
+        // Small scope on the left, the readings beside it.
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            val scopeShape = RoundedCornerShape(12.dp)
+            Box(
+                modifier = Modifier
+                    .size(124.dp)
+                    .clip(scopeShape)
+                    .background(Brush.radialGradient(listOf(Color(0xFF132436), Color(0xFF05070B))))
+                    .border(0.6.dp, Trace.copy(alpha = 0.18f), scopeShape)
+            ) {
+                Canvas(Modifier.fillMaxSize().padding(14.dp)) {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val radius = size.minDimension / 2f
+                    val grid = Color.White.copy(alpha = 0.10f)
+                    val thin = 1.dp.toPx()
+                    fun diamond(r: Float) = Path().apply {
+                        moveTo(c.x, c.y - r)
+                        lineTo(c.x + r, c.y)
+                        lineTo(c.x, c.y + r)
+                        lineTo(c.x - r, c.y)
+                        close()
                     }
-                    drawPoints(dots, PointMode.Points, color.copy(alpha = 0.75f * strength * strength), 2.4.dp.toPx(), StrokeCap.Round)
+                    drawPath(diamond(radius), grid, style = Stroke(thin))
+                    drawPath(diamond(radius * 0.5f), grid.copy(alpha = 0.06f), style = Stroke(thin))
+                    // Mono and side axes, then the left-only and right-only diagonals.
+                    drawLine(grid, Offset(c.x, c.y - radius), Offset(c.x, c.y + radius), thin)
+                    drawLine(grid, Offset(c.x - radius, c.y), Offset(c.x + radius, c.y), thin)
+                    val d = radius * 0.5f
+                    drawLine(grid, Offset(c.x - d, c.y - d), Offset(c.x + d, c.y + d), thin)
+                    drawLine(grid, Offset(c.x + d, c.y - d), Offset(c.x - d, c.y + d), thin)
+
+                    // Oldest first, so the newest reading is on top.
+                    for (age in trail.indices.reversed()) {
+                        val strength = 1f - age / TRAIL_FRAMES.toFloat()
+                        val color = if (age < 2) Trace else TraceOld
+                        val dots = trail[age].points.map { Offset(c.x + it.x * radius, c.y - it.y * radius) }
+                        if (age == 0) {
+                            drawPoints(dots, PointMode.Points, color.copy(alpha = 0.10f), 6.dp.toPx(), StrokeCap.Round)
+                        }
+                        drawPoints(dots, PointMode.Points, color.copy(alpha = 0.75f * strength * strength), 1.8.dp.toPx(), StrokeCap.Round)
+                    }
+                }
+                ScopeLabel("L", Modifier.align(Alignment.TopStart).padding(start = 4.dp))
+                ScopeLabel("R", Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
+                if (now == null) {
+                    Text(
+                        "No signal",
+                        color = Color.White.copy(0.55f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
                 }
             }
-            ScopeLabel("MONO", Modifier.align(Alignment.TopCenter))
-            ScopeLabel("L", Modifier.align(Alignment.TopStart).padding(start = 42.dp, top = 42.dp))
-            ScopeLabel("R", Modifier.align(Alignment.TopEnd).padding(end = 42.dp, top = 42.dp))
-            ScopeLabel("−S", Modifier.align(Alignment.CenterStart))
-            ScopeLabel("+S", Modifier.align(Alignment.CenterEnd))
-            if (now == null) {
-                Text(
-                    "Waiting for playback signal…",
-                    color = Color.White.copy(0.55f),
-                    fontSize = 12.sp,
-                    modifier = Modifier.align(Alignment.Center)
-                )
+
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FieldStat("Width", now?.let { "${it.widthPercent.roundToInt()}%" } ?: "—")
+                FieldStat("Balance", now?.let { balanceText(it.balance) } ?: "—")
+                FieldStat("Channels", now?.let { if (it.stereo) "L / R" else "Mono" } ?: "—")
+                FieldStat("Phase", now?.let { String.format(Locale.US, "%+.2f", it.correlation) } ?: "—")
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("PHASE CORRELATION", color = Color.White.copy(0.4f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    now?.let { String.format(Locale.US, "%+.2f", it.correlation) } ?: "—",
-                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold
-                )
+        // Phase correlation: -1 (out of phase) at the left, +1 (in phase) at the right.
+        Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+            val y = size.height / 2f
+            val inset = size.height / 2f
+            val span = size.width - inset * 2f
+            drawLine(
+                Brush.horizontalGradient(listOf(Color(0xFFFF5B6E), Color(0xFFF6C94C), Color(0xFF43E97B))),
+                Offset(inset, y), Offset(inset + span, y), 3.dp.toPx(), StrokeCap.Round
+            )
+            drawLine(Color.Black.copy(alpha = 0.6f), Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), 1.dp.toPx())
+            if (now != null) {
+                val x = inset + span * (correlation + 1f) / 2f
+                drawCircle(Color.White, size.height / 2f, Offset(x, y))
             }
-            Canvas(Modifier.fillMaxWidth().height(12.dp)) {
-                val y = size.height / 2f
-                val inset = size.height / 2f
-                val span = size.width - inset * 2f
-                drawLine(
-                    Brush.horizontalGradient(listOf(Color(0xFFFF5B6E), Color(0xFFF6C94C), Color(0xFF43E97B))),
-                    Offset(inset, y), Offset(inset + span, y), 5.dp.toPx(), StrokeCap.Round
-                )
-                drawLine(Color.Black.copy(alpha = 0.6f), Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), 1.dp.toPx())
-                if (now != null) {
-                    val x = inset + span * (correlation + 1f) / 2f
-                    drawCircle(Color.White, size.height / 2f, Offset(x, y))
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                ScopeLabel("−1 OUT OF PHASE")
-                ScopeLabel("IN PHASE +1")
-            }
-        }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FieldStat("WIDTH", now?.let { "${it.widthPercent.roundToInt()}%" } ?: "—", Modifier.weight(1f))
-            FieldStat("BALANCE", now?.let { balanceText(it.balance) } ?: "—", Modifier.weight(1f))
-            FieldStat("CHANNELS", now?.let { if (it.stereo) "L / R" else "MONO" } ?: "—", Modifier.weight(1f))
         }
     }
 }
@@ -238,12 +232,9 @@ private fun ScopeLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FieldStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(0.055f)).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(label, color = Color.White.copy(0.42f), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = Trace, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+private fun FieldStat(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White.copy(0.45f), fontSize = 11.sp)
+        Text(value, color = Trace, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
