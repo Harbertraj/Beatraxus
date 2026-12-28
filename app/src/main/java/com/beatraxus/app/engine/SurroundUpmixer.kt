@@ -36,9 +36,9 @@ import kotlin.math.tanh
  * smoothed to avoid zipper noise.
  *
  * Stereo outputs (headphones, earbuds, Bluetooth, phone speakers) use `stereoFold`: the multichannel frame is mixed
- * back to two channels by [foldToStereo] and never by the platform. There the original left / right pass through at
- * full bandwidth and full width with no delay; the surrounds only ADD a quiet, decorrelated ambience, the trims act
- * relative to the Default preset, and the subwoofer level becomes a bass shelf.
+ * back to two channels by [foldToStereo] and never by the platform. There the original left / right stay at full
+ * bandwidth with no delay and are widened (side signal only, so mono material is untouched); the surrounds ADD a
+ * decorrelated ambience, the trims act relative to the Default preset, and the subwoofer level becomes a bass shelf.
  */
 internal class SurroundUpmixer(sampleRate: Int) {
 
@@ -184,7 +184,7 @@ internal class SurroundUpmixer(sampleRate: Int) {
         val rear = if (outChannels == 8) tuning.rearShare.coerceIn(0f, 1f) else 0f
         sideGain = total * (1f - rear)
         backGain = total * rear
-        frontSideKeep = if (stereoFold) 1f else frontSideFor(total)
+        frontSideKeep = if (stereoFold) foldWidthFor(total) else frontSideFor(total)
         if (stereoFold != this.stereoFold) {
             this.stereoFold = stereoFold
             configured = false // the trim reference changes, so snap instead of gliding from the other layout
@@ -235,9 +235,12 @@ internal class SurroundUpmixer(sampleRate: Int) {
         return sqrt(1f - taken * taken)
     }
 
+    /** Side gain on stereo outputs: the stage widens with the surround amount, and mono material is not touched. */
+    private fun foldWidthFor(surroundTotal: Float): Float = 1f + FOLD_WIDTH * surroundTotal
+
     /**
      * Mixes [frames] frames written by [process] (configured with `stereoFold`) into [output] (interleaved stereo).
-     * With the Default preset this is the original signal plus the quiet ambience. A peak limiter that only acts above
+     * With the Default preset this is the original signal with a wider stage plus the added ambience. A peak limiter that only acts above
      * full scale replaces per-sample clipping.
      */
     fun foldToStereo(input: FloatArray, frames: Int, output: FloatArray) {
@@ -459,7 +462,7 @@ internal class SurroundUpmixer(sampleRate: Int) {
                 if (totalBase > 0f && totalBase * mul > 1f) mul = 1f / totalBase
                 gSideCur = gSide * mul
                 gBackCur = gBack * mul
-                frontSideCur = if (fold) 1f else frontSideFor(totalBase * mul)
+                frontSideCur = if (fold) foldWidthFor(totalBase * mul) else frontSideFor(totalBase * mul)
             }
             val front = frontMidCur * m
             val frontL = front + frontSideCur * s
@@ -756,7 +759,9 @@ internal class SurroundUpmixer(sampleRate: Int) {
         private const val AMBIENCE_LOWPASS_HZ = 7_000.0
 
         /** Level of the added ambience on stereo outputs, relative to what a real surround speaker would get. */
-        private const val FOLD_AMBIENCE = 0.55f
+        private const val FOLD_AMBIENCE = 1.2f
+        /** Extra front side gain on stereo outputs per unit of surround amount (Music 0.40: about +2.7 dB). */
+        private const val FOLD_WIDTH = 0.9f
         private const val FOLD_HEADROOM = 8f
         private const val LIMITER_RELEASE_SECONDS = 0.2
         private const val BASS_SHELF_SLOPE = 0.7

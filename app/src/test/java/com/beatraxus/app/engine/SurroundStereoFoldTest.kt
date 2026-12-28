@@ -74,9 +74,26 @@ class SurroundStereoFoldTest {
             while (hz < 16_000.0) {
                 val input = tone(hz, 0.2f, -0.2f)
                 val db = widthDb(input, render(input, ch, mode))
-                assertTrue("$mode $ch ch at $hz Hz: width $db dB", db > -3.0 && db < 3.0)
+                assertTrue("$mode $ch ch at $hz Hz: width $db dB", db > -1.0 && db < 9.0)
                 hz += 137.0
             }
+        }
+    }
+
+    /** Switching the simulator on must be heard: the side signal comes out clearly wider on average. */
+    @Test
+    fun surroundIsAudible() {
+        val rnd = Random(2)
+        val input = FloatArray(sr * 2)
+        for (f in 0 until sr) {
+            val mid = rnd.nextFloat() * 0.4f - 0.2f
+            val side = rnd.nextFloat() * 0.2f - 0.1f
+            input[2 * f] = mid + side
+            input[2 * f + 1] = mid - side
+        }
+        for (mode in SurroundMode.entries) for (ch in intArrayOf(6, 8)) {
+            val db = widthDb(input, render(input, ch, mode))
+            assertTrue("$mode $ch ch: width +$db dB", db > 2.0)
         }
     }
 

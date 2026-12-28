@@ -13,3 +13,4 @@
 - About: added "Check for updates" with a beta program switch, listed more features, and removed the Open Source note.
 - Resampler: new SoXR "Filter phase" choice (Linear, Intermediate, Minimum). Linear stays the default.
 - Home: new Beatraxus wordmark title on the audio and video home screens.
+- Surround Simulator: clearly audible again on headphones, Bluetooth and phone speakers (wider stage and more ambience).
