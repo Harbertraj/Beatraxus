@@ -952,12 +952,12 @@ Before: with Adaptive resolution off, only a *severe* overload (over 20 % droppe
 and a manually chosen target is pinned, so the governor could not step it down either.
 
 - `AdaptiveQualityController` now sheds work after `SHED_AFTER` (3) overloaded windows in a row, one step per `SHED_COOLDOWN` (3)
-  windows, least visible first: (1) AI fusion off, (2) sub-pixel refinement off, (3) one search rung down at a time, never below
+  windows, least visible first: (1) sub-pixel refinement off, (2) one search rung down at a time, never below
   PERFORMANCE (640 px). The shown frame keeps the video's own resolution at every step. Adaptive resolution on keeps its own ladder.
 - After `SHED_RECOVER_AFTER` (30) windows without overload one step is undone, in reverse order. An overload within 5 windows of an
   undo blocks the next undo for 60, 120, 240, 480 windows.
-- `FpsBoosterManager.Listener.onAiFusionAllowed` carries the fusion switch to `FpsBoosterSurfaceView`, which combines it with the
-  user's own AI-fusion setting. A sub-pixel-only level change does not reallocate anything (`OpticalFlowRenderer.setLevel`).
+- AI fusion is never switched automatically: it follows only the user's own setting. A sub-pixel-only level change does not
+  reallocate anything (`OpticalFlowRenderer.setLevel`).
 - The GPU context is no longer created with LOW priority at targets up to 60 FPS (`OpticalFlowRenderer.LOW_PRIORITY_CONTEXT`,
   default false): the presenter shares that context, and a preempted draw at 16.7 ms per frame is a lost frame. **Not measured on a
   device**; set the constant back to true to compare. A proper fix is the two-context split described in section 20.

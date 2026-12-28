@@ -89,7 +89,7 @@ data class BoosterStats(
     val targetNote: String? = null,
     /** Share (0..100) of the last window's frames drawn with the cheaper lite picture pass. */
     val liteDrawPct: Float = 0f,
-    /** What load shedding has given up to hold the target (adaptive resolution off), e.g. "AI fusion off"; empty when nothing. */
+    /** What load shedding has given up to hold the target (adaptive resolution off), e.g. "sub-pixel off"; empty when nothing. */
     val loadShed: String = "",
     /** The quality preset the user chose, and whether the running rung is below it (so the statistics never pass a lower rung off as the user's setup). */
     val presetLabel: String = "",

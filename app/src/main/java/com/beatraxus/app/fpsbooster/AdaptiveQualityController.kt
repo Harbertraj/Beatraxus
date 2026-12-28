@@ -34,15 +34,11 @@ data class QualityLevel(
     val subpixel: Boolean
 )
 
-/**
- * Result of evaluating one statistics window.
- * [aiFusionAllowed] is false while load shedding has switched the AI fusion pass off (see [AdaptiveQualityController]).
- */
+/** Result of evaluating one statistics window. */
 data class QualityDecision(
     val level: QualityLevel,
     val changed: Boolean,
-    val fallback: FallbackReason?,
-    val aiFusionAllowed: Boolean = true
+    val fallback: FallbackReason?
 )
 
 /**
@@ -133,21 +129,16 @@ class AdaptiveQualityController(
     /** Current processing level: the rung, with sub-pixel refinement removed while load shedding has switched it off. */
     val level: QualityLevel get() = LADDER[index].let { if (subpixelShed && it.subpixel) it.copy(subpixel = false) else it }
 
-    /** False while load shedding has switched the AI fusion pass off. */
-    val aiFusionAllowed: Boolean get() = !fusionShed
-
     /** True while the running rung is below the one the user chose (adaptive resolution or load shedding moved it): the statistics must say so. */
     val belowPreset: Boolean get() = index > bestIndex
 
     /** Short text for the live statistics: what load shedding has given up right now ("" when nothing). */
     val shedNote: String
         get() = buildList {
-            if (fusionShed) add("AI fusion off")
             if (subpixelShed && LADDER[index].subpixel) add("sub-pixel off")
             if (!adaptive && index > bestIndex) add("${LADDER[index].label} search")
         }.joinToString(", ")
 
-    private var fusionShed = false
     private var subpixelShed = false
     private var overloadStreak = 0
     private var steadyStreak = 0
@@ -212,7 +203,6 @@ class AdaptiveQualityController(
         val levelBefore = level
         if (highRate && index > bestIndex) {
             index = bestIndex
-            fusionShed = false
             subpixelShed = false
             overloadStreak = 0
             steadyStreak = 0
@@ -291,14 +281,13 @@ class AdaptiveQualityController(
         }
         if (!changed && level != levelBefore) { changed = true; sinceChange = 0 }
 
-        return QualityDecision(level, changed, null, aiFusionAllowed)
+        return QualityDecision(level, changed, null)
     }
 
     /** One load-shedding step down ([SHED_AFTER] overloaded windows in a row) or one step back up (a long run without overload). */
     private fun shedOrRecover(overloaded: Boolean) {
         if (overloaded && overloadStreak >= SHED_AFTER && shedSince >= SHED_COOLDOWN) {
             val stepped = when {
-                !fusionShed -> { fusionShed = true; true }
                 !subpixelShed && LADDER[index].subpixel -> { subpixelShed = true; true }
                 index < SHED_FLOOR_INDEX -> { index++; true }
                 else -> false
@@ -318,7 +307,6 @@ class AdaptiveQualityController(
             val undone = when {
                 index > bestIndex -> { index--; true }
                 subpixelShed -> { subpixelShed = false; true }
-                fusionShed -> { fusionShed = false; true }
                 else -> false
             }
             if (undone) {
@@ -328,7 +316,7 @@ class AdaptiveQualityController(
             }
         }
         // Everything is back and has held for UPGRADE_HOLD windows: forget earlier failed undos.
-        val restored = !fusionShed && !subpixelShed && index == bestIndex
+        val restored = !subpixelShed && index == bestIndex
         if (restored && windowsSinceRecover != Int.MAX_VALUE && windowsSinceRecover > UPGRADE_HOLD) failedRecoveries = 0
     }
 }
