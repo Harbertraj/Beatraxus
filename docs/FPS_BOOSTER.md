@@ -477,7 +477,7 @@ Problems found (numbers: tuning stretch / validation stretch):
 4. **Per-pixel checks pass on flat / blurred areas** (any shift matches), so wrong vectors there look fine pixel by pixel but form
    crisp blobs. New `risk_map.frag`: one tiny pass per source pair (1 texel per 16 work px, 49 taps each, ~0.6 M fetches) measures where the
    forward and the backward field predict different pictures over a ~66 px window. `flow_interp.frag` fades to the plain blend there
-   (hand-tuned 0.03..0.12, AI 0.12..0.32), smoothly, one bilinear fetch per pixel. Off when the dominant motion explains > 50-75% of the
+   (hand-tuned 0.08..0.22, AI 0.12..0.32), smoothly, one bilinear fetch per pixel. Off when the dominant motion explains > 50-75% of the
    picture (real action <= 48%, every rigid synthetic pan >= 79%), which keeps every synthetic floor.
 
 Result (PSNR dB / tear), tuning / validation stretch, non-cut frames:

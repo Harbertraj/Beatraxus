@@ -111,13 +111,14 @@ const float GLOBAL_MIN_SPEED = 1.0;   // below this (px) the nearest frame is as
 // neighbourhood, the vectors are wrong there, and per-pixel trust checks cannot see it (a flat or motion-blurred area
 // matches under any shift). Fade to a plain blend of the two real frames in that region only, smoothly, so no hard
 // patch borders appear and the rest of the picture keeps its motion compensation. Measured on a real action film
-// (harness: eval_clip.py): hand-tuned 0.03..0.12, AI composite 0.12..0.32 (the learned weights are already more careful).
+// (harness: eval_clip.py): hand-tuned 0.08..0.22 (0.03..0.12 also faded ornate detail next to a motion edge, such as a
+// moving crown against pillars, into a double image), AI composite 0.12..0.32 (the learned weights are already more careful).
 #if AI_FUSION
 const float RISK_LO = 0.30;
 const float RISK_HI = 0.60;
 #else
-const float RISK_LO = 0.03;
-const float RISK_HI = 0.12;
+const float RISK_LO = 0.08;
+const float RISK_HI = 0.22;
 #endif
 const float AI_MIN_WEIGHT = 0.02;     // a candidate with less weight than this is not fetched at all
 // Hand-tuned path only: minimum weight of a warp for a pixel that moves against the picture's dominant motion (a walking
@@ -609,8 +610,12 @@ void main() {
       wb = max(wb, floorB);
       // Text and fine detail: a warp is accepted only where both warps show (almost) the same letter pixels. This applies after
       // the subject floor on purpose: a moving subject may keep a minimum trust, a stroke of text may not.
-      wf *= 1.0 - tg * smoothstep(TEXT_WARP_LO, TEXT_WARP_HI, length(fa - fb));
-      wb *= 1.0 - tg * smoothstep(TEXT_WARP_LO, TEXT_WARP_HI, length(ba - bb));
+      // The guard is for overlays, where the two fields contradict each other. Ornate detail on a moving subject (a crown,
+      // jewellery) has self-consistent fields; rejecting its warp there drew a grainy double image.
+      float tgf = tg * smoothstep(0.6, 1.6, f.a);
+      float tgb = tg * smoothstep(0.6, 1.6, b.a);
+      wf *= 1.0 - tgf * smoothstep(TEXT_WARP_LO, TEXT_WARP_HI, length(fa - fb));
+      wb *= 1.0 - tgb * smoothstep(TEXT_WARP_LO, TEXT_WARP_HI, length(ba - bb));
       // Averaging two resampled frames (A and B) blurs anything the flow did not match to the pixel. With uSharp
       // the colour comes from ONE frame, the one nearer in time, resampled bicubically; fa/fb/ba/bb above are only
       // used for the trust checks.

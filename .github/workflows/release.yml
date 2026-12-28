@@ -187,30 +187,34 @@ jobs:
             f=$(ls app/build/outputs/apk/release/Beatraxus-*-"$abi"-release.apk 2>/dev/null | wc -l)
             [ "$f" = 1 ] || { echo "::error::Expected exactly one $abi release APK, found $f"; exit 1; }
           done
-      - name: Checkout APK patch engine
-        uses: actions/checkout@v4
-        with:
-          repository: cundong/SmartAppUpdates
-          ref: f0faa3633135613bba4a34fc096eb76cb2d4144d
-          path: tools/SmartAppUpdates
-          persist-credentials: false
-      - name: Build APK patch CLI
-        working-directory: tools/SmartAppUpdates
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :server:build --no-daemon --stacktrace
-          test -s ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar
-      - name: Generate and verify delta patches
+      # DELTA PATCHES ARE TEMPORARILY OFF: releases carry the full APKs only, and phones download the full APK.
+      # To turn them on again, uncomment the two steps below, PATCHER_JAR and the patcher_args=(...) line.
+      # - name: Checkout APK patch engine
+      #   uses: actions/checkout@v4
+      #   with:
+      #     repository: cundong/SmartAppUpdates
+      #     ref: f0faa3633135613bba4a34fc096eb76cb2d4144d
+      #     path: tools/SmartAppUpdates
+      #     persist-credentials: false
+      # - name: Build APK patch CLI
+      #   working-directory: tools/SmartAppUpdates
+      #   run: |
+      #     chmod +x ./gradlew
+      #     ./gradlew :server:build --no-daemon --stacktrace
+      #     test -s ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar
+      - name: Prepare release assets and update manifest
         env:
           GH_TOKEN: ${{ github.token }}
-          PATCHER_JAR: tools/SmartAppUpdates/ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar
+          # PATCHER_JAR: tools/SmartAppUpdates/ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar
           BUILD_TOOLS: ${{ env.ANDROID_HOME }}/build-tools/36.0.0
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_NOTES_INPUT: ${{ inputs.release_notes }}
         run: |
-          python3 tools/delta_release.py prepare \
+          patcher_args=()
+          # patcher_args=(--patcher "$PATCHER_JAR")   # delta patches (temporarily off)
+          python3 tools/delta_release.py prepare "${patcher_args[@]}" \
             --apk-dir app/build/outputs/apk/release --output-dir dist \
-            --patcher "$PATCHER_JAR" --aapt "$BUILD_TOOLS/aapt" \
+            --aapt "$BUILD_TOOLS/aapt" \
             --apksigner "$BUILD_TOOLS/apksigner" --repository "$GITHUB_REPOSITORY" \
             --tag "$RELEASE_TAG" --release-notes "$RELEASE_NOTES_INPUT" \
             --notes-file RELEASE_NOTES.md

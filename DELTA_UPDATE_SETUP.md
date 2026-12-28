@@ -1,5 +1,7 @@
 # Beatraxus automated releases and delta APK updates
 
+> **Delta patches are temporarily off.** `release.yml` publishes full APKs and `update-manifest.json` with no patches. To turn them on again, uncomment the lines marked "temporarily off" in `.github/workflows/release.yml`.
+
 This replaces the old release workflow with a release-only pipeline. It reuses the existing `:app:assembleRelease` task and current ABI splits from `app/build.gradle.kts`; it does not add variants or change the package/signing identity.
 
 ## GitHub settings

@@ -156,6 +156,8 @@ def prepare(args):
         Returns (manifest entry, checksum line), or None when that release cannot be a source. With [same_version] the
         source is the previous build of this very version (same version code); otherwise it must be an older version.
         """
+        if not args.patcher:  # delta patches are off (see release.yml): full APKs only
+            return None
         source_tag = release.get("tag_name", "")
         assets = release.get("assets", [])
         asset = next((a for a in assets if abi in a.get("name", "") and a.get("name", "").lower().endswith(".apk")
@@ -259,8 +261,9 @@ def main():
     parser = argparse.ArgumentParser()
     subs = parser.add_subparsers(dest="command", required=True)
     p = subs.add_parser("prepare")
-    for name in ("apk-dir", "output-dir", "patcher", "aapt", "apksigner", "repository", "tag"):
+    for name in ("apk-dir", "output-dir", "aapt", "apksigner", "repository", "tag"):
         p.add_argument("--" + name, required=True)
+    p.add_argument("--patcher", default="")  # empty = no delta patches
     p.add_argument("--release-notes", default="")
     p.add_argument("--notes-file", default="")
     args = parser.parse_args()
