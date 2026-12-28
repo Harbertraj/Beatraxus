@@ -385,11 +385,6 @@ data class DspConfig(
     val surroundTuneEnabled: Boolean = false,
     /** The user's Upmix Lab values; only used while [surroundTuneEnabled] is on. */
     val surroundTune: SurroundTuning? = null,
-    /**
-     * Headphone surround: the 5.1 / 7.1 mix is folded back to two ears with a head model, so it works on headphones,
-     * earbuds and Bluetooth, where a real multichannel output does not exist. See [resolveSurroundBinauralChannels].
-     */
-    val surroundHeadphoneMode: Boolean = false,
     /** Smart steering: the upmix follows the song (centred voices to the centre, loose ambience to the surrounds). */
     val surroundSmartSteering: Boolean = false,
     val surroundSmartSteeringAmount: Float = SURROUND_SMART_DEFAULT_AMOUNT,
@@ -462,7 +457,6 @@ data class DspConfig(
                     else -> "Surround"
                 }
             )
-            if (surroundHeadphoneMode) add("Headphone Surround")
         }
         if (audioUpscalerEnabled && !bypassAll && !bitPerfectEnabled) add("Upscaler")
         if (float64Enabled) add("Float64")

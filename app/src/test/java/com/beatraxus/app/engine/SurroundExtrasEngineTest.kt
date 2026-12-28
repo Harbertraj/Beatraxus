@@ -92,27 +92,6 @@ class SurroundExtrasEngineTest {
         assertEquals(0f, lv[5], 1e-6f) // back speakers do not exist in 5.1
     }
 
-    @Test fun binauralKeepsCentredSoundCentredAndFinite() {
-        val up = upmixer(6, SurroundExtras.NONE)
-        val six = FloatArray(sr * 6)
-        val st = tone(1000.0, 0.4).also { for (f in 0 until sr) it[f * 2 + 1] = it[f * 2] }
-        up.process(st, 2, sr, six)
-        val bz = SurroundBinauralizer(sr).also { it.configure(6) }
-        val two = FloatArray(sr * 2)
-        bz.process(six, sr, two, st)
-        assertTrue(two.none { it.isNaN() || abs(it) > 1f })
-        assertEquals(rms(two, 2, 0), rms(two, 2, 1), 0.02)
-    }
-
-    @Test fun binauralSideSpeakerIsLouderInTheNearEar() {
-        val bz = SurroundBinauralizer(sr).also { it.configure(6) }
-        // 5.1 slot 4 = surround left; feed only that speaker.
-        val six = FloatArray(sr * 6) { i -> if (i % 6 == 4) (0.4 * sin(2 * PI * 2000.0 * (i / 6) / sr)).toFloat() else 0f }
-        val two = FloatArray(sr * 2)
-        bz.process(six, sr, two, null)
-        assertTrue(rms(two, 2, 0) > rms(two, 2, 1) * 1.5)
-    }
-
     @Test fun upscalerAddsHighsAboveCutoffAndKeepsTheRest() {
         val up = AudioUpscaler(sr).also { it.configure(1f, 16_000f) }
         val data = FloatArray(sr * 2) { i ->

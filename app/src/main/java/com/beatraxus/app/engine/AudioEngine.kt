@@ -1122,7 +1122,7 @@ class AudioEngine(
     }
 
     /** 6 / 8 virtual speakers while a stereo stream is upmixed and mixed back to a stereo output, else 0. */
-    private fun binauralChannelsForOutput(format: PcmAudioFormat): Int =
+    private fun stereoSurroundForOutput(format: PcmAudioFormat): Int =
         resolveSurroundVirtualChannels(dspConfig, format.channels, format.isDoP, output.outputChannelCount())
 
     /**
@@ -1281,7 +1281,7 @@ class AudioEngine(
                     // change) follows it here, so pipeline and output can never stay out of step.
                     targetSession.dspPipeline.syncSurroundChannels(surroundChannelsForOutput(format))
                     targetSession.dspPipeline.syncDiscreteTrims(discreteSurroundForOutput(format))
-                    targetSession.dspPipeline.syncBinauralChannels(binauralChannelsForOutput(format))
+                    targetSession.dspPipeline.syncStereoSurround(stereoSurroundForOutput(format))
 
                     targetSession.dspPipeline.process(localBuffer, sampleCount, format.channels, format.sampleRate)
                 }

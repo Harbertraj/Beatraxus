@@ -30,8 +30,8 @@ or an already multichannel source (see Video player below).
 ## Fallbacks
 
 * Device refuses a 6/8 channel track: falls back to the source layout, the page shows STEREO ONLY.
-* Device is not truly multichannel (phone speaker, headphones, Bluetooth): Android's mixer folds 5.1/7.1 back to stereo.
-  The upmix matrix is built so that fold-down keeps a mono signal at its original level (unit-tested).
+* Device is not truly multichannel (phone speaker, headphones, Bluetooth): the app upmixes to 5.1 / 7.1 and mixes every
+  speaker back into two channels itself.
   Real discrete 5.1 / 7.1 needs HDMI, a USB DAC or an AV receiver.
 * Output rate is capped to 48 kHz on that mixer path.
 
@@ -68,9 +68,6 @@ so untouched levels leave the audio bit-for-bit unchanged. Stereo soundtracks us
 
 Every switch below is **off by default**; while off, the audio path is exactly what it was before.
 
-- **Headphone surround.** A stereo source on a stereo output is upmixed to 5.1 / 7.1 virtual speakers and folded back to
-  two ears with a parametric head model (level split, interaural delay, head shadow, rear-speaker pinna cue). It needs a
-  5.1, 7.1 or Auto layout, and it stands aside when the device really has 5.1 / 7.1 speakers. Not a measured HRTF.
 - **Live levels** per speaker in the room view, and **Hold to hear original** (plain stereo while pressed).
 - **Smart steering.** Follows the song: centred sound is pulled to the centre speaker, uncorrelated (wide) sound to the
   surrounds. Based on left / right correlation, so it is a steering aid, not source separation.

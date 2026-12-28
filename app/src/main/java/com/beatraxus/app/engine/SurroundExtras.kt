@@ -26,14 +26,11 @@ internal class SurroundExtras(
     }
 }
 
-/**
- * Extras for [DspConfig]. In headphone (binaural) mode the speakers are virtual: distance delays and bass management
- * describe a real room, so they are left out, and the A/B hold is handled by the binauralizer itself.
- */
-internal fun DspConfig.surroundExtras(sevenOne: Boolean, binaural: Boolean): SurroundExtras = SurroundExtras(
+/** Extras for [DspConfig]. */
+internal fun DspConfig.surroundExtras(sevenOne: Boolean): SurroundExtras = SurroundExtras(
     smartSteering = surroundSmartSteeringStrength(),
-    bassManagement = surroundBassManagement && !binaural,
-    delaysMs = if (binaural) null else surroundCalibrationDelaysMsOrNull(sevenOne),
+    bassManagement = surroundBassManagement,
+    delaysMs = surroundCalibrationDelaysMsOrNull(sevenOne),
     testChannel = surroundTestChannel,
-    holdOriginal = surroundHoldOriginal && !binaural
+    holdOriginal = surroundHoldOriginal
 )

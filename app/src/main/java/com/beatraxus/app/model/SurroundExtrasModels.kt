@@ -3,30 +3,14 @@ package com.beatraxus.app.model
 import kotlin.math.roundToInt
 
 /**
- * Studio DSP > Surround extras: headphone (binaural) surround, speaker calibration, bass management, smart steering,
+ * Studio DSP > Surround extras: speaker calibration, bass management, smart steering,
  * extra preset slots with import / export, and the Master-page audio upscaler.
  *
  * Everything here is pure settings logic. Every new switch is OFF by default and, while off, the audio path is
  * exactly what it was before these extras existed.
  */
 
-// ── Headphone (binaural) surround ────────────────────────────────────────────────────────────────────────────
-
-/**
- * Number of virtual speakers (6 = 5.1, 8 = 7.1) the stereo stream is upmixed to and then folded back to two ears with
- * a head model, or 0 when headphone surround is not in the signal path.
- *
- * Headphone surround only exists for a stereo source on a stereo output: the output keeps its own channel count, the
- * 5.1 / 7.1 stage runs inside the pipeline. Layout "Stereo" has nothing to virtualise; "Auto" uses 7.1 (it has the
- * most direction cues). Bit-Perfect, A/B bypass and DSD (DoP) switch it off like the normal upmix.
- */
-fun resolveSurroundBinauralChannels(
-    config: DspConfig,
-    sourceChannels: Int,
-    isDoP: Boolean,
-    outputChannels: Int
-): Int =
-    if (config.surroundHeadphoneMode) resolveSurroundVirtualChannels(config, sourceChannels, isDoP, outputChannels) else 0
+// ── Surround on a stereo output ──────────────────────────────────────────────────────────────────────────────
 
 /**
  * Number of virtual speakers the pipeline runs for a stereo source on a stereo output (mixed back to two channels
@@ -47,8 +31,6 @@ fun resolveSurroundVirtualChannels(
         SurroundLayout.SEVEN_ONE, SurroundLayout.AUTO -> 8
     }
 }
-
-fun DspConfig.withSurroundHeadphoneMode(enabled: Boolean): DspConfig = copy(surroundHeadphoneMode = enabled)
 
 // ── Smart steering (adaptive upmix) ──────────────────────────────────────────────────────────────────────────
 

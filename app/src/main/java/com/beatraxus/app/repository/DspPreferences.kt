@@ -259,7 +259,6 @@ class DspPreferences(private val context: Context) {
             surroundTuneEnabled = pref(SURROUND_TUNE_ENABLED, false),
             surroundTune = deserializeSurroundTuning(prefNullable(SURROUND_TUNE)),
             // Headphone surround was removed from the UI; a value saved earlier must not keep silently rendering.
-            surroundHeadphoneMode = false,
             surroundSmartSteering = pref(SURROUND_SMART_STEERING, false),
             surroundSmartSteeringAmount = sanitizeSmartSteeringAmount(pref(SURROUND_SMART_AMOUNT, SURROUND_SMART_DEFAULT_AMOUNT)),
             surroundBassManagement = pref(SURROUND_BASS_MANAGEMENT, false),
@@ -426,7 +425,6 @@ class DspPreferences(private val context: Context) {
             set(SURROUND_POSITION_DISTANCE, config.surroundPositionDistance)
             set(SURROUND_TUNE_ENABLED, config.surroundTuneEnabled)
             set(SURROUND_TUNE, serializeSurroundTuning(config.surroundTune))
-            set(SURROUND_HEADPHONE_MODE, config.surroundHeadphoneMode)
             set(SURROUND_SMART_STEERING, config.surroundSmartSteering)
             set(SURROUND_SMART_AMOUNT, config.surroundSmartSteeringAmount)
             set(SURROUND_BASS_MANAGEMENT, config.surroundBassManagement)
@@ -626,7 +624,6 @@ class DspPreferences(private val context: Context) {
                 set(SURROUND_POSITION_DISTANCE, config.surroundPositionDistance)
                 set(SURROUND_TUNE_ENABLED, config.surroundTuneEnabled)
                 set(SURROUND_TUNE, serializeSurroundTuning(config.surroundTune))
-                set(SURROUND_HEADPHONE_MODE, config.surroundHeadphoneMode)
                 set(SURROUND_SMART_STEERING, config.surroundSmartSteering)
                 set(SURROUND_SMART_AMOUNT, config.surroundSmartSteeringAmount)
                 set(SURROUND_BASS_MANAGEMENT, config.surroundBassManagement)
@@ -1056,7 +1053,6 @@ class DspPreferences(private val context: Context) {
         private val SURROUND_POSITION_DISTANCE = floatPreferencesKey("surround_position_distance")
         private val SURROUND_TUNE_ENABLED = booleanPreferencesKey("surround_tune_enabled")
         private val SURROUND_TUNE = stringPreferencesKey("surround_tune")
-        private val SURROUND_HEADPHONE_MODE = booleanPreferencesKey("surround_headphone_mode")
         private val SURROUND_SMART_STEERING = booleanPreferencesKey("surround_smart_steering")
         private val SURROUND_SMART_AMOUNT = floatPreferencesKey("surround_smart_amount")
         private val SURROUND_BASS_MANAGEMENT = booleanPreferencesKey("surround_bass_management")

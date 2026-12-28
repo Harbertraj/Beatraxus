@@ -903,3 +903,41 @@ internal class SurroundTrimmer(sampleRate: Int) {
         const val SNAP = 1e-6f
     }
 }
+
+/** RBJ low shelf, one channel, double precision (a 140 Hz section at 48 kHz+ is too tight for float state). */
+internal class LowShelf(sampleRate: Double, hz: Double, gainDb: Double, slope: Double) {
+    private val b0: Double
+    private val b1: Double
+    private val b2: Double
+    private val a1: Double
+    private val a2: Double
+    private var x1 = 0.0
+    private var x2 = 0.0
+    private var y1 = 0.0
+    private var y2 = 0.0
+
+    init {
+        val a = Math.pow(10.0, gainDb / 40.0)
+        val w0 = 2.0 * PI * hz / sampleRate
+        val cosW = cos(w0)
+        val alpha = sin(w0) / 2.0 * Math.sqrt((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0)
+        val tsa = 2.0 * Math.sqrt(a) * alpha
+        val a0 = (a + 1) + (a - 1) * cosW + tsa
+        b0 = a * ((a + 1) - (a - 1) * cosW + tsa) / a0
+        b1 = 2 * a * ((a - 1) - (a + 1) * cosW) / a0
+        b2 = a * ((a + 1) - (a - 1) * cosW - tsa) / a0
+        a1 = -2 * ((a - 1) + (a + 1) * cosW) / a0
+        a2 = ((a + 1) + (a - 1) * cosW - tsa) / a0
+    }
+
+    fun process(v: Float): Float {
+        val x = v.toDouble()
+        val y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2 = x1; x1 = x; y2 = y1; y1 = y
+        return y.toFloat()
+    }
+
+    fun reset() {
+        x1 = 0.0; x2 = 0.0; y1 = 0.0; y2 = 0.0
+    }
+}

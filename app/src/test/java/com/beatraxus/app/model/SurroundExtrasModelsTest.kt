@@ -8,19 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SurroundExtrasModelsTest {
-    private val on = DspConfig(surroundEnabled = true, surroundHeadphoneMode = true, surroundLayout = SurroundLayout.FIVE_ONE)
+    private val on = DspConfig(surroundEnabled = true, surroundLayout = SurroundLayout.FIVE_ONE)
 
-    @Test fun headphoneModeOnlyForStereoSourceOnStereoOutput() {
-        assertEquals(6, resolveSurroundBinauralChannels(on, 2, false, 2))
-        assertEquals(0, resolveSurroundBinauralChannels(on, 2, false, 6))
-        assertEquals(0, resolveSurroundBinauralChannels(on, 6, false, 2))
-        assertEquals(0, resolveSurroundBinauralChannels(on, 2, true, 2))
-        assertEquals(0, resolveSurroundBinauralChannels(on.copy(bitPerfectEnabled = true), 2, false, 2))
-        assertEquals(0, resolveSurroundBinauralChannels(on.copy(surroundLayout = SurroundLayout.STEREO), 2, false, 2))
-        assertEquals(8, resolveSurroundBinauralChannels(on.copy(surroundLayout = SurroundLayout.AUTO), 2, false, 2))
+    @Test fun virtualSpeakersOnlyForStereoSourceOnStereoOutput() {
+        assertEquals(6, resolveSurroundVirtualChannels(on, 2, false, 2))
+        assertEquals(0, resolveSurroundVirtualChannels(on, 2, false, 6))
+        assertEquals(0, resolveSurroundVirtualChannels(on, 6, false, 2))
+        assertEquals(0, resolveSurroundVirtualChannels(on, 2, true, 2))
+        assertEquals(0, resolveSurroundVirtualChannels(on.copy(bitPerfectEnabled = true), 2, false, 2))
+        assertEquals(0, resolveSurroundVirtualChannels(on.copy(surroundLayout = SurroundLayout.STEREO), 2, false, 2))
+        assertEquals(8, resolveSurroundVirtualChannels(on.copy(surroundLayout = SurroundLayout.AUTO), 2, false, 2))
     }
 
-    @Test fun headphoneModeKeepsStereoDeviceStereoButRealSpeakersStayDiscrete() {
+    @Test fun stereoDeviceStaysStereoButRealSpeakersStayDiscrete() {
         assertEquals(2, resolveSurroundOutputChannels(on, 2, false, 2))
         assertEquals(6, resolveSurroundOutputChannels(on, 2, false, 8))
     }
@@ -78,7 +78,7 @@ class SurroundExtrasModelsTest {
 
     @Test fun everythingNewIsOffByDefault() {
         val c = DspConfig()
-        assertFalse(c.surroundHeadphoneMode || c.surroundSmartSteering || c.surroundBassManagement ||
+        assertFalse(c.surroundSmartSteering || c.surroundBassManagement ||
             c.surroundCalibrationEnabled || c.audioUpscalerEnabled || c.surroundHoldOriginal)
         assertEquals(-1, c.surroundTestChannel)
         assertEquals(0f, c.surroundSmartSteeringStrength(), 0f)

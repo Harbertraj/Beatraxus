@@ -252,7 +252,6 @@ fun DspConfig.toSurroundEngineConfig(): DspConfig = DspConfig(
     surroundPositionDistance = surroundPositionDistance,
     surroundTuneEnabled = surroundTuneEnabled,
     surroundTune = surroundTune,
-    surroundHeadphoneMode = surroundHeadphoneMode,
     surroundSmartSteering = surroundSmartSteering,
     surroundSmartSteeringAmount = surroundSmartSteeringAmount,
     surroundBassManagement = surroundBassManagement,
