@@ -5227,5 +5227,2264 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         return true
     }
 
-    // ── Surround extras: headphone surround, smart steering, calibration, A/B hold ──────────────────────
+    // ── Surround extras: smart steering, calibration, A/B hold ──────────────────────
+
+    fun setSurroundSmartSteering(enabled: Boolean) =
+        applyDspConfig(triggerStems = false) { it.withSurroundSmartSteering(enabled) }
+
+    fun setSurroundSmartSteeringAmount(amount: Float) =
+        applyDspConfig(triggerStems = false) { it.withSurroundSmartSteeringAmount(amount) }
+
+    fun setSurroundBassManagement(enabled: Boolean) =
+        applyDspConfig(triggerStems = false) { it.withSurroundBassManagement(enabled) }
+
+    fun setSurroundCalibration(enabled: Boolean) =
+        applyDspConfig(triggerStems = false) { it.withSurroundCalibration(enabled) }
+
+    /** One speaker's distance in metres (index = SurroundChannel ordinal). */
+    fun setSurroundSpeakerDistance(index: Int, metres: Float) =
+        applyDspConfig(triggerStems = false) { it.withSurroundDistance(index, metres) }
+
+    fun resetSurroundSpeakerDistances() =
+        applyDspConfig(triggerStems = false) { it.withSurroundDistancesReset() }
+
+    /** Plays test noise on one speaker (index = SurroundChannel ordinal); -1 stops it. Not saved. */
+    fun setSurroundTestChannel(index: Int) =
+        applyDspConfig(triggerStems = false) { it.withSurroundTestChannel(index) }
+
+    /** True while the A/B button is held: plain stereo instead of the surround mix. Not saved. */
+    fun setSurroundHoldOriginal(hold: Boolean) =
+        applyDspConfig(triggerStems = false) { it.withSurroundHoldOriginal(hold) }
+
+    /** Live level (0..1) of every surround speaker for the room view; false while no upmix runs. */
+    fun readSurroundLevels(dst: FloatArray): Boolean = service?.getSurroundLevels(dst) ?: false
+
+    // ── Audio upscaler (Studio DSP > Master) ──────────────────────────────────────────────────────────
+
+    fun setAudioUpscaler(enabled: Boolean) =
+        applyDspConfig(triggerStems = false) { it.withAudioUpscaler(enabled) }
+
+    fun setAudioUpscalerAmount(amount: Float) =
+        applyDspConfig(triggerStems = false) { it.withAudioUpscalerAmount(amount) }
+
+    fun setAudioUpscalerCutoff(hz: Float) =
+        applyDspConfig(triggerStems = false) { it.withAudioUpscalerCutoff(hz) }
+
+    fun setAudio3DWidth(value: Float) = applyDspConfig { it.copy(audio3DWidth = value.coerceIn(0f, 2f)) }
+    fun setAudio3DDepth(value: Float) = applyDspConfig { it.copy(audio3DDepth = value.coerceIn(0f, 1f)) }
+    fun setAudio3DHeight(value: Float) = applyDspConfig { it.copy(audio3DHeight = value.coerceIn(-1f, 1f)) }
+    fun setAudio3DDistance(value: Float) = applyDspConfig { it.copy(audio3DDistance = value.coerceIn(0.3f, 3f)) }
+    fun setAudio3DCenterFocus(value: Float) = applyDspConfig { it.copy(audio3DCenterFocus = value.coerceIn(0f, 1f)) }
+    fun setAudio3DRoomReflections(value: Float) = applyDspConfig { it.copy(audio3DRoomReflections = value.coerceIn(0f, 1f)) }
+
+    fun setSpeakerPosition(id: String, azimuth: Float, elevation: Float, distance: Float) {
+        applyDspConfig { cfg ->
+            val exists = cfg.audio3DSpeakerPositions.any { it.id == id }
+            val newList = if (exists) {
+                cfg.audio3DSpeakerPositions.map {
+                    if (it.id == id) it.copy(azimuthDeg = azimuth, elevationDeg = elevation, distance = distance) else it
+                }
+            } else {
+                cfg.audio3DSpeakerPositions + com.beatraxus.app.model.Audio3DSpeakerPosition(id, azimuth, elevation, distance)
+            }
+            cfg.copy(audio3DSpeakerPositions = newList)
+        }
+    }
+
+    fun saveAudio3DPreset(name: String) {
+        applyDspConfig { cfg ->
+            val newPreset = Audio3DStagePreset(
+                name = name,
+                width = cfg.audio3DWidth,
+                depth = cfg.audio3DDepth,
+                height = cfg.audio3DHeight,
+                distance = cfg.audio3DDistance,
+                centerFocus = cfg.audio3DCenterFocus,
+                roomReflections = cfg.audio3DRoomReflections,
+                speakerPositions = cfg.audio3DSpeakerPositions
+            )
+            cfg.copy(audio3DPresets = cfg.audio3DPresets.filter { it.name != name } + newPreset)
+        }
+    }
+
+    fun loadAudio3DPreset(name: String) {
+        applyDspConfig { cfg ->
+            val preset = cfg.audio3DPresets.find { it.name == name } ?: return@applyDspConfig cfg
+            cfg.copy(
+                audio3DWidth = preset.width,
+                audio3DDepth = preset.depth,
+                audio3DHeight = preset.height,
+                audio3DDistance = preset.distance,
+                audio3DCenterFocus = preset.centerFocus,
+                audio3DRoomReflections = preset.roomReflections,
+                audio3DSpeakerPositions = preset.speakerPositions
+            )
+        }
+    }
+
+    fun deleteAudio3DPreset(name: String) {
+        applyDspConfig { cfg ->
+            cfg.copy(audio3DPresets = cfg.audio3DPresets.filter { it.name != name })
+        }
+    }
+
+    fun setDcBlockerEnabled(enabled: Boolean) = applyDspConfig { it.copy(dcBlockerEnabled = enabled) }
+    fun setMonoEnabled(enabled: Boolean) = applyDspConfig { it.copy(monoEnabled = enabled) }
+
+    fun setSettingsLocked(locked: Boolean) = applyDspConfig { it.copy(settingsLocked = locked) }
+
+    fun setUsbExclusiveMode(enabled: Boolean) {
+        applyDspConfig { it.copy(usbExclusiveEnabled = enabled) }
+    }
+
+    fun setHardwareVolumeMode(enabled: Boolean) {
+        applyDspConfig { it.copy(hardwareVolumeEnabled = enabled) }
+    }
+
+    fun setBitPerfectMode(enabled: Boolean) {
+        applyDspConfig { config ->
+            if (!enabled) {
+                // Reset unbypass options when turning OFF Bit-Perfect mode
+                config.copy(
+                    bitPerfectEnabled = false,
+                    bitPerfectUnbypassEq = false,
+                    bitPerfectUnbypassResample = false,
+                    bitPerfectUnbypassSoxr = false,
+                    bitPerfectUnbypassReverb = false,
+                    bitPerfectUnbypass3DStage = false,
+                    bitPerfectUnbypassDithering = false,
+                    bitPerfectUnbypassFloat64 = false,
+                    bitPerfectUnbypassLimiter = false
+                )
+            } else {
+                config.copy(bitPerfectEnabled = true)
+            }
+        }
+    }
+
+    private fun checkBitPerfectUnbypassLogic(config: DspConfig): DspConfig {
+        val allEnabled = config.bitPerfectUnbypassEq &&
+                config.bitPerfectUnbypassResample &&
+                config.bitPerfectUnbypassSoxr &&
+                config.bitPerfectUnbypassReverb &&
+                config.bitPerfectUnbypass3DStage &&
+                config.bitPerfectUnbypassDithering &&
+                config.bitPerfectUnbypassFloat64 &&
+                config.bitPerfectUnbypassLimiter
+
+        return if (allEnabled) {
+            config.copy(
+                bitPerfectEnabled = false,
+                bitPerfectUnbypassEq = false,
+                bitPerfectUnbypassResample = false,
+                bitPerfectUnbypassSoxr = false,
+                bitPerfectUnbypassReverb = false,
+                bitPerfectUnbypass3DStage = false,
+                bitPerfectUnbypassDithering = false,
+                bitPerfectUnbypassFloat64 = false,
+                bitPerfectUnbypassLimiter = false
+            )
+        } else {
+            config
+        }
+    }
+
+    fun setBitPerfectUnbypassEq(enabled: Boolean) = applyDspConfig {
+        checkBitPerfectUnbypassLogic(it.copy(bitPerfectUnbypassEq = enabled))
+    }
+
+    fun setBitPerfectUnbypassResample(enabled: Boolean) = applyDspConfig {
+        checkBitPerfectUnbypassLogic(it.copy(bitPerfectUnbypassResample = enabled))
+    }
+
+    fun setBitPerfectUnbypassSoxr(enabled: Boolean) = applyDspConfig {
+        checkBitPerfectUnbypassLogic(it.copy(bitPerfectUnbypassSoxr = enabled))
+    }
+
+    fun setBitPerfectUnbypassReverb(enabled: Boolean) = applyDspConfig {
+        checkBitPerfectUnbypassLogic(it.copy(bitPerfectUnbypassReverb = enabled))
+    }
+
+    fun setBitPerfectUnbypass3DStage(enabled: Boolean) = applyDspConfig {
+        checkBitPerfectUnbypassLogic(it.copy(bitPerfectUnbypass3DStage = enabled))
+    }
+
+    fun setBitPerfectUnbypassDithering(enabled: Boolean) = applyDspConfig {
+        checkBitPerfectUnbypassLogic(it.copy(bitPerfectUnbypassDithering = enabled))
+    }
+
+    fun setBitPerfectUnbypassFloat64(enabled: Boolean) = applyDspConfig {
+        checkBitPerfectUnbypassLogic(it.copy(bitPerfectUnbypassFloat64 = enabled))
+    }
+
+    fun setBitPerfectUnbypassLimiter(enabled: Boolean) = applyDspConfig {
+        checkBitPerfectUnbypassLogic(it.copy(bitPerfectUnbypassLimiter = enabled))
+    }
+
+    fun setSoxrQuality(quality: com.beatraxus.app.model.SoxrQuality) {
+        applyDspConfig { it.copy(soxrQuality = quality) }
+    }
+
+    fun setSoxrPhase(phase: com.beatraxus.app.model.SoxrPhase) {
+        applyDspConfig { it.copy(soxrPhase = phase) }
+    }
+
+    fun setFloat64Enabled(enabled: Boolean) {
+        applyDspConfig { it.copy(float64Enabled = enabled) }
+    }
+
+    fun setMmapBufferSize(frames: Int) {
+        applyDspConfig { it.copy(mmapRequestedBufferSizeFrames = frames) }
+    }
+
+    fun setOutputBufferMs(ms: Int) {
+        applyDspConfig { it.copy(outputBufferMs = ms.coerceIn(10, 200)) }
+    }
+
+    fun setOutputBufferCount(count: Int) {
+        applyDspConfig { it.copy(outputBufferCount = count.coerceIn(2, 4)) }
+    }
+
+    fun setPostFadeBufferMs(ms: Int) {
+        applyDspConfig { it.copy(postFadeBufferMs = ms.coerceIn(0, 100)) }
+    }
+
+    fun setDitherEnabled(enabled: Boolean) {
+        applyDspConfig { it.copy(ditherEnabled = enabled) }
+    }
+
+    fun setDitherType(type: com.beatraxus.app.model.DitherType) {
+        applyDspConfig { it.copy(ditherType = type) }
+    }
+
+    // Replay Gain
+    fun setReplayGainEnabled(enabled: Boolean) = applyDspConfig { it.copy(replayGainEnabled = enabled) }
+    fun setReplayGainOption(option: ReplayGainOption) = applyDspConfig { it.copy(replayGainOption = option) }
+    fun setReplayGainSource(source: ReplayGainSource) = applyDspConfig { it.copy(replayGainSource = source) }
+    fun setReplayGainPreamp(db: Float) = applyDspConfig { it.copy(replayGainPreamp = db) }
+    fun setDvcEnabled(enabled: Boolean) = applyDspConfig { it.copy(dvcEnabled = enabled) }
+    fun setDvcBluetoothEnabled(enabled: Boolean) = applyDspConfig { it.copy(dvcBluetoothEnabled = enabled) }
+    fun setRmsDvcEnabled(enabled: Boolean) = applyDspConfig { it.copy(rmsDvcEnabled = enabled) }
+    fun setRmsLevelerEnabled(enabled: Boolean) = applyDspConfig { it.copy(rmsLevelerEnabled = enabled) }
+    fun setDvcMode(mode: DvcMode) = applyDspConfig { it.copy(dvcMode = mode) }
+    fun setDvcLevel(level: Float) = applyDspConfig { it.copy(dvcLevel = level.coerceIn(0f, 1f)) }
+    fun setCompensateDvcVolumeEnabled(enabled: Boolean) = applyDspConfig { it.copy(compensateDvcVolumeEnabled = enabled) }
+    fun setDvcCompensationDb(db: Float) = applyDspConfig { it.copy(dvcCompensationDb = db) }
+    fun setSoftLimiterEnabled(enabled: Boolean) = applyDspConfig {
+        if (enabled) it.copy(softLimiterEnabled = true, limiterEnabled = false)
+        else it.copy(softLimiterEnabled = false)
+    }
+
+    fun setLimiterEnabled(enabled: Boolean) = applyDspConfig {
+        if (enabled) it.copy(limiterEnabled = true, softLimiterEnabled = false)
+        else it.copy(limiterEnabled = false)
+    }
+    fun setLimiterThresholdDb(db: Float) = applyDspConfig { it.copy(limiterThresholdDb = db) }
+    fun setLimiterAttackMs(ms: Float) = applyDspConfig { it.copy(limiterAttackMs = ms) }
+    fun setLimiterReleaseMs(ms: Float) = applyDspConfig { it.copy(limiterReleaseMs = ms) }
+    fun setLimiterHardModeEnabled(enabled: Boolean) = applyDspConfig { it.copy(limiterHardModeEnabled = enabled) }
+
+    fun setSystemVolume(normalizedVolume: Float) {
+        val am = getApplication<Application>().getSystemService(AudioManager::class.java)
+        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, (normalizedVolume * maxVol).roundToInt(), 0)
+        // Also update DSP internal volume (for DVC path)
+        // Use square-law for internal gain as requested for perceptual taper
+        setDvcLevel(normalizedVolume * normalizedVolume)
+        if (_uiState.value.showVolumeOverlay) resetVolumeHideTimer()
+    }
+
+    private var volumeHideJob: Job? = null
+
+    fun toggleVolumeOverlay() {
+        _uiState.update { it.copy(showVolumeOverlay = !it.showVolumeOverlay) }
+        if (_uiState.value.showVolumeOverlay) {
+            resetVolumeHideTimer()
+        }
+    }
+
+    fun showVolumeOverlay() {
+        _uiState.update { it.copy(showVolumeOverlay = true) }
+        resetVolumeHideTimer()
+    }
+
+    private fun resetVolumeHideTimer() {
+        volumeHideJob?.cancel()
+        volumeHideJob = viewModelScope.launch {
+            delay(2000)
+            _uiState.update { it.copy(showVolumeOverlay = false) }
+        }
+    }
+
+    fun incrementVolume() {
+        val current = _uiState.value.dsp.config.dvcLevel
+        val sliderPos = kotlin.math.sqrt(current)
+        val nextSliderPos = (sliderPos + 0.01f).coerceIn(0f, 1f)
+        setSystemVolume(nextSliderPos)
+        showVolumeOverlay()
+    }
+
+    fun decrementVolume() {
+        val current = _uiState.value.dsp.config.dvcLevel
+        val sliderPos = kotlin.math.sqrt(current)
+        val nextSliderPos = (sliderPos - 0.01f).coerceIn(0f, 1f)
+        setSystemVolume(nextSliderPos)
+        showVolumeOverlay()
+    }
+
+    fun setEqBandEnabled(index: Int, enabled: Boolean) {
+        applyEqBand(index) { it.copy(enabled = enabled) }
+    }
+
+    fun setEqMasterGainDb(gain: Float) {
+        applyDspConfig {
+            if (it.settingsLocked) return@applyDspConfig it
+            it.copy(eqMasterGainDb = gain)
+        }
+    }
+
+    fun setEqBandFrequency(index: Int, frequencyHz: Float) {
+        applyEqBand(index) { it.copy(frequencyHz = frequencyHz.coerceIn(20f, 20_000f)) }
+    }
+
+    fun setEqBandGain(index: Int, gainDb: Float) {
+        applyEqBand(index) { it.copy(gainDb = gainDb.coerceIn(-12f, 12f)) }
+    }
+
+    fun setAllEqGains(gains: List<Float>) {
+        if (_uiState.value.dsp.config.settingsLocked) return
+        applyDspConfig { config ->
+            val defaultBands = defaultEqBands()
+            config.copy(
+                eqEnabled = true,
+                autoEqEnabled = false,
+                autoEqProfile = null,
+                eqBands = defaultBands.mapIndexed { i, band ->
+                    if (i < gains.size) {
+                        band.copy(gainDb = gains[i].coerceIn(-12f, 12f))
+                    } else {
+                        band
+                    }
+                }
+            )
+        }
+    }
+
+    fun setEqBandQ(index: Int, q: Float) {
+        applyEqBand(index) { it.copy(q = q.coerceIn(0.2f, 8f)) }
+    }
+
+    fun setEqBandType(index: Int, type: com.beatraxus.app.model.EqBandType) {
+        applyEqBand(index) { it.copy(type = type) }
+    }
+
+    private fun applyEqBand(index: Int, transform: (ParametricEqBand) -> ParametricEqBand) {
+        applyDspConfig { config ->
+            if (config.settingsLocked) return@applyDspConfig config
+            config.copy(
+                eqEnabled = true,
+                autoEqEnabled = false, // Disable AutoEQ flag when manually overriding
+                autoEqProfile = null,
+                eqBands = config.eqBands.mapIndexed { bandIndex, band ->
+                    if (bandIndex == index) transform(band) else band
+                }
+            )
+        }
+    }
+
+    fun setAutoEqQuery(query: String) {
+        _uiState.update { it.copy(dsp = it.dsp.copy(autoEqQuery = query)) }
+    }
+
+    fun clearAutoEqResults() {
+        _uiState.update { it.copy(dsp = it.dsp.copy(autoEqResults = emptyList(), autoEqError = null)) }
+    }
+
+    fun searchAutoEqProfiles() {
+        val query = _uiState.value.dsp.autoEqQuery
+
+        viewModelScope.launch {
+            // 1. Show local results immediately (returns all if query is blank)
+            val localResults = withContext(Dispatchers.Default) {
+                autoEqRepository.searchProfiles(query)
+            }
+            _uiState.update { state ->
+                state.copy(dsp = state.dsp.copy(autoEqResults = localResults))
+            }
+
+            if (query.isBlank()) {
+                _uiState.update { it.copy(dsp = it.dsp.copy(autoEqLoading = false)) }
+                return@launch
+            }
+
+            // 2. Online search
+            _uiState.update { state -> state.copy(dsp = state.dsp.copy(autoEqLoading = true)) }
+            try {
+                val onlineResults = autoEqApiService.searchProfiles(query)
+                val filteredOnline = onlineResults.filter { online ->
+                    localResults.none { it.name.equals(online.name, ignoreCase = true) }
+                }
+
+                _uiState.update { state ->
+                    val combined = (state.dsp.autoEqResults + filteredOnline)
+                        .sortedBy { it.name.lowercase(java.util.Locale.US) }
+                    state.copy(dsp = state.dsp.copy(
+                        autoEqResults = combined,
+                        autoEqLoading = false
+                    ))
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(dsp = it.dsp.copy(autoEqLoading = false)) }
+            }
+        }
+    }
+
+    fun applyAutoEqProfile(summary: AutoEqProfileSummary) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(dsp = it.dsp.copy(autoEqLoading = true)) }
+            try {
+                val profile = if (summary.source.startsWith("GITHUB:")) {
+                    autoEqApiService.fetchProfile(summary)
+                } else {
+                    autoEqRepository.loadProfile(summary)
+                }
+
+                if (profile == null) {
+                    _uiState.update { it.copy(dsp = it.dsp.copy(autoEqLoading = false, autoEqError = "Failed to load profile")) }
+                    return@launch
+                }
+
+                applyDspConfig { config ->
+                    config.copy(
+                        autoEqEnabled = true, // FIX: Use full high-precision bands in engine
+                        autoEqProfile = profile,
+                        eqEnabled = true,
+                        // Update visual bands for UI feedback (optional but helpful)
+                        eqBands = config.eqBands.map { localBand ->
+                            val closest = profile.bands.minByOrNull {
+                                kotlin.math.abs(it.frequencyHz - localBand.frequencyHz)
+                            }
+                            if (closest != null && kotlin.math.abs(closest.frequencyHz - localBand.frequencyHz) < localBand.frequencyHz * 0.4f) {
+                                // Important: maintain the type (Shelf vs Peaking) correctly if we were to use these for processing,
+                                // but here we are using the profile directly in the engine instead.
+                                localBand.copy(gainDb = closest.gainDb, q = closest.q, enabled = true)
+                            } else {
+                                localBand.copy(gainDb = 0f, q = 1.0f, enabled = true)
+                            }
+                        },
+                        preampDb = profile.preampDb,
+                        preampEnabled = true // AutoEQ requires its preamp to prevent clipping
+                    )
+                }
+                _uiState.update { it.copy(dsp = it.dsp.copy(autoEqLoading = false)) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(dsp = it.dsp.copy(autoEqLoading = false, autoEqError = e.message)) }
+            }
+        }
+    }
+    fun clearAutoEqProfile() {
+        applyDspConfig { it.copy(autoEqEnabled = false, autoEqProfile = null) }
+        _uiState.update {
+            it.copy(
+                dsp = it.dsp.copy(
+                    autoEqError = null,
+                    autoEqResults = emptyList()
+                )
+            )
+        }
+    }
+
+    private fun loadCustomEqPresets(): List<SavedEqPreset> =
+        parseCustomEqPresets(prefs.getString(KEY_CUSTOM_EQ_PRESETS, null))
+
+    private fun parseCustomEqPresets(raw: String?): List<SavedEqPreset> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.getJSONObject(index)
+                    val name = item.optString("name")
+                    val preampDb = item.optDouble("preampDb", 0.0).toFloat()
+                    val bandsJson = item.optJSONArray("bands") ?: JSONArray()
+                    val bands = buildList {
+                        for (bandIndex in 0 until bandsJson.length()) {
+                            val band = bandsJson.getJSONObject(bandIndex)
+                            add(
+                                ParametricEqBand(
+                                    id = band.optInt("id", bandIndex),
+                                    enabled = band.optBoolean("enabled", true),
+                                    frequencyHz = band.optDouble("frequencyHz", 1000.0).toFloat(),
+                                    gainDb = band.optDouble("gainDb", 0.0).toFloat(),
+                                    q = band.optDouble("q", 1.0).toFloat(),
+                                    type = runCatching {
+                                        EqBandType.valueOf(band.optString("type", EqBandType.PEAKING.name))
+                                    }.getOrDefault(EqBandType.PEAKING)
+                                )
+                            )
+                        }
+                    }
+                    if (name.isNotBlank() && bands.isNotEmpty()) {
+                        add(SavedEqPreset(name, bands, preampDb))
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun persistCustomEqPresets(presets: List<SavedEqPreset>) {
+        val array = JSONArray()
+        presets.forEach { preset ->
+            val presetObject = JSONObject()
+            presetObject.put("name", preset.name)
+            presetObject.put("preampDb", preset.preampDb.toDouble())
+            val bandsArray = JSONArray()
+            preset.bands.forEach { band ->
+                val bandObject = JSONObject()
+                bandObject.put("id", band.id)
+                bandObject.put("enabled", band.enabled)
+                bandObject.put("frequencyHz", band.frequencyHz.toDouble())
+                bandObject.put("gainDb", band.gainDb.toDouble())
+                bandObject.put("q", band.q.toDouble())
+                bandObject.put("type", band.type.name)
+                bandsArray.put(bandObject)
+            }
+            presetObject.put("bands", bandsArray)
+            array.put(presetObject)
+        }
+        prefs.edit().putString(KEY_CUSTOM_EQ_PRESETS, array.toString()).apply()
+    }
+
+    fun toggleShuffle() {
+        service?.toggleShuffle()
+    }
+
+    fun toggleRepeat() {
+        service?.toggleRepeat()
+    }
+
+    fun setSortType(sortType: SortType) {
+        _uiState.update {
+            if (it.currentView == LibraryView.RECENTLY_PLAYED) {
+                it.copy(recentSortType = sortType, recentSortAscending = true)
+            } else {
+                it.copy(sortType = sortType)
+            }
+        }
+    }
+
+    /** Puts Recently Played back in play history order. */
+    fun resetRecentSort() {
+        _uiState.update { it.copy(recentSortType = null, recentSortAscending = false) }
+    }
+
+    /** Video library feature 21: the video sort is separate from the music sort and remembered for the next launch. */
+    fun setVideoSortType(sortType: SortType) {
+        prefs.edit().putString("video_sort_type", sortType.name).apply()
+        _uiState.update { it.copy(videoSortType = sortType) }
+    }
+
+    fun toggleVideoSortOrder() {
+        val ascending = !_uiState.value.videoSortAscending
+        prefs.edit().putBoolean("video_sort_ascending", ascending).apply()
+        _uiState.update { it.copy(videoSortAscending = ascending) }
+    }
+
+    /** Current AudioTrack session id for the Music Detail Inspector's live meters (Phase 6),
+     *  or 0 if playback isn't active / the service isn't bound yet. */
+    fun getCurrentAudioSessionId(): Int = service?.getAudioSessionId() ?: 0
+
+    /** MMAP-safe live PCM window for the Inspector's Live Meters — see
+     *  [com.beatraxus.app.engine.AudioOutput.captureLiveWindow]. */
+    fun captureLiveWindow(): com.beatraxus.app.engine.AudioOutput.LiveCapture? = service?.captureLiveWindow()
+
+    /** Runs the DSP + quality scoring for one song and stores SongQualityEntity (+ AI entity). */
+    private suspend fun analyzeAndStoreQuality(song: Song) {
+            // Runs the native DSP feature extraction ONCE per song; both the AI
+            // entity and the quality entity below are built from this same result
+            // so scanning doesn't get twice as slow.
+            val result = try { aiAnalysisEngine.analyzeSong(song) } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                Log.w("PlayerViewModel", "DSP analysis failed for ${song.title}: ${t.message}")
+                null
+            }
+            val analysis = result?.aiAnalysis
+            if (analysis != null) {
+                aiAnalysisDao.insertAnalysis(analysis)
+
+                // The AI only fills a MISSING genre tag; it never overwrites one the user's files already carry
+                // (the library groups by the cleaned-up tag + AI profile anyway, see SongProfiler).
+                if (analysis.genre.isNotEmpty() && analysis.genre != song.genre &&
+                    com.beatraxus.app.engine.smart.GenreTaxonomy.isUnknown(song.genre) &&
+                    !com.beatraxus.app.engine.smart.GenreTaxonomy.isUnknown(analysis.genre)
+                ) {
+                    val updatedSong = song.copy(genre = analysis.genre)
+                    withContext(Dispatchers.IO) {
+                        songDao.insertSong(updatedSong.toEntity())
+                    }
+                    _songs.update { current ->
+                        current.map { if (it.id == song.id) updatedSong else it }
+                    }
+                }
+            }
+
+            // Quality analysis (Phase 3) — same LOCAL-only guard as analyzeSong,
+            // since result.features is null for skipped/failed songs.
+            val features = result?.features
+            var resolutionFromSpectrum: AudioSpectrumAnalyzer.SpectrumAnalysisResult? = null
+
+            if (features == null) {
+                // Task 4: Fallback for ALAC + cloud formats that NativeDsp skips
+                resolutionFromSpectrum = try { audioSpectrumAnalyzer.getOrAnalyze(song) } catch (t: Throwable) { null }
+            }
+
+            // ALWAYS store a result. When neither analysis could run (unsupported codec,
+            // unreadable cloud file...) we still score from the file metadata so the
+            // Inspector never sits on "Analyzing..." forever.
+            run {
+                val scored = com.beatraxus.app.engine.QualityScorer.score(
+                    bitrateKbps = song.bitrate,
+                    sampleRateHz = resolutionFromSpectrum?.sampleRateHz ?: song.sampleRateHz,
+                    bitDepth = resolutionFromSpectrum?.bitDepth ?: song.bitDepth,
+                    codec = song.format,
+                    lufs = features?.lufs ?: -14.0f,
+                    dynamicRange = features?.dynamicRange ?: 10.0f,
+                    truePeakDb = features?.truePeakDb ?: -1.0f,
+                    clippedSamplePct = features?.clippedSamplePct ?: 0.0f,
+                    stereoWidth = features?.stereoWidth ?: 1.0f
+                )
+                songQualityDao.upsertQuality(
+                    com.beatraxus.app.model.SongQualityEntity(
+                        songId = song.id,
+                        bitrateKbps = song.bitrate,
+                        sampleRateHz = resolutionFromSpectrum?.sampleRateHz ?: song.sampleRateHz,
+                        bitDepth = resolutionFromSpectrum?.bitDepth ?: song.bitDepth,
+                        codec = song.format,
+                        lufs = features?.lufs ?: -14.0f,
+                        dynamicRange = features?.dynamicRange ?: 10.0f,
+                        truePeakDb = features?.truePeakDb ?: -1.0f,
+                        clippedSamplePct = features?.clippedSamplePct ?: 0.0f,
+                        stereoWidth = features?.stereoWidth ?: 1.0f,
+                        freqRangeLowHz = features?.freqRangeLowHz ?: 0f,
+                        freqRangeHighHz = features?.freqRangeHighHz ?: (resolutionFromSpectrum?.spectralCutoffHz?.toFloat() ?: 0f),
+                        qualityScore = scored.score,
+                        qualityTier = scored.tier,
+                        analysisVersion = 1,
+                        lastAnalyzed = System.currentTimeMillis()
+                    )
+                )
+            }
+    }
+
+    private val qualityInFlight = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Kicks off quality analysis for a single song right away instead of waiting for the
+     *  next periodic catch-up pass — used by the Inspector screen when it opens on a song
+     *  that has no SongQualityEntity yet, so "Analyzing on next scan…" doesn't get stuck
+     *  waiting for a scan that may never queue that particular song again (see the
+     *  qualityDone filter below). Safe to call repeatedly; upserts on completion. */
+    fun requestQualityAnalysis(song: Song) {
+        // Runs immediately (not behind the library queue, and not paused while music plays),
+        // because the person is staring at the Inspector waiting for it.
+        if (!qualityInFlight.add(song.id)) return
+        viewModelScope.launch(aiAnalysisDispatcher) {
+            try {
+                analyzeAndStoreQuality(song)
+            } catch (t: Throwable) {
+                Log.e("PlayerViewModel", "Quality analysis failed for ${song.title}: ${t.message}", t)
+            } finally {
+                qualityInFlight.remove(song.id)
+            }
+        }
+    }
+
+    /** Throws away every predicted AI EQ profile; the playing song and queue are predicted again straight away. */
+    fun resetAiEqPredictions() {
+        aiEqManager.resetAll()
+        val state = _uiState.value
+        if (state.dsp.config.aiEqEnabled) aiEqManager.preload(state.currentSong, state.upcomingSongs)
+    }
+
+    /** True while an Inspector-triggered analysis for [songId] is running. */
+    fun isQualityAnalysisRunning(songId: String): Boolean = qualityInFlight.contains(songId)
+
+    // ---- Audio feature 13: hide songs, minimum duration ----
+
+    private fun updateHiddenSongIds(change: (Set<String>) -> Set<String>) {
+        var result: Set<String> = emptySet()
+        _uiState.update { state ->
+            result = change(state.hiddenSongIds)
+            state.copy(hiddenSongIds = result)
+        }
+        prefs.edit().putStringSet("hidden_song_ids", result.toSet()).apply()
+    }
+
+    /** Takes the songs out of every list until they are shown again from Settings. */
+    fun hideSongs(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        updateHiddenSongIds { it + ids }
+    }
+
+    fun unhideSongs(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        updateHiddenSongIds { it - ids.toSet() }
+    }
+
+    fun unhideAllSongs() = updateHiddenSongIds { emptySet() }
+
+    /** Hides the songs picked in multi-select. Ids that are not songs (an album or artist name) are ignored. */
+    fun hideSelectedSongs() {
+        val songIds = allSongs.value.mapTo(HashSet<String>()) { it.id }
+        hideSongs(_uiState.value.selectedIds.filter { it in songIds })
+        setMultiSelectMode(false)
+    }
+
+    /** Songs shorter than this many seconds are left out of the library. 0 turns the filter off. */
+    fun setMinSongDurationSec(sec: Int) {
+        val value = com.beatraxus.app.model.SongVisibility.normalizeMinDurationSec(sec)
+        prefs.edit().putInt("min_song_duration_sec", value).apply()
+        _uiState.update { it.copy(minSongDurationSec = value) }
+    }
+
+    /** Phase 4: library filter by audio-quality tier. Pass null for "All". */
+    fun setQualityTierFilter(tier: String?) {
+        _uiState.update { it.copy(qualityTierFilter = tier) }
+    }
+
+    fun toggleSortOrder() {
+        _uiState.update {
+            if (it.currentView == LibraryView.RECENTLY_PLAYED) {
+                it.copy(recentSortAscending = !it.recentSortAscending)
+            } else {
+                it.copy(isAscending = !it.isAscending)
+            }
+        }
+    }
+
+    fun setViewMode(viewMode: ViewMode) {
+        _uiState.update { it.copy(viewMode = viewMode) }
+    }
+
+    fun setSearchActive(active: Boolean) {
+        _uiState.update { it.copy(isSearchActive = active) }
+        if (!active) setSearchQuery("")
+    }
+
+    fun shuffleAndPlay() {
+        val state = _uiState.value
+        val allSongsList = allSongs.value
+        val mode = state.libraryMode
+
+        val modeSongs = when (mode) {
+            LibraryMode.LOCAL -> allSongsList.filter { it.source == com.beatraxus.app.model.SongSource.LOCAL }
+            LibraryMode.CLOUD -> allSongsList.filter { it.source != com.beatraxus.app.model.SongSource.LOCAL }
+            LibraryMode.COMBINED -> allSongsList
+            LibraryMode.ADDONS -> emptyList()
+        }
+
+        val songsToShuffle = when (state.currentView) {
+            LibraryView.HOME, LibraryView.ALL_SONGS -> modeSongs
+            LibraryView.FAVORITES -> modeSongs.filter { it.isFavorite }
+            LibraryView.RECENTLY_ADDED -> modeSongs.filter { !it.isVideoFile }.sortedByDescending { it.dateAdded }
+            LibraryView.RECENTLY_PLAYED -> {
+                _recentlyPlayed.value.mapNotNull { id -> modeSongs.find { it.id == id } }
+            }
+            LibraryView.ALBUM_DETAIL -> modeSongs.filter { it.album == state.selectedItemName }
+            LibraryView.ARTIST_DETAIL -> modeSongs.filter { song ->
+                val target = state.selectedItemName ?: return@filter false
+                ArtistNameUtils.splitArtists(song.artist)
+                    .any { ArtistNameUtils.normalizeKey(it) == ArtistNameUtils.normalizeKey(target) }
+            }
+            LibraryView.FOLDER_DETAIL -> modeSongs.filter { it.folder == state.currentFolderPath }
+            LibraryView.YEAR_DETAIL -> modeSongs.filter { it.year.toString() == state.selectedItemName }
+            LibraryView.GENRE_DETAIL -> modeSongs.filter { inGenreGroup(it, state.selectedItemName) }
+            LibraryView.PLAYLIST_DETAIL -> {
+                val playlist = playlists.value.find { it.name == state.selectedItemName }
+                playlist?.songIds?.mapNotNull { id -> allSongsList.find { it.id == id } } ?: emptyList()
+            }
+            LibraryView.CLOUD -> allSongsList.filter {
+                if (state.selectedTelegramChannelUrl != null) {
+                    it.source == com.beatraxus.app.model.SongSource.TELEGRAM && it.telegramChannelUrl == state.selectedTelegramChannelUrl
+                } else if (state.selectedItemName != null) {
+                    val target = state.selectedItemName.lowercase()
+                    when (it.source) {
+                        SongSource.GDRIVE -> it.driveAccountEmail?.lowercase() == target
+                        SongSource.DROPBOX -> it.dropboxAccountEmail?.lowercase() == target
+                        SongSource.BOX -> it.boxAccountEmail?.lowercase() == target
+                        SongSource.NEXTCLOUD -> it.nextcloudAccountEmail?.lowercase() == target
+                        else -> false
+                    }
+                } else {
+                    it.isCloud()
+                }
+            }
+            else -> modeSongs
+        }
+
+        if (songsToShuffle.isNotEmpty()) {
+            service?.setShuffleMode(true)
+            val shuffled = smartShuffle(songsToShuffle)
+            service?.playList(shuffled, 0)
+            saveQueueToPrefs(shuffled, songsToShuffle, 0)
+        }
+    }
+
+    private fun smartShuffle(songs: List<Song>): List<Song> {
+        // If library is small, standard shuffle is fine
+        if (songs.size <= 20) return songs.shuffled()
+
+        // Deprioritize the last 150 songs played to ensure variety
+        val deprioritizeLimit = 150
+        val recentlyPlayedIds = _recentlyPlayed.value.take(deprioritizeLimit).toSet()
+
+        val (recent, fresh) = songs.partition { it.id in recentlyPlayedIds }
+
+        // Use a high-precision seed for randomization
+        val random = java.util.Random(System.nanoTime())
+        val shuffledFresh = fresh.shuffled(random)
+        val shuffledRecent = recent.shuffled(random)
+
+        // Fresh songs first, recently played songs last
+        return shuffledFresh + shuffledRecent
+    }
+
+    // ── Lyrics translation (original line on top, translation below) ───────────────────────────
+    private val lyricsTranslator by lazy {
+        com.beatraxus.app.repository.lyrics.LyricsTranslator(getApplication<android.app.Application>())
+    }
+    private var lyricsTranslationJob: Job? = null
+    /** songId|language the lines currently shown were translated for. */
+    private var translatedFor: String? = null
+    private val _lyricsTranslationStatus = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val lyricsTranslationStatus: kotlinx.coroutines.flow.StateFlow<String?> = _lyricsTranslationStatus
+
+    init {
+        // One observer covers every way lyrics can change (auto load, online search, picking a
+        // source) and the on/off + language setting, so no call site has to remember to translate.
+        viewModelScope.launch {
+            _uiState
+                .map { Triple(it.lyrics, it.appearance.lyricsTranslateEnabled, it.appearance.lyricsTranslateLanguage) }
+                .distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second && a.third == b.third }
+                .collect { (lyrics, enabled, language) -> onLyricsOrTranslationSettingChanged(lyrics, enabled, language) }
+        }
+    }
+
+    private fun onLyricsOrTranslationSettingChanged(lyrics: List<LrcLine>, enabled: Boolean, language: String) {
+        lyricsTranslationJob?.cancel()
+        if (lyrics.isEmpty()) {
+            translatedFor = null
+            _lyricsTranslationStatus.value = null
+            return
+        }
+        val hasTranslation = lyrics.any { it.translation != null }
+        if (!enabled) {
+            _lyricsTranslationStatus.value = null
+            translatedFor = null
+            if (hasTranslation) {
+                _uiState.update { st -> if (st.lyrics === lyrics) st.copy(lyrics = lyrics.map { it.copy(translation = null) }) else st }
+            }
+            return
+        }
+        val songId = _uiState.value.lyricsCurrentSongId ?: return
+        val marker = "$songId|$language"
+        if (hasTranslation && translatedFor == marker) return // these are already our translated lines
+
+        val base = if (hasTranslation) lyrics.map { it.copy(translation = null) } else lyrics
+        _lyricsTranslationStatus.value = "Translating…"
+        lyricsTranslationJob = viewModelScope.launch {
+            val result = try {
+                lyricsTranslator.translate(songId, base, language)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("PlayerViewModel", "lyrics translation failed", e)
+                com.beatraxus.app.repository.lyrics.LyricsTranslator.Result.Unavailable
+            }
+            when (result) {
+                is com.beatraxus.app.repository.lyrics.LyricsTranslator.Result.Translated -> {
+                    _lyricsTranslationStatus.value = null
+                    _uiState.update { st ->
+                        // only if the song / lines did not change while we were translating
+                        if (st.lyricsCurrentSongId == songId && st.lyrics === lyrics) {
+                            translatedFor = marker
+                            st.copy(lyrics = result.lines)
+                        } else st
+                    }
+                }
+                is com.beatraxus.app.repository.lyrics.LyricsTranslator.Result.SameLanguage ->
+                    _lyricsTranslationStatus.value = "Lyrics are already in this language"
+                com.beatraxus.app.repository.lyrics.LyricsTranslator.Result.Unavailable ->
+                    _lyricsTranslationStatus.value = "Couldn't translate — check your connection"
+            }
+        }
+    }
+
+    fun setLyricsTranslation(enabled: Boolean, language: String) {
+        viewModelScope.launch { appearancePreferences.setLyricsTranslation(enabled, language) }
+    }
+
+    fun toggleLyrics() {
+        _uiState.update { it.copy(showLyrics = !it.showLyrics) }
+        if (_uiState.value.showLyrics && (_uiState.value.lyrics.isEmpty() || _uiState.value.lyricsCurrentSongId != _uiState.value.currentSong?.id)) {
+            loadLyrics(_uiState.value.currentSong)
+        }
+    }
+
+    fun forceSearchLyricsOnline() {
+        val song = _uiState.value.currentSong ?: return
+        lyricsJob?.cancel()
+
+        _uiState.update { it.copy(isLoadingLyrics = true, lyricsErrorMessage = null) }
+
+        lyricsJob = viewModelScope.launch {
+            try {
+                // forceRefresh = true: this is an explicit user action, so it must always hit
+                // the network — bypassing the 24h "recently not found" cache that's there to
+                // avoid spamming the API on automatic/background lookups.
+                val result = lyricsRepository.fetchOnline(song, forceRefresh = true)
+                if (result != null) {
+                    _uiState.update {
+                        it.copy(
+                            lyrics = result.lines,
+                            lyricsCurrentIndex = -1,
+                            isLoadingLyrics = false,
+                            lyricsSource = result.source,
+                            lyricsErrorMessage = null,
+                            lyricsProviderId = result.providerId
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isLoadingLyrics = false,
+                            lyricsErrorMessage = "No lyrics found online for this song",
+                            lyricsProviderId = null
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("PlayerViewModel", "forceSearchLyricsOnline failed for ${song.title}", e)
+                _uiState.update {
+                    it.copy(
+                        isLoadingLyrics = false,
+                        lyricsErrorMessage = "Couldn't reach the lyrics service — check your connection and try again",
+                        lyricsProviderId = null
+                    )
+                }
+            }
+        }
+    }
+
+    private var lyricsCandidatesJob: Job? = null
+
+    /**
+     * Fills the lyric-sources popup. Every source is searched on its own, in parallel, and its card is added the
+     * moment that source answers, so the first results show up in a fraction of a second instead of after the
+     * slowest source. The embedded / saved lyrics are looked up at the same time as the online sources.
+     */
+    fun loadLyricsCandidates() {
+        val song = _uiState.value.currentSong ?: return
+
+        lyricsCandidatesJob?.cancel() // a repeated tap restarts the search instead of mixing two searches
+        _uiState.update { it.copy(isLoadingLyricsCandidates = true, lyricsCandidates = emptyList()) }
+
+        fun addCandidate(candidate: LyricsCandidate) {
+            _uiState.update { state ->
+                // the user may have skipped to another song while this one was still searching
+                if (state.currentSong?.id != song.id) state
+                else state.copy(
+                    lyricsCandidates = lyricsRepository.sortCandidates(
+                        state.lyricsCandidates.filter { it.providerId != candidate.providerId } + candidate
+                    )
+                )
+            }
+        }
+
+        lyricsCandidatesJob = viewModelScope.launch {
+            try {
+                kotlinx.coroutines.coroutineScope {
+                    launch {
+                        // its own failure must not stop the online sources
+                        try {
+                            lyricsRepository.fetchEmbeddedCandidate(song)?.let { addCandidate(it) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("PlayerViewModel", "Embedded lyrics lookup failed", e)
+                        }
+                    }
+                    lyricsRepository.candidatesFlow(song).collect { addCandidate(it) }
+                }
+            } catch (e: CancellationException) {
+                throw e // replaced by a newer search: that one owns the loading flag now
+            } catch (e: Exception) {
+                Log.w("PlayerViewModel", "Lyric sources search failed", e)
+            }
+            _uiState.update { it.copy(isLoadingLyricsCandidates = false) }
+        }
+    }
+
+    fun applyLyricsCandidate(candidate: LyricsCandidate) {
+        val song = _uiState.value.currentSong ?: return
+        val lines = LrcParser.parse(candidate.content)
+        
+        val isEmbedded = candidate.providerId == "embedded"
+        val source = if (isEmbedded) LyricsSource.EMBEDDED else LyricsSource.ONLINE
+
+        _uiState.update {
+            it.copy(
+                lyrics = lines,
+                lyricsCurrentIndex = -1,
+                lyricsSource = source,
+                lyricsProviderId = candidate.providerId
+            )
+        }
+        
+        viewModelScope.launch {
+            lyricsRepository.saveLyrics(song.id, candidate.content, 0L)
+            app.database.songDao().updateLyrics(song.id, candidate.content)
+        }
+    }
+
+    fun clearSavedLyrics(clearFileTag: Boolean = false) {
+        val song = _uiState.value.currentSong ?: return
+        viewModelScope.launch {
+            lyricsRepository.clearSavedLyrics(song, clearFileTag)
+            loadLyrics(song)
+        }
+    }
+
+    private fun loadLyrics(song: Song?) {
+        lyricsJob?.cancel()
+
+        if (song == null) {
+            _uiState.update {
+                it.copy(
+                    lyrics = emptyList(),
+                    lyricsCurrentIndex = -1,
+                    lyricsCurrentSongId = null,
+                    isLoadingLyrics = false,
+                    lyricsSource = null
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                lyrics = emptyList(),
+                lyricsCurrentIndex = -1,
+                lyricsCurrentSongId = song.id,
+                lyricsOffsetMs = song.lyricsOffsetMs,
+                // Start in the Loading state (not false) as soon as the song changes. If this
+                // stays false here, the lyrics screen briefly renders its "No lyrics found"
+                // empty state (isLoading == false && lyrics.isEmpty()) for the one frame before
+                // the flow below emits LyricsState.Loading — visible as a flash of "no lyrics"
+                // on every song change even when embedded/online lyrics are about to load fine.
+                isLoadingLyrics = true,
+                lyricsSource = null
+            )
+        }
+
+        lyricsJob = viewModelScope.launch {
+            lyricsRepository.getLyrics(song).collect { state ->
+                if (!isActive || _uiState.value.currentSong?.id != song.id) return@collect
+
+                when (state) {
+                    is LyricsState.Loading -> {
+                        _uiState.update { it.copy(isLoadingLyrics = true) }
+                    }
+                    is LyricsState.Success -> {
+                        _uiState.update {
+                            it.copy(
+                                lyrics = state.result.lines,
+                                lyricsCurrentIndex = -1,
+                                isLoadingLyrics = false,
+                                lyricsSource = state.result.source,
+                                lyricsProviderId = state.result.providerId
+                            )
+                        }
+                    }
+                    is LyricsState.Error -> {
+                        _uiState.update {
+                            it.copy(
+                                isLoadingLyrics = false,
+                                lyrics = emptyList(),
+                                lyricsSource = null,
+                                lyricsProviderId = null,
+                                // Only the .catch{}-driven crash path sets a message here (an
+                                // unexpected exception); the routine "no lyrics found anywhere"
+                                // case is not itself an error worth alarming the user about, and
+                                // is left for the empty-state "tap to search online" hint instead.
+                                lyricsErrorMessage = state.message.takeIf { msg -> msg.startsWith("Lyrics lookup failed") }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var lastPreloadKey: List<String> = emptyList()
+
+    /**
+     * Preloads lyrics from every enabled source for the playing song and the next 3 songs, and applies the best
+     * result of each (Word-by-word > Line-synced > Plain). It starts right away, there is no fixed wait, only the
+     * splash screen is waited for. The window is only (re)started when it actually changes, so rapid playlist
+     * emissions cannot keep restarting (and wasting) the provider requests.
+     */
+    private fun preloadLyricsWindow(current: Song?, upcoming: List<Song>) {
+        val key = LyricsUpgradePolicy.window(current?.id, upcoming.map { it.id })
+        if (key.isEmpty() || key == lastPreloadKey) return
+        lastPreloadKey = key
+        val next = upcoming.take(LyricsUpgradePolicy.PRELOAD_NEXT)
+        preloadLyricsJob?.cancel()
+        preloadLyricsJob = viewModelScope.launch {
+            // Preloading neighbours is background work: let the song-change animation and art load finish first.
+            awaitUiSettled(1500L)
+            withContext(Dispatchers.IO) { lyricsRepository.preloadWindow(current, next) }
+        }
+    }
+
+    // A preload found better lyrics for the song that is playing (for example word-by-word instead of line-synced):
+    // switch the lyrics view over without touching the song or the playback position.
+    init {
+        viewModelScope.launch {
+            lyricsRepository.lyricsUpgrades.collect { songId ->
+                val state = _uiState.value
+                val song = state.currentSong ?: return@collect
+                if (song.id != songId || state.lyricsCurrentSongId != songId) return@collect
+                val better = lyricsRepository.getCachedResult(song) ?: return@collect
+                if (better.lines.isEmpty()) return@collect
+                // Same source already on screen (the normal load got there first): nothing to do.
+                if (state.lyrics.isNotEmpty() && state.lyricsProviderId == better.providerId) return@collect
+                _uiState.update {
+                    it.copy(
+                        lyrics = better.lines,
+                        lyricsCurrentIndex = -1,
+                        isLoadingLyrics = false,
+                        lyricsSource = better.source,
+                        lyricsProviderId = better.providerId
+                    )
+                }
+            }
+        }
+    }
+
+    fun adjustLyricsOffset(deltaMs: Long) {
+        val song = _uiState.value.currentSong ?: return
+        val newOffset = _uiState.value.lyricsOffsetMs + deltaMs
+        _uiState.update { it.copy(lyricsOffsetMs = newOffset) }
+
+        viewModelScope.launch {
+            val updatedSong = song.copy(lyricsOffsetMs = newOffset)
+            withContext(Dispatchers.IO) {
+                songDao.insertSong(updatedSong.toEntity())
+            }
+            _songs.update { current ->
+                current.map { if (it.id == song.id) updatedSong else it }
+            }
+        }
+    }
+
+    fun setLyricsOffset(offset: Long) {
+        val song = _uiState.value.currentSong ?: return
+        _uiState.update { it.copy(lyricsOffsetMs = offset) }
+
+        viewModelScope.launch {
+            val updatedSong = song.copy(lyricsOffsetMs = offset)
+            withContext(Dispatchers.IO) {
+                songDao.insertSong(updatedSong.toEntity())
+            }
+            _songs.update { current ->
+                current.map { if (it.id == song.id) updatedSong else it }
+            }
+        }
+    }
+
+    fun saveLyrics(songId: String, lyricsText: String) {
+        viewModelScope.launch {
+            lyricsRepository.saveLyrics(songId, lyricsText)
+            // Reload lyrics if it's the current song
+            if (_uiState.value.currentSong?.id == songId) {
+                val lines = LrcParser.parse(lyricsText)
+                _uiState.update {
+                    it.copy(
+                        lyrics = lines,
+                        lyricsSource = LyricsSource.CACHE,
+                        isLoadingLyrics = false
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateLyricsIndex(currentMs: Long) {
+        val state = _uiState.value
+        if (state.lyrics.isEmpty()) return
+
+        if (state.lyrics.none { it.isTimed }) {
+            if (state.lyricsCurrentIndex != -1) {
+                _uiState.update { it.copy(lyricsCurrentIndex = -1) }
+            }
+            return
+        }
+
+        val adjustedMs = currentMs + state.lyricsOffsetMs
+        val index = state.lyrics.indexOfLast { it.startTime <= adjustedMs }
+
+        val activeIndex = if (index in state.lyrics.indices) {
+            val line = state.lyrics[index]
+            if (adjustedMs >= line.endTime) -1 else index
+        } else {
+            -1
+        }
+
+        if (activeIndex != state.lyricsCurrentIndex) {
+            _uiState.update { it.copy(lyricsCurrentIndex = activeIndex) }
+        }
+    }
+
+    private var lastPositionSaveTime = 0L
+
+    private val progressFrameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            val svc = service ?: return
+            // Use service state directly to avoid being killed by stale UI state
+            if (!svc.playbackStateFlow.value.isPlaying) {
+                // Check if we should still try for a few frames in case of state lag
+                return
+            }
+            val pos = svc.currentPositionMs
+            if (_progressMs.value != pos) {
+                _progressMs.value = pos
+                updateLyricsIndex(pos)
+
+                // Periodically save position (every 5 seconds)
+                val now = System.currentTimeMillis()
+                if (now - lastPositionSaveTime > 5000) {
+                    prefs?.edit()?.putLong("last_song_pos", pos)?.apply()
+                    lastPositionSaveTime = now
+                }
+            }
+            Choreographer.getInstance().postFrameCallbackDelayed(this, FRAME_TICK_MS)
+        }
+    }
+
+    private fun startProgressPolling() {
+        Choreographer.getInstance().removeFrameCallback(progressFrameCallback)
+        Choreographer.getInstance().postFrameCallback(progressFrameCallback)
+    }
+
+    private fun stopProgressPolling() {
+        Choreographer.getInstance().removeFrameCallback(progressFrameCallback)
+    }
+
+    fun setFirstRunComplete() {
+        prefs.edit().putBoolean("first_run", false).apply()
+        _uiState.update { it.copy(isFirstRun = false) }
+    }
+
+    fun resetFirstRun() {
+        prefs.edit().putBoolean("first_run", true).apply()
+        _uiState.update { it.copy(isFirstRun = true) }
+    }
+
+    private var sleepTimerJob: Job? = null
+
+    fun setSleepTimer(seconds: Int, finishTrack: Boolean = false, playCount: Int = 0) {
+        sleepTimerJob?.cancel()
+        if (seconds <= 0 && playCount <= 0) {
+            _uiState.update { it.copy(
+                isSleepTimerActive = false,
+                sleepTimerRemainingSeconds = 0,
+                sleepTimerPlayCount = 0,
+                sleepTimerRemainingPlayCount = 0
+            ) }
+            return
+        }
+
+        _uiState.update { it.copy(
+            isSleepTimerActive = true,
+            sleepTimerRemainingSeconds = seconds,
+            sleepTimerFinishTrack = finishTrack,
+            sleepTimerPlayCount = playCount,
+            sleepTimerRemainingPlayCount = playCount
+        ) }
+
+        if (seconds > 0) {
+            sleepTimerJob = viewModelScope.launch {
+                while (_uiState.value.sleepTimerRemainingSeconds > 0) {
+                    delay(1000)
+                    _uiState.update { it.copy(sleepTimerRemainingSeconds = it.sleepTimerRemainingSeconds - 1) }
+                }
+
+                // Timer expired
+                if (_uiState.value.sleepTimerFinishTrack) {
+                    // We wait for song completion - handled in playbackStateFlow observer
+                } else {
+                    if (_uiState.value.isPlaying) {
+                        togglePlayPause()
+                    }
+                    _uiState.update { it.copy(isSleepTimerActive = false) }
+                }
+            }
+        }
+    }
+
+    private var onlineInfoJob: Job? = null
+    fun fetchOnlineInfo(song: Song) {
+        val isCurrent = song.id == _uiState.value.currentSong?.id
+
+        onlineInfoJob?.cancel()
+        onlineInfoJob = viewModelScope.launch {
+            if (isCurrent) {
+                _uiState.update { it.copy(isLoadingOnlineInfo = true) }
+            } else {
+                _uiState.update { it.copy(isSelectedLoadingOnlineInfo = true) }
+            }
+
+            try {
+                val username = lastFmRepository.username.first()
+                val trackInfo = lastFmRepository.getTrackInfo(song.artist, song.title, username)
+
+                var albumInfo: com.beatraxus.app.repository.lastfm.LastFmAlbum? = null
+                if (song.album.isNotEmpty() && !song.album.contains("Unknown", ignoreCase = true)) {
+                    albumInfo = lastFmRepository.getAlbumInfo(song.artist, song.album)
+                }
+
+                val artistInfo = lastFmRepository.getArtistInfo(song.artist)
+
+                _uiState.update {
+                    if (isCurrent) {
+                        it.copy(
+                            lastFmTrackInfo = trackInfo,
+                            lastFmAlbumInfo = albumInfo,
+                            lastFmArtistInfo = artistInfo,
+                            isLoadingOnlineInfo = false
+                        )
+                    } else {
+                        it.copy(
+                            selectedLastFmTrackInfo = trackInfo,
+                            selectedLastFmAlbumInfo = albumInfo,
+                            selectedLastFmArtistInfo = artistInfo,
+                            isSelectedLoadingOnlineInfo = false
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    if (isCurrent) it.copy(isLoadingOnlineInfo = false)
+                    else it.copy(isSelectedLoadingOnlineInfo = false)
+                }
+            }
+        }
+    }
+
+    private fun handleSongChangeForSleepTimer(newSong: Song?) {
+        val state = _uiState.value
+        if (!state.isSleepTimerActive) return
+
+        var shouldStop = false
+
+        // 1. Handle Play Count
+        if (state.sleepTimerRemainingPlayCount > 0) {
+            val remaining = state.sleepTimerRemainingPlayCount - 1
+            _uiState.update { it.copy(sleepTimerRemainingPlayCount = remaining) }
+            if (remaining <= 0) {
+                shouldStop = true
+            }
+        }
+
+        // 2. Handle Finish Track when time expired
+        if (state.sleepTimerRemainingSeconds <= 0 && state.sleepTimerFinishTrack) {
+            shouldStop = true
+        }
+
+        if (shouldStop) {
+            if (state.isPlaying) {
+                togglePlayPause()
+            }
+            _uiState.update { it.copy(
+                isSleepTimerActive = false,
+                sleepTimerRemainingSeconds = 0,
+                sleepTimerRemainingPlayCount = 0
+            ) }
+        }
+    }
+
+    fun stopSleepTimer() {
+        sleepTimerJob?.cancel()
+        _uiState.update { it.copy(
+            isSleepTimerActive = false,
+            sleepTimerRemainingSeconds = 0,
+            sleepTimerPlayCount = 0,
+            sleepTimerRemainingPlayCount = 0
+        ) }
+    }
+
+    fun showTelegramLoginForm() {
+        tdLibManager.ensureClientStarted()
+        _uiState.update { it.copy(showTelegramPhoneForm = true, telegramAuthError = null) }
+    }
+
+    fun restartTelegramAuth() {
+        if (_uiState.value.isSubmittingTelegram) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingTelegram = true, telegramAuthError = null) }
+            try {
+                // To change number, we need to log out or restart the client.
+                // TdLibManager.restart() handles the proper sequence.
+                tdLibManager.restart()
+
+                // Wait for the auth state to reach WaitPhoneNumber or Error, or timeout
+                val success = withTimeoutOrNull(8000) {
+                    tdLibManager.authState.first {
+                        it is AuthState.WaitPhoneNumber || it is AuthState.Error
+                    }
+                }
+
+                if (success == null) {
+                    _uiState.update { it.copy(telegramAuthError = "Could not reset login, please try again") }
+                }
+            } catch (e: Exception) {
+                Log.e("TDLib", "Failed to restart auth", e)
+                _uiState.update { it.copy(telegramAuthError = e.message ?: "Failed to restart auth") }
+            } finally {
+                _uiState.update { it.copy(isSubmittingTelegram = false) }
+            }
+        }
+    }
+
+    fun resetTelegramLoginForm() {
+        if (tdLibManager.authState.value !is AuthState.Ready) {
+            _uiState.update { it.copy(showTelegramPhoneForm = false) }
+        }
+    }
+
+    fun submitTelegramPhone(phone: String) {
+        if (_uiState.value.isSubmittingTelegram) return
+
+        val trimmedPhone = phone.trim()
+
+        // Basic Validation
+        if (!trimmedPhone.startsWith("+")) {
+            _uiState.update { it.copy(telegramAuthError = "Phone number must include country code starting with '+' (e.g. +1234567890)") }
+            return
+        }
+
+        if (trimmedPhone.length < 8) {
+            _uiState.update { it.copy(telegramAuthError = "Phone number is too short.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingTelegram = true, telegramAuthError = null) }
+            try {
+                Log.d("TDLib", "Submitting phone number: $trimmedPhone")
+                tdLibManager.submitPhoneNumber(trimmedPhone)
+            } catch (e: Exception) {
+                Log.e("TDLib", "submitPhoneNumber failed", e)
+                val msg = when {
+                    e.message?.contains("PHONE_NUMBER_INVALID") == true -> "The phone number is incorrect. Please check and try again."
+                    e.message?.contains("TDLib error 400") == true -> "Incorrect phone number format."
+                    else -> e.message ?: "Failed to submit phone number"
+                }
+                _uiState.update { it.copy(telegramAuthError = msg) }
+                setErrorMessage(msg)
+            } finally {
+                _uiState.update { it.copy(isSubmittingTelegram = false) }
+            }
+        }
+    }
+
+    fun submitTelegramCode(code: String) {
+        if (_uiState.value.isSubmittingTelegram) return
+        val trimmedCode = code.trim()
+        if (trimmedCode.isBlank()) {
+            _uiState.update { it.copy(telegramAuthError = "Please enter the verification code.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingTelegram = true, telegramAuthError = null) }
+            try {
+                Log.d("TDLib", "Submitting code: $trimmedCode")
+                tdLibManager.submitCode(trimmedCode)
+            } catch (e: Exception) {
+                Log.e("TDLib", "submitCode failed", e)
+                val msg = when {
+                    e.message?.contains("PHONE_CODE_INVALID") == true -> "Incorrect code — please check and try again."
+                    e.message?.contains("PHONE_CODE_EXPIRED") == true -> "The verification code has expired. Please request a new one."
+                    else -> "Incorrect code or TDLib error: ${e.message}"
+                }
+                _uiState.update { it.copy(telegramAuthError = msg) }
+                setErrorMessage(msg)
+            } finally {
+                _uiState.update { it.copy(isSubmittingTelegram = false) }
+            }
+        }
+    }
+
+    fun submitTelegramPassword(password: String) {
+        if (_uiState.value.isSubmittingTelegram) return
+        if (password.isBlank()) {
+            _uiState.update { it.copy(telegramAuthError = "Please enter your 2FA password.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingTelegram = true, telegramAuthError = null) }
+            try {
+                Log.d("TDLib", "Submitting password")
+                tdLibManager.submitPassword(password)
+            } catch (e: Exception) {
+                Log.e("TDLib", "submitPassword failed", e)
+                val msg = when {
+                    e.message?.contains("PASSWORD_HASH_INVALID") == true -> "Incorrect password — please try again."
+                    else -> "Incorrect password or TDLib error: ${e.message}"
+                }
+                _uiState.update { it.copy(telegramAuthError = msg) }
+                setErrorMessage(msg)
+            } finally {
+                _uiState.update { it.copy(isSubmittingTelegram = false) }
+            }
+        }
+    }
+
+    fun addTelegramChannel(url: String) {
+        viewModelScope.launch {
+            telegramChannelRepository.addChannel(url)
+            // Trigger an initial sync for the new channel
+            syncTelegramChannel(url)
+        }
+    }
+
+    fun syncTelegramChannel(url: String) {
+        if (!tdLibManager.isReady()) {
+            _uiState.update { it.copy(telegramSyncErrorMessage = "Telegram is not connected. Please log in first.") }
+            return
+        }
+
+        val svc = service ?: return
+        val normalizedUrl = url.trim().removeSuffix("/")
+        val networkType = _uiState.value.metadataNetworkType
+        val context = getApplication<android.app.Application>()
+
+        if (networkType == com.beatraxus.app.model.NetworkType.ASK_MOBILE &&
+            com.beatraxus.app.util.NetworkUtils.isMobileConnected(context) &&
+            !com.beatraxus.app.util.NetworkUtils.isWifiConnected(context)) {
+            _uiState.update { it.copy(telegramSyncErrorMessage = "Confirmation needed: Use mobile data for sync?") }
+            return
+        }
+
+        if (!com.beatraxus.app.util.NetworkUtils.isNetworkAllowed(context, networkType)) {
+            _uiState.update { it.copy(telegramSyncErrorMessage = "Waiting for allowed network (Rule: $networkType)") }
+            return
+        }
+
+        incrementEnrichment()
+        _uiState.update { it.copy(scanProgress = 0f, telegramSyncErrorMessage = "Telegram sync queued...") }
+
+        svc.runTelegramScan(
+            url = normalizedUrl,
+            allowedFormats = _uiState.value.telegramAllowedFormats,
+            onProgress = { progress ->
+                _uiState.update { it.copy(scanProgress = wholePercent(progress)) }
+            },
+            onDiscoveryComplete = { discoveredSongs ->
+                _songs.update { current ->
+                    val discoveredIds = discoveredSongs.map { it.id }.toSet()
+                    val unchanged = current.filter { it.id !in discoveredIds }
+                    (unchanged + discoveredSongs).sortedBy { it.title }
+                }
+            },
+            onEnrichmentProgress = { progress, current, total ->
+                // service handles notification
+            },
+            onStatusUpdate = { status ->
+                _uiState.update { it.copy(enrichmentStatus = status) }
+            },
+            onSongUpdated = { updatedSong ->
+                viewModelScope.launch(Dispatchers.Default) {
+                    aiAnalysisChannel.send(updatedSong)
+                    if (updatedSong.year == 0) yearEnrichmentChannel.send(updatedSong)
+                }
+
+                _songs.update { current ->
+                    if (current.any { it.id == updatedSong.id }) {
+                        current.map { if (it.id == updatedSong.id) updatedSong else it }
+                    } else {
+                        (current + updatedSong).sortedBy { it.title }
+                    }
+                }
+            },
+            onComplete = { message ->
+                _uiState.update { it.copy(telegramSyncErrorMessage = message, scanProgress = 1f, enrichmentStatus = null, isSyncFinishedRecently = true) }
+                viewModelScope.launch {
+                    telegramChannelRepository.updateLastSyncTimestamp(normalizedUrl, System.currentTimeMillis())
+                }
+                decrementEnrichment()
+                startSyncDismissTimer()
+            },
+            onError = { error ->
+                _uiState.update { it.copy(telegramSyncErrorMessage = "Sync failed: $error", enrichmentStatus = null, isSyncFinishedRecently = true) }
+                decrementEnrichment()
+                startSyncDismissTimer()
+            }
+        )
+    }
+
+    private suspend fun extractTelegramMetadata(song: Song): Song? {
+        val fileId = song.telegramFileId ?: return null
+
+        try {
+            // Download first 1MB for metadata
+            val downloadSize = 1024 * 1024L
+            tdLibManager.send(TdApi.DownloadFile(fileId, 32, 0, downloadSize, true))
+
+            // Wait for partial download reactively (Increased timeout for cold starts)
+            val path = tdLibManager.waitForFile(fileId, downloadSize = downloadSize, timeoutMs = 10000)
+
+            if (path == null) return null
+
+            var tempFile = File(path)
+            if (!tempFile.exists()) return null
+
+            var enriched = metadataExtractor.extractMetadataFromLocalFile(song, tempFile)
+
+            // WAV/M4A/ALAC Tail handling: Often tags and album art are stored in the footer.
+            val format = song.format.lowercase()
+            val isSpecial = format.contains("wav") || format == "alac" || format == "m4a" || format == "mp4"
+            val totalSize = song.fileSizeBytes
+            if (isSpecial && enriched.albumArtUri == null && totalSize > downloadSize) {
+                val tailSize = 8 * 1024 * 1024L
+                val offset = (totalSize - tailSize).coerceAtLeast(downloadSize)
+                tdLibManager.send(TdApi.DownloadFile(fileId, 32, offset, totalSize - offset, true))
+
+                // Request full download to ensure tail is reached and can be verified via prefix/completion
+                tdLibManager.send(TdApi.DownloadFile(fileId, 32, 0, 0, true))
+
+                val tailPath = tdLibManager.waitForFile(fileId, downloadSize = totalSize, timeoutMs = 10000)
+                if (tailPath != null) {
+                    tempFile = File(tailPath)
+                }
+
+                if (tempFile.exists()) {
+                    enriched = metadataExtractor.extractMetadataFromLocalFile(song, tempFile)
+                }
+            }
+
+            return enriched.copy(
+                isEnriched = true,
+                albumArtFetchAttempted = true
+            )
+        } catch (e: Exception) {
+            Log.e("PlayerViewModel", "Failed to enrich Telegram song: ${song.title}", e)
+            return null
+        } finally {
+            try { tdLibManager.send(TdApi.DeleteFile(fileId)) } catch (_: Exception) {}
+        }
+    }
+
+    fun toggleTelegramChannelEnabled(url: String, enabled: Boolean) {
+        viewModelScope.launch {
+            telegramChannelRepository.toggleChannel(url, enabled)
+        }
+    }
+
+
+
+    fun setScrobblingEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("scrobbling_enabled", enabled).apply()
+    }
+
+    fun setNowPlayingBackgroundMode(mode: com.beatraxus.app.model.NowPlayingBackgroundMode) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingBackgroundMode(mode)
+        }
+    }
+
+    fun setNowPlayingSolidColorIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingSolidColorIntensity(value)
+        }
+    }
+
+    fun setNowPlayingSolidColorDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingSolidColorDarkness(value)
+        }
+    }
+
+    fun setNowPlayingFullCoverArt(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingFullCoverArt(enabled)
+        }
+    }
+
+    fun setNowPlayingAnimatedBackground(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingAnimatedBackground(enabled)
+        }
+    }
+
+    fun setMiniPlayerAutoHideAudio(enabled: Boolean) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerAutoHideAudio(enabled) }
+    }
+
+    fun setMiniPlayerArrowOnRight(onRight: Boolean) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerArrowOnRight(onRight) }
+    }
+
+    fun setMiniPlayerAutoHideVideo(enabled: Boolean) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerAutoHideVideo(enabled) }
+    }
+
+    fun setMiniPlayerAnimatedBackground(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setMiniPlayerAnimatedBackground(enabled)
+        }
+    }
+
+    fun setNowPlayingHdCover(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingHdCover(enabled)
+        }
+    }
+
+    fun setNowPlayingAlwaysExpandLyrics(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingAlwaysExpandLyrics(enabled)
+        }
+    }
+
+    fun setLyricDesign(design: com.beatraxus.app.model.LyricDesign) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricDesign(design)
+        }
+    }
+
+    fun setLyricStageFollowBall(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricStageFollowBall(enabled)
+        }
+    }
+
+    fun setLyricDesignReactive(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricDesignReactive(enabled)
+        }
+    }
+
+    fun setLyricInkAlbumColor(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricInkAlbumColor(enabled)
+        }
+    }
+
+    fun setLyricInkBrightUnsung(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricInkBrightUnsung(enabled)
+        }
+    }
+
+    fun setNowPlayingSwipeChangeTrack(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingSwipeChangeTrack(enabled)
+        }
+    }
+
+    fun setNowPlayingHideTopBar(enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingHideTopBar(enabled)
+        }
+    }
+
+    fun setNowPlayingBlurIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingBlurIntensity(value)
+        }
+    }
+
+    fun setNowPlayingBlurDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setNowPlayingBlurDarkness(value)
+        }
+    }
+
+    // Main Screen Background Setters
+    fun setMainBackgroundMode(mode: com.beatraxus.app.model.NowPlayingBackgroundMode) {
+        viewModelScope.launch {
+            appearancePreferences.setMainBackgroundMode(mode)
+        }
+    }
+
+    fun setMainSolidColorIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setMainSolidColorIntensity(value)
+        }
+    }
+
+    fun setMainSolidColorDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setMainSolidColorDarkness(value)
+        }
+    }
+
+    fun setMainBlurIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setMainBlurIntensity(value)
+        }
+    }
+
+    fun setMainBlurDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setMainBlurDarkness(value)
+        }
+    }
+
+    // Home Screen Background Setters
+    fun setHomeBackgroundMode(mode: com.beatraxus.app.model.NowPlayingBackgroundMode) {
+        viewModelScope.launch {
+            appearancePreferences.setHomeBackgroundMode(mode)
+        }
+    }
+
+    fun setHomeSolidColorIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setHomeSolidColorIntensity(value)
+        }
+    }
+
+    fun setHomeSolidColorDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setHomeSolidColorDarkness(value)
+        }
+    }
+
+    fun setHomeBlurIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setHomeBlurIntensity(value)
+        }
+    }
+
+    fun setHomeBlurDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setHomeBlurDarkness(value)
+        }
+    }
+
+    // Settings Screen Background Setters
+    fun setSettingsBackgroundMode(mode: com.beatraxus.app.model.NowPlayingBackgroundMode) {
+        viewModelScope.launch {
+            appearancePreferences.setSettingsBackgroundMode(mode)
+        }
+    }
+
+    fun setSettingsSolidColorIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setSettingsSolidColorIntensity(value)
+        }
+    }
+
+    fun setSettingsSolidColorDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setSettingsSolidColorDarkness(value)
+        }
+    }
+
+    fun setSettingsBlurIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setSettingsBlurIntensity(value)
+        }
+    }
+
+    fun setDspPalette(id: String) {
+        viewModelScope.launch { appearancePreferences.setDspPalette(id) }
+    }
+
+    fun setDspCustomColors(primary: Int, secondary: Int) {
+        viewModelScope.launch { appearancePreferences.setDspCustomColors(primary, secondary) }
+    }
+
+    // Studio DSP > 5.1/7.1 screen appearance ("Customize UI")
+    fun setSurroundRoomTheme(id: String) { viewModelScope.launch { appearancePreferences.setSurroundRoomTheme(id) } }
+    fun setSurroundVisualizerEnabled(v: Boolean) { viewModelScope.launch { appearancePreferences.setSurroundVisualizerEnabled(v) } }
+    fun setSurroundVisualizerStyle(id: String) { viewModelScope.launch { appearancePreferences.setSurroundVisualizerStyle(id) } }
+    fun setSurroundShowSpeakerIcons(v: Boolean) { viewModelScope.launch { appearancePreferences.setSurroundShowSpeakerIcons(v) } }
+    fun setSurroundShowLabels(v: Boolean) { viewModelScope.launch { appearancePreferences.setSurroundShowLabels(v) } }
+    fun setSurroundShowBeams(v: Boolean) { viewModelScope.launch { appearancePreferences.setSurroundShowBeams(v) } }
+    fun setSurroundAnimated(v: Boolean) { viewModelScope.launch { appearancePreferences.setSurroundAnimated(v) } }
+    fun setSurroundShowArcs(v: Boolean) { viewModelScope.launch { appearancePreferences.setSurroundShowArcs(v) } }
+    fun setSurroundShowScreen(v: Boolean) { viewModelScope.launch { appearancePreferences.setSurroundShowScreen(v) } }
+    fun resetSurroundAppearance() { viewModelScope.launch { appearancePreferences.resetSurroundAppearance() } }
+    fun setSurroundColor(group: String, argb: Int) { viewModelScope.launch { appearancePreferences.setSurroundColor(group, argb) } }
+
+    fun setSettingsBlurDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setSettingsBlurDarkness(value)
+        }
+    }
+
+    // Mini Player Background Setters
+    fun setMiniPlayerBackgroundMode(mode: com.beatraxus.app.model.NowPlayingBackgroundMode) {
+        viewModelScope.launch {
+            appearancePreferences.setMiniPlayerBackgroundMode(mode)
+        }
+    }
+
+    fun setMiniPlayerSolidColorIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setMiniPlayerSolidColorIntensity(value)
+        }
+    }
+
+    fun setMiniPlayerSolidColorDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setMiniPlayerSolidColorDarkness(value)
+        }
+    }
+
+    fun setMiniPlayerBlurIntensity(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setMiniPlayerBlurIntensity(value)
+        }
+    }
+
+    fun setMiniPlayerBlurDarkness(value: Float) {
+        viewModelScope.launch {
+            appearancePreferences.setMiniPlayerBlurDarkness(value)
+        }
+    }
+
+    fun setMiniPlayerStyle(style: com.beatraxus.app.model.MiniPlayerStyle) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerStyle(style) }
+    }
+
+    fun setMiniPlayerHeight(value: Float) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerHeight(value) }
+    }
+
+    fun setMiniPlayerCornerRadius(value: Float) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerCornerRadius(value) }
+    }
+
+    fun setMiniPlayerArtCornerRadius(value: Float) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerArtCornerRadius(value) }
+    }
+
+    fun setMiniPlayerShowProgressRing(show: Boolean) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerShowProgressRing(show) }
+    }
+
+    fun setMiniPlayerShowTime(show: Boolean) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerShowTime(show) }
+    }
+
+    fun setMiniPlayerTintFromArt(tint: Boolean) {
+        viewModelScope.launch { appearancePreferences.setMiniPlayerTintFromArt(tint) }
+    }
+
+    fun resetMiniPlayerLayout() {
+        viewModelScope.launch { appearancePreferences.resetMiniPlayerLayout() }
+    }
+
+    fun resetNowPlayingBackground() {
+        viewModelScope.launch {
+            appearancePreferences.resetNowPlayingBackground()
+        }
+    }
+
+    fun resetMainBackground() {
+        viewModelScope.launch {
+            appearancePreferences.resetMainBackground()
+        }
+    }
+
+    fun resetHomeBackground() {
+        viewModelScope.launch {
+            appearancePreferences.resetHomeBackground()
+        }
+    }
+
+    fun resetSettingsBackground() {
+        viewModelScope.launch {
+            appearancePreferences.resetSettingsBackground()
+        }
+    }
+
+    fun resetMiniPlayerBackground() {
+        viewModelScope.launch {
+            appearancePreferences.resetMiniPlayerBackground()
+        }
+    }
+
+    fun setSliderStyle(style: com.beatraxus.app.model.SliderStyle) {
+        viewModelScope.launch {
+            appearancePreferences.setSliderStyle(style)
+        }
+    }
+
+    fun setIconStyleEverywhere(style: com.beatraxus.app.model.IconStyle) {
+        viewModelScope.launch {
+            // Video mode keeps its own icon style.
+            com.beatraxus.app.model.IconScope.entries
+                .filter { it != com.beatraxus.app.model.IconScope.VIDEO }
+                .forEach { appearancePreferences.setIconStyle(it, style) }
+        }
+    }
+
+    /** Overall Icon Style: every screen of the app, video mode included. */
+    fun setIconStyleWholeApp(style: com.beatraxus.app.model.IconStyle) {
+        viewModelScope.launch {
+            com.beatraxus.app.model.IconScope.entries.forEach { appearancePreferences.setIconStyle(it, style) }
+        }
+    }
+
+    fun setIconStyle(scope: com.beatraxus.app.model.IconScope, style: com.beatraxus.app.model.IconStyle) {
+        viewModelScope.launch {
+            appearancePreferences.setIconStyle(scope, style)
+        }
+    }
+
+    fun setToggleStyle(style: com.beatraxus.app.model.ToggleStyle) {
+        viewModelScope.launch {
+            appearancePreferences.setToggleStyle(style)
+        }
+    }
+
+    fun setSeekbarStyle(style: com.beatraxus.app.model.SeekbarStyle) {
+        viewModelScope.launch {
+            appearancePreferences.setSeekbarStyle(style)
+        }
+    }
+
+    fun addBookmark(label: String) {
+        val song = _uiState.value.currentSong ?: return
+        val time = _progressMs.value
+        viewModelScope.launch {
+            bookmarkRepository.addBookmark(song.id, time, label)
+        }
+    }
+
+    fun deleteBookmark(id: Long) {
+        viewModelScope.launch {
+            bookmarkRepository.deleteBookmark(id)
+        }
+    }
+
+    // Home Screen Sections
+    fun setShowGreetingHeader(value: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setShowGreetingHeader(value)
+        }
+    }
+
+    fun setHomeSectionVisible(sectionKey: String, visible: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setHomeSectionVisible(sectionKey, visible)
+        }
+    }
+
+    fun setShowBrowseByMood(value: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setShowBrowseByMood(value)
+        }
+    }
+
+    fun setShowMadeForYou(value: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setShowMadeForYou(value)
+        }
+    }
+
+    fun setShowListenAgain(value: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setShowListenAgain(value)
+        }
+    }
+
+    fun setShowRecentlyAddedHome(value: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setShowRecentlyAddedHome(value)
+        }
+    }
+
+    fun setShowYourFavoritesHome(value: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setShowYourFavoritesHome(value)
+        }
+    }
+
+    fun setShowFeaturedAlbums(value: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setShowFeaturedAlbums(value)
+        }
+    }
+
+    fun setShowArtistsYouLove(value: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setShowArtistsYouLove(value)
+        }
+    }
+
+    fun setShowYourPlaylists(value: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setShowYourPlaylists(value)
+        }
+    }
+
+    // Now Playing Shortcuts
+    fun setAlbumArtTransform(transform: AlbumArtTransform) {
+        viewModelScope.launch {
+            appearancePreferences.setAlbumArtTransform(transform)
+        }
+    }
+
+    fun setQualityBadgeStyle(style: com.beatraxus.app.model.QualityBadgeStyle) {
+        viewModelScope.launch {
+            appearancePreferences.setQualityBadgeStyle(style)
+        }
+    }
+
+    fun setHomeScreenSectionsOrder(order: List<String>) {
+        viewModelScope.launch {
+            appearancePreferences.setHomeScreenSectionsOrder(order)
+        }
+    }
+
+    fun setLyricsProviderOrder(order: List<String>) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricsProviderOrder(order)
+        }
+    }
+
+    fun setLyricsProviderEnabled(id: String, enabled: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricsProviderEnabled(id, enabled)
+        }
+    }
+
+    fun setLyricsShowAll(showAll: Boolean) {
+        viewModelScope.launch {
+            appearancePreferences.setLyricsShowAll(showAll)
+        }
+    }
+
+    fun resetLyricsProviderOrder() {
+        viewModelScope.launch {
+            appearancePreferences.resetLyricsProviderOrder()
+        }
+    }
+
+    fun setSelectedFontId(fontId: String) {
+        viewModelScope.launch {
+            appearancePreferences.setSelectedFontId(fontId)
+        }
+    }
+
+    fun logoutLastFm() {
+        viewModelScope.launch {
+            lastFmRepository.logout()
+        }
+    }
+
+    fun onLastFmAuthStarted() {
+        pendingLastFmAuth.set(true)
+        // Persisted too: the browser-based flow backgrounds the whole app, and on
+        // real devices (unlike a debugger-attached debug session) the process is
+        // often killed before the "beatraxus://lastfm" callback returns, which
+        // would otherwise silently wipe this flag.
+        com.beatraxus.app.repository.lastfm.LastFmRepository.markAuthPending(getApplication())
+    }
+
+    fun isPendingLastFmAuthRequest(): Boolean {
+        val inMemory = pendingLastFmAuth.getAndSet(false)
+        val persisted = com.beatraxus.app.repository.lastfm.LastFmRepository.consumePendingAuth(getApplication())
+        return inMemory || persisted
+    }
+
+    fun fetchLastFmSession(token: String) {
+        viewModelScope.launch {
+            lastFmRepository.fetchSession(token)
+        }
+    }
+
+    private var telegramObserversStarted = false
+    private fun startTelegramLiveObservers() {
+        if (telegramObserversStarted) return
+        telegramObserversStarted = true
+        viewModelScope.launch {
+            telegramChannelRepository.channels.first().forEach { channel ->
+                if (channel.enabled) {
+                    try {
+                        val username = parseTelegramChannelName(channel.url)
+                        val chat = tdLibManager.send(TdApi.SearchPublicChat(username))
+                        telegramChannelRepository.observeLiveChannel(
+                            tdLibManager,
+                            cloudCacheManager,
+                            chat.id,
+                            channel.url,
+                            viewModelScope
+                        ) { song ->
+                            viewModelScope.launch(Dispatchers.IO) {
+                                songDao.insertSong(song.toEntity())
+                                _songs.update { it + song }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e("PlayerViewModel", "Failed to observe live channel ${channel.url}", e)
+                    }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val FRAME_TICK_MS = 8L // Reduced from 16ms to 8ms for 120Hz smoothness
+        const val KEY_OUTPUT_MODE = "output_mode"
+        const val KEY_CUSTOM_EQ_PRESETS = "custom_eq_presets"
+        const val TELEGRAM_VIDEO_REFRESH_MIN_MS = 60_000L
+        const val CLOUD_VIDEO_REFRESH_MIN_MS = 5 * 60_000L
+    }
+
+    private fun startSyncDismissTimer() {
+        viewModelScope.launch {
+            delay(2000)
+            _uiState.update { it.copy(showSyncStatusOnHome = false, isSyncFinishedRecently = false) }
+        }
+    }
+
+    private fun updateLibraryCounts(songs: List<Song>) {
+        _uiState.update {
+            it.copy(
+                scanCount = songs.size,
+                albumCount = songs.map { song -> song.album }.toSet().size,
+                artistCount = songs.map { song -> song.artist }.toSet().size
+            )
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        enrichmentJob?.cancel()
+        videoStoreRescanJob?.cancel()
+        videoStoreObserver?.let {
+            runCatching { getApplication<Application>().contentResolver.unregisterContentObserver(it) }
+        }
+        videoStoreObserver = null
+        prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        aiAnalysisDispatcher.close()
+    }
+}
+
+class PlayerViewModelFactory(private val application: Application) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(PlayerViewModel::class.java)) {
+            return PlayerViewModel(application) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")
+    }
 }
