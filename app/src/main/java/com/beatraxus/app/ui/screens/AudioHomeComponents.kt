@@ -224,7 +224,9 @@ internal fun HomeGreetingHeader(
                 if (index > 0) {
                     Box(Modifier.width(1.dp).height(52.dp).background(Color.White.copy(alpha = 0.10f)))
                 }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                // A long value such as "120h 58m" gets a wider column so it is not cut off.
+                val columnWeight = if (stat.value.length > 6) 1.4f else 1f
+                Column(Modifier.weight(columnWeight), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(stat.icon, null, tint = HeaderGold, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.height(4.dp))
                     Text(
