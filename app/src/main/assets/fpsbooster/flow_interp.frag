@@ -86,7 +86,7 @@ out vec4 o;
 const float STATIC_DIFF = 0.008;      // max channel difference (0..1) between A and B below which a pixel is "unchanged"
 const float STATIC_FLOW2 = 0.12;      // squared flow length (px^2) below which there is no motion around the pixel
 const float REAL_SNAP = 0.04;        // output phase within this share of a source interval of a real frame: show that real frame untouched
-const float AI_DOMINANT_PULL = 0.0;   // AI fusion: pull of the average toward its strongest candidate. 0: the per-pixel switch between candidates drew blocky smudges around fast motion
+const float AI_DOMINANT_PULL = 0.35;  // AI fusion: how far the average is pulled toward its strongest candidate (averaging misaligned samples softens detail)
 const float AI_LITE_PULL = 0.65;      // AI fusion, lite draw: the candidates are averaged from cheap bilinear fetches, so lean harder on ONE bicubic candidate
 const float AI_TEXT_PULL = 0.90;      // AI fusion, text / fine detail: never average letters, take the strongest candidate
 // Fine-detail (text) guard, see textGuard(): Laplacian of the nearer real frame, in luma 0..1. A 1 px stroke of contrast c gives about 2c.
