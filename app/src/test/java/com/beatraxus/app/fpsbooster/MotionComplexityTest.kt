@@ -175,11 +175,10 @@ class MotionComplexityTest {
         assertNull(d.fallback)
         assertFalse(d.changed)
         assertEquals(0, c.index)
-        assertTrue(c.aiFusionAllowed)
         assertTrue(c.level.subpixel)
     }
 
-    @Test fun sustained90And120PressureNeverMovesBelowTheChosenPresetOrDisablesFusion() {
+    @Test fun sustained90And120PressureNeverMovesBelowTheChosenPresetOrDropsSubpixel() {
         for (target in listOf(90f, 120f)) {
             val c = AdaptiveQualityController(BoosterQuality.QUALITY, adaptive = true, batterySaver = false, startIndex = 4)
             repeat(40) {
@@ -188,7 +187,6 @@ class MotionComplexityTest {
             }
             assertEquals(0, c.index)
             assertEquals("Quality", c.level.label)
-            assertTrue(c.aiFusionAllowed)
             assertTrue(c.level.subpixel)
         }
     }
@@ -198,7 +196,6 @@ class MotionComplexityTest {
         c.onWindow(window(draw = 5f, est = 2f), 24f, 90f, ThermalLevel.NONE)
         assertEquals(1, c.index)
         assertEquals("Balanced", c.level.label)
-        assertTrue(c.aiFusionAllowed)
     }
 
     @Test fun userPresetStillCapsAndWithoutAdaptiveOnlyLoadSheddingMovesTheRung() {
@@ -206,7 +203,7 @@ class MotionComplexityTest {
         repeat(AdaptiveQualityController.SHED_AFTER - 1) { c.onWindow(window(draw = 8f), 24f, 90f, ThermalLevel.NONE) }
         assertEquals(1, c.index)                      // a short overload changes nothing
         repeat(8) { c.onWindow(window(draw = 8f), 24f, 90f, ThermalLevel.NONE) }
-        // A sustained non-severe overload sheds AI fusion, sub-pixel and then one rung, but never goes below Performance.
+        // A sustained non-severe overload sheds sub-pixel and then one rung, but never goes below Performance.
         assertEquals(AdaptiveQualityController.SHED_FLOOR_INDEX, c.index)
         val calm = AdaptiveQualityController(BoosterQuality.BALANCED, adaptive = true, batterySaver = false)
         repeat(60) { calm.onWindow(window(draw = 1f, est = 1f), 24f, 90f, ThermalLevel.NONE) }
