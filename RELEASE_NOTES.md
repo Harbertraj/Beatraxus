@@ -1,6 +1,6 @@
 ### What's new in 3.4.4.9-beta
 
-- Surround Simulator: fuller, clearer 5.1 / 7.1 on headphones and speakers; every speaker level is heard, with more bass.
+- Surround Simulator on headphones: new engine that separates voice, instruments and ambience and places virtual 5.1 / 7.1 speakers around your head, with room reflections. Voice and bass stay clean.
 - Surround on USB and HDMI speakers keeps a wider front stage.
 - Lyrics: the sync adjustment popup now matches the rest of the app.
 - Inspect > Live Meters: the sound field is now a compact card.

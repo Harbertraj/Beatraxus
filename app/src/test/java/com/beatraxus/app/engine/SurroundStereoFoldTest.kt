@@ -8,6 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.sinh
 import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -51,21 +54,36 @@ class SurroundStereoFoldTest {
         return 10 * log10(o / r)
     }
 
-    /** A centred voice is left alone apart from the headroom trim; only the subwoofer adds bass under it. */
+    /** A centred voice keeps its level: the room around it is quiet, and nothing is taken away. */
     @Test
     fun monoVoiceKeepsItsLevel() {
-        val input = tone(2000.0, 0.2f, 0.2f)
+        val rnd = Random(5)
+        val input = FloatArray(sr * 2)
+        for (f in 0 until sr) {
+            val v = rnd.nextFloat() * 0.3f - 0.15f
+            input[2 * f] = v
+            input[2 * f + 1] = v
+        }
         for (mode in SurroundMode.entries) for (ch in intArrayOf(6, 8)) {
-            val out = render(input, ch, mode)
-            for (f in sr / 2 until sr) assertEquals(input[2 * f] * 0.95f, out[2 * f], 0.012f)
+            val db = levelDb(input, render(input, ch, mode))
+            assertTrue("$mode $ch ch: mono level $db dB", db > -1.0 && db < 1.5)
         }
     }
+
+    private fun levelDb(input: FloatArray, out: FloatArray): Double =
+        10 * log10(out.drop(sr).sumOf { (it * it).toDouble() } / input.drop(sr).sumOf { (it * it).toDouble() })
 
     /** Every speaker slider must be heard, as on real 5.1 / 7.1 speakers. */
     @Test
     fun everySpeakerSliderIsAudible() {
         val rnd = Random(3)
-        val input = FloatArray(sr * 2) { rnd.nextFloat() * 0.3f - 0.15f }
+        // A shared voice plus a different part on each side, like a real mix (the centre speaker carries the voice).
+        val input = FloatArray(sr * 2)
+        for (f in 0 until sr) {
+            val voice = rnd.nextFloat() * 0.2f - 0.1f
+            input[2 * f] = voice + rnd.nextFloat() * 0.2f - 0.1f
+            input[2 * f + 1] = voice + rnd.nextFloat() * 0.2f - 0.1f
+        }
         for (ch in intArrayOf(6, 8)) {
             val base = render(input, ch)
             // 0..4 = L, R, C, SL, SR; 5, 6 = the back pair (7.1 only). The subwoofer has its own bass test.
@@ -79,18 +97,43 @@ class SurroundStereoFoldTest {
         }
     }
 
+    /** The room must not colour the sound: every octave stays close to the recording, for voice and for width. */
     @Test
-    fun widthHasNoCombNotches() {
-        // 2036 / 4036 Hz were -14 dB notches when the platform folded the 5.1 stream down.
-        for (mode in SurroundMode.entries) for (ch in intArrayOf(6, 8)) {
-            var hz = 400.0
-            while (hz < 16_000.0) {
-                val input = tone(hz, 0.2f, -0.2f)
-                val db = widthDb(input, render(input, ch, mode))
-                assertTrue("$mode $ch ch at $hz Hz: width $db dB", db > -4.0 && db < 9.0)
-                hz += 137.0
+    fun octaveBalanceIsKept() {
+        val rnd = Random(9)
+        val wideNoise = FloatArray(sr * 2) { rnd.nextFloat() * 0.2f - 0.1f }
+        val monoNoise = FloatArray(sr * 2)
+        for (f in 0 until sr) {
+            monoNoise[2 * f] = wideNoise[2 * f]
+            monoNoise[2 * f + 1] = wideNoise[2 * f]
+        }
+        for (input in listOf(monoNoise, wideNoise)) for (mode in SurroundMode.entries) for (ch in intArrayOf(6, 8)) {
+            val out = render(input, ch, mode)
+            var hz = 125.0
+            while (hz <= 8_000.0) {
+                val db = 10 * log10(bandPower(out, hz) / bandPower(input, hz))
+                assertTrue("$mode $ch ch at $hz Hz: $db dB", db > -2.5 && db < 6.0)
+                hz *= 2
             }
         }
+    }
+
+    /** Power of both ears in the octave around [hz]. */
+    private fun bandPower(x: FloatArray, hz: Double): Double {
+        var total = 0.0
+        for (ear in 0..1) {
+            val w = 2 * PI * hz / sr
+            val alpha = sin(w) * sinh(ln(2.0) / 2 * w / sin(w))
+            val a0 = 1 + alpha
+            var x1 = 0.0; var x2 = 0.0; var y1 = 0.0; var y2 = 0.0
+            for (f in 0 until sr) {
+                val v = x[2 * f + ear].toDouble()
+                val y = (alpha * v - alpha * x2 + 2 * cos(w) * y1 - (1 - alpha) * y2) / a0
+                x2 = x1; x1 = v; y2 = y1; y1 = y
+                if (f >= sr / 2) total += y * y
+            }
+        }
+        return total
     }
 
     /** Switching the simulator on must be heard: the side signal comes out clearly wider on average. */

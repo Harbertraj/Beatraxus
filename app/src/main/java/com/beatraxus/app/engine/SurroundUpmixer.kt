@@ -35,9 +35,10 @@ import kotlin.math.tanh
  * speakers do not lose their front stage when the surrounds come on. Per-channel trims (dB) are applied on top and are
  * smoothed to avoid zipper noise.
  *
- * Stereo outputs (headphones, earbuds, Bluetooth, phone speakers) use `stereoFold`: the multichannel frame is mixed
- * back to two channels by [foldToStereo] and never by the platform. The front pair is widened, the surrounds are
- * high-passed and decorrelated so they do not comb against it, and every speaker level applies as set.
+ * Stereo outputs (headphones, earbuds, Bluetooth, phone speakers) use `stereoFold`, a different feed and a different
+ * fold: [StereoSceneSplitter] separates voice, instruments and ambience, the virtual speakers are fed from those
+ * parts, and [foldToStereo] places the speakers around the head with [BinauralRoom]. Every speaker level applies as
+ * set, bass stays dry, and there is no added latency.
  */
 internal class SurroundUpmixer(sampleRate: Int) {
 
@@ -108,6 +109,11 @@ internal class SurroundUpmixer(sampleRate: Int) {
     // --- stereo outputs: transparent fold-down (see class comment) ---
     private var stereoFold = false
     private val ambienceFilters = Array(4) { AmbienceFilter(sr, AMBIENCE_ALLPASS_MS[it][0], AMBIENCE_ALLPASS_MS[it][1]) }
+    private val splitter = StereoSceneSplitter(sr)
+    private val binaural = BinauralRoom(sr)
+    private val aroundL = FloatArray(delayLen)
+    private val aroundR = FloatArray(delayLen)
+    private var dry = FloatArray(0) // the input of the last block, for "hold original"
     private var bassShelfL: LowShelf? = null
     private var bassShelfR: LowShelf? = null
     private var bassShelfDb = 0.0
@@ -190,6 +196,7 @@ internal class SurroundUpmixer(sampleRate: Int) {
             resetFold()
         }
 
+        binaural.room = ROOM_BASE + ROOM_PER_SURROUND * total
         sideDelay = msToSamples(tuning.surroundDelayMs)
         backDelay = msToSamples(tuning.rearDelayMs)
 
@@ -224,6 +231,11 @@ internal class SurroundUpmixer(sampleRate: Int) {
         for (f in ambienceFilters) f.reset()
         bassShelfL?.reset()
         bassShelfR?.reset()
+        splitter.reset()
+        binaural.reset()
+        aroundL.fill(0f)
+        aroundR.fill(0f)
+        dry.fill(0f)
         limiterGain = 1f
     }
 
@@ -237,37 +249,38 @@ internal class SurroundUpmixer(sampleRate: Int) {
     private fun foldWidthFor(surroundTotal: Float): Float = 1f + FOLD_WIDTH * surroundTotal
 
     /**
-     * Mixes [frames] frames written by [process] (configured with `stereoFold`) into [output] (interleaved stereo).
-     * Every speaker is in the mix at its own level: centre and surrounds at -3 dB, the subwoofer level as a bass shelf. A
-     * peak limiter that only acts above full scale replaces per-sample clipping.
+     * Renders [frames] frames written by [process] (configured with `stereoFold`) into [output] (interleaved stereo).
+     * The speakers are placed around the head by [BinauralRoom]; the subwoofer level is a bass shelf. A peak limiter
+     * that only acts above full scale replaces per-sample clipping.
      */
     fun foldToStereo(input: FloatArray, frames: Int, output: FloatArray) {
         val outCh = outChannels
         val sevenOne = outCh == 8
-        // A little headroom for the added speakers; "hold original" gets the recording back at its own level.
-        val level = FOLD_LEVEL + (1f - FOLD_LEVEL) * holdBlend
+        val hold = holdBlend
         val shelfL = bassShelfL
         val shelfR = bassShelfR
         val test = if (testSlot == SLOT_LFE) testBlend else 0f
         for (f in 0 until frames) {
             val b = f * outCh
-            var left = input[b] + FOLD * (input[b + 2] + input[b + 4])
-            var right = input[b + 1] + FOLD * (input[b + 2] + input[b + 5])
-            if (sevenOne) {
-                left += FOLD * input[b + 6]
-                right += FOLD * input[b + 7]
-            }
+            binaural.render(input, b, sevenOne)
+            var left = binaural.left
+            var right = binaural.right
             if (shelfL != null && shelfR != null) {
-                left += (shelfL.process(left) - left) * (1f - holdBlend)
-                right += (shelfR.process(right) - right) * (1f - holdBlend)
+                left = shelfL.process(left)
+                right = shelfR.process(right)
             }
             // The subwoofer channel only repeats bass the front pair carries; it is heard on its own for the test.
             if (test > 0f) {
                 left += input[b + SLOT_LFE] * test
                 right += input[b + SLOT_LFE] * test
             }
-            left *= level
-            right *= level
+            // A little headroom for the added speakers; "hold original" gets the recording back as it is.
+            left *= FOLD_LEVEL
+            right *= FOLD_LEVEL
+            if (hold > 0f && f * 2 + 1 < dry.size) {
+                left += (dry[f * 2] - left) * hold
+                right += (dry[f * 2 + 1] - right) * hold
+            }
             val peak = maxOf(abs(left), abs(right))
             if (peak * limiterGain > 1f) limiterGain = 1f / peak
             else limiterGain += limiterRelease * (1f - limiterGain)
@@ -279,7 +292,8 @@ internal class SurroundUpmixer(sampleRate: Int) {
     private fun configureExtras(tuning: SurroundTuning, extras: SurroundExtras) {
         smartAmount = if (extras.smartSteering.isNaN()) 0f else extras.smartSteering.coerceIn(0f, 1f)
 
-        bassWanted = extras.bassManagement
+        // Headphones have no subwoofer to hand the bass to, so a stereo fold keeps it in the speakers.
+        bassWanted = extras.bassManagement && !stereoFold
         if (bassWanted) designHighPass(tuning.lfeCrossoverHz.toDouble().coerceIn(40.0, 250.0))
 
         val delays = extras.delaysMs
@@ -388,6 +402,7 @@ internal class SurroundUpmixer(sampleRate: Int) {
         val fold = stereoFold
         // Speaker values are intermediate in fold mode: the limiter in foldToStereo handles full scale.
         val limit = if (fold) FOLD_HEADROOM else 1f
+        if (fold && dry.size < frames * 2) dry = FloatArray(frames * 2 + frames / 2)
 
         var wp = writePos
         var sAmb = sideAmbience
@@ -406,12 +421,25 @@ internal class SurroundUpmixer(sampleRate: Int) {
             val s = 0.5f * (l - r)
 
             delayBuf[wp] = s
+            if (fold) {
+                // What goes around the listener: the ambience plus part of anything panned hard to one side.
+                splitter.split(clamp(l, SPLIT_LIMIT), clamp(r, SPLIT_LIMIT)) // huge values would overflow its powers
+                aroundL[wp] = splitter.ambienceL + WIDE_TO_SURROUND * splitter.wideL
+                aroundR[wp] = splitter.ambienceR + WIDE_TO_SURROUND * splitter.wideR
+                dry[f * 2] = l
+                dry[f * 2 + 1] = r
+            }
             var si = wp - sDelay
             if (si < 0) si += delayLen
             var bi = wp - bDelay
             if (bi < 0) bi += delayLen
-            val sideDelayed = delayBuf[si]
-            val backDelayed = delayBuf[bi]
+            val sideDelayed = if (fold) 0f else delayBuf[si]
+            val backDelayed = if (fold) 0f else delayBuf[bi]
+            // Read before the write position moves on.
+            val sideL = if (fold) aroundL[si] else 0f
+            val sideR = if (fold) aroundR[si] else 0f
+            val backSrcL = if (fold) aroundL[bi] else 0f
+            val backSrcR = if (fold) aroundR[bi] else 0f
             wp++
             if (wp == delayLen) wp = 0
 
@@ -431,6 +459,7 @@ internal class SurroundUpmixer(sampleRate: Int) {
                 currentGain[g] += smoothing * (targetGain[g] - currentGain[g])
             }
 
+            var centreShareCur = k
             var centreCur = centre
             var frontMidCur = frontMid
             var frontSideCur = frontSide
@@ -456,6 +485,7 @@ internal class SurroundUpmixer(sampleRate: Int) {
                 smartCentre += smartSmoothing * (wantCentre - smartCentre)
                 smartSurround += smartSmoothing * (wantSurround - smartSurround)
                 val kDyn = (k * smartCentre).coerceAtMost(0.5f)
+                centreShareCur = kDyn
                 centreCur = SQRT2 * kDyn
                 frontMidCur = 1f - kDyn
                 val totalBase = gSide + gBack
@@ -465,15 +495,32 @@ internal class SurroundUpmixer(sampleRate: Int) {
                 gBackCur = gBack * mul
                 frontSideCur = if (fold) foldWidthFor(totalBase * mul) else frontSideFor(totalBase * mul)
             }
-            val front = frontMidCur * m
-            val frontL = front + frontSideCur * s
-            val frontR = front - frontSideCur * s
-            val centreSig = centreCur * m
+            val frontL: Float
+            val frontR: Float
+            val centreSig: Float
+            if (fold) {
+                // The voice leaves the front pair for the centre speaker; what is panned stays, a little wider.
+                val toCentre = (FOLD_CENTRE_BASE + centreShareCur).coerceAtMost(1f)
+                val voice = splitter.centre
+                val stay = (1f - toCentre) * voice
+                val fl0 = stay + splitter.restL + FRONT_AMBIENCE * splitter.ambienceL
+                val fr0 = stay + splitter.restR + FRONT_AMBIENCE * splitter.ambienceR
+                val mid = 0.5f * (fl0 + fr0)
+                val side = 0.5f * (fl0 - fr0) * frontSideCur
+                frontL = mid + side
+                frontR = mid - side
+                centreSig = SQRT2 * toCentre * voice
+            } else {
+                val front = frontMidCur * m
+                frontL = front + frontSideCur * s
+                frontR = front - frontSideCur * s
+                centreSig = centreCur * m
+            }
             val surroundL: Float
             val surroundR: Float
             if (fold) {
-                surroundL = gSideCur * FOLD_AMBIENCE * ambienceFilters[0].process(sAmb)
-                surroundR = -gSideCur * FOLD_AMBIENCE * ambienceFilters[1].process(sAmb)
+                surroundL = gSideCur * FOLD_AMBIENCE * ambienceFilters[0].process(sideL)
+                surroundR = gSideCur * FOLD_AMBIENCE * ambienceFilters[1].process(sideR)
             } else {
                 surroundL = gSideCur * sAmb
                 surroundR = -surroundL
@@ -488,8 +535,8 @@ internal class SurroundUpmixer(sampleRate: Int) {
                 val backL: Float
                 val backR: Float
                 if (fold) {
-                    backL = gBackCur * FOLD_AMBIENCE * ambienceFilters[2].process(bAmb)
-                    backR = -gBackCur * FOLD_AMBIENCE * ambienceFilters[3].process(bAmb)
+                    backL = gBackCur * FOLD_AMBIENCE * ambienceFilters[2].process(backSrcL)
+                    backR = gBackCur * FOLD_AMBIENCE * ambienceFilters[3].process(backSrcR)
                 } else {
                     backL = gBackCur * bAmb
                     backR = -backL
@@ -759,12 +806,20 @@ internal class SurroundUpmixer(sampleRate: Int) {
         private const val MAX_DELAY_SECONDS = 0.06
         private const val AMBIENCE_LOWPASS_HZ = 7_000.0
 
-        /** Level of the added ambience on stereo outputs, relative to what a real surround speaker would get. */
-        private const val FOLD_AMBIENCE = 1.6f
+        /** Level of the virtual surrounds on stereo outputs, relative to what a real surround speaker would get. */
+        private const val FOLD_AMBIENCE = 2.4f
         private const val FOLD_BASS_LIFT_DB = 1f
-        private const val FOLD_LEVEL = 0.95f
-        /** Extra front side gain on stereo outputs per unit of surround amount (Music 0.40: about +2.7 dB). */
-        private const val FOLD_WIDTH = 0.9f
+        private const val FOLD_LEVEL = 0.89f
+        /** Extra front side gain on stereo outputs per unit of surround amount. */
+        private const val FOLD_WIDTH = 0.75f
+        /** Share of the voice sent to the virtual centre speaker before the mode's centre amount is added. */
+        private const val FOLD_CENTRE_BASE = 0.6f
+        /** Ambience the front pair keeps, so the direct sound never gets hollow. */
+        private const val SPLIT_LIMIT = 8f
+        private const val FRONT_AMBIENCE = 1f
+        private const val WIDE_TO_SURROUND = 0.7f
+        private const val ROOM_BASE = 0.4f
+        private const val ROOM_PER_SURROUND = 0.7f
         private const val FOLD_HEADROOM = 8f
         private const val LIMITER_RELEASE_SECONDS = 0.2
         private const val BASS_SHELF_SLOPE = 0.7
