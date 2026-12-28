@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Pause
@@ -72,12 +73,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.beatraxus.app.R
 import com.beatraxus.app.ui.components.AlbumArtOrDefault
 import com.beatraxus.app.model.AppearanceConfig
 import com.beatraxus.app.model.NowPlayingBackgroundMode
@@ -118,92 +124,144 @@ private fun formatTotalDuration(ms: Long): String {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Greeting header
+// Styled after the title bar: silver text, the gold of the wordmark's "x", glass circle and border.
 // ─────────────────────────────────────────────────────────────────────────────
+private val HeaderGold = Color(0xFFD4B06A)
+private val HeaderSilver = Color(0xFFECECEE)
+private val HeaderFont = FontFamily(
+    Font(R.font.lexend_light, FontWeight.Light),
+    Font(R.font.lexend_regular, FontWeight.Normal),
+    Font(R.font.lexend_medium, FontWeight.Medium)
+)
+
 @Composable
 fun AudioGreetingHeader(
     greeting: String,
     greetingIcon: ImageVector,
-    accent: Color,
-    name: String,
     songCount: Int,
     favoriteCount: Int,
     albumCount: Int,
     artistCount: Int,
-    totalDurationMs: Long,
-    /** Second colour of the time-of-day pair; the title shimmers from a light tint of [accent] into this one. */
-    accent2: Color = accent
+    totalDurationMs: Long
+) {
+    HomeGreetingHeader(
+        greeting = greeting,
+        greetingIcon = greetingIcon,
+        stats = buildList {
+            add(HeaderStat(Icons.Rounded.MusicNote, String.format(Locale.getDefault(), "%,d", songCount), "Songs"))
+            add(HeaderStat(Icons.Rounded.Favorite, "$favoriteCount", "Liked"))
+            add(HeaderStat(Icons.Rounded.Album, String.format(Locale.getDefault(), "%,d", albumCount), "Albums"))
+            add(HeaderStat(Icons.Rounded.Person, String.format(Locale.getDefault(), "%,d", artistCount), "Artists"))
+            if (totalDurationMs > 0) {
+                add(HeaderStat(Icons.Rounded.Schedule, formatTotalDuration(totalDurationMs), "Playtime"))
+            }
+        }
+    )
+}
+
+internal data class HeaderStat(val icon: ImageVector, val value: String, val label: String)
+
+/** Greeting, "Welcome back" and one glass strip of library counts. [onOpenMenu] adds a menu button. */
+@Composable
+internal fun HomeGreetingHeader(
+    greeting: String,
+    greetingIcon: ImageVector,
+    stats: List<HeaderStat>,
+    onOpenMenu: (() -> Unit)? = null
 ) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(26.dp)
-                    .background(accent.copy(alpha = 0.16f), CircleShape)
-                    .border(1.dp, accent.copy(alpha = 0.35f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(greetingIcon, null, tint = accent, modifier = Modifier.size(15.dp))
+        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            HeaderOrb {
+                Icon(greetingIcon, null, tint = HeaderGold, modifier = Modifier.size(21.dp))
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = greeting.uppercase(Locale.US),
-                color = accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 3.sp
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        // "Welcome" in clean white, "back" in a fresh green gradient with a soft green glow.
-        val firstWord = name.substringBefore(' ')
-        val rest = name.substringAfter(' ', "")
-        val greenBright = Color(0xFF69F0AE)
-        val greenDeep = Color(0xFF00E676)
-        Text(
-            text = androidx.compose.ui.text.buildAnnotatedString {
-                withStyle(androidx.compose.ui.text.SpanStyle(color = Color.White)) {
-                    append(firstWord)
-                    if (rest.isNotEmpty()) append(",")
-                }
-                if (rest.isNotEmpty()) {
-                    append(" ")
-                    withStyle(
-                        androidx.compose.ui.text.SpanStyle(
-                            brush = Brush.horizontalGradient(listOf(greenBright, greenDeep))
-                        )
-                    ) { append(rest) }
-                }
-            },
-            style = androidx.compose.ui.text.TextStyle(
-                fontSize = 34.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-1).sp,
-                shadow = androidx.compose.ui.graphics.Shadow(
-                    color = greenDeep.copy(alpha = 0.35f),
-                    offset = Offset(0f, 3f),
-                    blurRadius = 22f
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = greeting.uppercase(Locale.US),
+                    color = HeaderGold,
+                    fontFamily = HeaderFont,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 3.sp,
+                    maxLines = 1
                 )
-            ),
-            maxLines = 1
-        )
-        Spacer(Modifier.height(12.dp))
+                Text(
+                    text = buildAnnotatedString {
+                        append("Welcome ")
+                        withStyle(SpanStyle(color = HeaderGold)) { append("back") }
+                    },
+                    color = HeaderSilver,
+                    fontFamily = HeaderFont,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (onOpenMenu != null) {
+                Spacer(Modifier.width(10.dp))
+                HeaderOrb(onClick = onOpenMenu) {
+                    Icon(Icons.Rounded.Menu, "Menu", tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        val stripShape = RoundedCornerShape(40.dp)
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(stripShape)
+                .background(Color.White.copy(alpha = 0.05f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), stripShape)
+                .padding(horizontal = 6.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            AudioStatPill(Icons.Rounded.MusicNote, "$songCount songs", AudioPink)
-            AudioStatPill(Icons.Rounded.Favorite, "$favoriteCount liked", Color(0xFFFF5E62))
-            AudioStatPill(Icons.Rounded.Album, "$albumCount albums", AudioViolet)
-            AudioStatPill(Icons.Rounded.Person, "$artistCount artists", AudioCyan)
-            if (totalDurationMs > 0) {
-                AudioStatPill(Icons.Rounded.Schedule, formatTotalDuration(totalDurationMs), AudioAmber)
+            stats.forEachIndexed { index, stat ->
+                if (index > 0) {
+                    Box(Modifier.width(1.dp).height(52.dp).background(Color.White.copy(alpha = 0.10f)))
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(stat.icon, null, tint = HeaderGold, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stat.value,
+                        color = HeaderSilver,
+                        fontFamily = HeaderFont,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        stat.label,
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontFamily = HeaderFont,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Light,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun HeaderOrb(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .size(46.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center
+    ) { content() }
 }
 
 @Composable

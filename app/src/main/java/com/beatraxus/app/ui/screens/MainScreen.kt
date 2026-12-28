@@ -5986,17 +5986,6 @@ fun HomeScreen(
         else -> Icons.Rounded.NightsStay
     }
 
-    // Two-tone palette per time of day (accent, second colour): dawn gold into peach, midday sky into
-    // blue, dusk coral into magenta, night indigo into violet.
-    val greetingPair = when (hour) {
-        in 5..11 -> Color(0xFFFFB347) to Color(0xFFFF6F91)
-        in 12..16 -> Color(0xFF38BDF8) to Color(0xFF6366F1)
-        in 17..20 -> Color(0xFFFF6B6B) to Color(0xFFC026D3)
-        else -> Color(0xFF7C83FF) to Color(0xFF9B5CFF)
-    }
-
-    val deviceName = "Welcome back"
-
     // Audio-mode home helpers (hero card + header stats)
     val totalLibraryDurationMs = remember(allSongs) { allSongs.sumOf { it.durationMs } }
     val heroSong = uiState.currentSong
@@ -6068,6 +6057,7 @@ fun HomeScreen(
         } else if (uiState.appearance.isMinimal) {
             minimalHomeItems(
                 greeting = greeting,
+                greetingIcon = greetingIcon,
                 songCount = allSongs.size,
                 favoriteCount = favorites.size,
                 albumCount = albums.size,
@@ -6173,9 +6163,6 @@ fun HomeScreen(
                             AudioGreetingHeader(
                                 greeting = greeting,
                                 greetingIcon = greetingIcon,
-                                accent = greetingPair.first,
-                                accent2 = greetingPair.second,
-                                name = deviceName,
                                 songCount = allSongs.size,
                                 favoriteCount = favorites.size,
                                 albumCount = albums.size,

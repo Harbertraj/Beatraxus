@@ -1,5 +1,7 @@
 package com.beatraxus.app.ui.minimal
 
+import com.beatraxus.app.ui.screens.HeaderStat
+import com.beatraxus.app.ui.screens.HomeGreetingHeader
 import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.bgTone
 import android.net.Uri
@@ -1358,6 +1360,7 @@ private fun SquareSong(song: Song, onClick: () -> Unit) {
 /** The Minimal Home screen, as items of the Home list. */
 fun LazyListScope.minimalHomeItems(
     greeting: String,
+    greetingIcon: androidx.compose.ui.graphics.vector.ImageVector,
     songCount: Int,
     favoriteCount: Int,
     albumCount: Int,
@@ -1381,16 +1384,15 @@ fun LazyListScope.minimalHomeItems(
     onArtist: (String) -> Unit,
 ) {
     item(key = "min_header") {
-        MinimalHeaderCard(
-            eyebrow = greeting,
-            title = "Welcome, ",
-            titleAccent = "back",
-            chips = listOf(
-                Triple(Icons.Rounded.MusicNote, MinPink, "%,d songs".format(Locale.getDefault(), songCount)),
-                Triple(Icons.Rounded.Favorite, Color(0xFFFF5A6E), "$favoriteCount liked"),
-                Triple(Icons.Rounded.Album, MinViolet, "$albumCount albums")
+        HomeGreetingHeader(
+            greeting = greeting,
+            greetingIcon = greetingIcon,
+            stats = listOf(
+                HeaderStat(Icons.Rounded.MusicNote, "%,d".format(Locale.getDefault(), songCount), "Songs"),
+                HeaderStat(Icons.Rounded.Favorite, "$favoriteCount", "Liked"),
+                HeaderStat(Icons.Rounded.Album, "%,d".format(Locale.getDefault(), albumCount), "Albums")
             ),
-            onOpenDrawer = onOpenDrawer
+            onOpenMenu = onOpenDrawer
         )
     }
 
