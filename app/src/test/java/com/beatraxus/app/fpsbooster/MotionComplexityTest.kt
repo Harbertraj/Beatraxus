@@ -237,27 +237,47 @@ class MotionComplexityTest {
         assertEquals(MotionComplexity.COMPLEX.ordinal, acc.poll(1_000_000_001L)!!.motionComplexity)
     }
 
-    @Test fun liteDrawStartsAtOnceForComplexMotionOrAPressuredPresenter() {
+    @Test fun liteDrawStartsOnlyOnMeasuredPressure() {
         val d = DrawDetailPolicy()
-        assertFalse(d.update(MotionComplexity.SLOW, 1.0))
-        assertTrue(d.update(MotionComplexity.COMPLEX, 1.0))
+        assertFalse(d.update(1.0))
+        assertTrue(d.update(0.5))
         d.reset()
-        assertTrue(d.update(MotionComplexity.SLOW, 0.5))
+        assertTrue(d.update(0.875))
     }
 
     @Test fun liteDrawLeavesOnlyAfterAHoldSoItCannotFlicker() {
         val d = DrawDetailPolicy()
-        d.update(MotionComplexity.COMPLEX, 1.0)
-        repeat(DrawDetailPolicy.EXIT_AFTER - 1) { assertTrue(d.update(MotionComplexity.SLOW, 1.0)) }
-        assertFalse(d.update(MotionComplexity.SLOW, 1.0))
+        d.update(0.5)
+        repeat(DrawDetailPolicy.EXIT_AFTER - 1) { assertTrue(d.update(1.0)) }
+        assertFalse(d.update(1.0))
     }
 
-    @Test fun anotherComplexFrameRestartsTheHold() {
+    @Test fun morePressureRestartsTheHold() {
         val d = DrawDetailPolicy()
-        d.update(MotionComplexity.COMPLEX, 1.0)
-        repeat(DrawDetailPolicy.EXIT_AFTER - 1) { d.update(MotionComplexity.SLOW, 1.0) }
-        assertTrue(d.update(MotionComplexity.COMPLEX, 1.0))
-        repeat(DrawDetailPolicy.EXIT_AFTER - 1) { assertTrue(d.update(MotionComplexity.SLOW, 1.0)) }
-        assertFalse(d.update(MotionComplexity.SLOW, 1.0))
+        d.update(0.5)
+        repeat(DrawDetailPolicy.EXIT_AFTER - 1) { d.update(1.0) }
+        assertTrue(d.update(0.5))
+        repeat(DrawDetailPolicy.EXIT_AFTER - 1) { assertTrue(d.update(1.0)) }
+        assertFalse(d.update(1.0))
+    }
+
+    @Test fun aQuickRelapseDoublesTheHold() {
+        val d = DrawDetailPolicy()
+        d.update(0.5)
+        repeat(DrawDetailPolicy.EXIT_AFTER) { d.update(1.0) }
+        assertTrue(d.update(0.5))
+        repeat(DrawDetailPolicy.EXIT_AFTER * 2 - 1) { assertTrue(d.update(1.0)) }
+        assertFalse(d.update(1.0))
+    }
+
+    @Test fun aLongFullQualityRunRestoresTheShortHold() {
+        val d = DrawDetailPolicy()
+        d.update(0.5)
+        repeat(DrawDetailPolicy.EXIT_AFTER) { d.update(1.0) }
+        d.update(0.5)
+        repeat(DrawDetailPolicy.EXIT_AFTER * 2 + DrawDetailPolicy.RELAPSE_WINDOW) { d.update(1.0) }
+        assertTrue(d.update(0.5))
+        repeat(DrawDetailPolicy.EXIT_AFTER - 1) { assertTrue(d.update(1.0)) }
+        assertFalse(d.update(1.0))
     }
 }

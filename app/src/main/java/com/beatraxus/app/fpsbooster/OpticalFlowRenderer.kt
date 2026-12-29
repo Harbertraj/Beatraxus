@@ -1366,7 +1366,7 @@ class OpticalFlowRenderer(
         val lateNs = lateNowNs
         val dueBeforeDrawNs = nextDueNs
         val workStart = System.nanoTime()
-        liteDraw = warp && drawDetail.update(pairComplexity, estimatePacer.share)
+        liteDraw = warp && drawDetail.update(estimatePacer.share)
         drawOutput(a = a, b = b, alpha = alpha, warp = warp)
         if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
             fail(FallbackReason.GPU_ERROR, "eglSwapBuffers failed (0x${Integer.toHexString(EGL14.eglGetError())})", null)

@@ -146,36 +146,47 @@ object TargetBudget {
  * Decides, per presented frame, whether the picture pass runs in its cheap "lite" form (no edge-aware vector vote, no
  * bicubic resample, no dominant-motion fill-in, earlier fade to the plain blend). Pure Kotlin, unit tested on the JVM.
  *
- * Why: static and slow scenes are cheap to draw because the shader skips unchanged pixels, so the full-quality path was
- * only ever paid for a few pixels. In complex motion (blur, dark flat areas, rack focus, many movers) nearly EVERY pixel
- * takes the expensive path at the panel's full output rate, the draw gets late, [EstimatePacer] then starves the motion
- * estimate, the estimate misses its source interval and the pair is shown as real frames: the rate collapses to the source
- * rate right when the scene is hardest. Those are also the pixels whose vectors are least reliable, so the expensive
- * refinement bought nothing there but glitches.
+ * Only measured presenter pressure ([EstimatePacer.share] below 1.0: a frame was late or slow) selects lite. A scene
+ * merely classified as complex keeps the full reconstruction while the GPU keeps up, because lite visibly softens
+ * moving edges.
  *
- * Lite is entered at once (a late frame is the worse outcome) and left only after [EXIT_AFTER] consecutive frames that
- * are neither complex nor under pressure, so it cannot flicker between two looks from one frame to the next.
+ * Lite is entered at once (a late frame is the worse outcome) and left after a run of calm frames. If the full pass
+ * brings the pressure back soon after that, the device cannot afford it on this material, so the next run has to be
+ * twice as long (up to [MAX_HOLD]). This stops the picture from switching between sharp and soft every second or so.
  */
 class DrawDetailPolicy {
     var lite: Boolean = false
         private set
     private var calm = 0
+    private var hold = EXIT_AFTER
+    private var fullFrames = RELAPSE_WINDOW   // frames drawn in full since lite was last left
 
-    fun reset() { lite = false; calm = 0 }
+    fun reset() { lite = false; calm = 0; hold = EXIT_AFTER; fullFrames = RELAPSE_WINDOW }
 
     /**
-     * @param complexity classification of the pair being drawn
      * @param pacerShare [EstimatePacer.share]: below 1.0 means the presenter was recently late or slow
      */
-    fun update(complexity: MotionComplexity, pacerShare: Double): Boolean {
-        val wants = complexity == MotionComplexity.COMPLEX || pacerShare < 1.0
-        if (wants) { lite = true; calm = 0 }
-        else if (lite && ++calm >= EXIT_AFTER) { lite = false; calm = 0 }
+    fun update(pacerShare: Double): Boolean {
+        if (pacerShare < 1.0) {
+            if (!lite) {
+                hold = if (fullFrames < RELAPSE_WINDOW) minOf(hold * 2, MAX_HOLD) else EXIT_AFTER
+                lite = true
+            }
+            calm = 0
+        } else if (lite) {
+            if (++calm >= hold) { lite = false; calm = 0; fullFrames = 0 }
+        } else if (fullFrames < RELAPSE_WINDOW) {
+            fullFrames++
+        }
         return lite
     }
 
     companion object {
-        /** Frames (about half a second at 90 FPS) of calm before the full-quality picture pass is used again. */
+        /** Frames (about half a second at 90 FPS) of calm before the full-quality picture pass is tried again. */
         const val EXIT_AFTER = 45
+        /** Longest wait between two tries on a device that keeps failing them. */
+        const val MAX_HOLD = EXIT_AFTER * 16
+        /** Pressure within this many full-quality frames of leaving lite counts as a failed try. */
+        const val RELAPSE_WINDOW = 180
     }
 }

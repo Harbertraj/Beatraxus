@@ -986,3 +986,18 @@ as long as the light was changing.
   dB, because clipped areas have no detail to match. The real-clip test used a screen recording of the booster's own output,
   so its reference frames are not camera originals. The interior 60,30 px/frame pan check fails before and after this change.
 
+
+---
+
+## Dark-footage pans and lite-draw selection
+
+* **Static shortcut follows contrast** (`flow_search.frag`). A block was declared motionless when the zero vector's error was
+  below a fixed 0.006. In very dark, low-contrast footage a real slow pan can stay under that. The limit is now
+  `0.3 x` the window's own mean deviation, clamped to 0.001..0.006. Desktop harness (Mesa llvmpipe, 768x432, synthetic pans
+  at 6 % brightness): 2 px/frame 52.2 -> 54.1 dB, 6 px/frame 48.0 -> 50.1 dB; normal-brightness pans unchanged.
+  GPU cost on a phone is not measured (a few more blocks in dark areas are searched).
+* **Lite draw only under measured pressure** (`DrawDetailPolicy`). Complex motion alone no longer selects the softer picture
+  pass. A try at full quality that fails quickly doubles the wait before the next one (45 up to 720 frames). On a slow GPU
+  this can cost late frames that the old rule avoided; compare "Dropped frames" and "Lite draw" on the device.
+* Not verified: Gradle build, unit tests, any device run. The two whip-500 px/frame rows of `check_regression.py` fail on the
+  stand-in photographs both before and after this change.

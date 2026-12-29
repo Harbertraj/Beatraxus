@@ -65,7 +65,9 @@ out vec4 o;
 
 const int PITCH = 4;
 const int WIN = 8;
-const float STATIC_COST = 0.006;     // mean luma error (0..1) below which "no motion" is already a perfect match
+const float STATIC_COST = 0.006;     // mean luma error (0..1) below which "no motion" is already a perfect match ...
+const float STATIC_CONTRAST = 0.3;   // ... but never more than this share of the window's own contrast: in dark, low-contrast
+const float STATIC_FLOOR = 0.001;    // footage a real pan changes the luma by less than STATIC_COST and was read as standing still
 const float GLOBAL_MIN_SHARE = 0.30; // dominant motion is only trusted when this share of the picture agrees
 const float PRIOR_TRUST_COST = 0.012; // the prior is used only where it still matches this well (the cut detector's "poor match")
 const float PRIOR_PULL = 0.001;      // temporal tie-break per pixel of deviation from the prior (a third of the usual uLambda)
@@ -155,6 +157,13 @@ void main() {
     }
   }
 
+  // contrast of the window (16 of the texels already held): scales the "nothing moved" shortcut below
+  float mu = 0.0, dev = 0.0;
+  for (int j = 0; j < 8; j += 2) for (int i = 0; i < 8; i += 2) mu += a[j * 8 + i];
+  mu *= 0.0625;
+  for (int j = 0; j < 8; j += 2) for (int i = 0; i < 8; i += 2) dev += abs(a[j * 8 + i] - mu);
+  float staticCost = clamp(dev * 0.0625 * STATIC_CONTRAST, STATIC_FLOOR, STATIC_COST);
+
   vec2 best = vec2(0.0);
   pred = vec2(0.0);
   float bestC;
@@ -171,7 +180,7 @@ void main() {
 
   if (uMode == 2) {
     bestC = totalExact(vec2(0.0));
-    if (bestC < STATIC_COST) {
+    if (bestC < staticCost) {
       o = vec4(0.0, 0.0, bestC, 0.0);
       return;
     }
@@ -221,7 +230,7 @@ void main() {
     pred = mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
     best = vec2(0.0);
     bestC = total(best);
-    if (bestC < STATIC_COST && dot(pred, pred) < 0.5625) {
+    if (bestC < staticCost && dot(pred, pred) < 0.5625) {
       o = vec4(0.0, 0.0, bestC, 0.0);
       return;
     }
@@ -255,7 +264,7 @@ void main() {
     pred = own;
     best = own;
     bestC = total(own);
-    if (bestC < STATIC_COST && dot(own, own) < 0.0001) {
+    if (bestC < staticCost && dot(own, own) < 0.0001) {
       o = vec4(0.0, 0.0, bestC, 0.0);
       return;
     }
