@@ -116,7 +116,10 @@ object PartialSubtitleScheduler {
         if (shown.isEmpty()) return true
 
         val here = (positionMs.coerceAtLeast(0L) / chunkLengthMs).toInt()
-        val ahead = ((positionMs.coerceAtLeast(0L) + LOOK_AHEAD_MS) / chunkLengthMs).toInt()
+        // A fixed 45-second look-ahead is longer than a short chunk and causes unnecessary track swaps.
+        // Keep the swap window within half a chunk so the next part is selected just before it is needed.
+        val lookAheadMs = minOf(LOOK_AHEAD_MS, chunkLengthMs / 2)
+        val ahead = ((positionMs.coerceAtLeast(0L) + lookAheadMs) / chunkLengthMs).toInt()
         return (here in done && here !in shown) || (ahead in done && ahead !in shown)
     }
 }
