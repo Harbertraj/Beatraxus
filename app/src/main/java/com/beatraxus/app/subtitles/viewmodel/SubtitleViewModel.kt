@@ -1,5 +1,9 @@
 package com.beatraxus.app.subtitles.viewmodel
 
+import kotlinx.coroutines.coroutineScope
+import com.beatraxus.app.subtitles.generate.AudioChunkProvider
+import com.beatraxus.app.subtitles.generate.SpeechTranscriber
+import com.beatraxus.app.subtitles.generate.WhisperTranscript
 import com.beatraxus.app.subtitles.generate.LocalWhisperTranscriber
 import com.beatraxus.app.subtitles.generate.MlKitTextTranslator
 import com.beatraxus.app.subtitles.generate.WhisperModel
@@ -1282,10 +1286,15 @@ class SubtitleViewModel(
             val engines = ArrayList<Closeable>()
             Log.i(TAG, "Generating subtitles: audioTrack=$ordinal target=$target video=${video.id} resumedParts=${resume?.doneChunks?.size ?: 0}")
             try {
-                val audio = FfmpegChunkProvider(app, video.uri, ordinal, workDir)
-                val duration = video.durationMs.takeIf { it > 0L } ?: audio.durationMs()
+                val cutter = FfmpegChunkProvider(app, video.uri, ordinal, workDir)
+                val duration = video.durationMs.takeIf { it > 0L } ?: cutter.durationMs()
                 val startAt = subtitleController.currentPositionMs()
                 Log.i(TAG, "Audio ready, duration=${duration}ms, startAt=${startAt}ms, endpoint=${BuildConfig.SPEECH_ENDPOINT}, model=${BuildConfig.SPEECH_MODEL}")
+
+                val audio = object : AudioChunkProvider {
+                    override suspend fun extract(startMs: Long, lengthMs: Long): File? =
+                        withStage("reading the audio") { cutter.extract(startMs, lengthMs) }
+                }
 
                 val service = if (offline) buildOfflineService(model, target, engines) else buildGenerationService()
                 val generated = service.generate(
@@ -1296,7 +1305,8 @@ class SubtitleViewModel(
                     resume = resume,
                     onProgress = { done, total ->
                         Log.d(TAG, "Recognising part ${done + 1} of ${total ?: "?"}")
-                        _uiState.update { it.copy(generationStatus = progressText(done, total)) }
+                        currentPart = progressText(done, total)
+                        _uiState.update { it.copy(generationStatus = currentPart) }
                     },
                     onChunkStats = { index, extractMs, recogniseMs ->
                         // Tells a slow FFmpeg cut (grows with the position in the file) from a slow or limited speech service.
@@ -1542,8 +1552,12 @@ class SubtitleViewModel(
     private fun buildOfflineService(model: WhisperModel, target: String?, engines: MutableList<Closeable>): GenerationService {
         val transcriber = LocalWhisperTranscriber(WhisperModelStore.file(getApplication<Application>(), model))
         engines.add(transcriber)
+        val staged = object : SpeechTranscriber {
+            override suspend fun transcribe(audio: File, languageCode: String?): WhisperTranscript =
+                withStage("recognising", { transcriber.progress() }) { transcriber.transcribe(audio, languageCode) }
+        }
         val translator = target?.let { MlKitTextTranslator(it) }?.also { engines.add(it) }
-        return GenerationService(transcriber, translator, OFFLINE_CHUNK_MS)
+        return GenerationService(staged, translator, OFFLINE_CHUNK_MS)
     }
 
     private fun buildGenerationService(): GenerationService {
@@ -1552,7 +1566,13 @@ class SubtitleViewModel(
         val providers = SpeechProviderConfig.parse(BuildConfig.SPEECH_API_KEY, BuildConfig.SPEECH_ENDPOINT, BuildConfig.SPEECH_MODEL)
             .ifEmpty { listOf(SpeechProviderConfig(BuildConfig.SPEECH_ENDPOINT, BuildConfig.SPEECH_API_KEY, BuildConfig.SPEECH_MODEL)) }
         val transcriber = FailoverSpeechTranscriber(
-            providers = providers.map { OpenAiSpeechTranscriber(it.endpoint, it.apiKey, it.model, failOnRateLimit = true) },
+            providers = providers.map { config ->
+                val online = OpenAiSpeechTranscriber(config.endpoint, config.apiKey, config.model, failOnRateLimit = true)
+                object : SpeechTranscriber {
+                    override suspend fun transcribe(audio: File, languageCode: String?): WhisperTranscript =
+                        withStage("uploading and recognising") { online.transcribe(audio, languageCode) }
+                }
+            },
             onSwitch = { from, to ->
                 Log.w(TAG, "Speech provider ${from + 1} is limited or unusable, continuing with provider ${to + 1} of ${providers.size} (${providers[to].model})")
             },
@@ -1570,6 +1590,29 @@ class SubtitleViewModel(
         val translator = BuildConfig.LLM_API_KEY.takeIf { it.isNotBlank() }
             ?.let { ChatCompletionsTranslator(BuildConfig.LLM_ENDPOINT, it, BuildConfig.LLM_MODEL) }
         return GenerationService(transcriber, translator)
+    }
+
+    /** "Recognising speech: part 3 of 132", shown above the step that is running. */
+    @Volatile
+    private var currentPart = ""
+
+    /** Shows which step of the part is running and for how long, so a slow step can be told from a stuck one. */
+    private suspend fun <T> withStage(stage: String, percent: () -> Int = { 0 }, block: suspend () -> T): T = coroutineScope {
+        val started = System.currentTimeMillis()
+        Log.d(TAG, "$currentPart: $stage")
+        val clockJob = launch {
+            while (isActive) {
+                val done = percent().takeIf { it > 0 }?.let { " $it%" }.orEmpty()
+                val time = clock(System.currentTimeMillis() - started)
+                _uiState.update { it.copy(generationStatus = "$currentPart\n$stage$done · $time") }
+                delay(1_000)
+            }
+        }
+        try {
+            block()
+        } finally {
+            clockJob.cancel()
+        }
     }
 
     private fun progressText(done: Int, total: Int?): String {
@@ -1602,7 +1645,7 @@ class SubtitleViewModel(
             GenerationException.Kind.NETWORK -> "No internet connection, so subtitles could not be generated."
             GenerationException.Kind.NO_AUDIO -> "This video has no audio track to read."
             GenerationException.Kind.NO_SPEECH -> "No speech was found in this audio track."
-            GenerationException.Kind.UNSUPPORTED_SOURCE -> "Could not read the audio of this video."
+            GenerationException.Kind.UNSUPPORTED_SOURCE -> "Could not read the audio of this video. ${e.message.orEmpty()}".trim()
             // The service's own words ("model not found", "HTTP 400" …) are what tells the viewer what to fix.
             else -> "Generating subtitles failed: ${e.message?.take(160) ?: "try again"}"
         }

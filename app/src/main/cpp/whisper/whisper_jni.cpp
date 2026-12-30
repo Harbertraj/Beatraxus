@@ -9,6 +9,7 @@ namespace {
 struct Engine {
     whisper_context *ctx = nullptr;
     std::atomic<bool> abort{false};
+    std::atomic<int> progress{0};
 };
 
 bool shouldAbort(void *data) { return static_cast<Engine *>(data)->abort.load(); }
@@ -20,6 +21,10 @@ void appendEscaped(std::string &out, const char *text) {
         else if (c < 0x20) out += ' ';
         else out += *p;
     }
+}
+
+void onProgress(whisper_context *, whisper_state *, int progress, void *data) {
+    static_cast<Engine *>(data)->progress = progress;
 }
 
 }  // namespace
@@ -36,6 +41,10 @@ extern "C" JNIEXPORT jlong JNICALL JNI_FN(load)(JNIEnv *env, jobject, jstring pa
     auto *engine = new Engine();
     engine->ctx = ctx;
     return reinterpret_cast<jlong>(engine);
+}
+
+extern "C" JNIEXPORT jint JNICALL JNI_FN(progress)(JNIEnv *, jobject, jlong handle) {
+    return reinterpret_cast<Engine *>(handle)->progress.load();
 }
 
 extern "C" JNIEXPORT void JNICALL JNI_FN(resetAbort)(JNIEnv *, jobject, jlong handle) {
@@ -71,6 +80,12 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_FN(transcribe)(
     params.split_on_word = true;
     params.abort_callback = shouldAbort;
     params.abort_callback_user_data = engine;
+    // A part with music or noise is otherwise decoded up to six times with five decoders each.
+    params.greedy.best_of = 2;
+    params.temperature_inc = 0.4f;
+    engine->progress = 0;
+    params.progress_callback = onProgress;
+    params.progress_callback_user_data = engine;
 
     std::string lang = "auto";
     if (language) {

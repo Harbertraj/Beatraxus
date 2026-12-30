@@ -13,6 +13,12 @@ set(GGML_NATIVE OFF)
 set(GGML_OPENMP OFF)
 set(GGML_LLAMAFILE OFF)
 
+# Without this ggml is built for plain armv8.0 and the quantized models run several times slower.
+# LocalWhisper.kt checks the CPU for these two features before it loads the library.
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
+endif()
+
 FetchContent_Declare(
     whispercpp
     GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp

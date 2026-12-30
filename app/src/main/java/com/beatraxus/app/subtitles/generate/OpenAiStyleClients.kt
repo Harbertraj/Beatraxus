@@ -4,7 +4,10 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -25,6 +28,8 @@ internal object OpenAiStyle {
         .writeTimeout(120, TimeUnit.SECONDS)
         // A ten-minute chunk can take a while to recognise on a slow server.
         .readTimeout(300, TimeUnit.SECONDS)
+        // A very slow upload can stay inside every per-read limit for ever.
+        .callTimeout(360, TimeUnit.SECONDS)
         .build()
 
     /** Maps an HTTP failure to the kind the viewer needs to act on it. */
@@ -124,8 +129,17 @@ class OpenAiSpeechTranscriber(
         var result: WhisperTranscript? = null
         while (result == null) {
             var waitMs = 0L
+            val call = OpenAiStyle.client.newCall(request)
+            // execute() blocks, so Stop has to cancel the request itself.
+            val watcher = launch(Dispatchers.Default) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    call.cancel()
+                }
+            }
             result = try {
-                OpenAiStyle.client.newCall(request).execute().use { response ->
+                call.execute().use { response ->
                     val text = response.body?.string().orEmpty()
                     when {
                         response.isSuccessful -> WhisperResponseParser.parse(text)
@@ -147,7 +161,10 @@ class OpenAiSpeechTranscriber(
                     }
                 }
             } catch (e: IOException) {
+                ensureActive()
                 throw OpenAiStyle.ioFailure(e)
+            } finally {
+                watcher.cancel()
             }
             if (result == null) {
                 attempt++

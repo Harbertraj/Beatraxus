@@ -1,5 +1,6 @@
 package com.beatraxus.app.subtitles.generate
 
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -17,6 +18,7 @@ object WhisperNative {
     }
 
     external fun load(path: String): Long
+    external fun progress(handle: Long): Int
     external fun resetAbort(handle: Long)
     external fun abort(handle: Long)
     external fun free(handle: Long)
@@ -26,9 +28,23 @@ object WhisperNative {
 /** Recognises speech on the phone. The model is loaded on the first chunk and freed by [close]. */
 class LocalWhisperTranscriber(private val modelFile: File) : SpeechTranscriber, Closeable {
 
+    @Volatile
     private var handle = 0L
 
+    /** How far the part being recognised is, 0..100. Only read while [transcribe] runs. */
+    fun progress(): Int = handle.let { if (it == 0L) 0 else WhisperNative.progress(it) }
+
+    /** The arm64 library is built with dot-product and FP16 instructions; loading it without them would crash the app. */
+    private fun cpuSupported(): Boolean {
+        if (Build.SUPPORTED_ABIS.firstOrNull() != "arm64-v8a") return true
+        val info = runCatching { File("/proc/cpuinfo").readText() }.getOrNull() ?: return true
+        return info.contains("asimddp") && info.contains("asimdhp")
+    }
+
     override suspend fun transcribe(audio: File, languageCode: String?): WhisperTranscript = coroutineScope {
+        if (!cpuSupported()) {
+            throw GenerationException(GenerationException.Kind.SERVICE, "This phone's processor is too old for offline recognition. Use Online.")
+        }
         if (handle == 0L) {
             handle = withContext(Dispatchers.Default) { WhisperNative.load(modelFile.absolutePath) }
             if (handle == 0L) {
@@ -46,7 +62,7 @@ class LocalWhisperTranscriber(private val modelFile: File) : SpeechTranscriber, 
             }
         }
         val json = withContext(Dispatchers.Default) {
-            val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
+            val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 4) // more threads land on the slow cores and hold the fast ones back
             WhisperNative.transcribe(engine, readWav(audio), WhisperLanguages.base(languageCode), threads)
         }
         ensureActive()
