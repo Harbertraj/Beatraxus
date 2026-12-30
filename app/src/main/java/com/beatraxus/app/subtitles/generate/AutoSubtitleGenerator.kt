@@ -155,11 +155,10 @@ class AutoSubtitleGenerator(private val chunkLengthMs: Long = DEFAULT_CHUNK_MS) 
 
     companion object {
         /**
-         * 3 minutes of 16 kHz mono 16-bit audio is about 5.8 MB: far under the 25 MB upload limit of the OpenAI-style
-         * transcription endpoints, quick to upload on a phone connection, and recognised in seconds, so the first subtitles
-         * appear almost at once instead of after a 10-minute chunk (about 19 MB) has been sent and recognised.
+         * Keep each request short so the first partial subtitles can reach the player promptly.
+         * 30 seconds remains a useful Whisper context window while avoiding multi-minute waits.
          */
-        const val DEFAULT_CHUNK_MS = 180_000L
+        const val DEFAULT_CHUNK_MS = 30_000L
     }
 }
 
