@@ -1179,9 +1179,9 @@ class SubtitleViewModel(
      * saved in the subtitle cache like a downloaded file, so a later play of this video (same track, same language)
      * shows it at once without recognising the speech again.
      *
-     * The audio is recognised in 3-minute parts, starting with the part the viewer is watching and carrying on from
-     * there, so the subtitles for what is on screen are ready first. Every part that is ready is put on screen as soon
-     * as the viewer's position needs it (see [PartialSubtitleScheduler]); the viewer never waits for the whole video.
+     * The audio is recognised in short 30-second parts, starting with the part the viewer is watching and carrying on
+     * from there, so the subtitles for what is on screen are ready first. Every finished part is eligible for an early
+     * partial update while the rest of the video continues to be recognised.
      * Every recognised part is also saved, so a run that stops (a speech-service limit, no connection) is continued
      * rather than started over.
      */
@@ -1696,7 +1696,7 @@ class SubtitleViewModel(
         const val KEY_GENERATE_TRANSLATE_TO = "video_subtitle_generate_translate_to"
         const val KEY_GENERATE_OFFLINE = "video_subtitle_generate_offline"
         const val KEY_GENERATE_MODEL = "video_subtitle_generate_model"
-        const val OFFLINE_CHUNK_MS = 60_000L
+        const val OFFLINE_CHUNK_MS = 30_000L
     }
 }
 
