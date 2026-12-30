@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.22)
 
 project("beatraxus_dsp")
 
+# On-device Whisper. Must stay above the -ffast-math flags below.
+add_subdirectory(whisper)
+
 # ✅ C++17
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

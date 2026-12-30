@@ -33,8 +33,8 @@ configure<ApplicationExtension> {
         applicationId = "com.beatraxus.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 55
-        versionName = "3.4.4.9-beta"
+        versionCode = 56
+        versionName = "3.4.4.10-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -340,6 +340,9 @@ dependencies {
     
     // ONNX Runtime Mobile for AI inference
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.18.0")
+
+    // Offline translation of auto subtitles (speech itself is recognised by whisper.cpp, see src/main/cpp/whisper).
+    implementation("com.google.mlkit:translate:17.0.3")
 
     implementation("com.google.apis:google-api-services-drive:v3-rev20240903-2.0.0") {
         exclude(group = "org.apache.httpcomponents")

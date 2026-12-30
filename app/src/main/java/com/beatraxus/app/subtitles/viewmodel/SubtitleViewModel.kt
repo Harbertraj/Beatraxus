@@ -1,5 +1,10 @@
 package com.beatraxus.app.subtitles.viewmodel
 
+import com.beatraxus.app.subtitles.generate.LocalWhisperTranscriber
+import com.beatraxus.app.subtitles.generate.MlKitTextTranslator
+import com.beatraxus.app.subtitles.generate.WhisperModel
+import com.beatraxus.app.subtitles.generate.WhisperModelStore
+import java.io.Closeable
 import android.app.Application
 import android.content.Context
 import android.graphics.Typeface
@@ -152,6 +157,9 @@ class SubtitleViewModel(
                 // Auto-generate is always off when the player opens; the viewer switches it on in the subtitle sheet.
                 generateEnabled = false,
                 generateTranslateTo = prefs.getString(KEY_GENERATE_TRANSLATE_TO, null)?.takeIf { it.isNotBlank() },
+                generateOffline = prefs.getBoolean(KEY_GENERATE_OFFLINE, true),
+                offlineModel = WhisperModel.entries.firstOrNull { it.name == prefs.getString(KEY_GENERATE_MODEL, null) }
+                    ?: WhisperModel.SMALL,
                 encodingId = SubtitleEncodingPrefs.read(prefs),
                 secondaryStyle = SecondarySubtitlePrefs.readStyle(prefs),
                 selectedLanguages = prefLangs,
@@ -1061,6 +1069,17 @@ class SubtitleViewModel(
         _uiState.update { it.copy(generateTranslateTo = languageCode) }
     }
 
+    /** True: recognise (and translate) on the phone. False: use the online services of this build. */
+    fun setGenerateOffline(offline: Boolean) {
+        prefs.edit().putBoolean(KEY_GENERATE_OFFLINE, offline).apply()
+        _uiState.update { it.copy(generateOffline = offline, generationStatus = null) }
+    }
+
+    fun setOfflineModel(model: WhisperModel) {
+        prefs.edit().putString(KEY_GENERATE_MODEL, model.name).apply()
+        _uiState.update { it.copy(offlineModel = model) }
+    }
+
     /** False when this build has no speech key; the sheet says so instead of failing on each video. */
     fun isSpeechConfigured(): Boolean = BuildConfig.SPEECH_API_KEY.isNotBlank()
 
@@ -1069,11 +1088,19 @@ class SubtitleViewModel(
     private fun generatedLabel(target: String?): String =
         if (target == null) "Auto subtitles" else "Auto subtitles (${WhisperLanguages.displayName(target)})"
 
-    private fun generationCheckpointFile(mediaKey: String, ordinal: Int): File =
-        File(
+    /** Shorter pieces on the phone, so the first subtitles do not wait for three minutes of audio to be recognised. */
+    private fun chunkLengthMs(offline: Boolean): Long =
+        if (offline) OFFLINE_CHUNK_MS else AutoSubtitleGenerator.DEFAULT_CHUNK_MS
+
+    /** Each engine keeps its own progress, so a stopped run is never continued with another one. */
+    private fun generationCheckpointFile(mediaKey: String, ordinal: Int): File {
+        val state = _uiState.value
+        val engine = if (state.generateOffline) "_${state.offlineModel.name}" else ""
+        return File(
             File(getApplication<Application>().cacheDir, "subtitle_gen_checkpoint"),
-            "${mediaKey}_a${ordinal}_c${AutoSubtitleGenerator.DEFAULT_CHUNK_MS}.ckpt"
+            "${mediaKey}_a${ordinal}_c${chunkLengthMs(state.generateOffline)}$engine.ckpt"
         )
+    }
 
     private fun translationCheckpointFile(mediaKey: String, translatedId: String): File =
         File(
@@ -1157,8 +1184,14 @@ class SubtitleViewModel(
     fun generateSubtitles() {
         val video = currentVideo ?: return
         if (_uiState.value.isGenerating) return
-        if (!isSpeechConfigured()) {
-            viewModelScope.launch { _events.emit(SubtitleUiEvent.Error("Auto subtitles need SPEECH_API_KEY in this build.")) }
+        val offline = _uiState.value.generateOffline
+        val model = _uiState.value.offlineModel
+        if (offline && !WhisperModelStore.isDownloaded(getApplication<Application>(), model)) {
+            viewModelScope.launch { _events.emit(SubtitleUiEvent.Error("Download the offline model first.")) }
+            return
+        }
+        if (!offline && !isSpeechConfigured()) {
+            viewModelScope.launch { _events.emit(SubtitleUiEvent.Error("Online auto subtitles need SPEECH_API_KEY in this build.")) }
             return
         }
         // Asking for generated subtitles means the viewer wants to see them.
@@ -1178,7 +1211,7 @@ class SubtitleViewModel(
                 _uiState.update { it.copy(generationStatus = "Already generated. Select \"$label\" under Embedded Tracks.") }
                 return@launch
             }
-            if (!NetworkUtils.isOnline(getApplication<Application>())) {
+            if (!offline && !NetworkUtils.isOnline(getApplication<Application>())) {
                 val message = "No internet connection, so subtitles could not be generated."
                 _uiState.update { it.copy(generationStatus = message) }
                 _events.emit(SubtitleUiEvent.Error(message))
@@ -1246,6 +1279,7 @@ class SubtitleViewModel(
             }
 
             _uiState.update { it.copy(isGenerating = true, generationStatus = "Reading the audio…") }
+            val engines = ArrayList<Closeable>()
             Log.i(TAG, "Generating subtitles: audioTrack=$ordinal target=$target video=${video.id} resumedParts=${resume?.doneChunks?.size ?: 0}")
             try {
                 val audio = FfmpegChunkProvider(app, video.uri, ordinal, workDir)
@@ -1253,7 +1287,8 @@ class SubtitleViewModel(
                 val startAt = subtitleController.currentPositionMs()
                 Log.i(TAG, "Audio ready, duration=${duration}ms, startAt=${startAt}ms, endpoint=${BuildConfig.SPEECH_ENDPOINT}, model=${BuildConfig.SPEECH_MODEL}")
 
-                val generated = buildGenerationService().generate(
+                val service = if (offline) buildOfflineService(model, target, engines) else buildGenerationService()
+                val generated = service.generate(
                     audio = audio,
                     mediaDurationMs = duration,
                     targetLanguageCode = target,
@@ -1335,6 +1370,7 @@ class SubtitleViewModel(
                 _events.emit(SubtitleUiEvent.Error(message))
             } finally {
                 ticker.cancel()
+                engines.forEach { it.close() }
                 workDir.deleteRecursively()
             }
         }
@@ -1502,6 +1538,14 @@ class SubtitleViewModel(
         }
     }
 
+    /** Whisper and ML Kit on the phone; [engines] collects what has to be closed after the run. */
+    private fun buildOfflineService(model: WhisperModel, target: String?, engines: MutableList<Closeable>): GenerationService {
+        val transcriber = LocalWhisperTranscriber(WhisperModelStore.file(getApplication<Application>(), model))
+        engines.add(transcriber)
+        val translator = target?.let { MlKitTextTranslator(it) }?.also { engines.add(it) }
+        return GenerationService(transcriber, translator, OFFLINE_CHUNK_MS)
+    }
+
     private fun buildGenerationService(): GenerationService {
         // Every key/model listed in the build settings is a provider. One that hits its free-plan limit is set aside and
         // the next takes over at once, so a limit on one of them no longer stops (or slows) the run.
@@ -1550,7 +1594,8 @@ class SubtitleViewModel(
     private fun generationMessage(e: Throwable): String {
         val kind = (e as? GenerationException)?.kind
         return when (kind) {
-            GenerationException.Kind.NOT_CONFIGURED -> "Translation needs LLM_API_KEY in this build."
+            GenerationException.Kind.NOT_CONFIGURED ->
+                if (_uiState.value.generateOffline) e.message.orEmpty() else "Translation needs LLM_API_KEY in this build."
             GenerationException.Kind.AUTH -> "The speech service rejected the API key."
             GenerationException.Kind.RATE_LIMITED -> "The speech service's limit was reached" +
                 (e.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") + ". What was recognised is saved: tap Generate later to continue."
@@ -1606,6 +1651,9 @@ class SubtitleViewModel(
         const val KEY_AUTO_DOWNLOAD = "video_subtitle_auto_download"
         const val KEY_GENERATE = SubtitleSourcePrefs.KEY_GENERATE
         const val KEY_GENERATE_TRANSLATE_TO = "video_subtitle_generate_translate_to"
+        const val KEY_GENERATE_OFFLINE = "video_subtitle_generate_offline"
+        const val KEY_GENERATE_MODEL = "video_subtitle_generate_model"
+        const val OFFLINE_CHUNK_MS = 60_000L
     }
 }
 

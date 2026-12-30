@@ -1,5 +1,11 @@
 package com.beatraxus.app.subtitles.ui
 
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import com.beatraxus.app.subtitles.generate.WhisperDownloadState
+import com.beatraxus.app.subtitles.generate.WhisperModel
+import com.beatraxus.app.subtitles.generate.WhisperModelStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,7 +63,13 @@ fun AutoSubtitleSheetBody(
     accent: Color,
     onClose: () -> Unit
 ) {
-    val configured = subtitleViewModel.isSpeechConfigured()
+    val context = LocalContext.current
+    val offline = subUiState.generateOffline
+    val downloads = WhisperModel.entries.associateWith { WhisperModelStore.stateFor(it).collectAsState().value }
+    // Collected so that a delete redraws the sheet (a finished download changes the states above).
+    WhisperModelStore.revision.collectAsState().value
+    val modelReady = WhisperModelStore.isDownloaded(context, subUiState.offlineModel)
+    val configured = if (offline) modelReady else subtitleViewModel.isSpeechConfigured()
     Column(modifier = Modifier.fillMaxWidth()) {
         SubSheetHeader("Auto-generate Subtitles", "Back to subtitles", onClose)
         Text(
@@ -65,9 +77,74 @@ fun AutoSubtitleSheetBody(
                 "when it is done it appears under Embedded Tracks to select.",
             color = Color.White.copy(0.5f), fontSize = 12.sp
         )
-        if (!configured) {
+        Spacer(Modifier.height(14.dp))
+        Text("Where to generate", color = Color.White.copy(0.7f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ChoiceCard(
+                selected = offline, accent = accent, icon = Icons.Rounded.Subtitles,
+                title = "Offline model", line = "Runs on this phone. No API key, audio stays here",
+                onClick = { subtitleViewModel.setGenerateOffline(true) }
+            )
+            ChoiceCard(
+                selected = !offline, accent = accent, icon = Icons.Rounded.Translate,
+                title = "Online model", line = "Sends the audio to an online speech service",
+                onClick = { subtitleViewModel.setGenerateOffline(false) }
+            )
+        }
+        if (!offline && !configured) {
             Spacer(Modifier.height(6.dp))
-            Text("Auto subtitles are not configured in this build (SPEECH_API_KEY).", color = Color(0xFFFFB74D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Online auto subtitles are not configured in this build (SPEECH_API_KEY).", color = Color(0xFFFFB74D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        if (offline) {
+            Spacer(Modifier.height(14.dp))
+            Text("Offline model", color = Color.White.copy(0.7f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                WhisperModel.entries.forEach { model ->
+                    val state = downloads.getValue(model)
+                    val downloaded = WhisperModelStore.isDownloaded(context, model)
+                    ChoiceCard(
+                        selected = subUiState.offlineModel == model, accent = accent, icon = Icons.Rounded.Subtitles,
+                        title = "${model.title} (${model.sizeLabel})",
+                        line = when {
+                            state is WhisperDownloadState.Downloading -> "Downloading ${(state.progress * 100).toInt()}%"
+                            downloaded -> "Downloaded. ${model.note}"
+                            state is WhisperDownloadState.Failed -> state.message
+                            else -> model.note
+                        },
+                        onClick = { subtitleViewModel.setOfflineModel(model) }
+                    )
+                    if (subUiState.offlineModel == model) {
+                        val busy = state is WhisperDownloadState.Downloading
+                        TextButton(
+                            enabled = !subUiState.isGenerating,
+                            onClick = {
+                                when {
+                                    busy -> WhisperModelStore.cancel(model)
+                                    downloaded -> WhisperModelStore.delete(context, model)
+                                    else -> WhisperModelStore.download(context, model)
+                                }
+                            }
+                        ) {
+                            Text(
+                                when {
+                                    busy -> "Cancel download"
+                                    downloaded -> "Delete model"
+                                    else -> "Download ${model.sizeLabel}"
+                                },
+                                color = accent, fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Offline is slower than online and uses more battery. Translation is by Google Translate (ML Kit); " +
+                    "its language packs download the first time they are used.",
+                color = Color.White.copy(0.5f), fontSize = 12.sp
+            )
         }
         Spacer(Modifier.height(14.dp))
         Text("Subtitle language", color = Color.White.copy(0.7f), fontSize = 13.sp, fontWeight = FontWeight.Medium)

@@ -1,5 +1,6 @@
 package com.beatraxus.app.subtitles.viewmodel
 
+import com.beatraxus.app.subtitles.generate.WhisperModel
 import com.beatraxus.app.subtitles.data.CachedSubtitle
 import com.beatraxus.app.subtitles.domain.ScoredSubtitle
 import com.beatraxus.app.subtitles.domain.SecondarySubtitleStyle
@@ -61,6 +62,8 @@ data class SubtitleUiState(
     val generateEnabled: Boolean = false,
     /** Language code to translate the generated subtitles into, or null to keep the spoken language. */
     val generateTranslateTo: String? = null,
+    val generateOffline: Boolean = true,
+    val offlineModel: WhisperModel = WhisperModel.SMALL,
     val isGenerating: Boolean = false,
     /** What the generator is doing right now ("Recognising speech 2/5"), or the last thing it said. */
     val generationStatus: String? = null,

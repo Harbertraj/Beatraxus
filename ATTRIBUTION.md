@@ -68,3 +68,8 @@ https://github.com/igv/FSRCNN-TensorFlow (release 1.1, FSRCNNX_x2_8-0-4-1.glsl, 
 Copyright (C) 2017-2021 igv. GNU Lesser General Public License, version 3 or later. The licence text shipped beside
 the shader is `app/src/main/assets/fsrcnnx/LICENSE.txt` (GPL 3, which the LGPL 3 builds on:
 https://www.gnu.org/licenses/lgpl-3.0.html).
+
+## Offline auto subtitles
+
+- [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and OpenAI Whisper models (MIT licence).
+- On-device translation by Google Translate, through ML Kit.

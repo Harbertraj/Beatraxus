@@ -1,0 +1,112 @@
+#include <jni.h>
+#include <atomic>
+#include <cstdio>
+#include <string>
+#include "whisper.h"
+
+namespace {
+
+struct Engine {
+    whisper_context *ctx = nullptr;
+    std::atomic<bool> abort{false};
+};
+
+bool shouldAbort(void *data) { return static_cast<Engine *>(data)->abort.load(); }
+
+void appendEscaped(std::string &out, const char *text) {
+    for (const char *p = text; *p; ++p) {
+        const unsigned char c = static_cast<unsigned char>(*p);
+        if (c == '"' || c == '\\') { out += '\\'; out += *p; }
+        else if (c < 0x20) out += ' ';
+        else out += *p;
+    }
+}
+
+}  // namespace
+
+#define JNI_FN(name) Java_com_beatraxus_app_subtitles_generate_WhisperNative_##name
+
+extern "C" JNIEXPORT jlong JNICALL JNI_FN(load)(JNIEnv *env, jobject, jstring path) {
+    const char *chars = env->GetStringUTFChars(path, nullptr);
+    whisper_context_params params = whisper_context_default_params();
+    params.use_gpu = false;
+    whisper_context *ctx = whisper_init_from_file_with_params(chars, params);
+    env->ReleaseStringUTFChars(path, chars);
+    if (!ctx) return 0;
+    auto *engine = new Engine();
+    engine->ctx = ctx;
+    return reinterpret_cast<jlong>(engine);
+}
+
+extern "C" JNIEXPORT void JNICALL JNI_FN(resetAbort)(JNIEnv *, jobject, jlong handle) {
+    reinterpret_cast<Engine *>(handle)->abort = false;
+}
+
+extern "C" JNIEXPORT void JNICALL JNI_FN(abort)(JNIEnv *, jobject, jlong handle) {
+    reinterpret_cast<Engine *>(handle)->abort = true;
+}
+
+extern "C" JNIEXPORT void JNICALL JNI_FN(free)(JNIEnv *, jobject, jlong handle) {
+    auto *engine = reinterpret_cast<Engine *>(handle);
+    whisper_free(engine->ctx);
+    delete engine;
+}
+
+// Returns UTF-8 JSON in the same shape as the online service (verbose_json), or null on failure or abort.
+// Bytes, not a Java string: a token can end in the middle of a character, which NewStringUTF does not accept.
+extern "C" JNIEXPORT jbyteArray JNICALL JNI_FN(transcribe)(
+        JNIEnv *env, jobject, jlong handle, jfloatArray samples, jstring language, jint threads) {
+    auto *engine = reinterpret_cast<Engine *>(handle);
+
+    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    params.n_threads = threads;
+    params.translate = false;
+    params.no_context = true;
+    params.print_progress = false;
+    params.print_realtime = false;
+    params.print_timestamps = false;
+    params.print_special = false;
+    params.token_timestamps = true;
+    params.max_len = 84;
+    params.split_on_word = true;
+    params.abort_callback = shouldAbort;
+    params.abort_callback_user_data = engine;
+
+    std::string lang = "auto";
+    if (language) {
+        const char *chars = env->GetStringUTFChars(language, nullptr);
+        if (whisper_lang_id(chars) >= 0) lang = chars;
+        env->ReleaseStringUTFChars(language, chars);
+    }
+    params.language = lang.c_str();
+
+    const jsize count = env->GetArrayLength(samples);
+    jfloat *data = env->GetFloatArrayElements(samples, nullptr);
+    const int result = whisper_full(engine->ctx, params, data, count);
+    env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
+    if (result != 0) return nullptr;
+
+    std::string json = "{\"language\":\"";
+    const int langId = whisper_full_lang_id(engine->ctx);
+    if (langId >= 0) json += whisper_lang_str_full(langId);
+    json += "\",\"segments\":[";
+    const int n = whisper_full_n_segments(engine->ctx);
+    char numbers[128];
+    for (int i = 0; i < n; ++i) {
+        // Segment times are in units of 10 ms.
+        snprintf(numbers, sizeof(numbers), "%s{\"start\":%.2f,\"end\":%.2f,\"no_speech_prob\":%.3f,\"text\":\"",
+                 i ? "," : "",
+                 whisper_full_get_segment_t0(engine->ctx, i) / 100.0,
+                 whisper_full_get_segment_t1(engine->ctx, i) / 100.0,
+                 whisper_full_get_segment_no_speech_prob(engine->ctx, i));
+        json += numbers;
+        appendEscaped(json, whisper_full_get_segment_text(engine->ctx, i));
+        json += "\"}";
+    }
+    json += "]}";
+
+    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(json.size()));
+    env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(json.size()),
+                            reinterpret_cast<const jbyte *>(json.data()));
+    return bytes;
+}

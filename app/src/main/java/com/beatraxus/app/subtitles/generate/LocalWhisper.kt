@@ -1,0 +1,79 @@
+package com.beatraxus.app.subtitles.generate
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.Closeable
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+object WhisperNative {
+    init {
+        System.loadLibrary("beatraxus_whisper")
+    }
+
+    external fun load(path: String): Long
+    external fun resetAbort(handle: Long)
+    external fun abort(handle: Long)
+    external fun free(handle: Long)
+    external fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int): ByteArray?
+}
+
+/** Recognises speech on the phone. The model is loaded on the first chunk and freed by [close]. */
+class LocalWhisperTranscriber(private val modelFile: File) : SpeechTranscriber, Closeable {
+
+    private var handle = 0L
+
+    override suspend fun transcribe(audio: File, languageCode: String?): WhisperTranscript = coroutineScope {
+        if (handle == 0L) {
+            handle = withContext(Dispatchers.Default) { WhisperNative.load(modelFile.absolutePath) }
+            if (handle == 0L) {
+                throw GenerationException(GenerationException.Kind.SERVICE, "The model could not be loaded. Delete it and download again, or use a smaller one.")
+            }
+        }
+        val engine = handle
+        WhisperNative.resetAbort(engine)
+        // Stops the native loop when the viewer cancels; withContext still waits for it before the engine is freed.
+        val watcher = launch {
+            try {
+                awaitCancellation()
+            } finally {
+                WhisperNative.abort(engine)
+            }
+        }
+        val json = withContext(Dispatchers.Default) {
+            val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
+            WhisperNative.transcribe(engine, readWav(audio), WhisperLanguages.base(languageCode), threads)
+        }
+        ensureActive()
+        watcher.cancel()
+        if (json == null) throw GenerationException(GenerationException.Kind.SERVICE, "On-device recognition failed")
+        WhisperResponseParser.parse(String(json, Charsets.UTF_8))
+    }
+
+    override fun close() {
+        if (handle != 0L) WhisperNative.free(handle)
+        handle = 0L
+    }
+
+    /** 16 kHz mono 16-bit WAV (as cut by [FfmpegChunkProvider]) to samples in -1..1. */
+    private fun readWav(file: File): FloatArray {
+        val bytes = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        // FFmpeg may write extra chunks before "data", so look for it instead of assuming a 44-byte header.
+        var offset = 12
+        while (offset + 8 <= bytes.limit()) {
+            val size = bytes.getInt(offset + 4)
+            if (bytes.getInt(offset) == 0x61746164) { // "data"
+                val start = offset + 8
+                val length = if (size <= 0) bytes.limit() - start else minOf(size, bytes.limit() - start)
+                return FloatArray(length / 2) { bytes.getShort(start + it * 2) / 32768f }
+            }
+            offset += 8 + size + (size and 1)
+        }
+        throw GenerationException(GenerationException.Kind.UNSUPPORTED_SOURCE, "Could not read the audio track")
+    }
+}

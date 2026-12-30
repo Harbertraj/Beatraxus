@@ -339,3 +339,6 @@
 -dontwarn io.github.anilbeesetti.nextlib.**
 
 -dontwarn jdk.dynalink.**
+
+# whisper.cpp JNI entry points are looked up by name
+-keep class com.beatraxus.app.subtitles.generate.WhisperNative { *; }
