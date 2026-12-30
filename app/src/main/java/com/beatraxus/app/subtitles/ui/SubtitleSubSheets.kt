@@ -73,8 +73,8 @@ fun AutoSubtitleSheetBody(
     Column(modifier = Modifier.fillMaxWidth()) {
         SubSheetHeader("Auto-generate Subtitles", "Back to subtitles", onClose)
         Text(
-            "Made from the speech in the audio track you are listening to. Nothing shows while it works; " +
-                "when it is done it appears under Embedded Tracks to select.",
+            "Subtitles appear on the video as each short section of speech is recognised. " +
+                "Generation continues in the background until the full track is covered.",
             color = Color.White.copy(0.5f), fontSize = 12.sp
         )
         Spacer(Modifier.height(14.dp))
