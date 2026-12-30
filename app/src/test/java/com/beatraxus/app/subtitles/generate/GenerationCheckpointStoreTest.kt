@@ -79,6 +79,15 @@ class PartialSubtitleSchedulerTest {
         // Much earlier in part 5 it can wait.
         assertFalse(PartialSubtitleScheduler.shouldShow(setOf(5, 6), setOf(5), 5 * chunk + 20_000, chunk))
     }
+
+    @Test
+    fun shortChunksUseAProportionalLookAhead() {
+        val shortChunk = 30_000L
+        // At the start of the current chunk, the next chunk is not yet due.
+        assertFalse(PartialSubtitleScheduler.shouldShow(setOf(4, 5), setOf(4), 4 * shortChunk, shortChunk))
+        // Within half a chunk of the boundary, the ready next chunk is selected.
+        assertTrue(PartialSubtitleScheduler.shouldShow(setOf(4, 5), setOf(4), 4 * shortChunk + 16_000, shortChunk))
+    }
 }
 
 class RateLimitWaitParsingTest {
