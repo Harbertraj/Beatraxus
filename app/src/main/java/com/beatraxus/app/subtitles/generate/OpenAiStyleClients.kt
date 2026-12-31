@@ -32,6 +32,18 @@ internal object OpenAiStyle {
         .callTimeout(360, TimeUnit.SECONDS)
         .build()
 
+    /**
+     * For speech: one part is only 30 seconds of audio, so an answer that takes minutes is not coming. Without this a
+     * dead request kept "part 1" spinning for up to six minutes before any error was shown.
+     */
+    val speechClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
+            .build()
+    }
+
     /** Maps an HTTP failure to the kind the viewer needs to act on it. */
     fun failure(code: Int, body: String, service: String = "Speech service"): GenerationException {
         val detail = runCatching { JsonParser.parseString(body).asJsonObject["error"]?.asJsonObject?.get("message")?.asString }
@@ -129,7 +141,7 @@ class OpenAiSpeechTranscriber(
         var result: WhisperTranscript? = null
         while (result == null) {
             var waitMs = 0L
-            val call = OpenAiStyle.client.newCall(request)
+            val call = OpenAiStyle.speechClient.newCall(request)
             // execute() blocks, so Stop has to cancel the request itself.
             val watcher = launch(Dispatchers.Default) {
                 try {

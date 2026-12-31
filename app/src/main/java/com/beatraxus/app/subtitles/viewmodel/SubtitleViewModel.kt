@@ -211,6 +211,13 @@ class SubtitleViewModel(
     }
 
     fun onVideoChanged(video: Video) {
+        // A run belongs to the video it was started for. Left running, its progress showed on the next video and
+        // Generate did nothing there. What it recognised is saved, so it can be continued later.
+        val previousId = currentVideo?.id
+        if (previousId != null && previousId != video.id) {
+            generationJob?.cancel()
+            _uiState.update { it.copy(generationStatus = null) }
+        }
         currentVideo = video
         // The second subtitle belongs to the video it was picked for.
         clearSecondarySubtitle()
@@ -1304,13 +1311,13 @@ class SubtitleViewModel(
                     startFromMs = startAt,
                     resume = resume,
                     onProgress = { done, total ->
-                        Log.d(TAG, "Recognising part ${done + 1} of ${total ?: "?"}")
+                        Log.i(TAG, "Recognising part ${done + 1} of ${total ?: "?"}")
                         currentPart = progressText(done, total)
                         _uiState.update { it.copy(generationStatus = currentPart) }
                     },
                     onChunkStats = { index, extractMs, recogniseMs ->
                         // Tells a slow FFmpeg cut (grows with the position in the file) from a slow or limited speech service.
-                        Log.d(TAG, "Part ${index + 1}: cut audio ${extractMs}ms, recognised ${recogniseMs}ms")
+                        Log.i(TAG, "Part ${index + 1}: cut audio ${extractMs}ms, recognised ${recogniseMs}ms")
                     },
                     onChunkDone = { chunk ->
                         try {
@@ -1320,7 +1327,7 @@ class SubtitleViewModel(
                         }
                     },
                     onPartial = { p ->
-                        Log.d(TAG, "Part ${p.chunksDone} done, subtitles cover ${p.coveredUntilMs}ms")
+                        Log.i(TAG, "Part ${p.chunksDone} done, subtitles cover ${p.coveredUntilMs}ms")
                         latest = p
                         _uiState.update {
                             it.copy(generationStatus = "Recognised ${p.chunksDone} of ${p.chunksTotal ?: "?"} parts")
@@ -1368,8 +1375,11 @@ class SubtitleViewModel(
                 _uiState.update {
                     it.copy(
                         isGenerating = false,
-                        generationStatus = if (shownPartials > 0) "Stopped. Subtitles made so far stay on screen; Generate continues from there."
-                        else "Stopped. Generate continues from where it left off."
+                        generationStatus = when {
+                            currentVideo?.id != video.id -> null
+                            shownPartials > 0 -> "Stopped. Subtitles made so far stay on screen; Generate continues from there."
+                            else -> "Stopped. Generate continues from where it left off."
+                        }
                     )
                 }
                 throw e
@@ -1599,9 +1609,13 @@ class SubtitleViewModel(
     /** Shows which step of the part is running and for how long, so a slow step can be told from a stuck one. */
     private suspend fun <T> withStage(stage: String, percent: () -> Int = { 0 }, block: suspend () -> T): T = coroutineScope {
         val started = System.currentTimeMillis()
-        Log.d(TAG, "$currentPart: $stage")
+        Log.i(TAG, "$currentPart: $stage")
         val clockJob = launch {
+            var seconds = 0
             while (isActive) {
+                // Leaves a trace in logcat while a step is slow, so the log shows where a run is waiting.
+                if (seconds > 0 && seconds % 15 == 0) Log.i(TAG, "$currentPart: still $stage after ${seconds}s (${percent()}%)")
+                seconds++
                 val done = percent().takeIf { it > 0 }?.let { " $it%" }.orEmpty()
                 val time = clock(System.currentTimeMillis() - started)
                 _uiState.update { it.copy(generationStatus = "$currentPart\n$stage$done · $time") }
