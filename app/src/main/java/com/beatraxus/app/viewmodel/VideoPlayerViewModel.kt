@@ -3147,7 +3147,12 @@ class VideoPlayerViewModel(
             var builder = player.trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
 
-            val override = savedAudioTrackOverride
+            // Looked up by position: a reload (subtitle attached) gives the tracks new groups, so the saved one is stale.
+            val override = player.currentTracks.groups
+                .filter { it.type == C.TRACK_TYPE_AUDIO }
+                .getOrNull(savedAudioTrackIndex)
+                ?.let { TrackSelectionOverride(it.mediaTrackGroup, 0) }
+                ?: savedAudioTrackOverride
             if (override != null) {
                 builder = builder.setOverrideForType(override)
             }

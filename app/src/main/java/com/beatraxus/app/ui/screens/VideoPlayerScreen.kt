@@ -237,6 +237,8 @@ fun VideoPlayerScreen(
 
     // Auto-generated subtitles are made from the video's own audio track the viewer has selected.
     LaunchedEffect(uiState.availableAudioTracks) {
+        // Empty while the player reloads (a subtitle was attached): keep the track known so far.
+        if (uiState.availableAudioTracks.isEmpty()) return@LaunchedEffect
         val ordinal = uiState.availableAudioTracks.firstOrNull { it.isSelected && !it.isExternal }?.audioOrdinal ?: 0
         subtitleViewModel.setGenerationAudioTrack(ordinal)
     }

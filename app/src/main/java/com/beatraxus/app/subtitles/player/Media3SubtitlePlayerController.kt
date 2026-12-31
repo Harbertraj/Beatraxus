@@ -51,6 +51,9 @@ class Media3SubtitlePlayerController(
     /** Waits for the tracks of a just-replaced media item, then selects the new subtitle track (see [selectSideloadedTrackWhenLoaded]). */
     private var pendingSelection: Player.Listener? = null
 
+    /** Set while a reloaded media item has not listed its tracks yet (see [reloadMediaItem]). */
+    private var pendingReload: PendingReload? = null
+
     override suspend fun currentPositionMs(): Long = withContext(Dispatchers.Main) {
         playerProvider()?.currentPosition ?: 0L
     }
@@ -99,26 +102,11 @@ class Media3SubtitlePlayerController(
                 val isPlaying = player.playWhenReady
                 val currentSpeed = player.playbackParameters.speed
 
-                var selectedAudioMime: String? = null
-                var selectedAudioLang: String? = null
-                player.currentTracks.groups.forEach { group ->
-                    if (group.type == C.TRACK_TYPE_AUDIO && group.isSelected) {
-                        for (i in 0 until group.length) {
-                            if (group.isTrackSelected(i)) {
-                                val fmt = group.getTrackFormat(i)
-                                selectedAudioMime = fmt.sampleMimeType
-                                selectedAudioLang = fmt.language
-                            }
-                        }
-                    }
-                }
-
                 val newItem = currentItem.buildUpon()
                     .setSubtitleConfigurations(listOf(subConfig))
                     .build()
 
-                player.replaceMediaItem(index, newItem)
-                player.seekTo(index, currentPos)
+                reloadMediaItem(player, index, newItem, currentPos)
                 player.playbackParameters = PlaybackParameters(currentSpeed)
                 player.playWhenReady = isPlaying
 
@@ -127,10 +115,6 @@ class Media3SubtitlePlayerController(
                 _isDelaySupported.value = true
 
                 selectSideloadedTrackWhenLoaded(player, trackId)
-
-                if (selectedAudioMime != null || selectedAudioLang != null) {
-                    restoreAudioTrack(player, selectedAudioMime, selectedAudioLang)
-                }
             }
         }
     }
@@ -161,8 +145,7 @@ class Media3SubtitlePlayerController(
                     .setSubtitleConfigurations(emptyList())
                     .build()
 
-                player.replaceMediaItem(index, newItem)
-                player.seekTo(index, currentPos)
+                reloadMediaItem(player, index, newItem, currentPos)
                 player.playbackParameters = PlaybackParameters(currentSpeed)
                 player.playWhenReady = isPlaying
 
@@ -177,6 +160,8 @@ class Media3SubtitlePlayerController(
     override fun selectEmbeddedTrack(groupIndex: Int) {
         val player = playerProvider() ?: return
         cancelPendingSelection()
+        // While the item is reloading its tracks are not listed yet: select the wanted one when they are.
+        pendingReload?.textGroupIndex = groupIndex.takeIf { it >= 0 }
         var builder = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
 
@@ -234,6 +219,7 @@ class Media3SubtitlePlayerController(
     override fun detachPlayer() {
         delayJob?.cancel()
         cancelPendingSelection()
+        cancelPendingReload()
         _activeExternalTrackId.value = null
         _activeExternalSubtitleName.value = null
         _isDelaySupported.value = false
@@ -345,21 +331,85 @@ class Media3SubtitlePlayerController(
         }
     }
 
-    private fun restoreAudioTrack(player: ExoPlayer, mimeType: String?, lang: String?) {
-        player.currentTracks.groups.forEach { group ->
-            if (group.type == C.TRACK_TYPE_AUDIO) {
-                for (i in 0 until group.length) {
-                    val fmt = group.getTrackFormat(i)
-                    if ((mimeType != null && fmt.sampleMimeType == mimeType) || (lang != null && fmt.language == lang)) {
-                        val params = player.trackSelectionParameters.buildUpon()
-                            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
-                            .build()
-                        player.trackSelectionParameters = params
-                        return
+    /**
+     * Loads [newItem] in place of the current item, so that a changed subtitle file is really read.
+     *
+     * `replaceMediaItem` cannot do this: when only the subtitle configuration differs (same video address), Media3
+     * updates the item's details in place and never opens the new file. Adding the item and removing the old one
+     * always builds a new source.
+     *
+     * A new source also has new track groups, so the viewer's audio choice (kept by the player per group) is lost and
+     * the file's first audio track would play. The position of the selected audio track is remembered and selected
+     * again as soon as the new tracks are listed.
+     */
+    private fun reloadMediaItem(player: ExoPlayer, index: Int, newItem: MediaItem, positionMs: Long) {
+        // A reload that has not finished yet still knows what the viewer had; the player no longer does.
+        val previous = pendingReload?.takeIf { it.mediaId == newItem.mediaId }
+        val audioOrdinal = previous?.audioOrdinal ?: selectedAudioOrdinal(player)
+        cancelPendingReload()
+
+        player.addMediaItem(index + 1, newItem)
+        player.seekTo(index + 1, positionMs)
+        player.removeMediaItem(index)
+
+        val reload = PendingReload(player, newItem.mediaId, audioOrdinal)
+        reload.textGroupIndex = previous?.textGroupIndex
+        pendingReload = reload
+        player.addListener(reload)
+    }
+
+    private fun cancelPendingReload() {
+        pendingReload?.let { it.player.removeListener(it) }
+        pendingReload = null
+    }
+
+    /** Puts the track choices back once, when the reloaded item lists its tracks. */
+    private inner class PendingReload(
+        val player: ExoPlayer,
+        val mediaId: String,
+        val audioOrdinal: Int?
+    ) : Player.Listener {
+        var textGroupIndex: Int? = null
+
+        override fun onTracksChanged(tracks: Tracks) {
+            if (player.currentMediaItem?.mediaId != mediaId) {
+                cancelPendingReload()
+                return
+            }
+            if (tracks.groups.isEmpty()) return
+
+            var params = player.trackSelectionParameters.buildUpon()
+            var ordinal = 0
+            tracks.groups.forEach { group ->
+                if (group.type == C.TRACK_TYPE_AUDIO) {
+                    for (i in 0 until group.length) {
+                        if (ordinal++ == audioOrdinal) {
+                            params = params.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
+                        }
                     }
                 }
             }
+            textGroupIndex?.let { tracks.groups.getOrNull(it) }
+                ?.takeIf { it.type == C.TRACK_TYPE_TEXT }
+                ?.let { params = params.setOverrideForType(TrackSelectionOverride(it.mediaTrackGroup, 0)) }
+
+            cancelPendingReload()
+            player.trackSelectionParameters = params.build()
         }
+    }
+
+    /** Position of the playing audio track among all audio tracks (0 = first), or null when none is selected. */
+    private fun selectedAudioOrdinal(player: ExoPlayer): Int? {
+        var ordinal = 0
+        player.currentTracks.groups.forEach { group ->
+            if (group.type == C.TRACK_TYPE_AUDIO) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSelected(i)) return ordinal
+                    ordinal++
+                }
+            }
+        }
+        return null
     }
 
     private companion object {
