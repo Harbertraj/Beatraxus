@@ -235,6 +235,11 @@ fun VideoPlayerScreen(
         }
     }
 
+    // A rebuilt player (decoder or effects change) has lost the attached subtitle.
+    LaunchedEffect(uiState.playerGeneration) {
+        if (uiState.playerGeneration > 0) subtitleViewModel.onPlayerRebuilt()
+    }
+
     // Auto-generated subtitles are made from the video's own audio track the viewer has selected.
     LaunchedEffect(uiState.availableAudioTracks) {
         // Empty while the player reloads (a subtitle was attached): keep the track known so far.

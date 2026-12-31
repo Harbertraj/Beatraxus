@@ -3245,13 +3245,9 @@ class VideoPlayerViewModel(
     }
 
     fun selectSubtitleTrack(track: VideoTrackInfo?) {
-        exoPlayer?.let { p ->
-            val builder = p.trackSelectionParameters.buildUpon()
-            if (track == null) builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            else builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                .setOverrideForType(androidx.media3.common.TrackSelectionOverride(p.currentTracks.groups[track.index].mediaTrackGroup, 0))
-            p.trackSelectionParameters = builder.build()
-        }
+        // Through the controller, so a loaded external subtitle stops being kept selected over this choice.
+        if (track == null) subtitleController.disableSubtitles()
+        else subtitleController.selectEmbeddedTrack(track.index)
     }
 
     fun toggleLock() {

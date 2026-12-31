@@ -214,7 +214,13 @@ class SubtitleViewModel(
         // A run belongs to the video it was started for. Left running, its progress showed on the next video and
         // Generate did nothing there. What it recognised is saved, so it can be continued later.
         val previousId = currentVideo?.id
-        if (previousId != null && previousId != video.id) {
+        // The same video handed over again (the screen was recomposed, or its details were updated) is not a new video:
+        // restoring the saved choice here would take a subtitle that is still being generated off the screen.
+        if (previousId == video.id) {
+            currentVideo = video
+            return
+        }
+        if (previousId != null) {
             generationJob?.cancel()
             showLiveSubtitles = null
             _uiState.value.liveSubtitleId?.let { leaveGenerated(it) }
@@ -407,7 +413,7 @@ class SubtitleViewModel(
      * passes [AutoSubtitlePicker]; the list stays in the sheet for a manual pick either way.
      */
     private fun autoDownloadBestMatch(video: Video, scored: List<ScoredSubtitle>) {
-        if (!_uiState.value.enabled || currentVideo?.id != video.id) return
+        if (!_uiState.value.enabled || currentVideo?.id != video.id || isShowingGenerated()) return
         val pick = AutoSubtitlePicker.pick(scored, _uiState.value.selectedLanguages) ?: return
         downloadAndApply(pick.subtitle, auto = true)
     }
@@ -547,9 +553,9 @@ class SubtitleViewModel(
             val savedFile = subtitleCache.saveSubtitle(mediaKey, cachedSub, normalized)
             val updatedCachedList = subtitleCache.getCachedSubtitles(mediaKey)
 
-            // The viewer moved on while an automatic download ran. The file is cached for that video's next play,
-            // but it must not be attached to the one that is on screen now.
-            if (auto && currentVideo?.id != video.id) {
+            // The viewer moved on (or asked for generated subtitles) while an automatic download ran. The file is cached
+            // for that video's next play, but it must not be attached to what is on screen now.
+            if (auto && (currentVideo?.id != video.id || isShowingGenerated())) {
                 withContext(Dispatchers.Main) { _uiState.update { it.copy(isDownloading = null) } }
                 return@launch
             }
@@ -1105,6 +1111,44 @@ class SubtitleViewModel(
 
     private fun isFollowing(subtitleId: String): Boolean =
         _uiState.value.let { it.enabled && it.selectedSubtitleId == subtitleId }
+
+    private fun isShowingGenerated(): Boolean =
+        _uiState.value.selectedSubtitleId?.let { SubtitleSourcePrefs.isGenerated(it) } == true
+
+    /**
+     * The player was rebuilt on the same video (a decoder or effects change). The new one knows nothing of the attached
+     * subtitle and would show the video's own, so the chosen one is put back.
+     */
+    fun onPlayerRebuilt() {
+        val video = currentVideo ?: return
+        val state = _uiState.value
+        if (!state.enabled) {
+            subtitleController.disableSubtitles()
+            return
+        }
+        if (state.selectedSubtitleType != SelectedSubtitleType.EXTERNAL) return
+        val id = state.selectedSubtitleId ?: return
+
+        // Keeps the video's own subtitle off while the chosen one is loaded again.
+        subtitleController.disableSubtitles()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (id == state.liveSubtitleId) {
+                showLiveSubtitles?.invoke()
+                return@launch
+            }
+            val mediaKey = currentMediaKey.ifBlank { MediaKey.of(video) }
+            val saved = subtitleCache.getCachedSubtitles(mediaKey).firstOrNull { it.subtitleId == id } ?: return@launch
+            val file = File(saved.localPath)
+            if (!file.exists() || currentVideo?.id != video.id) return@launch
+            subtitleController.attachExternalSubtitle(
+                videoId = video.id,
+                file = file,
+                language = saved.language,
+                label = savedLabel(saved),
+                subtitleId = saved.subtitleId
+            )
+        }
+    }
 
     /**
      * The "Auto generated" chip: the video's own subtitle is hidden at once, and the generated lines appear as soon as

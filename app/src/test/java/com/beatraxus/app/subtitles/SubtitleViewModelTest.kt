@@ -230,6 +230,20 @@ class SubtitleViewModelTest {
     }
 
     @Test
+    fun testSameVideoHandedOverAgainChangesNothing() {
+        runBlocking {
+            viewModel.setAutoDownload(true)
+            fakeRepository.searchResult = Result.success(listOf(autoDownloadSub("en")))
+            val video = autoDownloadVideo("vid_707")
+
+            viewModel.onVideoChanged(video)
+            viewModel.onVideoChanged(video)
+
+            assertEquals(1, fakeController.attachCount)
+        }
+    }
+
+    @Test
     fun testAutoDownloadSkipsLanguageTheViewerDidNotAskFor() {
         runBlocking {
             viewModel.setAutoDownload(true)

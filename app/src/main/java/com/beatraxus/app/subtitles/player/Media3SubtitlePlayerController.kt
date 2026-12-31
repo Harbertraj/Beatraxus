@@ -1,7 +1,6 @@
 package com.beatraxus.app.subtitles.player
 
 import android.net.Uri
-import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -48,7 +47,7 @@ class Media3SubtitlePlayerController(
 
     private var delayJob: Job? = null
 
-    /** Waits for the tracks of a just-replaced media item, then selects the new subtitle track (see [selectSideloadedTrackWhenLoaded]). */
+    /** Selects the attached subtitle track and keeps it selected (see [selectSideloadedTrackWhenLoaded]). */
     private var pendingSelection: Player.Listener? = null
 
     /** Set while a reloaded media item has not listed its tracks yet (see [reloadMediaItem]). */
@@ -86,7 +85,7 @@ class Media3SubtitlePlayerController(
                     _activeExternalTrackId.value = trackId
                     _activeExternalSubtitleName.value = label
                     _isDelaySupported.value = true
-                    enableAndSelectSideloadedTrack(player, trackId)
+                    selectSideloadedTrackWhenLoaded(player, trackId)
                     return@withContext
                 }
 
@@ -281,32 +280,21 @@ class Media3SubtitlePlayerController(
      * had been switched off before). Subtitles are switched on at once and the track is selected again as soon as the
      * new item's tracks arrive.
      *
-     * The player may also pick its own text track again while the new item loads (the video's own subtitle, or an older
-     * selection that is still stored), which showed up as the chosen subtitle switching back to the video's own. So the
-     * new track stays guarded for [GUARD_MS] after it was first selected: whenever it is not the one on screen, it is
-     * selected again. The guard ends early when the viewer picks another subtitle ([cancelPendingSelection]).
+     * The player may also pick its own text track again later (the video's own subtitle, or the preferred subtitle
+     * language), for example when the item reloads with more generated lines and takes long to load. So the sideloaded
+     * track stays guarded for as long as it is the chosen one: whenever it is not the one on screen, it is selected
+     * again. The guard ends only when another subtitle (or none) is chosen ([cancelPendingSelection]).
      */
     private fun selectSideloadedTrackWhenLoaded(player: ExoPlayer, trackId: String) {
         cancelPendingSelection()
 
-        var guardUntil = 0L
-
         val listener = object : Player.Listener {
-            private fun finish() {
-                player.removeListener(this)
-                if (pendingSelection === this) pendingSelection = null
-            }
-
             private fun check() {
-                val now = SystemClock.elapsedRealtime()
-                if (guardUntil != 0L && now > guardUntil) {
-                    finish()
-                    return
-                }
-                if (isSideloadedTrackSelected(player, trackId)) {
-                    if (guardUntil == 0L) guardUntil = now + GUARD_MS
-                } else if (enableAndSelectSideloadedTrack(player, trackId) && guardUntil == 0L) {
-                    guardUntil = now + GUARD_MS
+                // Only the video the subtitle was attached to: another item in the queue keeps its own selection.
+                val attached = player.currentMediaItem?.localConfiguration?.subtitleConfigurations
+                    ?.any { it.id == trackId } == true
+                if (attached && !isSideloadedTrackSelected(player, trackId)) {
+                    enableAndSelectSideloadedTrack(player, trackId)
                 }
             }
 
@@ -321,14 +309,6 @@ class Media3SubtitlePlayerController(
         player.addListener(listener)
 
         enableAndSelectSideloadedTrack(player, trackId)
-
-        scope.launch {
-            delay(15_000)
-            if (pendingSelection === listener) {
-                player.removeListener(listener)
-                pendingSelection = null
-            }
-        }
     }
 
     /**
@@ -410,10 +390,5 @@ class Media3SubtitlePlayerController(
             }
         }
         return null
-    }
-
-    private companion object {
-        /** How long a newly attached subtitle track is kept selected against the player picking another one. */
-        const val GUARD_MS = 6_000L
     }
 }
