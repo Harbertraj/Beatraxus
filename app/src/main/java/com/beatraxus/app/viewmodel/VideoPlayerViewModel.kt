@@ -1497,7 +1497,10 @@ class VideoPlayerViewModel(
             }
         }
         
-        if (player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) {
+        // Off only to make room for the overlay subtitle is not the viewer switching subtitles off.
+        if (player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) &&
+            subtitleController.overlaySubtitle.value == null
+        ) {
             subtitleIdx = -2
         }
 

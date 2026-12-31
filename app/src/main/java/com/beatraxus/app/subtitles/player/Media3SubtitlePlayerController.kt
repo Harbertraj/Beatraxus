@@ -12,6 +12,9 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.beatraxus.app.subtitles.data.SubtitleDelayShifter
+import com.beatraxus.app.subtitles.domain.SubtitleCueParser
+import com.beatraxus.app.subtitles.domain.SubtitleCueTimeline
+import com.beatraxus.app.subtitles.domain.SubtitleSourcePrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +48,13 @@ class Media3SubtitlePlayerController(
     private val _currentDelayMs = MutableStateFlow<Long>(0L)
     override val currentDelayMs: StateFlow<Long> = _currentDelayMs.asStateFlow()
 
+    private val _overlaySubtitle = MutableStateFlow<OverlaySubtitle?>(null)
+    override val overlaySubtitle: StateFlow<OverlaySubtitle?> = _overlaySubtitle.asStateFlow()
+
+    /** Goes up on every other subtitle choice, so a file still being read for the overlay does not replace it. */
+    @Volatile
+    private var choiceSerial = 0
+
     private var delayJob: Job? = null
 
     /** Selects the attached subtitle track and keeps it selected (see [selectSideloadedTrackWhenLoaded]). */
@@ -66,12 +76,17 @@ class Media3SubtitlePlayerController(
         subtitleId: String
     ) {
         attachMutex.withLock {
+            if (SubtitleSourcePrefs.isGenerated(subtitleId)) {
+                showAsOverlay(videoId, file, label, "bx_ext_$subtitleId")
+                return
+            }
             withContext(Dispatchers.Main) {
                 val player = playerProvider() ?: return@withContext
                 val index = player.currentMediaItemIndex
                 val currentItem = player.getMediaItemAt(index)
 
                 if (currentItem.mediaId != videoId) return@withContext
+                _overlaySubtitle.value = null
 
                 val trackId = "bx_ext_$subtitleId"
                 // The version query is ignored when the file is read, but it makes a rewritten file (the same path with
@@ -118,12 +133,51 @@ class Media3SubtitlePlayerController(
         }
     }
 
+    /**
+     * Shows [file] without touching the media item: the video and audio keep playing untouched. Only the player's
+     * own text track is switched off, so two subtitles are not on screen together.
+     */
+    private suspend fun showAsOverlay(videoId: String, file: File, label: String, trackId: String) {
+        val serial = choiceSerial
+        val timeline = withContext(Dispatchers.IO) {
+            SubtitleCueTimeline(SubtitleCueParser.parse(file.readText(Charsets.UTF_8)))
+        }
+        withContext(Dispatchers.Main) {
+            val player = playerProvider() ?: return@withContext
+            if (serial != choiceSerial || player.currentMediaItem?.mediaId != videoId) return@withContext
+
+            cancelPendingSelection()
+            if (!player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+            }
+            _overlaySubtitle.value = OverlaySubtitle(videoId, timeline)
+            _activeExternalTrackId.value = trackId
+            _activeExternalSubtitleName.value = label
+            _isDelaySupported.value = true
+        }
+    }
+
     override suspend fun removeExternalSubtitle(videoId: String) {
         attachMutex.withLock {
             withContext(Dispatchers.Main) {
                 val player = playerProvider() ?: return@withContext
                 val index = player.currentMediaItemIndex
                 val currentItem = player.getMediaItemAt(index)
+
+                choiceSerial++
+                if (_overlaySubtitle.value != null) {
+                    // The player's text track was off only because of the overlay.
+                    _overlaySubtitle.value = null
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .build()
+                    _activeExternalTrackId.value = null
+                    _activeExternalSubtitleName.value = null
+                    _isDelaySupported.value = false
+                    _currentDelayMs.value = 0L
+                }
 
                 if (currentItem.mediaId != videoId) return@withContext
                 cancelPendingSelection()
@@ -158,6 +212,8 @@ class Media3SubtitlePlayerController(
 
     override fun selectEmbeddedTrack(groupIndex: Int) {
         val player = playerProvider() ?: return
+        choiceSerial++
+        _overlaySubtitle.value = null
         cancelPendingSelection()
         // While the item is reloading its tracks are not listed yet: select the wanted one when they are.
         pendingReload?.textGroupIndex = groupIndex.takeIf { it >= 0 }
@@ -180,6 +236,8 @@ class Media3SubtitlePlayerController(
 
     override fun disableSubtitles() {
         val player = playerProvider() ?: return
+        choiceSerial++
+        _overlaySubtitle.value = null
         cancelPendingSelection()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -216,6 +274,8 @@ class Media3SubtitlePlayerController(
     }
 
     override fun detachPlayer() {
+        choiceSerial++
+        _overlaySubtitle.value = null
         delayJob?.cancel()
         cancelPendingSelection()
         cancelPendingReload()

@@ -842,6 +842,8 @@ fun VideoPlayerScreen(
         )
         } // key(useTextureSurface)
 
+        OverlaySubtitleEffect(playerViewRef, viewModel)
+
         // Dual subtitles (video feature 22): the second subtitle, drawn over the video in step with the player position.
         SecondarySubtitleOverlay(
             subtitleViewModel = subtitleViewModel,
@@ -4005,6 +4007,46 @@ private fun formatAudioTrackSubtitleLine(track: VideoTrackInfo): String {
         parts.isNotEmpty() -> parts.joinToString(" \u00B7 ")
         langStr != null -> langStr
         else -> "Audio Track"
+    }
+}
+
+/**
+ * Draws the auto-generated subtitle on the PlayerView's own subtitle layer, so it has the viewer's size, style and
+ * position, while the player itself is never reloaded.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun OverlaySubtitleEffect(playerView: PlayerView?, viewModel: VideoPlayerViewModel) {
+    val overlay by viewModel.subtitleController.overlaySubtitle.collectAsState()
+    val player = viewModel.getPlayer()
+
+    LaunchedEffect(playerView, player, overlay) {
+        val subtitleView = playerView?.subtitleView ?: return@LaunchedEffect
+        val current = overlay ?: return@LaunchedEffect
+        val exo = player ?: return@LaunchedEffect
+
+        var cues = emptyList<androidx.media3.common.text.Cue>()
+        fun onItsVideo() = exo.currentMediaItem?.mediaId == current.videoId
+
+        // The player sends an empty cue list after a seek; the overlay's line is put straight back.
+        val listener = object : Player.Listener {
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                if (onItsVideo()) subtitleView.setCues(cues)
+            }
+        }
+        exo.addListener(listener)
+        try {
+            while (true) {
+                val text = if (onItsVideo()) current.timeline.textAt(exo.currentPosition) else null
+                val had = cues.isNotEmpty()
+                cues = text?.let { listOf(androidx.media3.common.text.Cue.Builder().setText(it).build()) }.orEmpty()
+                if (onItsVideo() || had) subtitleView.setCues(cues)
+                kotlinx.coroutines.delay(100)
+            }
+        } finally {
+            exo.removeListener(listener)
+            subtitleView.setCues(emptyList<androidx.media3.common.text.Cue>())
+        }
     }
 }
 
