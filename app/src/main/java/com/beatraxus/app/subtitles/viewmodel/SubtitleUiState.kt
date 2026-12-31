@@ -65,6 +65,8 @@ data class SubtitleUiState(
     val generateOffline: Boolean = true,
     val offlineModel: WhisperModel = WhisperModel.SMALL,
     val isGenerating: Boolean = false,
+    /** Id of the subtitle a generation run is still building (the "Auto generated" chip), or null when there is none. */
+    val liveSubtitleId: String? = null,
     /** What the generator is doing right now ("Recognising speech 2/5"), or the last thing it said. */
     val generationStatus: String? = null,
     /** True while a saved subtitle is being translated into another language. */
