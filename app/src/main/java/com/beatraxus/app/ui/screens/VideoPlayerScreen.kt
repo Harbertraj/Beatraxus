@@ -2437,6 +2437,8 @@ fun VideoSettingsSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            // Before the scroll: the keyboard shrinks the visible window, so a text field in the sheet stays above it.
+            .imePadding()
             .verticalScroll(rememberScrollState())
             // After the scroll, so this is padding of the content, not a smaller window: content scrolls to the screen edge.
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))
