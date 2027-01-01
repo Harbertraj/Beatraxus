@@ -150,6 +150,10 @@ class StemSeparator(private val context: Context) : StemEngine {
         if (isInitialized) return ortSession != null
 
         return try {
+            if (!com.beatraxus.app.utils.RemoteNativeLib.ONNX.ensureBlocking(context)) {
+                lastErrorText = "Could not download the separation component. Check your internet connection."
+                return false
+            }
             ortEnv = OrtEnvironment.getEnvironment()
             val modelFile = getOrExtractModelFile()
             if (modelFile == null || !modelFile.exists() || modelFile.length() <= 0) {
