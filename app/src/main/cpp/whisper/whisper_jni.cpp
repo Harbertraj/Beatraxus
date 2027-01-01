@@ -4,6 +4,10 @@
 #include <string>
 #include "whisper.h"
 
+// Added to whisper.cpp by patch_abort.cmake.
+extern thread_local ggml_abort_callback beatraxus_abort_callback;
+extern thread_local void *beatraxus_abort_data;
+
 namespace {
 
 struct Engine {
@@ -97,7 +101,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_FN(transcribe)(
 
     const jsize count = env->GetArrayLength(samples);
     jfloat *data = env->GetFloatArrayElements(samples, nullptr);
+    beatraxus_abort_callback = shouldAbort;
+    beatraxus_abort_data = engine;
     const int result = whisper_full(engine->ctx, params, data, count);
+    beatraxus_abort_callback = nullptr;
+    beatraxus_abort_data = nullptr;
     env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
     if (result != 0) return nullptr;
 
@@ -108,12 +116,23 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_FN(transcribe)(
     const int n = whisper_full_n_segments(engine->ctx);
     char numbers[128];
     for (int i = 0; i < n; ++i) {
+        // The mean log probability of the text tokens: with no_speech_prob it marks text invented over music or noise.
+        double logprob = 0.0;
+        int textTokens = 0;
+        for (int t = 0; t < whisper_full_n_tokens(engine->ctx, i); ++t) {
+            const whisper_token_data token = whisper_full_get_token_data(engine->ctx, i, t);
+            if (token.id >= whisper_token_eot(engine->ctx)) continue;
+            logprob += token.plog;
+            ++textTokens;
+        }
+        if (textTokens > 0) logprob /= textTokens;
         // Segment times are in units of 10 ms.
-        snprintf(numbers, sizeof(numbers), "%s{\"start\":%.2f,\"end\":%.2f,\"no_speech_prob\":%.3f,\"text\":\"",
+        snprintf(numbers, sizeof(numbers), "%s{\"start\":%.2f,\"end\":%.2f,\"no_speech_prob\":%.3f,\"avg_logprob\":%.3f,\"text\":\"",
                  i ? "," : "",
                  whisper_full_get_segment_t0(engine->ctx, i) / 100.0,
                  whisper_full_get_segment_t1(engine->ctx, i) / 100.0,
-                 whisper_full_get_segment_no_speech_prob(engine->ctx, i));
+                 whisper_full_get_segment_no_speech_prob(engine->ctx, i),
+                 logprob);
         json += numbers;
         appendEscaped(json, whisper_full_get_segment_text(engine->ctx, i));
         json += "\"}";

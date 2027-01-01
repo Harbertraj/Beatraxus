@@ -1271,6 +1271,7 @@ class SubtitleViewModel(
 
     /** Stops a running generation. What was recognised so far stays on screen and is kept, so the next run continues from there. */
     fun stopGeneration() {
+        if (generationJob?.isActive == true) _uiState.update { it.copy(generationStatus = "Stopping…") }
         generationJob?.cancel()
     }
 

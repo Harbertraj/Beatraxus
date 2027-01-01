@@ -25,6 +25,8 @@ FetchContent_Declare(
     GIT_TAG 96ec4d9823e9d0211944172da35f9f29134af990 # v1.9.6
 )
 FetchContent_MakeAvailable(whispercpp)
+include(${CMAKE_CURRENT_SOURCE_DIR}/patch_abort.cmake)
+beatraxus_patch_whisper_abort(${whispercpp_SOURCE_DIR})
 
 add_library(beatraxus_whisper SHARED whisper_jni.cpp)
 target_link_libraries(beatraxus_whisper whisper log)
