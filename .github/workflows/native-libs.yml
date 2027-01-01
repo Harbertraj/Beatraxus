@@ -72,11 +72,52 @@ jobs:
             gh release create "$TAG" --target "$GITHUB_SHA" --title "BeatRaxus Remote Native Libraries" --notes "Native .so assets downloaded on demand by BeatRaxus. Asset filenames and SHA-256 values are embedded in the app build."
           fi
           shopt -s nullglob
-          ASSETS=(remote-libs/*.so remote-libs/SHA256SUMS.txt)
-          [ "${#ASSETS[@]}" -gt 1 ] || { echo "::error::No native library assets to upload"; exit 1; }
-          gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          LIBS=(remote-libs/*.so)
+          [ "${#LIBS[@]}" -gt 0 ] || { echo "::error::No native library assets to upload"; exit 1; }
+
+          # Upload one asset at a time. A failed request may be a transient
+          # GitHub 5xx; retry safely because --clobber also handles an asset
+          # whose upload succeeded server-side but whose response was lost.
+          for asset in "${LIBS[@]}"; do
+            uploaded=false
+            for attempt in 1 2 3 4 5; do
+              if gh release upload "$TAG" "$asset" --clobber; then
+                uploaded=true
+                break
+              fi
+              echo "::warning::Upload failed for $(basename "$asset") (attempt $attempt/5)"
+              if [ "$attempt" -lt 5 ]; then
+                sleep $((attempt * 10))
+              fi
+            done
+            if [ "$uploaded" != true ]; then
+              echo "::error::Could not upload $(basename "$asset") after 5 attempts"
+              exit 1
+            fi
+          done
+
+          # Publish the checksum manifest only after all library uploads.
+          uploaded=false
+          for attempt in 1 2 3 4 5; do
+            if gh release upload "$TAG" remote-libs/SHA256SUMS.txt --clobber; then
+              uploaded=true
+              break
+            fi
+            echo "::warning::Checksum upload failed (attempt $attempt/5)"
+            if [ "$attempt" -lt 5 ]; then sleep $((attempt * 10)); fi
+          done
+          [ "$uploaded" = true ] || { echo "::error::Could not upload SHA256SUMS.txt"; exit 1; }
+
+          # Verify every generated filename exists on the release, rather
+          # than relying only on a matching asset count.
           gh release view "$TAG" --json assets --jq '.assets[] | [.name, (.size|tostring)] | @tsv' | tee uploaded-assets.tsv
-          EXPECTED=$(find remote-libs -maxdepth 1 -type f -name '*.so' | wc -l)
-          ACTUAL=$(gh release view "$TAG" --json assets --jq '[.assets[].name | select(endswith(".so"))] | length')
-          [ "$ACTUAL" -eq "$EXPECTED" ] || { echo "::error::Release has $ACTUAL .so assets, expected $EXPECTED"; exit 1; }
-          echo "Successfully published $ACTUAL native libraries to $TAG."
+          for asset in "${LIBS[@]}" remote-libs/SHA256SUMS.txt; do
+            name=$(basename "$asset")
+            if ! grep -Fq "$name"
+\t' uploaded-assets.tsv; then
+              echo "::error::Release is missing expected asset: $name"
+              exit 1
+            fi
+          done
+          EXPECTED=${#LIBS[@]}
+          echo "Successfully verified all $EXPECTED native libraries and SHA256SUMS.txt on $TAG."
