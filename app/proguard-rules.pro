@@ -27,8 +27,6 @@
 -keep class com.beatraxus.app.utils.** { *; }
 
 # Kotlin Coroutines
--keep class kotlinx.coroutines.** { *; }
--keep class kotlin.coroutines.** { *; }
 -dontwarn kotlinx.coroutines.**
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -50,7 +48,6 @@
 }
 -keep class retrofit2.KotlinExtensions* { *; }
 
--keep class okhttp3.** { *; }
 -dontwarn okhttp3.**
 -dontwarn okio.**
 
@@ -77,18 +74,12 @@
 # GOOGLE CAST
 # ══════════════════════════════════════════════════════════════════════════════
 
--keep class com.google.android.gms.cast.** { *; }
--keep class com.google.android.gms.cast.framework.** { *; }
--keep class com.google.android.gms.cast.framework.media.** { *; }
 
 # Keep app-side Cast entry points
 -keep public class * extends com.google.android.gms.cast.framework.OptionsProvider { *; }
 -keep public class * extends com.google.android.gms.cast.framework.media.NotificationActionsProvider { *; }
 
 # Mediarouter (used by Cast)
--keep class androidx.mediarouter.app.** { *; }
--keep class androidx.mediarouter.media.** { *; }
--keep class androidx.mediarouter.** { *; }
 
 -dontwarn com.google.android.gms.cast.**
 
@@ -105,17 +96,6 @@
 # GOOGLE PLAY SERVICES & AUTH
 # ══════════════════════════════════════════════════════════════════════════════
 
--keep class com.google.android.gms.auth.** { *; }
--keep class com.google.android.gms.common.** { *; }
--keep class com.google.android.gms.tasks.** { *; }
--keep class com.google.android.gms.auth.api.signin.** { *; }
--keep class com.google.android.gms.auth.api.signin.internal.** { *; }
--keep class com.google.android.gms.common.api.** { *; }
--keep class com.google.android.gms.common.api.Scope { *; }
--keep class com.google.android.gms.common.api.Status { *; }
--keep class com.google.android.gms.auth.api.signin.GoogleSignInOptions { *; }
--keep class com.google.android.gms.auth.api.signin.GoogleSignInAccount { *; }
--keep class com.google.android.gms.common.api.ApiException { *; }
 -dontwarn com.google.android.gms.**
 
 # Crucial: Keep Parcelable CREATORs for GMS IPC
@@ -221,11 +201,9 @@
 # ADDITIONAL GOOGLE / FIREBASE / CREDENTIALS
 # ══════════════════════════════════════════════════════════════════════════════
 
--keep class com.google.android.gms.** { *; }
 -dontwarn com.google.android.gms.**
 
 # Google Sign-In / Play Services Auth / Sign-in
--keep class com.google.android.gms.signin.** { *; }
 
 # Credential Manager / Identity Services
 -keep class androidx.credentials.** { *; }
