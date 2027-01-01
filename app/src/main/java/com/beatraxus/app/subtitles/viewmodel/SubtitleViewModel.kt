@@ -1683,7 +1683,7 @@ class SubtitleViewModel(
             override suspend fun transcribe(audio: File, languageCode: String?): WhisperTranscript =
                 withStage("recognising", { transcriber.progress() }) { transcriber.transcribe(audio, languageCode) }
         }
-        val translator = target?.let { MlKitTextTranslator(it) }?.also { engines.add(it) }
+        val translator = target?.let { MlKitTextTranslator(app, it) }?.also { engines.add(it) }
         return GenerationService(staged, translator, OFFLINE_CHUNK_MS)
     }
 
