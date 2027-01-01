@@ -142,6 +142,10 @@ enum class GestureType {
     NONE, BRIGHTNESS, VOLUME, SEEK, ZOOM, SUBTITLE
 }
 
+/** How far the subtitle layer may be moved (pixels, down is positive) and still be seen on a screen this tall. */
+private fun visibleSubtitleShift(shift: Float, screenHeight: Int): Float =
+    shift.coerceIn(-screenHeight * 0.7f, screenHeight * 0.05f)
+
 enum class PlayerSheetType {
     NONE, AUDIO, SUBTITLE, SPEED, ALL, EQUALIZER, SLEEP_TIMER, COLOR, AUDIO_DELAY, MOTION_BOOST, SURROUND, ORIENTATION, DEINTERLACE, NIGHT_FILTER, INFO, QUEUE, UPSCALER
 }
@@ -529,7 +533,10 @@ fun VideoPlayerScreen(
                                     gestureSubText = "${formatTime(target)} / ${formatTime(dur)}"
                                 }
                                 GestureType.SUBTITLE -> {
-                                    viewModel.setSubtitleOffset(uiState.subtitleOffset + delta.y)
+                                    // Kept on screen: a subtitle dragged out of sight looks like no subtitles at all.
+                                    val preset = uiState.subtitlePositionPreset.offsetDp
+                                    val shift = visibleSubtitleShift(preset + uiState.subtitleOffset, size.height)
+                                    viewModel.setSubtitleOffset(visibleSubtitleShift(shift + delta.y, size.height) - preset)
                                 }
                                 else -> {}
                             }
@@ -813,7 +820,10 @@ fun VideoPlayerScreen(
                 
                 // Vertical offset + position preset for subtitles
                 val basePresetOffset = uiState.subtitlePositionPreset.offsetDp
-                view.subtitleView?.translationY = basePresetOffset + uiState.subtitleOffset
+                // Limited here too, for a position saved by an earlier version that is off the screen.
+                val screenHeight = view.resources.displayMetrics.heightPixels
+                view.subtitleView?.translationY =
+                    visibleSubtitleShift(basePresetOffset + uiState.subtitleOffset, screenHeight)
             },
             modifier = Modifier
                 .fillMaxSize()
@@ -849,7 +859,10 @@ fun VideoPlayerScreen(
             subtitleViewModel = subtitleViewModel,
             positionProvider = { viewModel.getPlayer()?.currentPosition ?: 0L },
             primarySizeSp = uiState.subtitleSize,
-            primaryTranslationY = uiState.subtitlePositionPreset.offsetDp + uiState.subtitleOffset,
+            primaryTranslationY = visibleSubtitleShift(
+                uiState.subtitlePositionPreset.offsetDp + uiState.subtitleOffset,
+                context.resources.displayMetrics.heightPixels
+            ),
             primaryBold = uiState.subtitleBold,
             typeface = customSubtitleTypeface
         )
@@ -4035,6 +4048,11 @@ private fun OverlaySubtitleEffect(playerView: PlayerView?, viewModel: VideoPlaye
             }
         }
         exo.addListener(listener)
+        android.util.Log.i(
+            "SubtitleGen",
+            "Drawing ${current.timeline.size} lines: onItsVideo=${onItsVideo()} view=${subtitleView.width}x${subtitleView.height} " +
+                "shiftY=${subtitleView.translationY} alpha=${subtitleView.alpha}"
+        )
         try {
             while (true) {
                 val text = if (onItsVideo()) current.timeline.textAt(exo.currentPosition) else null
