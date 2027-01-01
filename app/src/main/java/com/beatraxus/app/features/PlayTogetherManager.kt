@@ -625,6 +625,8 @@ class PlayTogetherManager(
         room = code
         roomState = null
         lastAppliedAt = 0L
+        // fetch the transfer library now, so the first song does not have to wait for it
+        scope.launch { com.beatraxus.app.utils.RemoteNativeLib.WEBRTC.ensure(app) }
         _state.update { it.copy(status = PtStatus.CONNECTING, roomCode = code, message = null) }
 
         measureClockOffset(code)
