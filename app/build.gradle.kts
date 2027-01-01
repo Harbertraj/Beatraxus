@@ -2,6 +2,16 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import com.android.build.api.variant.FilterConfiguration
 import com.android.build.api.dsl.ApplicationExtension
 import java.util.Properties
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.FramesComputationMode
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import java.util.zip.ZipFile
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -23,6 +33,65 @@ val copyGoogleServices = tasks.register<Copy>("copyGoogleServices") {
     into(file("src/main/assets"))
 }
 tasks.named("preBuild") { dependsOn(copyGoogleServices) }
+
+// These libraries are not packed into the APK; the app downloads each one when its feature is first used
+// (see RemoteNativeLib.kt). This copies them out of their AARs into remote-libs/ (upload those files to the
+// GitHub release named there) and records their SHA-256, so the app only loads the bytes this build expects.
+val webrtcCoordinate = "io.getstream:stream-webrtc-android:1.3.8"
+val tdlibCoordinate = "com.github.tdlibx:td:1.8.56"
+val onnxCoordinate = "com.microsoft.onnxruntime:onnxruntime-android:1.18.0"
+val translateCoordinate = "com.google.mlkit:translate:17.0.3"
+
+val remoteLibNames = mutableSetOf<String>()
+val remoteLibManifest: String = run {
+    val outDir = rootProject.file("remote-libs").apply { mkdirs() }
+    val rows = mutableListOf<String>()
+    listOf(
+        "webrtc" to webrtcCoordinate, "tdlib" to tdlibCoordinate,
+        "onnx" to onnxCoordinate, "translate" to translateCoordinate
+    ).forEach { (group, coordinate) ->
+        val version = coordinate.substringAfterLast(':')
+        val aar = configurations.detachedConfiguration(dependencies.create("$coordinate@aar")).singleFile
+        ZipFile(aar).use { zip ->
+            val libs = zip.entries().asSequence().filter {
+                it.name.startsWith("jni/") && it.name.endsWith(".so") && !it.name.endsWith("libc++_shared.so")
+            }.toList()
+            check(libs.any { it.name.startsWith("jni/arm64-v8a/") }) { "No arm64 native library in $coordinate" }
+            libs.forEach { entry ->
+                val (_, abi, lib) = entry.name.split('/')
+                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                val upload = "$group-$version-$abi-$lib"
+                outDir.resolve(upload).writeBytes(bytes)
+                val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+                rows += "$group|$abi|$lib|$upload|$sha"
+                remoteLibNames += lib
+            }
+        }
+    }
+    rows.joinToString(";")
+}
+
+// The libraries inside those AARs call System.loadLibrary themselves. Send those calls through NativeRedirect,
+// which loads the downloaded file instead.
+abstract class NativeLoadRedirect : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) =
+        listOf("org.drinkless.", "ai.onnxruntime.", "com.google.").any { classData.className.startsWith(it) }
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor {
+        val api = instrumentationContext.apiVersion.get()
+        return object : ClassVisitor(api, nextClassVisitor) {
+            override fun visitMethod(
+                access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?
+            ): MethodVisitor = object : MethodVisitor(api, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+                override fun visitMethodInsn(opcode: Int, owner: String?, name: String?, descriptor: String?, isInterface: Boolean) {
+                    val isLoad = owner == "java/lang/System" && name == "loadLibrary"
+                    val target = if (isLoad) "com/beatraxus/app/utils/NativeRedirect" else owner
+                    super.visitMethodInsn(opcode, target, name, descriptor, isInterface)
+                }
+            }
+        }
+    }
+}
 
 configure<ApplicationExtension> {
     namespace = "com.beatraxus.app"
@@ -97,6 +166,8 @@ configure<ApplicationExtension> {
         buildConfigField("String", "LLM_ENDPOINT", "\"$llmEndpoint\"")
         buildConfigField("String", "LLM_PROVIDER", "\"$llmProvider\"")
         buildConfigField("String", "LLM_MODEL", "\"$llmModel\"")
+
+        buildConfigField("String", "REMOTE_LIBS", "\"$remoteLibManifest\"")
 
         manifestPlaceholders["redirectSchemeName"] = "beatraxus"
         manifestPlaceholders["redirectHostName"] = "auth"
@@ -173,6 +244,8 @@ configure<ApplicationExtension> {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Downloaded on first use (see RemoteNativeLib.kt).
+            remoteLibNames.forEach { excludes += "**/$it" }
             // ffmpeg-kit and NextLib each ship the C++ runtime and FFmpeg native libraries.
             pickFirsts += "**/libc++_shared.so"
             pickFirsts += "**/libavcodec.so"
@@ -191,6 +264,9 @@ configure<ApplicationExtension> {
             excludes += "/META-INF/NOTICE*"
             excludes += "/META-INF/INDEX.LIST"
             excludes += "META-INF/*.kotlin_module"
+            // BouncyCastle data for algorithms the app does not use (Picnic signatures, cert path messages).
+            excludes += "org/bouncycastle/pqc/**/*.properties"
+            excludes += "org/bouncycastle/x509/*.properties"
         }
     }
 
@@ -214,6 +290,9 @@ kotlin {
 
 androidComponents {
     onVariants { variant ->
+        variant.instrumentation.transformClassesWith(NativeLoadRedirect::class.java, InstrumentationScope.ALL) {}
+        variant.instrumentation.setAsmFramesComputationMode(FramesComputationMode.COPY_FRAMES)
+
         variant.outputs.forEach { output ->
             val appName = "Beatraxus"
             val variantName = variant.name
@@ -288,7 +367,7 @@ dependencies {
     implementation("com.google.code.gson:gson:2.10.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Play Together: free peer-to-peer song transfer (WebRTC data channel)
-    implementation("io.getstream:stream-webrtc-android:1.3.8")
+    implementation(webrtcCoordinate)
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
@@ -329,10 +408,10 @@ dependencies {
     implementation("com.google.android.gms:play-services-nearby:19.3.0")
     
     // ONNX Runtime Mobile for AI inference
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.18.0")
+    implementation(onnxCoordinate)
 
     // Offline translation of auto subtitles (speech itself is recognised by whisper.cpp, see src/main/cpp/whisper).
-    implementation("com.google.mlkit:translate:17.0.3")
+    implementation(translateCoordinate)
 
     implementation("com.google.apis:google-api-services-drive:v3-rev20240903-2.0.0") {
         exclude(group = "org.apache.httpcomponents")
@@ -341,7 +420,7 @@ dependencies {
     implementation("com.google.http-client:google-http-client-android:1.45.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
     implementation("net.jthink:jaudiotagger:3.0.1")
-    implementation("com.github.tdlibx:td:1.8.56")
+    implementation(tdlibCoordinate)
 
     // Dropbox
     implementation("com.dropbox.core:dropbox-core-sdk:8.0.1")
