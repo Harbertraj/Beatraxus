@@ -55,11 +55,11 @@ internal object OpenAiStyle {
             in 500..599 -> GenerationException.Kind.SERVICE
             else -> GenerationException.Kind.SERVICE
         }
-        return GenerationException(kind, detail ?: "$service answered HTTP $code")
+        return GenerationException(kind, detail ?: "$service answered HTTP $code", transient = code == 408 || code in 500..599)
     }
 
     fun ioFailure(e: IOException, service: String = "Speech service"): GenerationException =
-        GenerationException(GenerationException.Kind.NETWORK, "No connection to the ${service.lowercase()}", e)
+        GenerationException(GenerationException.Kind.NETWORK, "No connection to the ${service.lowercase()}", e, transient = true)
 
     /** The longest single wait honoured after a rate-limited answer (an hourly audio quota can ask for many minutes). */
     const val MAX_SINGLE_WAIT_MS = 20L * 60_000L
@@ -209,7 +209,9 @@ class ChatCompletionsTranslator(
     private val apiKey: String,
     private val model: String,
     /** Called every second while a rate limit is being waited out: (time left, the whole wait). 0 left = the wait is over. */
-    private val onRateLimited: (leftMs: Long, totalMs: Long) -> Unit = { _, _ -> }
+    private val onRateLimited: (leftMs: Long, totalMs: Long) -> Unit = { _, _ -> },
+    /** A longer wait than this is reported as a limit at once, so a [FailoverTextTranslator] can use another model. */
+    private val maxSingleWaitMs: Long = OpenAiStyle.MAX_SINGLE_WAIT_MS + 1_000L
 ) : TextTranslator {
 
     override suspend fun translate(
@@ -258,6 +260,7 @@ class ChatCompletionsTranslator(
                         response.code == 429 -> {
                             waitMs = OpenAiStyle.rateLimitWaitMs(response, text, attempt)
                                 ?: throw OpenAiStyle.failure(429, text, SERVICE_NAME)
+                            if (waitMs > maxSingleWaitMs) throw OpenAiStyle.failure(429, text, SERVICE_NAME)
                             if (waitedMs + waitMs > MAX_TOTAL_WAIT_MS) throw OpenAiStyle.failure(429, text, SERVICE_NAME)
                             null
                         }

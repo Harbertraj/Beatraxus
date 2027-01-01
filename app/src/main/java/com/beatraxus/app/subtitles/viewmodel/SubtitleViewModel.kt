@@ -36,6 +36,7 @@ import com.beatraxus.app.subtitles.generate.GenerationCheckpointStore
 import com.beatraxus.app.subtitles.generate.GenerationService
 import com.beatraxus.app.subtitles.generate.GroqConfig
 import com.beatraxus.app.subtitles.generate.FailoverSpeechTranscriber
+import com.beatraxus.app.subtitles.generate.FailoverTextTranslator
 import com.beatraxus.app.subtitles.generate.OpenAiSpeechTranscriber
 import com.beatraxus.app.subtitles.generate.SpeechProviderConfig
 import com.beatraxus.app.subtitles.generate.PartialSubtitle
@@ -1611,18 +1612,15 @@ class SubtitleViewModel(
             try {
                 val cues = SubtitleCueParser.parse(File(source.localPath).readText(Charsets.UTF_8))
                 if (cues.isEmpty()) { fail("This subtitle has no lines that can be translated."); return@launch }
-                val translator = ChatCompletionsTranslator(
-                    GroqConfig.CHAT_ENDPOINT, groqKey, GroqConfig.CHAT_MODEL,
-                    onRateLimited = { leftMs, _ ->
-                        // Free plans cap tokens per minute: past that the service asks to wait. Show it and carry on after.
-                        _uiState.update {
-                            it.copy(
-                                translationStatus = if (leftMs > 0L) "Translation service limit reached. Continuing in ${clock(leftMs)}."
-                                else "Translating to $targetName\u2026"
-                            )
-                        }
+                val translator = groqTranslator(groqKey) { leftMs ->
+                    // Free plans cap tokens per minute: past that the service asks to wait. Show it and carry on after.
+                    _uiState.update {
+                        it.copy(
+                            translationStatus = if (leftMs > 0L) "Translation service limit reached. Continuing in ${clock(leftMs)}."
+                            else "Translating to $targetName\u2026"
+                        )
                     }
-                )
+                }
                 val sourceLanguage = source.language.takeIf { it.isNotBlank() && !it.equals("und", true) }
                 val signature = TranslationCheckpointStore.signature(cues)
                 val resume = TranslationCheckpointStore.load(checkpointFile, signature)
@@ -1714,9 +1712,22 @@ class SubtitleViewModel(
                 }
             }
         )
-        val translator = ChatCompletionsTranslator(GroqConfig.CHAT_ENDPOINT, groqKey, GroqConfig.CHAT_MODEL)
+        val translator = groqTranslator(groqKey) { leftMs ->
+            if (leftMs > 0L) _uiState.update { it.copy(generationStatus = "Translation limit reached. Continuing in ${clock(leftMs)}.") }
+        }
         return GenerationService(transcriber, translator, GroqConfig.CHUNK_MS)
     }
+
+    private fun groqTranslator(groqKey: String, onWait: (leftMs: Long) -> Unit) = FailoverTextTranslator(
+        GroqConfig.CHAT_MODELS.mapIndexed { i, model ->
+            val onRateLimited = { leftMs: Long, _: Long -> onWait(leftMs) }
+            if (i == GroqConfig.CHAT_MODELS.lastIndex) {
+                ChatCompletionsTranslator(GroqConfig.CHAT_ENDPOINT, groqKey, model, onRateLimited)
+            } else {
+                ChatCompletionsTranslator(GroqConfig.CHAT_ENDPOINT, groqKey, model, onRateLimited, GroqConfig.SWITCH_AFTER_WAIT_MS)
+            }
+        }
+    )
 
     /** "Recognising speech: part 3 of 132", shown above the step that is running. */
     @Volatile

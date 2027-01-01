@@ -31,7 +31,9 @@ class GenerationException(
     message: String? = null,
     cause: Throwable? = null,
     /** For [Kind.RATE_LIMITED]: how long the service asked to wait, or null when waiting is pointless (quota used up). */
-    val retryAfterMs: Long? = null
+    val retryAfterMs: Long? = null,
+    /** A dropped connection or a server fault: asking again shortly is likely to work. */
+    val transient: Boolean = false
 ) : Exception(message ?: kind.name, cause) {
     enum class Kind {
         NOT_CONFIGURED,

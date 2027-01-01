@@ -282,24 +282,21 @@ class SubtitleTranslator(
      * (what is done is saved and continues later). Only an answer that could not be read is retried with smaller batches.
      */
     private suspend fun askWithRetry(batch: List<IndexedLine>, from: String?, to: String): Map<Int, String> {
-        var failure: GenerationException? = null
-        repeat(SERVICE_ATTEMPTS) { attempt ->
+        var attempt = 0
+        while (true) {
             try {
                 return translator.translate(batch, from, to)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GenerationException) {
-                when (e.kind) {
-                    GenerationException.Kind.BAD_RESPONSE -> return emptyMap()
-                    GenerationException.Kind.SERVICE -> {
-                        failure = e
-                        if (attempt < SERVICE_ATTEMPTS - 1) delay(SERVICE_RETRY_DELAY_MS * (attempt + 1))
-                    }
-                    else -> throw e
-                }
+                if (e.kind == GenerationException.Kind.BAD_RESPONSE) return emptyMap()
+                if (!e.transient && e.kind != GenerationException.Kind.SERVICE) throw e
+                attempt++
+                // A dropped connection gets more tries than an error the service states.
+                if (attempt >= if (e.transient) TRANSIENT_ATTEMPTS else SERVICE_ATTEMPTS) throw e
+                delay(SERVICE_RETRY_DELAY_MS * attempt)
             }
         }
-        throw failure ?: GenerationException(GenerationException.Kind.SERVICE, "The translation service did not answer")
     }
 
     companion object {
@@ -309,6 +306,7 @@ class SubtitleTranslator(
         /** Requests in flight at once: enough to be several times faster, few enough to stay inside free-plan limits. */
         const val DEFAULT_PARALLELISM = 4
         private const val SERVICE_ATTEMPTS = 3
+        private const val TRANSIENT_ATTEMPTS = 5
         private const val SERVICE_RETRY_DELAY_MS = 2_000L
     }
 }

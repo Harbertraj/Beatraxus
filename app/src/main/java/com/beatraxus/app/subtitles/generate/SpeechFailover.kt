@@ -64,9 +64,14 @@ class FailoverSpeechTranscriber(
     private val unusable = BooleanArray(providers.size)
     private var current = 0
 
+    private companion object {
+        val RETRY_DELAYS_MS = longArrayOf(2_000L, 5_000L, 15_000L, 30_000L)
+    }
+
     override suspend fun transcribe(audio: File, languageCode: String?): WhisperTranscript {
         var waited = 0L
         var lastError: GenerationException? = null
+        var retries = 0
 
         while (true) {
             val now = nowMs()
@@ -108,8 +113,41 @@ class FailoverSpeechTranscriber(
                         unusable[pick] = true
                         lastError = e
                     }
+                    // One dropped connection or server fault must not end a run that takes many minutes.
+                    e.transient && retries < RETRY_DELAYS_MS.size -> sleepMs(RETRY_DELAYS_MS[retries++])
                     else -> throw e
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Translates with several models in order of preference. Free plans count the daily tokens per model, so when one is
+ * used up the next carries on, and stays in use for the rest of the run.
+ */
+class FailoverTextTranslator(private val translators: List<TextTranslator>) : TextTranslator {
+
+    init {
+        require(translators.isNotEmpty()) { "At least one translator is needed" }
+    }
+
+    @Volatile
+    private var current = 0
+
+    override suspend fun translate(
+        lines: List<IndexedLine>,
+        fromLanguageName: String?,
+        toLanguageName: String
+    ): Map<Int, String> {
+        var i = current
+        while (true) {
+            try {
+                return translators[i].translate(lines, fromLanguageName, toLanguageName)
+            } catch (e: GenerationException) {
+                if (e.kind != GenerationException.Kind.RATE_LIMITED || i == translators.lastIndex) throw e
+                i++
+                current = maxOf(current, i)
             }
         }
     }
