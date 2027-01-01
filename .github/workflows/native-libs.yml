@@ -110,11 +110,10 @@ jobs:
 
           # Verify every generated filename exists on the release, rather
           # than relying only on a matching asset count.
-          gh release view "$TAG" --json assets --jq '.assets[] | [.name, (.size|tostring)] | @tsv' | tee uploaded-assets.tsv
+          gh release view "$TAG" --json assets --jq '.assets[].name' | tee uploaded-assets.txt
           for asset in "${LIBS[@]}" remote-libs/SHA256SUMS.txt; do
             name=$(basename "$asset")
-            if ! grep -Fq "$name"
-\t' uploaded-assets.tsv; then
+            if ! grep -Fxq "$name" uploaded-assets.txt; then
               echo "::error::Release is missing expected asset: $name"
               exit 1
             fi
