@@ -137,6 +137,10 @@ class HtDemucsSeparator(private val context: Context) : StemEngine {
                 return false
             }
 
+            if (!com.beatraxus.app.utils.RemoteNativeLib.ONNX.ensureBlocking(context)) {
+                lastErrorText = "Could not download the separation component. Check your internet connection."
+                return false
+            }
             val env = OrtEnvironment.getEnvironment()
             ortEnv = env
             var session: OrtSession? = null
