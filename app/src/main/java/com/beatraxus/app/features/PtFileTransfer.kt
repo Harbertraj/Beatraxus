@@ -1,6 +1,7 @@
 package com.beatraxus.app.features
 
 import android.content.Context
+import com.beatraxus.app.utils.RemoteNativeLib
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,9 +79,15 @@ class PtFileTransfer(
 
     private val sessions = ConcurrentHashMap<String, Session>()
 
+    /** Requests waiting for the WebRTC library to finish downloading. */
+    private val pendingSends: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val pendingReceives: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     private val factory: PeerConnectionFactory by lazy {
         PeerConnectionFactory.initialize(
-            PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions()
+            PeerConnectionFactory.InitializationOptions.builder(app)
+                .setNativeLibraryLoader { RemoteNativeLib.WEBRTC.load(app) }
+                .createInitializationOptions()
         )
         PeerConnectionFactory.builder().createPeerConnectionFactory()
     }
@@ -92,7 +99,7 @@ class PtFileTransfer(
     }
 
     fun hasSession(sid: String) = sessions.containsKey(sid)
-    fun activeSenders() = sessions.values.count { it.isSender && !it.done }
+    fun activeSenders() = sessions.values.count { it.isSender && !it.done } + pendingSends.size
 
     // ---- sender (controller) -------------------------------------------------------------
 
@@ -103,6 +110,16 @@ class PtFileTransfer(
         maxBytesPerSec: Long = 0L, open: () -> InputStream?
     ) {
         if (sessions.containsKey(sid)) return
+        if (!RemoteNativeLib.WEBRTC.isReady(app)) {
+            if (!pendingSends.add(sid)) return
+            scope.launch {
+                val ok = RemoteNativeLib.WEBRTC.ensure(app)
+                if (!pendingSends.remove(sid)) return@launch // closed while downloading
+                if (ok) startSending(sid, ext, size, cover, maxBytesPerSec, open)
+                else listener?.onFailed(sid, "could not download the transfer component")
+            }
+            return
+        }
         val s = newSession(sid, true) ?: return
         val dc = s.pc.createDataChannel("song", DataChannel.Init().apply { ordered = true })
         s.channel = dc
@@ -181,6 +198,15 @@ class PtFileTransfer(
     /** Receiver side: the controller's offer arrived, answer it and save the incoming file. */
     fun acceptOffer(sid: String, offerJson: String, artFile: File?, targetFile: (ext: String) -> File) {
         if (sessions.containsKey(sid)) return
+        if (!RemoteNativeLib.WEBRTC.isReady(app)) {
+            // No session yet, so the manager offers this again on its next poll.
+            if (!pendingReceives.add(sid)) return
+            scope.launch {
+                val ok = RemoteNativeLib.WEBRTC.ensure(app)
+                if (pendingReceives.remove(sid) && !ok) listener?.onFailed(sid, "could not download the transfer component")
+            }
+            return
+        }
         val s = newSession(sid, false) ?: return
         s.artFile = artFile
         timeout(s, 180_000)
@@ -361,12 +387,18 @@ class PtFileTransfer(
     }
 
     fun close(sid: String) {
+        pendingSends.remove(sid)
+        pendingReceives.remove(sid)
         val s = sessions.remove(sid) ?: return
         s.done = true
         try { s.job?.cancel(); s.out?.close(); s.channel?.close(); s.pc.close() } catch (_: Exception) { }
     }
 
-    fun closeAll() = sessions.keys.toList().forEach { close(it) }
+    fun closeAll() {
+        pendingSends.clear()
+        pendingReceives.clear()
+        sessions.keys.toList().forEach { close(it) }
+    }
 
     private fun text(t: String) = DataChannel.Buffer(ByteBuffer.wrap(t.toByteArray()), false)
     private fun sdpJson(d: SessionDescription) = JSONObject().put("sdp", d.description).toString()
