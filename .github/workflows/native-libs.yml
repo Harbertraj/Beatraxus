@@ -1,0 +1,82 @@
+name: Publish Remote Native Libraries
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/native-libs.yml"
+      - "app/build.gradle.kts"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beatraxus-native-libs
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+          accept-android-sdk-licenses: true
+          packages: platform-tools
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.0"
+
+      - name: Generate and verify remote native libraries
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          # The Gradle build script extracts the exact AAR native binaries and
+          # records their SHA-256 values in BuildConfig.REMOTE_LIBS.
+          ./gradlew :app:generateDebugBuildConfig --no-daemon --stacktrace --max-workers=2
+          test -d remote-libs
+          mapfile -t LIBS < <(find remote-libs -maxdepth 1 -type f -name '*.so' -printf '%f\n' | sort)
+          [ "${#LIBS[@]}" -gt 0 ] || { echo "::error::Gradle generated no remote .so files"; exit 1; }
+          printf '%s\n' "${LIBS[@]}" | grep -q '^tdlib-.*-arm64-v8a-.*\.so$' || { echo "::error::Missing arm64 TDLib asset"; exit 1; }
+          printf '%s\n' "${LIBS[@]}" | grep -q '^onnx-.*-arm64-v8a-.*\.so$' || { echo "::error::Missing arm64 ONNX asset"; exit 1; }
+          printf '%s\n' "${LIBS[@]}" | grep -q '^webrtc-.*-arm64-v8a-.*\.so$' || { echo "::error::Missing arm64 WebRTC asset"; exit 1; }
+          printf '%s\n' "${LIBS[@]}" | grep -q '^translate-.*-arm64-v8a-.*\.so$' || { echo "::error::Missing arm64 Translate asset"; exit 1; }
+          (cd remote-libs && sha256sum *.so > SHA256SUMS.txt)
+          echo "Generated ${#LIBS[@]} native libraries:"
+          printf ' - %s\n' "${LIBS[@]}"
+          cat remote-libs/SHA256SUMS.txt
+
+      - name: Create or update native-libs-1 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="native-libs-1"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "BeatRaxus Remote Native Libraries" --notes "Native .so assets downloaded on demand by BeatRaxus. Asset filenames and SHA-256 values are embedded in the app build."
+          fi
+          shopt -s nullglob
+          ASSETS=(remote-libs/*.so remote-libs/SHA256SUMS.txt)
+          [ "${#ASSETS[@]}" -gt 1 ] || { echo "::error::No native library assets to upload"; exit 1; }
+          gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          gh release view "$TAG" --json assets --jq '.assets[] | [.name, (.size|tostring)] | @tsv' | tee uploaded-assets.tsv
+          EXPECTED=$(find remote-libs -maxdepth 1 -type f -name '*.so' | wc -l)
+          ACTUAL=$(gh release view "$TAG" --json assets --jq '[.assets[].name | select(endswith(".so"))] | length')
+          [ "$ACTUAL" -eq "$EXPECTED" ] || { echo "::error::Release has $ACTUAL .so assets, expected $EXPECTED"; exit 1; }
+          echo "Successfully published $ACTUAL native libraries to $TAG."
