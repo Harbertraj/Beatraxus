@@ -1146,7 +1146,7 @@ private fun SubtitleToolRow(
             Spacer(Modifier.height(2.dp))
             // The status is "part N of M" plus a second line naming the running step and its time. Both wrap in this
             // narrow panel; with only two lines the step and timer were cut off and a working run looked frozen.
-            Text(line, color = Color.White.copy(0.6f), fontSize = 12.sp, maxLines = 5)
+            Text(line, color = Color.White.copy(0.6f), fontSize = 12.sp, maxLines = 8)
         }
         if (running) {
             CircularProgressIndicator(color = accent, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)

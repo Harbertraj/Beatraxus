@@ -1389,6 +1389,7 @@ class SubtitleViewModel(
                 }
             }
 
+            readyLine = ""
             _uiState.update { it.copy(isGenerating = true, generationStatus = "Reading the audio…") }
             val engines = ArrayList<Closeable>()
             Log.i(TAG, "Generating subtitles: audioTrack=$ordinal target=$target video=${video.id} resumedParts=${resume?.doneChunks?.size ?: 0}")
@@ -1429,8 +1430,10 @@ class SubtitleViewModel(
                     onPartial = { p ->
                         Log.i(TAG, "Part ${p.chunksDone} done, subtitles cover ${p.coveredUntilMs}ms")
                         latest = p
+                        // On the phone a part can take longer than it plays: say which part of the video has lines.
+                        if (offline) readyLine = readyText(p, startAt, subtitleController.currentPositionMs())
                         _uiState.update {
-                            it.copy(generationStatus = "Recognised ${p.chunksDone} of ${p.chunksTotal ?: "?"} parts")
+                            it.copy(generationStatus = "Recognised ${p.chunksDone} of ${p.chunksTotal ?: "?"} parts$readyLine")
                         }
                         // Subtitles appear on the video as soon as the first part is ready, not after the whole run.
                         showLatestIfNeeded()
@@ -1724,7 +1727,7 @@ class SubtitleViewModel(
                 // The bigger offline models can need minutes for one part on a phone: say so instead of looking stuck.
                 val slow = seconds > SLOW_PART_SECONDS && _uiState.value.run { generateOffline && offlineModel != WhisperModel.BASE }
                 val hint = if (slow) "\nThis model is slow on this phone. Tap Stop and use Fast or Online." else ""
-                _uiState.update { it.copy(generationStatus = "$currentPart\n$stage$done · $time$hint") }
+                _uiState.update { it.copy(generationStatus = "$currentPart\n$stage$done · $time$readyLine$hint") }
                 delay(1_000)
             }
         }
@@ -1733,6 +1736,21 @@ class SubtitleViewModel(
         } finally {
             clockJob.cancel()
         }
+    }
+
+    /** Which stretch of the video has lines, from where this run started. Empty until that first part is ready. */
+    @Volatile
+    private var readyLine = ""
+
+    private fun readyText(p: PartialSubtitle, startAtMs: Long, positionMs: Long): String {
+        if (p.chunkLengthMs <= 0L) return ""
+        val first = (startAtMs / p.chunkLengthMs).toInt()
+        var next = first
+        while (next in p.doneChunks) next++
+        if (next == first) return ""
+        val until = next * p.chunkLengthMs
+        val behind = if (positionMs >= until) "\nThe video is ahead of this. Pause to let it catch up, or seek back." else ""
+        return "\nSubtitles ready ${clock(first * p.chunkLengthMs)} – ${clock(until)}$behind"
     }
 
     private fun progressText(done: Int, total: Int?): String {
