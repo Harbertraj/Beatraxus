@@ -153,6 +153,7 @@ class SubtitleViewModel(
         val username = credentialsStore.getUsername()
         val remaining = repository.getLastKnownRemainingDownloads().takeIf { it >= 0 }
         val resetTime = repository.getLastKnownResetTime()
+        WhisperModelStore.deleteRetired(getApplication<Application>())
 
         _uiState.update {
             it.copy(
@@ -1726,7 +1727,7 @@ class SubtitleViewModel(
                 val time = clock(System.currentTimeMillis() - started)
                 // The bigger offline models can need minutes for one part on a phone: say so instead of looking stuck.
                 val slow = seconds > SLOW_PART_SECONDS && _uiState.value.run { generateOffline && offlineModel != WhisperModel.BASE }
-                val hint = if (slow) "\nThis model is slow on this phone. Tap Stop and use Fast or Online." else ""
+                val hint = if (slow) "\nThis model is slow on this phone. Tap Stop and use Flash or Online." else ""
                 _uiState.update { it.copy(generationStatus = "$currentPart\n$stage$done · $time$readyLine$hint") }
                 delay(1_000)
             }

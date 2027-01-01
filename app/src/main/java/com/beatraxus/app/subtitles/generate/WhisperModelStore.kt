@@ -25,12 +25,10 @@ enum class WhisperModel(
     val fileName: String,
     val sha256: String
 ) {
-    BASE("Fast", "57 MB", "Quickest, less accurate", "ggml-base-q5_1.bin",
+    BASE("Flash", "57 MB", "Quick results, basic accuracy", "ggml-base-q5_1.bin",
         "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
-    SMALL("Balanced", "181 MB", "More accurate than Fast, but much slower", "ggml-small-q5_1.bin",
-        "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
-    TURBO("Best quality", "547 MB", "Slow; needs a powerful phone with lots of RAM", "ggml-large-v3-turbo-q5_0.bin",
-        "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2");
+    SMALL("Sharp", "181 MB", "Better accuracy, but much slower", "ggml-small-q5_1.bin",
+        "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb");
 
     val url: String get() = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$fileName"
 }
@@ -44,6 +42,7 @@ sealed interface WhisperDownloadState {
 
 object WhisperModelStore {
     private const val TAG = "WhisperModelStore"
+    private const val RETIRED_FILE = "ggml-large-v3-turbo-q5_0.bin"
 
     private val states = WhisperModel.entries.associateWith { MutableStateFlow<WhisperDownloadState>(WhisperDownloadState.Idle) }
     private val deletions = MutableStateFlow(0)
@@ -60,6 +59,13 @@ object WhisperModelStore {
 
     /** Only a finished, checksum-verified download ever gets the final name. */
     fun isDownloaded(context: Context, model: WhisperModel): Boolean = file(context, model).isFile
+
+    /** Frees the space of a model this version no longer offers; the viewer has no other way to delete it. */
+    fun deleteRetired(context: Context) {
+        val dir = File(context.filesDir, "whisper")
+        File(dir, RETIRED_FILE).delete()
+        File(dir, "$RETIRED_FILE.part").delete()
+    }
 
     fun delete(context: Context, model: WhisperModel) {
         file(context, model).delete()
