@@ -1721,7 +1721,10 @@ class SubtitleViewModel(
                 seconds++
                 val done = percent().takeIf { it > 0 }?.let { " $it%" }.orEmpty()
                 val time = clock(System.currentTimeMillis() - started)
-                _uiState.update { it.copy(generationStatus = "$currentPart\n$stage$done · $time") }
+                // The bigger offline models can need minutes for one part on a phone: say so instead of looking stuck.
+                val slow = seconds > SLOW_PART_SECONDS && _uiState.value.run { generateOffline && offlineModel != WhisperModel.BASE }
+                val hint = if (slow) "\nThis model is slow on this phone. Tap Stop and use Fast or Online." else ""
+                _uiState.update { it.copy(generationStatus = "$currentPart\n$stage$done · $time$hint") }
                 delay(1_000)
             }
         }
@@ -1814,6 +1817,7 @@ class SubtitleViewModel(
         const val KEY_GENERATE_OFFLINE = "video_subtitle_generate_offline"
         const val KEY_GENERATE_MODEL = "video_subtitle_generate_model"
         const val OFFLINE_CHUNK_MS = 30_000L
+        const val SLOW_PART_SECONDS = 60
     }
 }
 

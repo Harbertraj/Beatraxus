@@ -1,8 +1,16 @@
 #include <jni.h>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <string>
 #include "whisper.h"
+
+#ifdef __ANDROID__
+#include <android/log.h>
+#define BX_LOG(...) __android_log_print(ANDROID_LOG_INFO, "SubtitleGen", __VA_ARGS__)
+#else
+#define BX_LOG(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
+#endif
 
 // Added to whisper.cpp by patch_abort.cmake.
 extern thread_local ggml_abort_callback beatraxus_abort_callback;
@@ -15,6 +23,19 @@ struct Engine {
     std::atomic<bool> abort{false};
     std::atomic<int> progress{0};
 };
+
+struct Timer {
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    int passes = 0;
+    double seconds() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); }
+};
+
+// Called before each encoder pass: logcat then shows where a slow part is spending its time.
+bool onEncoderBegin(whisper_context *, whisper_state *, void *data) {
+    auto *timer = static_cast<Timer *>(data);
+    BX_LOG("whisper: pass %d starts at %.1f s", ++timer->passes, timer->seconds());
+    return true;
+}
 
 bool shouldAbort(void *data) { return static_cast<Engine *>(data)->abort.load(); }
 
@@ -86,7 +107,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_FN(transcribe)(
     params.abort_callback_user_data = engine;
     // A part with music or noise is otherwise decoded up to six times with five decoders each.
     params.greedy.best_of = 2;
-    params.temperature_inc = 0.4f;
+    // One retry at most: with the bigger models every further one adds a long wait on a phone.
+    params.temperature_inc = 0.8f;
+    Timer timer;
+    params.encoder_begin_callback = onEncoderBegin;
+    params.encoder_begin_callback_user_data = &timer;
     engine->progress = 0;
     params.progress_callback = onProgress;
     params.progress_callback_user_data = engine;
@@ -107,6 +132,8 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_FN(transcribe)(
     beatraxus_abort_callback = nullptr;
     beatraxus_abort_data = nullptr;
     env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
+    BX_LOG("whisper: %.0f s of audio took %.1f s, %d passes, %d threads, result %d",
+           count / 16000.0, timer.seconds(), timer.passes, static_cast<int>(threads), result);
     if (result != 0) return nullptr;
 
     std::string json = "{\"language\":\"";
