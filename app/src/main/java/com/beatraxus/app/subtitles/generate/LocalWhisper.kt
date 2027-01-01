@@ -22,11 +22,15 @@ object WhisperNative {
     external fun resetAbort(handle: Long)
     external fun abort(handle: Long)
     external fun free(handle: Long)
-    external fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int): ByteArray?
+    external fun transcribe(handle: Long, samples: FloatArray, language: String?, threads: Int, vadModel: String?): ByteArray?
 }
 
 /** Recognises speech on the phone. The model is loaded on the first chunk and freed by [close]. */
-class LocalWhisperTranscriber(private val modelFile: File) : SpeechTranscriber, Closeable {
+class LocalWhisperTranscriber(
+    private val modelFile: File,
+    /** Voice activity detection model: parts without speech are skipped. Null recognises everything. */
+    private val vadModel: File? = null
+) : SpeechTranscriber, Closeable {
 
     @Volatile
     private var handle = 0L
@@ -63,7 +67,7 @@ class LocalWhisperTranscriber(private val modelFile: File) : SpeechTranscriber, 
         }
         val json = withContext(Dispatchers.Default) {
             val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 4) // more threads land on the slow cores and hold the fast ones back
-            WhisperNative.transcribe(engine, readWav(audio), WhisperLanguages.base(languageCode), threads)
+            WhisperNative.transcribe(engine, readWav(audio), WhisperLanguages.base(languageCode), threads, vadModel?.absolutePath)
         }
         ensureActive()
         watcher.cancel()

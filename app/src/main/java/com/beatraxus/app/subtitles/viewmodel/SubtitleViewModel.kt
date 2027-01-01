@@ -18,9 +18,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.beatraxus.app.BuildConfig
 import com.beatraxus.app.model.Video
 import com.beatraxus.app.subtitles.data.CachedSubtitle
+import com.beatraxus.app.subtitles.data.GroqKeyStore
 import com.beatraxus.app.subtitles.data.SiblingSubtitleFinder
 import com.beatraxus.app.subtitles.data.SubtitleAuthManager
 import com.beatraxus.app.subtitles.data.SubtitleCache
@@ -29,12 +29,12 @@ import com.beatraxus.app.subtitles.data.SubtitleFileImporter
 import com.beatraxus.app.subtitles.data.SubtitleFontStore
 import com.beatraxus.app.subtitles.data.SubtitleSource
 import com.beatraxus.app.util.NetworkUtils
-import com.beatraxus.app.subtitles.generate.AutoSubtitleGenerator
 import com.beatraxus.app.subtitles.generate.ChatCompletionsTranslator
 import com.beatraxus.app.subtitles.generate.FfmpegChunkProvider
 import com.beatraxus.app.subtitles.generate.GenerationException
 import com.beatraxus.app.subtitles.generate.GenerationCheckpointStore
 import com.beatraxus.app.subtitles.generate.GenerationService
+import com.beatraxus.app.subtitles.generate.GroqConfig
 import com.beatraxus.app.subtitles.generate.FailoverSpeechTranscriber
 import com.beatraxus.app.subtitles.generate.OpenAiSpeechTranscriber
 import com.beatraxus.app.subtitles.generate.SpeechProviderConfig
@@ -97,7 +97,8 @@ class SubtitleViewModel(
     private val authManager: SubtitleAuthManager,
     val subtitleController: SubtitlePlayerController,
     private val credentialsStore: SubtitleCredentialsStore,
-    private val subtitleCache: SubtitleCache = SubtitleCache(application)
+    private val subtitleCache: SubtitleCache = SubtitleCache(application),
+    private val groqKeys: GroqKeyStore = GroqKeyStore(application)
 ) : AndroidViewModel(application) {
 
     private val prefs = application.getSharedPreferences("beatraxus", Context.MODE_PRIVATE)
@@ -163,6 +164,7 @@ class SubtitleViewModel(
                 generateEnabled = false,
                 generateTranslateTo = prefs.getString(KEY_GENERATE_TRANSLATE_TO, null)?.takeIf { it.isNotBlank() },
                 generateOffline = prefs.getBoolean(KEY_GENERATE_OFFLINE, true),
+                hasGroqKey = groqKeys.get().isNotEmpty(),
                 offlineModel = WhisperModel.entries.firstOrNull { it.name == prefs.getString(KEY_GENERATE_MODEL, null) }
                     ?: WhisperModel.SMALL,
                 encodingId = SubtitleEncodingPrefs.read(prefs),
@@ -1091,7 +1093,7 @@ class SubtitleViewModel(
         _uiState.update { it.copy(generateTranslateTo = languageCode) }
     }
 
-    /** True: recognise (and translate) on the phone. False: use the online services of this build. */
+    /** True: recognise (and translate) on the phone. False: use Groq with the viewer's own key. */
     fun setGenerateOffline(offline: Boolean) {
         prefs.edit().putBoolean(KEY_GENERATE_OFFLINE, offline).apply()
         _uiState.update { it.copy(generateOffline = offline, generationStatus = null) }
@@ -1102,8 +1104,18 @@ class SubtitleViewModel(
         _uiState.update { it.copy(offlineModel = model) }
     }
 
-    /** False when this build has no speech key; the sheet says so instead of failing on each video. */
-    fun isSpeechConfigured(): Boolean = BuildConfig.SPEECH_API_KEY.isNotBlank()
+    fun saveGroqKey(key: String) {
+        if (groqKeys.save(key)) {
+            _uiState.update { it.copy(hasGroqKey = true, generationStatus = null, translationStatus = null) }
+        } else {
+            viewModelScope.launch { _events.emit(SubtitleUiEvent.Error("The key could not be saved on this phone.")) }
+        }
+    }
+
+    fun removeGroqKey() {
+        groqKeys.clear()
+        _uiState.update { it.copy(hasGroqKey = false) }
+    }
 
     private var generationJob: Job? = null
 
@@ -1195,7 +1207,7 @@ class SubtitleViewModel(
 
     /** Shorter pieces on the phone, so the first subtitles do not wait for three minutes of audio to be recognised. */
     private fun chunkLengthMs(offline: Boolean): Long =
-        if (offline) OFFLINE_CHUNK_MS else AutoSubtitleGenerator.DEFAULT_CHUNK_MS
+        if (offline) OFFLINE_CHUNK_MS else GroqConfig.CHUNK_MS
 
     /** Each engine keeps its own progress, so a stopped run is never continued with another one. */
     private fun generationCheckpointFile(mediaKey: String, ordinal: Int): File {
@@ -1296,8 +1308,9 @@ class SubtitleViewModel(
             viewModelScope.launch { _events.emit(SubtitleUiEvent.Error("Download the offline model first.")) }
             return
         }
-        if (!offline && !isSpeechConfigured()) {
-            viewModelScope.launch { _events.emit(SubtitleUiEvent.Error("Online auto subtitles need SPEECH_API_KEY in this build.")) }
+        val groqKey = if (offline) "" else groqKeys.get()
+        if (!offline && groqKey.isEmpty()) {
+            viewModelScope.launch { _events.emit(SubtitleUiEvent.Error("Add your Groq API key to use the online model.")) }
             return
         }
         // Asking for generated subtitles means the viewer wants to see them.
@@ -1398,14 +1411,14 @@ class SubtitleViewModel(
                 val cutter = FfmpegChunkProvider(app, video.uri, ordinal, workDir)
                 val duration = video.durationMs.takeIf { it > 0L } ?: cutter.durationMs()
                 val startAt = subtitleController.currentPositionMs()
-                Log.i(TAG, "Audio ready, duration=${duration}ms, startAt=${startAt}ms, endpoint=${BuildConfig.SPEECH_ENDPOINT}, model=${BuildConfig.SPEECH_MODEL}")
+                Log.i(TAG, "Audio ready, duration=${duration}ms, startAt=${startAt}ms, engine=${if (offline) model.name else "Groq"}")
 
                 val audio = object : AudioChunkProvider {
                     override suspend fun extract(startMs: Long, lengthMs: Long): File? =
                         withStage("reading the audio") { cutter.extract(startMs, lengthMs) }
                 }
 
-                val service = if (offline) buildOfflineService(model, target, engines) else buildGenerationService()
+                val service = if (offline) buildOfflineService(model, target, engines) else buildGenerationService(groqKey)
                 val generated = service.generate(
                     audio = audio,
                     mediaDurationMs = duration,
@@ -1555,9 +1568,6 @@ class SubtitleViewModel(
 
     private var translationJob: Job? = null
 
-    /** True when this build has a translation key; the translate sheet says so instead of failing. */
-    fun isTranslationConfigured(): Boolean = BuildConfig.LLM_API_KEY.isNotBlank()
-
     fun stopTranslation() {
         translationJob?.cancel()
     }
@@ -1575,7 +1585,8 @@ class SubtitleViewModel(
             _uiState.update { it.copy(isTranslating = false, translationStatus = message) }
             viewModelScope.launch { _events.emit(SubtitleUiEvent.Error(message)) }
         }
-        if (!isTranslationConfigured()) { fail("Translation needs LLM_API_KEY in this build."); return }
+        val groqKey = groqKeys.get()
+        if (groqKey.isEmpty()) { fail("Add your Groq API key to translate subtitles."); return }
 
         translationJob = viewModelScope.launch(Dispatchers.IO) {
             val mediaKey = currentMediaKey.ifBlank { MediaKey.of(video) }
@@ -1601,7 +1612,7 @@ class SubtitleViewModel(
                 val cues = SubtitleCueParser.parse(File(source.localPath).readText(Charsets.UTF_8))
                 if (cues.isEmpty()) { fail("This subtitle has no lines that can be translated."); return@launch }
                 val translator = ChatCompletionsTranslator(
-                    BuildConfig.LLM_ENDPOINT, BuildConfig.LLM_API_KEY, BuildConfig.LLM_MODEL,
+                    GroqConfig.CHAT_ENDPOINT, groqKey, GroqConfig.CHAT_MODEL,
                     onRateLimited = { leftMs, _ ->
                         // Free plans cap tokens per minute: past that the service asks to wait. Show it and carry on after.
                         _uiState.update {
@@ -1667,7 +1678,8 @@ class SubtitleViewModel(
 
     /** Whisper and ML Kit on the phone; [engines] collects what has to be closed after the run. */
     private fun buildOfflineService(model: WhisperModel, target: String?, engines: MutableList<Closeable>): GenerationService {
-        val transcriber = LocalWhisperTranscriber(WhisperModelStore.file(getApplication<Application>(), model))
+        val app = getApplication<Application>()
+        val transcriber = LocalWhisperTranscriber(WhisperModelStore.file(app, model), WhisperModelStore.vadModel(app))
         engines.add(transcriber)
         val staged = object : SpeechTranscriber {
             override suspend fun transcribe(audio: File, languageCode: String?): WhisperTranscript =
@@ -1677,11 +1689,9 @@ class SubtitleViewModel(
         return GenerationService(staged, translator, OFFLINE_CHUNK_MS)
     }
 
-    private fun buildGenerationService(): GenerationService {
-        // Every key/model listed in the build settings is a provider. One that hits its free-plan limit is set aside and
-        // the next takes over at once, so a limit on one of them no longer stops (or slows) the run.
-        val providers = SpeechProviderConfig.parse(BuildConfig.SPEECH_API_KEY, BuildConfig.SPEECH_ENDPOINT, BuildConfig.SPEECH_MODEL)
-            .ifEmpty { listOf(SpeechProviderConfig(BuildConfig.SPEECH_ENDPOINT, BuildConfig.SPEECH_API_KEY, BuildConfig.SPEECH_MODEL)) }
+    private fun buildGenerationService(groqKey: String): GenerationService {
+        // Each model is a provider. One that hits its free-plan limit is set aside and the next takes over at once.
+        val providers = SpeechProviderConfig.parse(groqKey, GroqConfig.SPEECH_ENDPOINT, GroqConfig.SPEECH_MODELS)
         val transcriber = FailoverSpeechTranscriber(
             providers = providers.map { config ->
                 val online = OpenAiSpeechTranscriber(config.endpoint, config.apiKey, config.model, failOnRateLimit = true)
@@ -1704,9 +1714,8 @@ class SubtitleViewModel(
                 }
             }
         )
-        val translator = BuildConfig.LLM_API_KEY.takeIf { it.isNotBlank() }
-            ?.let { ChatCompletionsTranslator(BuildConfig.LLM_ENDPOINT, it, BuildConfig.LLM_MODEL) }
-        return GenerationService(transcriber, translator)
+        val translator = ChatCompletionsTranslator(GroqConfig.CHAT_ENDPOINT, groqKey, GroqConfig.CHAT_MODEL)
+        return GenerationService(transcriber, translator, GroqConfig.CHUNK_MS)
     }
 
     /** "Recognising speech: part 3 of 132", shown above the step that is running. */
@@ -1766,9 +1775,9 @@ class SubtitleViewModel(
         return when (kind) {
             GenerationException.Kind.RATE_LIMITED ->
                 "The translation service's limit was reached$detail. What was translated is saved: tap Translate again to continue from where it stopped."
-            GenerationException.Kind.AUTH -> "The translation service rejected the API key."
+            GenerationException.Kind.AUTH -> "Groq rejected your API key. Change it under Auto-generate > Online model."
             GenerationException.Kind.NETWORK -> "No internet connection. What was translated is saved: tap Translate again to continue from where it stopped."
-            GenerationException.Kind.NOT_CONFIGURED -> "Translation needs LLM_API_KEY in this build."
+            GenerationException.Kind.NOT_CONFIGURED -> "Add your Groq API key to translate subtitles."
             else -> "Translating failed: ${e.message?.take(160) ?: "try again"}. What was translated is saved: tap Translate again to continue."
         }
     }
@@ -1777,8 +1786,8 @@ class SubtitleViewModel(
         val kind = (e as? GenerationException)?.kind
         return when (kind) {
             GenerationException.Kind.NOT_CONFIGURED ->
-                if (_uiState.value.generateOffline) e.message.orEmpty() else "Translation needs LLM_API_KEY in this build."
-            GenerationException.Kind.AUTH -> "The speech service rejected the API key."
+                if (_uiState.value.generateOffline) e.message.orEmpty() else "Add your Groq API key to translate subtitles."
+            GenerationException.Kind.AUTH -> "Groq rejected your API key. Change it under Auto-generate > Online model."
             GenerationException.Kind.RATE_LIMITED -> "The speech service's limit was reached" +
                 (e.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") + ". What was recognised is saved: tap Generate later to continue."
             GenerationException.Kind.NETWORK -> "No internet connection, so subtitles could not be generated."

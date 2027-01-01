@@ -69,7 +69,11 @@ fun AutoSubtitleSheetBody(
     // Collected so that a delete redraws the sheet (a finished download changes the states above).
     WhisperModelStore.revision.collectAsState().value
     val modelReady = WhisperModelStore.isDownloaded(context, subUiState.offlineModel)
-    val configured = if (offline) modelReady else subtitleViewModel.isSpeechConfigured()
+    val configured = if (offline) modelReady else subUiState.hasGroqKey
+    var askKey by remember { mutableStateOf(false) }
+    if (askKey) {
+        GroqKeyDialog(accent, onDismiss = { askKey = false }, onSave = { subtitleViewModel.saveGroqKey(it) })
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         SubSheetHeader("Auto-generate Subtitles", "Back to subtitles", onClose)
         Text(
@@ -88,13 +92,24 @@ fun AutoSubtitleSheetBody(
             )
             ChoiceCard(
                 selected = !offline, accent = accent, icon = Icons.Rounded.Translate,
-                title = "Online model", line = "Sends the audio to an online speech service",
-                onClick = { subtitleViewModel.setGenerateOffline(false) }
+                title = "Online model", line = "Sends the audio to Groq with your own key",
+                onClick = {
+                    subtitleViewModel.setGenerateOffline(false)
+                    if (!subUiState.hasGroqKey) askKey = true
+                }
             )
         }
-        if (!offline && !configured) {
-            Spacer(Modifier.height(6.dp))
-            Text("Online auto subtitles are not configured in this build (SPEECH_API_KEY).", color = Color(0xFFFFB74D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        if (!offline) {
+            Row {
+                TextButton(onClick = { askKey = true }) {
+                    Text(if (subUiState.hasGroqKey) "Change Groq key" else "Add Groq key", color = accent, fontWeight = FontWeight.Bold)
+                }
+                if (subUiState.hasGroqKey) {
+                    TextButton(enabled = !subUiState.isGenerating, onClick = { subtitleViewModel.removeGroqKey() }) {
+                        Text("Remove key", color = Color.White.copy(0.6f))
+                    }
+                }
+            }
         }
         if (offline) {
             Spacer(Modifier.height(14.dp))
@@ -181,15 +196,20 @@ fun AutoSubtitleSheetBody(
         SubSheetPills(
             actionLabel = when {
                 subUiState.isGenerating -> "Generating…"
+                !offline && !subUiState.hasGroqKey -> "Add Groq key"
                 alreadyMade -> "Regenerate"
                 else -> "Generate"
             },
-            actionEnabled = configured && !subUiState.isGenerating,
+            actionEnabled = (configured || !offline) && !subUiState.isGenerating,
             accent = accent,
             onCancel = onClose,
             onAction = {
-                if (alreadyMade) subtitleViewModel.regenerateSubtitles() else subtitleViewModel.generateSubtitles()
-                onClose() // back to the Subtitles list, where the progress shows
+                if (!offline && !subUiState.hasGroqKey) {
+                    askKey = true
+                } else {
+                    if (alreadyMade) subtitleViewModel.regenerateSubtitles() else subtitleViewModel.generateSubtitles()
+                    onClose() // back to the Subtitles list, where the progress shows
+                }
             }
         )
     }
@@ -202,7 +222,11 @@ fun TranslateSubtitleSheetBody(
     accent: Color,
     onClose: () -> Unit
 ) {
-    val configured = subtitleViewModel.isTranslationConfigured()
+    val configured = subUiState.hasGroqKey
+    var askKey by remember { mutableStateOf(false) }
+    if (askKey) {
+        GroqKeyDialog(accent, onDismiss = { askKey = false }, onSave = { subtitleViewModel.saveGroqKey(it) })
+    }
     val sources = subUiState.cachedSubtitles
     var sourceId by remember(sources.size) {
         mutableStateOf((sources.firstOrNull { SubtitleSourcePrefs.isGenerated(it.subtitleId) } ?: sources.firstOrNull())?.subtitleId)
@@ -217,7 +241,7 @@ fun TranslateSubtitleSheetBody(
         )
         if (!configured) {
             Spacer(Modifier.height(6.dp))
-            Text("Translation is not configured in this build (LLM_API_KEY).", color = Color(0xFFFFB74D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Translation uses your own free Groq key.", color = Color(0xFFFFB74D), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(14.dp))
 
@@ -258,16 +282,22 @@ fun TranslateSubtitleSheetBody(
             Text(it, color = Color.White.copy(0.6f), fontSize = 12.sp)
         }
         Spacer(Modifier.height(16.dp))
-        val canGo = configured && !subUiState.isTranslating && sourceId != null && targetCode != null
+        val canGo = !configured || (!subUiState.isTranslating && sourceId != null && targetCode != null)
         SubSheetPills(
-            actionLabel = if (subUiState.isTranslating) "Translating…" else "Translate",
+            actionLabel = when {
+                !configured -> "Add Groq key"
+                subUiState.isTranslating -> "Translating…"
+                else -> "Translate"
+            },
             actionEnabled = canGo,
             accent = accent,
             onCancel = onClose,
             onAction = {
                 val src = sourceId
                 val tgt = targetCode
-                if (src != null && tgt != null) {
+                if (!configured) {
+                    askKey = true
+                } else if (src != null && tgt != null) {
                     subtitleViewModel.translateSubtitle(src, tgt)
                     onClose() // back to the Subtitles list, where the progress shows
                 }

@@ -89,7 +89,7 @@ extern "C" JNIEXPORT void JNICALL JNI_FN(free)(JNIEnv *, jobject, jlong handle) 
 // Returns UTF-8 JSON in the same shape as the online service (verbose_json), or null on failure or abort.
 // Bytes, not a Java string: a token can end in the middle of a character, which NewStringUTF does not accept.
 extern "C" JNIEXPORT jbyteArray JNICALL JNI_FN(transcribe)(
-        JNIEnv *env, jobject, jlong handle, jfloatArray samples, jstring language, jint threads) {
+        JNIEnv *env, jobject, jlong handle, jfloatArray samples, jstring language, jint threads, jstring vadModel) {
     auto *engine = reinterpret_cast<Engine *>(handle);
 
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
@@ -123,6 +123,21 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_FN(transcribe)(
         env->ReleaseStringUTFChars(language, chars);
     }
     params.language = lang.c_str();
+
+    // Voice activity detection: only the stretches with speech are decoded, and a part without any is not decoded at
+    // all. Segment times come back on the original timeline. The threshold is below the default of 0.5 so that quiet
+    // speech over film music is kept.
+    std::string vadPath;
+    if (vadModel) {
+        const char *chars = env->GetStringUTFChars(vadModel, nullptr);
+        vadPath = chars;
+        env->ReleaseStringUTFChars(vadModel, chars);
+        params.vad = true;
+        params.vad_model_path = vadPath.c_str();
+        params.vad_params = whisper_vad_default_params();
+        params.vad_params.threshold = 0.35f;
+        params.vad_params.speech_pad_ms = 200;
+    }
 
     const jsize count = env->GetArrayLength(samples);
     jfloat *data = env->GetFloatArrayElements(samples, nullptr);

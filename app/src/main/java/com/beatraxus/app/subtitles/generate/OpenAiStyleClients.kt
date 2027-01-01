@@ -230,6 +230,8 @@ class ChatCompletionsTranslator(
         val payload = JsonObject().apply {
             addProperty("model", model)
             addProperty("temperature", 0.2)
+            // Reasoning counts against the tokens-per-minute limit, and a translation needs little of it.
+            if (model.startsWith("openai/gpt-oss")) addProperty("reasoning_effort", "low")
             add("messages", messages)
         }
 

@@ -63,6 +63,8 @@ data class SubtitleUiState(
     /** Language code to translate the generated subtitles into, or null to keep the spoken language. */
     val generateTranslateTo: String? = null,
     val generateOffline: Boolean = true,
+    /** The viewer has saved their own Groq key, which the online model and translation need. */
+    val hasGroqKey: Boolean = false,
     val offlineModel: WhisperModel = WhisperModel.SMALL,
     val isGenerating: Boolean = false,
     /** Id of the subtitle a generation run is still building (the "Auto generated" chip), or null when there is none. */

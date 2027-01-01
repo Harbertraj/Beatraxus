@@ -73,3 +73,7 @@ https://www.gnu.org/licenses/lgpl-3.0.html).
 
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and OpenAI Whisper models (MIT licence).
 - On-device translation by Google Translate, through ML Kit.
+
+## Silero VAD
+
+`app/src/main/assets/whisper/ggml-silero-v6.2.0.bin` is the Silero voice activity detection model (MIT License, https://github.com/snakers4/silero-vad) in ggml format, taken from the whisper.cpp repository (MIT License).

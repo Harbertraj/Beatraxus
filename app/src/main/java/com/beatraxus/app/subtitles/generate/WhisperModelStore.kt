@@ -44,6 +44,8 @@ object WhisperModelStore {
     private const val TAG = "WhisperModelStore"
     private const val RETIRED_FILE = "ggml-large-v3-turbo-q5_0.bin"
 
+    private const val VAD_FILE = "ggml-silero-v6.2.0.bin"
+
     private val states = WhisperModel.entries.associateWith { MutableStateFlow<WhisperDownloadState>(WhisperDownloadState.Idle) }
     private val deletions = MutableStateFlow(0)
     /** Changes after a delete, so the screen redraws even when a model's download state stays the same. */
@@ -66,6 +68,22 @@ object WhisperModelStore {
         File(dir, RETIRED_FILE).delete()
         File(dir, "$RETIRED_FILE.part").delete()
     }
+
+    /**
+     * The small (under 1 MB) Silero voice activity model that ships in the APK, copied out once because the native
+     * code reads it from a file. Null when it cannot be copied; recognition then runs without it.
+     */
+    @Synchronized
+    fun vadModel(context: Context): File? = runCatching {
+        val target = File(File(context.filesDir, "whisper"), VAD_FILE)
+        if (!target.isFile) {
+            target.parentFile?.mkdirs()
+            val part = File(target.path + ".part")
+            context.assets.open("whisper/$VAD_FILE").use { input -> part.outputStream().use { input.copyTo(it) } }
+            if (!part.renameTo(target)) throw IOException("Could not save the voice activity model")
+        }
+        target
+    }.onFailure { Log.w(TAG, "Voice activity model unavailable", it) }.getOrNull()
 
     fun delete(context: Context, model: WhisperModel) {
         file(context, model).delete()
