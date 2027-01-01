@@ -3,6 +3,8 @@ package com.beatraxus.app.telegram
 import android.content.Context
 import android.util.Log
 import com.beatraxus.app.BuildConfig
+import com.beatraxus.app.utils.NativeRedirect
+import com.beatraxus.app.utils.RemoteNativeLib
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,19 +51,26 @@ class TdLibManager private constructor(
     private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
 
     init {
-        startClient()
+        startClient(userWantsTelegram = false)
     }
 
     // Loading libtdjni and creating the native client is slow. It runs on a background thread so
     // that getInstance() (called from the UI thread by the ViewModel and the service) never blocks
     // the first frames of the app; send() waits for the client if it is used before it is ready.
-    private fun startClient() {
+    private fun startClient(userWantsTelegram: Boolean = true) {
         if (client != null) return
+        // A new install that never opened Telegram does not download the library at app start. An existing
+        // database means Telegram was set up before this update, so it is fetched as usual.
+        if (!userWantsTelegram && !RemoteNativeLib.TDLIB.isReady(context) && !File(context.filesDir, "tdlib/db").exists()) {
+            _authState.value = AuthState.WaitPhoneNumber
+            return
+        }
         if (!starting.compareAndSet(false, true)) return
         managerScope.launch(Dispatchers.IO) {
             try {
                 if (client != null) return@launch
                 Log.d("TDLib", "Starting TDLib client...")
+                check(RemoteNativeLib.TDLIB.ensure(context)) { "Could not download Telegram support. Check your internet connection." }
                 loadNativeLibrary()
                 client = Client.create({ update -> handleUpdate(update) }, null, null)
             } catch (t: Throwable) {
@@ -308,6 +317,10 @@ class TdLibManager private constructor(
 
     suspend fun submitPhoneNumber(phone: String): TdApi.Ok {
         Log.d("TDLib", "submitPhoneNumber called for $phone (Ready: ${isReady()})")
+        if (client == null) {
+            ensureClientStarted()
+            withTimeoutOrNull(60_000) { authState.first { it is AuthState.WaitPhoneNumber || it is AuthState.Error } }
+        }
         return send(TdApi.SetAuthenticationPhoneNumber(phone, TdApi.PhoneNumberAuthenticationSettings()))
     }
 
@@ -523,7 +536,7 @@ class TdLibManager private constructor(
         fun loadNativeLibrary() {
             if (nativeLoaded) return
             try {
-                System.loadLibrary("tdjni")
+                NativeRedirect.loadLibrary("tdjni")
                 // Optional: set log level for TDLib
                 Client.execute(TdApi.SetLogVerbosityLevel(1))
             } catch (e: Throwable) {
@@ -537,7 +550,6 @@ class TdLibManager private constructor(
 
         fun initialize(context: Context): TdLibManager {
             val instance = getInstance(context)
-            instance.ensureClientStarted()
             return instance
         }
 
