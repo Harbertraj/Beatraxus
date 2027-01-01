@@ -1,5 +1,7 @@
 package com.beatraxus.app.subtitles.generate
 
+import android.content.Context
+import com.beatraxus.app.utils.RemoteNativeLib
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
@@ -12,7 +14,7 @@ import java.io.Closeable
 import java.util.Locale
 
 /** Translates on the phone with Google ML Kit. A language pack is downloaded the first time it is needed. */
-class MlKitTextTranslator(private val targetCode: String) : TextTranslator, Closeable {
+class MlKitTextTranslator(private val context: Context, private val targetCode: String) : TextTranslator, Closeable {
 
     private var translator: Translator? = null
     private val lock = Mutex()
@@ -36,6 +38,12 @@ class MlKitTextTranslator(private val targetCode: String) : TextTranslator, Clos
             throw GenerationException(
                 GenerationException.Kind.NOT_CONFIGURED,
                 "Offline translation does not support this language (spoken: ${fromLanguageName ?: "unknown"}). Choose Spoken language or Online."
+            )
+        }
+        if (!RemoteNativeLib.TRANSLATE.ensure(context)) {
+            throw GenerationException(
+                GenerationException.Kind.NOT_CONFIGURED,
+                "Could not download the offline translator. Connect to the internet once and try again."
             )
         }
         val client = Translation.getClient(
