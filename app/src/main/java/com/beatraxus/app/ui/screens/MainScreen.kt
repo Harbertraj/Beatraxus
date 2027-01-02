@@ -6162,7 +6162,6 @@ fun HomeScreen(
                         item(key = "GREETING") {
                             AudioGreetingHeader(
                                 greeting = greeting,
-                                greetingIcon = greetingIcon,
                                 songCount = allSongs.size,
                                 favoriteCount = favorites.size,
                                 albumCount = albums.size,

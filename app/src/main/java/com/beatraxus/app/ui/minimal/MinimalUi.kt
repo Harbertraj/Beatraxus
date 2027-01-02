@@ -1,6 +1,5 @@
 package com.beatraxus.app.ui.minimal
 
-import com.beatraxus.app.ui.screens.HeaderStat
 import com.beatraxus.app.ui.screens.HomeGreetingHeader
 import com.beatraxus.app.ui.utils.guardedBack
 import com.beatraxus.app.ui.theme.bgTone
@@ -1386,11 +1385,10 @@ fun LazyListScope.minimalHomeItems(
     item(key = "min_header") {
         HomeGreetingHeader(
             greeting = greeting,
-            greetingIcon = greetingIcon,
             stats = listOf(
-                HeaderStat(Icons.Rounded.MusicNote, "%,d".format(Locale.getDefault(), songCount), "Songs"),
-                HeaderStat(Icons.Rounded.Favorite, "$favoriteCount", "Liked"),
-                HeaderStat(Icons.Rounded.Album, "%,d".format(Locale.getDefault(), albumCount), "Albums")
+                "%,d songs".format(Locale.getDefault(), songCount),
+                "$favoriteCount liked",
+                "%,d albums".format(Locale.getDefault(), albumCount)
             ),
             onOpenMenu = onOpenDrawer
         )

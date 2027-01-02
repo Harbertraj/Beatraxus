@@ -1,5 +1,9 @@
 package com.beatraxus.app.ui.screens
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.beatraxus.app.ui.theme.themeAccentOr
+import com.beatraxus.app.ui.theme.themeTextOr
 import com.beatraxus.app.ui.theme.BxRadius
 import com.beatraxus.app.ui.theme.bgTone
 import androidx.compose.animation.core.Animatable
@@ -73,17 +77,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.beatraxus.app.R
 import com.beatraxus.app.ui.components.AlbumArtOrDefault
 import com.beatraxus.app.model.AppearanceConfig
 import com.beatraxus.app.model.NowPlayingBackgroundMode
@@ -124,20 +122,14 @@ private fun formatTotalDuration(ms: Long): String {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Greeting header
-// Styled after the title bar: silver text, the gold of the wordmark's "x", glass circle and border.
+// Same language as the video home header: spaced greeting, big title, count pills.
+// No fontFamily here, so the text follows the font chosen in Settings.
 // ─────────────────────────────────────────────────────────────────────────────
 private val HeaderGold = Color(0xFFD4B06A)
-private val HeaderSilver = Color(0xFFECECEE)
-private val HeaderFont = FontFamily(
-    Font(R.font.lexend_light, FontWeight.Light),
-    Font(R.font.lexend_regular, FontWeight.Normal),
-    Font(R.font.lexend_medium, FontWeight.Medium)
-)
 
 @Composable
 fun AudioGreetingHeader(
     greeting: String,
-    greetingIcon: ImageVector,
     songCount: Int,
     favoriteCount: Int,
     albumCount: Int,
@@ -146,124 +138,79 @@ fun AudioGreetingHeader(
 ) {
     HomeGreetingHeader(
         greeting = greeting,
-        greetingIcon = greetingIcon,
         stats = buildList {
-            add(HeaderStat(Icons.Rounded.MusicNote, String.format(Locale.getDefault(), "%,d", songCount), "Songs"))
-            add(HeaderStat(Icons.Rounded.Favorite, "$favoriteCount", "Liked"))
-            add(HeaderStat(Icons.Rounded.Album, String.format(Locale.getDefault(), "%,d", albumCount), "Albums"))
-            add(HeaderStat(Icons.Rounded.Person, String.format(Locale.getDefault(), "%,d", artistCount), "Artists"))
-            if (totalDurationMs > 0) {
-                add(HeaderStat(Icons.Rounded.Schedule, formatTotalDuration(totalDurationMs), "Playtime"))
-            }
+            add(String.format(Locale.getDefault(), "%,d songs", songCount))
+            add("$favoriteCount liked")
+            add(String.format(Locale.getDefault(), "%,d albums", albumCount))
+            add(String.format(Locale.getDefault(), "%,d artists", artistCount))
+            if (totalDurationMs > 0) add("${formatTotalDuration(totalDurationMs)} total")
         }
     )
 }
 
-internal data class HeaderStat(val icon: ImageVector, val value: String, val label: String)
-
-/** Greeting, "Welcome back" and one glass strip of library counts. [onOpenMenu] adds a menu button. */
+/** Greeting, "Your Rhythm" and library count pills. [onOpenMenu] adds a menu button. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeGreetingHeader(
     greeting: String,
-    greetingIcon: ImageVector,
-    stats: List<HeaderStat>,
+    stats: List<String>,
     onOpenMenu: (() -> Unit)? = null
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)
-    ) {
-        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            HeaderOrb {
-                Icon(greetingIcon, null, tint = HeaderGold, modifier = Modifier.size(21.dp))
-            }
-            Spacer(Modifier.width(14.dp))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = greeting.uppercase(Locale.US),
-                    color = HeaderGold,
-                    fontFamily = HeaderFont,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = themeAccentOr(HeaderGold),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
                     letterSpacing = 3.sp,
                     maxLines = 1
                 )
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = buildAnnotatedString {
-                        append("Welcome ")
-                        withStyle(SpanStyle(color = HeaderGold)) { append("back") }
-                    },
-                    color = HeaderSilver,
-                    fontFamily = HeaderFont,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Medium,
+                    text = "Your Rhythm",
+                    color = themeTextOr(Color.White),
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-1).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             if (onOpenMenu != null) {
                 Spacer(Modifier.width(10.dp))
-                HeaderOrb(onClick = onOpenMenu) {
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+                        .clickable(onClick = onOpenMenu),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(Icons.Rounded.Menu, "Menu", tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        val stripShape = RoundedCornerShape(40.dp)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(stripShape)
-                .background(Color.White.copy(alpha = 0.05f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), stripShape)
-                .padding(horizontal = 6.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Spacer(Modifier.height(14.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            stats.forEachIndexed { index, stat ->
-                if (index > 0) {
-                    Box(Modifier.width(1.dp).height(52.dp).background(Color.White.copy(alpha = 0.10f)))
-                }
-                // A long value such as "120h 58m" gets a wider column so it is not cut off.
-                val columnWeight = if (stat.value.length > 6) 1.4f else 1f
-                Column(Modifier.weight(columnWeight), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(stat.icon, null, tint = HeaderGold, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        stat.value,
-                        color = HeaderSilver,
-                        fontFamily = HeaderFont,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Text(
-                        stat.label,
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontFamily = HeaderFont,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Light,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+            stats.forEach { stat ->
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(stat, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun HeaderOrb(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .size(46.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center
-    ) { content() }
 }
 
 @Composable
